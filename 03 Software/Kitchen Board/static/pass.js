@@ -1,4 +1,12 @@
 'use strict';
+// Older browsers (smart TVs) lack AbortSignal.timeout; without it every refresh failed.
+if (typeof AbortSignal === 'undefined') { window.AbortSignal = {}; }
+if (typeof AbortSignal.timeout !== 'function') {
+  AbortSignal.timeout = function (ms) {
+    if (typeof AbortController !== 'function') return undefined;
+    var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal;
+  };
+}
 // The pass tablet: one place to send dishes out. Every release goes through the
 // same release API the kitchen screen follows, so all screens agree within seconds.
 const pass = document.querySelector('#pass');

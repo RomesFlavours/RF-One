@@ -1,4 +1,12 @@
 'use strict';
+// Older browsers (smart TVs) lack AbortSignal.timeout; without it every refresh failed.
+if (typeof AbortSignal === 'undefined') { window.AbortSignal = {}; }
+if (typeof AbortSignal.timeout !== 'function') {
+  AbortSignal.timeout = function (ms) {
+    if (typeof AbortController !== 'function') return undefined;
+    var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal;
+  };
+}
 const board = document.querySelector('#board');
 if (board) {
   const it = board.dataset.locale === 'it';
