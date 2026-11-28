@@ -14711,7 +14711,9 @@ class ReportingEntityDestinationAlias(Base):
 WINE_CATEGORY_RED = "RED"
 WINE_CATEGORY_WHITE = "WHITE"
 WINE_CATEGORY_ROSE = "ROSE"
-WINE_CATEGORIES = (WINE_CATEGORY_RED, WINE_CATEGORY_WHITE, WINE_CATEGORY_ROSE)
+WINE_CATEGORY_PROSECCO = "PROSECCO"
+# Order of the groups on the drink card (Product Owner, 2026-11-28: Prosecco after Rosé).
+WINE_CATEGORIES = (WINE_CATEGORY_RED, WINE_CATEGORY_WHITE, WINE_CATEGORY_ROSE, WINE_CATEGORY_PROSECCO)
 
 WINE_STYLE_STILL = "STILL"
 WINE_STYLE_FRIZZANTE = "FRIZZANTE"
@@ -14779,7 +14781,7 @@ class Wine(Base):
     __tablename__ = "restaurant_wines"
     __table_args__ = (
         UniqueConstraint("identity_key", name="uq_restaurant_wines_identity_key"),
-        CheckConstraint("category IN ('RED', 'WHITE', 'ROSE')", name="ck_restaurant_wines_category"),
+        CheckConstraint("category IN ('RED', 'WHITE', 'ROSE', 'PROSECCO')", name="ck_restaurant_wines_category"),
         CheckConstraint("style IN ('STILL', 'FRIZZANTE', 'SPARKLING')", name="ck_restaurant_wines_style"),
         CheckConstraint(
             "availability IN ('AVAILABLE', 'INCOMING', 'UNAVAILABLE')", name="ck_restaurant_wines_availability",
