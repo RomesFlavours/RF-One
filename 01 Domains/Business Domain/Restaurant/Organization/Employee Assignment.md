@@ -7,6 +7,12 @@
 
 ---
 
+## Current normative authority (2026-11-22)
+
+**Approved design, implementation to verify.** RF-One Registry assignments are the authority for a person's role and applicability by **location and work date**. Clover role data are source evidence only: no Tips calculation may use a Clover-role fallback when an RF-One assignment is absent. Clover is not the registry of record.
+
+---
+
 ## Definition
 
 An **Employee Assignment** is a temporally bounded fact describing how an Employee participates in a Restaurant.
@@ -29,6 +35,8 @@ This is the structure future Tips, Compensation, Scheduling, Performance and Tra
 ---
 
 ## Location-specific Assignment (TASK_ORGANIZATION_002)
+
+**Current rule (OQ-7):** Registry location and effective dates are explicitly chosen or confirmed by authorized RF-One actions. Never copy a Clover bootstrap location as an authoritative assignment by default. Historical bootstrap evidence remains auditable but cannot create current assignments. A person may be applicable to multiple locations without cloning another location’s roster.
 
 An Employee Assignment MAY optionally reference a canonical **Location** — the Location the Assignment applies to, when Location-specific organizational responsibility genuinely exists. This is necessary for real multi-Location operation:
 
@@ -89,13 +97,13 @@ FOH / Server
 
 ```text
 MANUAL              — a human/business configuration decision
-SOURCE_ROLE_MAPPING — seeded from a confirmed Clover SourceRole, via an
-                      explicit, controlled mapping action (never automatic)
+SOURCE_ROLE_MAPPING — historical provenance code for previously seeded
+                      assignments, NOT an authorized source of new effective assignments
 IMPORT              — bulk-loaded from another system/process
 OTHER
 ```
 
-A source-derived assignment is never treated as equivalent to a manually confirmed one without this provenance being visible.
+Previously source-derived assignments remain auditable historical records; the approved OQ-7 decision forbids Clover roles from seeding, proposing or changing current Registry assignments. A current assignment requires an RF-One-authorized action with effective date and location. Never use imported Clover roles as Tips fallback (Tips engine detached from Clover roles, PO 2026-11-29).
 
 ---
 

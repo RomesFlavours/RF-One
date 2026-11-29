@@ -51,7 +51,9 @@ from .. import models as m
 from ..ingestion.common import utc_now
 from ..technical.connectors.clover.acquisition import get_order_settlement_time, order_settlement_times_subquery
 from . import distribution_rule_service as rule_svc
-from .clover_role_history import CloverRoleHistory
+# OQ-7: `clover_role_history.CloverRoleHistory` is DETACHED from the calculation — a Clover
+# role is never a source of roles nor a reason to block. Roles come only from the Registry
+# assignments (`EmployeeAssignment`). The module and the observations it reads are kept.
 
 UTC_TZ = timezone.utc
 from .rounding import equal_split
@@ -451,8 +453,7 @@ def _employees_shift_active_at(session: Session, *, location_id: int, at: dateti
 
 class _PeriodEligibility:
     """Request-local persisted facts; never retained across calculations."""
-    def __init__(self, assignments, shifts, history):
-        self.history = history
+    def __init__(self, assignments, shifts):
         self.assignments = {}
         self.shifts = {}
         for row in assignments:
@@ -461,17 +462,9 @@ class _PeriodEligibility:
             self.shifts.setdefault(row.employee_id, []).append(row)
 
     def holders(self, role_id, location_id, at):
-        holders = {a.employee_id for a in self.assignments.get(role_id, ())
+        return {a.employee_id for a in self.assignments.get(role_id, ())
             if a.location_id in (None, location_id) and _aware_utc(a.valid_from) <= at
             and (a.valid_to is None or at < _aware_utc(a.valid_to))}
-
-        for employee, location in self.history.observations:
-            if location == location_id:
-                if role_id in self.history.roles_at(employee, location, at):
-                    holders.add(employee)
-                else:
-                    holders.discard(employee)
-        return holders
 
     def on_shift(self, candidates, location_id, at):
         return {employee for employee in candidates if any(
@@ -699,7 +692,7 @@ def _merged_seconds(intervals: list[tuple[datetime, datetime]]) -> Decimal:
 
 
 def _worked_time_weights(session: Session, *, restaurant_id: int, location_id: int,
-    role_id: int, start: datetime, end: datetime, assignments=None, shifts=None, history=None) -> dict[int, Decimal]:
+    role_id: int, start: datetime, end: datetime, assignments=None, shifts=None) -> dict[int, Decimal]:
     """Intersect recorded shifts, effective role coverage and the local day.
 
     Union intersections so duplicate/overlapping records never double hours.
@@ -716,14 +709,6 @@ def _worked_time_weights(session: Session, *, restaurant_id: int, location_id: i
         lo, hi = max(start, _aware_utc(a.valid_from)), min(end, _aware_utc(a.valid_to) if a.valid_to else end)
         if lo < hi:
             coverage.setdefault(a.employee_id, []).append((lo, hi))
-    if history is not None:
-        for employee, location in history.observations:
-            if location != location_id:
-                continue
-            coverage.pop(employee, None)
-            spans = history.coverage(employee, location, role_id, start, end)
-            if spans:
-                coverage[employee] = spans
     if not coverage:
         return {}
     if shifts is None:
@@ -870,36 +855,9 @@ def calculate_tips(
         (m.Shift.location_id.is_(None)) | m.Shift.location_id.in_(location_ids),
         m.Shift.clock_in.is_not(None), m.Shift.clock_in < context_end,
         (m.Shift.clock_out.is_(None)) | (m.Shift.clock_out > first_instant))).all()
-    history = CloverRoleHistory(session, restaurant_id, location_ids)
-    eligibility = _PeriodEligibility(assignments, shifts, history)
-    tip_roles = {role for items in versions.values() for version in items
-                 if version.status != m.TIP_RULE_VERSION_STATUS_CANCELLED
-                 and _aware_utc(version.effective_from) < period_end
-                 and (version.effective_to is None or _aware_utc(version.effective_to) > period_start)
-                 for role in (version.source_role_id, version.recipient_role_id) if role is not None}
-    owners = {(order.employee_id, order.location_id) for order, at in rows
-              if period_start <= _aware_utc(at) < period_end
-              and (tips.get(order.id) or gratuities.get(order.id))}
-    uncertain = []
-    for shift in shifts:
-        location = shift.location_id
-        start = max(period_start, _aware_utc(shift.clock_in))
-        end = min(period_end, _aware_utc(shift.clock_out)) if shift.clock_out else period_end
-        relevant = ((shift.employee_id, location) in owners
-                    or history.has_any_role(shift.employee_id, location, tip_roles)
-                    or any(a.employee_id == shift.employee_id and a.restaurant_role_id in tip_roles
-                           and a.location_id in (None, location)
-                           and _aware_utc(a.valid_from) < end
-                           and (a.valid_to is None or _aware_utc(a.valid_to) > start) for a in assignments))
-        if relevant and start < end and history.uncertain_shift(shift.employee_id, location, start, end):
-            uncertain.append(shift)
-    if uncertain:
-        entries = []
-        for shift in sorted(uncertain, key=lambda row: (row.clock_in, row.id)):
-            employee = session.get(m.Employee, shift.employee_id)
-            entries.append(f"{employee.display_name} ({_aware_utc(shift.clock_in):%Y-%m-%d %H:%M} UTC)")
-        result.blocked_reason = "Clover role uncertain for these shifts: " + ", ".join(entries)
-        return result
+    # OQ-7 (Codex review 2026-11-22 §3; PO 2026-11-29): roles come only from Registry
+    # assignments. A Clover role is never a role source nor a reason to block.
+    eligibility = _PeriodEligibility(assignments, shifts)
     role_names = dict(session.execute(select(m.RestaurantRole.id, m.RestaurantRole.name).where(
         m.RestaurantRole.id.in_({v.recipient_role_id for items in versions.values() for v in items}))).all())
     groups = {}
@@ -920,14 +878,6 @@ def calculate_tips(
         owner_role_ids = {a.restaurant_role_id for a in assignments if a.employee_id == order.employee_id
             and a.location_id in (None, order.location_id) and _aware_utc(a.valid_from) <= settlement_time
             and (a.valid_to is None or settlement_time < _aware_utc(a.valid_to))}
-        observed = history.roles_at(order.employee_id, order.location_id, settlement_time)
-        if observed is not None:
-            owner_role_ids = observed
-            if len(observed) == 1:
-                result.order_role_ids[order.id] = next(iter(observed))
-            elif in_window and (voluntary_minor or gratuity_minor):
-                result.blocked_reason = f"Clover role uncertain for Order {order.id}. Confirm the effective role."
-                return result
         for rule in active_rules:
             effective = [v for v in versions[rule.id] if v.status != m.TIP_RULE_VERSION_STATUS_CANCELLED
                 and _aware_utc(v.effective_from) <= settlement_time
@@ -973,7 +923,7 @@ def calculate_tips(
             if cache_key not in weights_cache:
                 weights_cache[cache_key] = _worked_time_weights(session, restaurant_id=restaurant_id,
                     location_id=group["location"].id, role_id=version.recipient_role_id,
-                    start=group["start"], end=group["end"], assignments=assignments, shifts=shifts, history=history)
+                    start=group["start"], end=group["end"], assignments=assignments, shifts=shifts)
             weights = weights_cache[cache_key]
             lines = _allocate_group(group, weights)
             result.lines.extend(line for line in lines if period_start <= line.settlement_time < period_end)

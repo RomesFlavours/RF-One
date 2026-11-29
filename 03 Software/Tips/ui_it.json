@@ -107,6 +107,7 @@
   "No Roles are defined yet for this Restaurant.": "Nessun ruolo è ancora definito per questo ristorante.",
   "No Tip Distribution Rules configured yet for this Restaurant.": "Nessuna regola di distribuzione delle mance configurata ancora per questo ristorante.",
   "No eligible recipient means no deduction. Incomplete relevant shifts or missing business-day configuration block calculation with a reason. Follow check Hosts to inspect allocation details.": "Nessun destinatario idoneo significa nessuna detrazione. Turni rilevanti incompleti o configurazione dei giorni lavorativi mancante bloccano il calcolo con una motivazione. Segui Controlla Hosts per ispezionare i dettagli dell'allocazione.",
+  "Roles come only from the Registry assignments (role, site and effective dates). Roles recorded on Clover are not used and never block the calculation.": "I ruoli vengono solo dalle assegnazioni del Registry (ruolo, sede e date di validità). I ruoli registrati su Clover non vengono usati e non bloccano mai il calcolo.",
   "Not available: the result has an anomaly (see Totals).": "Non disponibile: il risultato presenta un'anomalia (vedi Totali).",
   "On shift at payment settlement": "Durante il turno al momento del regolamento del pagamento",
   "On shift when the order opened": "Durante il turno quando l'ordine è stato aperto",
