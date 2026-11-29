@@ -95,9 +95,12 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
             if not account.is_owner:
                 employee_id=directory.context_person_id(db,'RFONE_ACCOUNT',account.id)
                 if employee_id is not None and not directory.employee_is_active(db.get(m.Employee,employee_id),[]):abort(403)
-            tab=request.values.get('tab','people')
+            # On POST the submitted form is authoritative: the page URL may still
+            # carry a stale or empty ?person= from the previous redirect.
+            source=request.form if request.method=='POST' else request.args
+            tab=source.get('tab',request.args.get('tab','people'))
             if tab not in ('roles','areas','companies','people'):tab='people'
-            person=request.values.get('person','')
+            person=source.get('person',request.args.get('person',''))
             if person:
                 try:
                     target_kind,target_id=person.split(':');target_id=int(target_id)
@@ -151,7 +154,7 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                     error=str(exc) if isinstance(exc,ValueError) else 'A matching active record already exists. Nothing saved.'
                     # Reopen the same modal with its input and error.
                     return render_page(db,tab,person,dialog=request.form.to_dict(flat=False),error=error),422
-                return redirect(url_for('role_profiles_home',tab=tab,person=person,_anchor=anchor))
+                return redirect(url_for('role_profiles_home',tab=tab,person=person or None,_anchor=anchor))
             return render_page(db,tab,person)
 
     def render_page(db,tab,person,dialog=None,error=None):

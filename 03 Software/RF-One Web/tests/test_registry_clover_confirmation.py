@@ -9,6 +9,7 @@ from sqlalchemy import select
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'RF-One Data Store'), str(ROOT / 'RF-One Web')]
 from rfone_data_store import models as m, access_profiles as profiles
+from rfone_data_store import kitchen  # noqa: F401  (registers kitchen_recipes for create_all)
 from rfone_data_store.database import create_configured_engine, create_session_factory
 from rfone_data_store.technical.connectors.clover.identity_holds import unattributed_work
 from role_profile_routes import register_role_profile_routes
@@ -90,4 +91,14 @@ class RegistryCloverTest(unittest.TestCase):
         self.assertEqual(self.post().status_code,403)
         with self.factory() as db:self.assertEqual(self.held(db),7)
 
+    def test_person_save_after_clover_confirm_uses_form_person(self):
+        # Regression: after Clover confirmation the page URL kept an empty
+        # ?person=, which overrode the person sent by "Edit person".
+        response=self.post()
+        self.assertEqual(response.status_code,302)
+        self.assertNotIn('person=',response.headers['Location'])
+        response=self.client.post('/admin/roles?tab=people&person=',data={'csrf_token':'token','action':'person_save','tab':'people','person':f'employee:{self.person}','return_to':'people-table','name':'Renamed person','company_ids':[],'person_roles':'[]'})
+        self.assertEqual(response.status_code,302,response.data[:400])
+        self.assertIn(f'person=employee:{self.person}',response.headers['Location'])
+        with self.factory() as db:self.assertEqual(db.get(m.Employee,self.person).display_name,'Renamed person')
 if __name__=='__main__':unittest.main()
