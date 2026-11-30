@@ -46,7 +46,8 @@ body:has(#board){margin:0;background:#fff}
 .rail .line.new,.rail-probe .line.new,.rail .line.changed,.rail-probe .line.changed{background:#fff0ce;outline:2px solid #c98a00;font-weight:bold}
 .rail .line.allergy,.rail-probe .line.allergy{border-left:.35em solid #b3261e;padding-left:.3em}
 .allergy-warning,.note.allergy{color:#b3261e;font-weight:bold}
-.rail .line.new,.rail-probe .line.new,.rail .line.changed,.rail-probe .line.changed{color:#b3261e}
+/* Shelbi, 30 Nov: red strikethrough means only "deleted in Clover". New and changed dishes are dark on yellow. */
+.rail .line.new,.rail-probe .line.new,.rail .line.changed,.rail-probe .line.changed{color:#202b30}
 .rail .line.void,.rail-probe .line.void{text-decoration:line-through;text-decoration-color:#b3261e;color:#7a2d24}
 .rail .removed-heading,.rail-probe .removed-heading{background:#f6dcd8;border-bottom-color:#b3261e;color:#7a2d24}
 
@@ -55,3 +56,6 @@ body:has(#board){margin:0;background:#fff}
 .rail .kicker.flag-deleted,.rail-probe .kicker.flag-deleted{display:block;font-size:.8em;padding:.1em .2em;margin-bottom:.1em}
 /* Pino, 25 Nov: the whole original ticket stays readable, crossed out in red. */
 .ticket.deleted .line{text-decoration:line-through;text-decoration-color:#b3261e;text-decoration-thickness:2px;color:#7a2d24}
+
+/* The old version of a changed dish is grey, so it never looks like a dish deleted in Clover. */
+.rail .line.void.was,.rail-probe .line.void.was{color:#777;text-decoration-color:#777;font-size:.85em}

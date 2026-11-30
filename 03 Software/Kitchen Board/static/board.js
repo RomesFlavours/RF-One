@@ -92,10 +92,10 @@ if (board) {
         for (const mod of line.modifiers) row.append(el('p', `+ ${mod}`, 'modifier'));
         if (line.allergy) row.append(el('p', it ? '⚠ ALLERGIA: controlla prima di cucinare' : '⚠ ALLERGY: check before cooking', 'allergy-warning'));
         card.append(row);
-        // The new version sits in red right above what was first asked, struck out.
+        // The new version sits right above what was first asked, struck out in grey.
         const was = isChanged && (changes.was || {})[line.id];
         if (was) {
-          const old = el('div', null, 'line void');
+          const old = el('div', null, 'line void was');
           old.append(el('p', (it ? 'PRIMA: ' : 'WAS: ') + qty(was) + was.name));
           if (was.note) old.append(el('p', was.note, 'note'));
           for (const mod of was.modifiers || []) old.append(el('p', `+ ${mod}`, 'modifier'));

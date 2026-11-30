@@ -806,5 +806,22 @@ class BoardTest(unittest.TestCase):
         self.assertEqual(self.client.get('/api/locations/1/released', headers=self.api).json['released'], [])
 
 
+class ScreenColours(unittest.TestCase):
+    """Shelbi, 30 Nov: red strikethrough means only something deleted in Clover."""
+    static = Path(__file__).resolve().parents[1] / 'static'
+
+    def test_deleted_order_stays_crossed_out_in_every_column(self):
+        rail = (self.static / 'rail.js').read_text(encoding='utf-8')
+        self.assertIn("card.className = original.className", rail)
+        self.assertNotIn("card.className = 'ticket'; card.dataset.orderId", rail)
+
+    def test_changed_dish_is_not_red_and_old_version_is_grey(self):
+        css = (self.static / 'board.css').read_text(encoding='utf-8')
+        board = (self.static / 'board.js').read_text(encoding='utf-8')
+        self.assertNotIn('.rail-probe .line.changed{color:#b3261e}', css)
+        self.assertIn('.rail .line.void.was', css)
+        self.assertIn("el('div', null, 'line void was')", board)
+
+
 if __name__ == '__main__':
     unittest.main()

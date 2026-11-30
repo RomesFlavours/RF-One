@@ -41,7 +41,7 @@ window.KitchenRail = class KitchenRail {
       let card, body, footer, part = 0, guest = '', timing = '';
       const fits = () => card.scrollHeight <= card.clientHeight;
       const start = () => {
-        card = document.createElement('article'); card.className = 'ticket'; card.dataset.orderId = order.order_id;
+        card = document.createElement('article'); card.className = original.className; card.dataset.orderId = order.order_id;
         heading.forEach(node => card.append(node.cloneNode(true)));
         const flag = document.createElement('strong'); flag.className = 'continuation';
         flag.textContent = part ? (this.it ? '← CONTINUAZIONE · ' : '← CONTINUED · ')+(part+1) : '';
