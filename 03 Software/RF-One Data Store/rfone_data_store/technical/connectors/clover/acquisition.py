@@ -228,6 +228,24 @@ def get_default_client() -> CloverReadClient:
     return get_client()
 
 
+def get_location_client(merchant_id: str) -> CloverReadClient:
+    """Keep WP's existing connection; MD uses explicit, separate credentials."""
+    import os
+    from clover_explorer.client import CloverClient
+    from clover_explorer.config import CloverConfig
+
+    md_merchant = os.environ.get("CLOVER_MD_MERCHANT_ID", "").strip()
+    if md_merchant and merchant_id == md_merchant:
+        token = os.environ.get("CLOVER_MD_API_TOKEN", "").strip()
+        if not token:
+            raise ValueError("Mount Dora Clover connection is not configured.")
+        return CloverClient(CloverConfig(merchant_id=md_merchant, api_token=token))
+    client = get_default_client()
+    if client.merchant_id != merchant_id:
+        raise ValueError("Clover connection is not configured for this Location; no fallback to another merchant.")
+    return client
+
+
 @dataclass
 class EmployeeMismatch:
     order_source_id: str
