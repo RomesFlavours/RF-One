@@ -18,15 +18,53 @@ from kitchen_filter import categories_by_line, kitchen_payload, timing_by_line
 from display_settings import read_settings, save_settings, validated, SettingsError, SettingsConflict
 
 
+# The screen and pass codes are typed by people, so they may be short; the session
+# secret is never typed and stays long. Short codes are protected by the lockout below.
+MIN_SECRET_LENGTH = 32
+MIN_CODE_LENGTH = 6
+MAX_FAILED_ATTEMPTS = 5
+LOCKOUT = timedelta(minutes=15)
+SIGNED_IN_FOR = timedelta(days=365)
+
+
 def create_app(session_factory, *, secret, view_token, release_token, local=False, language=None):
-    if any(len(value or '') < 32 for value in (secret, view_token, release_token)):
-        raise ValueError('Kitchen Board secrets must each contain at least 32 characters')
+    if len(secret or '') < MIN_SECRET_LENGTH:
+        raise ValueError(f'The Kitchen Board session secret must contain at least {MIN_SECRET_LENGTH} characters')
+    if any(len(value or '') < MIN_CODE_LENGTH for value in (view_token, release_token)):
+        raise ValueError(f'The screen and pass codes must each contain at least {MIN_CODE_LENGTH} characters')
     if len({secret, view_token, release_token}) != 3:
         raise ValueError('Use three distinct Kitchen Board secrets')
     app = Flask(__name__)
     app.secret_key = secret
+    # A screen or tablet signs in once and stays signed in across browser restarts.
     app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Strict',
-                      SESSION_COOKIE_SECURE=not local, MAX_CONTENT_LENGTH=4096)
+                      SESSION_COOKIE_SECURE=not local, MAX_CONTENT_LENGTH=4096,
+                      PERMANENT_SESSION_LIFETIME=SIGNED_IN_FOR)
+    failures = {}  # client address -> (failed attempts, locked until)
+
+    def client_address():
+        # App Runner appends the real client last in X-Forwarded-For; earlier entries can be forged.
+        forwarded = request.headers.get('X-Forwarded-For', '')
+        return forwarded.split(',')[-1].strip() or request.remote_addr or ''
+
+    def locked_out():
+        count, until = failures.get(client_address(), (0, None))
+        if until is not None and now() < until:
+            return True
+        if until is not None:
+            failures.pop(client_address(), None)
+        return False
+
+    def record_failure():
+        address = client_address()
+        if len(failures) > 10000:
+            failures.clear()
+        count, _ = failures.get(address, (0, None))
+        count += 1
+        failures[address] = (count, now() + LOCKOUT if count >= MAX_FAILED_ATTEMPTS else None)
+
+    def record_success():
+        failures.pop(client_address(), None)
     locale = language or ('it' if local else 'en')
     if locale not in ('en','it'):
         raise ValueError('Supported interface languages: en, it')
@@ -46,7 +84,11 @@ def create_app(session_factory, *, secret, view_token, release_token, local=Fals
             @wraps(fn)
             def wrapped(*args, **kwargs):
                 token = bearer()
+                if token and locked_out():
+                    abort(429)
                 valid = is_token(token, release_token) or (not write and is_token(token, view_token))
+                if token and not valid:
+                    record_failure()
                 if not write and session.get('board_view'):
                     valid = True
                 if configuration and session.get('board_manage'):
@@ -102,19 +144,27 @@ def create_app(session_factory, *, secret, view_token, release_token, local=Fals
     @app.route('/login', methods=['GET', 'POST'])
     def login():
         error = False
-        if request.method == 'POST':
+        locked = False
+        if request.method == 'POST' and locked_out():
+            locked = True
+        elif request.method == 'POST':
             candidate=request.form.get('token','')
             manager=is_token(candidate,release_token)
             if manager or is_token(candidate, view_token):
+                record_success()
                 session.clear()
+                session.permanent = True
                 session['board_view'] = True
                 session['board_manage'] = manager
                 target = request.args.get('next', '/')
                 # Only a path on this site: '//x' or any backslash can lead a browser off-site.
                 safe = target.startswith('/') and not target.startswith('//') and chr(92) not in target
                 return redirect(target if safe else '/')
+            record_failure()
             error = True
-        return render_template('login.html', error=error), (401 if error else 200)
+            locked = locked_out()
+        status = 429 if locked else (401 if error else 200)
+        return render_template('login.html', error=error, locked=locked), status
 
     @app.get('/')
     @allowed()

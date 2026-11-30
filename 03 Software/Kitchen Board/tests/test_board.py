@@ -719,6 +719,44 @@ class BoardTest(unittest.TestCase):
         r = self.client.post('/login?next=/board/1', data={'token': VIEW})
         self.assertTrue(r.headers['Location'].endswith('/board/1'))
 
+    # --- 30 Nov 2026: short codes people can remember, signed in once ---
+    def test_short_screen_and_pass_codes_are_accepted(self):
+        app = create_app(self.factory, secret=SECRET, view_token='tv2026', release_token='pass26', local=True)
+        client = app.test_client()
+        self.assertEqual(client.post('/login', data={'token': 'tv2026'}).status_code, 302)
+        self.assertEqual(client.get('/').status_code, 200)
+
+    def test_codes_shorter_than_six_or_a_short_secret_are_refused(self):
+        with self.assertRaises(ValueError):
+            create_app(self.factory, secret=SECRET, view_token='tv1', release_token=RELEASE)
+        with self.assertRaises(ValueError):
+            create_app(self.factory, secret='short-secret', view_token=VIEW, release_token=RELEASE)
+
+    def test_sign_in_survives_a_browser_restart(self):
+        r = self.app.test_client().post('/login', data={'token': VIEW})
+        cookie = r.headers['Set-Cookie']
+        self.assertIn('Expires=', cookie)  # a lasting cookie, not one that ends with the browser
+
+    def test_five_wrong_codes_lock_the_device_out_for_fifteen_minutes(self):
+        from unittest.mock import patch
+        import app as board_app
+        client = self.app.test_client()
+        for _ in range(5):
+            self.assertEqual(client.post('/login', data={'token': 'wrong!'}).status_code, 401 if _ < 4 else 429)
+        locked = client.post('/login', data={'token': VIEW})
+        self.assertEqual(locked.status_code, 429)  # even the right code waits out the lock
+        self.assertEqual(client.get('/api/locations/1/orders', headers={'Authorization': 'Bearer guess'}).status_code, 429)
+        other = self.app.test_client()
+        self.assertEqual(other.post('/login', data={'token': VIEW}, environ_base={'REMOTE_ADDR': '10.0.0.9'}).status_code, 302)
+        later = board_app.now() + board_app.LOCKOUT + timedelta(seconds=1)
+        with patch.object(board_app, 'now', return_value=later):
+            self.assertEqual(client.post('/login', data={'token': VIEW}).status_code, 302)
+
+    def test_wrong_bearer_codes_count_toward_the_lockout(self):
+        for _ in range(5):
+            self.client.get('/api/locations/1/orders', headers={'Authorization': 'Bearer guess'})
+        self.assertEqual(self.client.post('/login', data={'token': VIEW}).status_code, 429)
+
 
     # --- 26 Nov 2026: the pass tablet ---
     def pass_login(self, token=RELEASE):

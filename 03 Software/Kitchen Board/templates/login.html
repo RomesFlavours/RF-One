@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% block content %}<main class="login"><h1>RF-One Kitchen Board</h1>
-<form method="post"><label>{{ 'Codice di accesso' if it else 'Access token' }}
+<form method="post"><label>{{ 'Codice di accesso' if it else 'Access code' }}
 <input name="token" type="password" required autocomplete="current-password" maxlength="256"></label>
 <button>{{ 'Accedi' if it else 'Sign in' }}</button></form>
-{% if error %}<p role="alert">{{ 'Codice non valido.' if it else 'Invalid access token.' }}</p>{% endif %}</main>{% endblock %}
+{% if locked %}<p role="alert">{{ 'Troppi tentativi errati. Riprova fra 15 minuti.' if it else 'Too many wrong codes. Try again in 15 minutes.' }}</p>{% elif error %}<p role="alert">{{ 'Codice non valido.' if it else 'Invalid access code.' }}</p>{% endif %}</main>{% endblock %}
