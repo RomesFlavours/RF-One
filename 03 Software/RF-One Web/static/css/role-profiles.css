@@ -48,3 +48,12 @@
 .person-authorizations-button{display:inline-block;background:#55652f;color:#fff;text-decoration:none;padding:.75rem 1.1rem;border-radius:8px}.person-authorizations-button[hidden]{display:none}#person-authorizations-help{font-size:.85rem;margin:.65rem 0 0}
 
 .person-contact-fields{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1.5rem}.person-extra>button{margin-right:.6rem}#person-reset-password[hidden]{display:none}@media(max-width:700px){.person-contact-fields{grid-template-columns:1fr}}
+/* REGISTRY_ROLE_AREA_001: Roles & Areas table and the Manage roles / Manage areas dialogs */
+.role-area-company{margin:.25rem 0 .75rem}.role-area-company select{width:auto;min-width:14rem}
+#role-area-table select{width:100%;max-width:22rem;margin:0}.role-area-flag{display:inline-block;margin-top:.3rem;font-size:.85rem;color:#a13e35}
+.manager-create{display:flex;flex-wrap:wrap;gap:.75rem;align-items:flex-end;margin:.5rem 0}
+.manager-create label{display:flex;flex-direction:column;gap:.3rem;flex:1 1 16rem}
+.manager-rename{display:flex;gap:.6rem;align-items:center;margin:0}
+.manager-create input,.manager-rename input{font:inherit;color:#303a25;background:#fff;border:1px solid #cbd6b3;border-radius:9px;padding:.55rem .8rem;min-height:40px;box-sizing:border-box;width:100%;margin:0}
+.manager-create input:focus,.manager-rename input:focus{outline:2px solid #869959;outline-offset:2px}
+.person-role-area output{font-weight:600;color:#3e492f}
