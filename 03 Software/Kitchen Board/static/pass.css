@@ -36,3 +36,13 @@
 .pass-undo{background:#fff;border:2px solid #845217;color:#845217}
 button:focus-visible{outline:3px solid #2f78b7;outline-offset:2px}
 @media(max-width:400px){.pass-grid{grid-template-columns:1fr}}
+
+/* Waiting for pickup: one row per plate group sent out, until the pass taps Picked up. */
+.pass-pickups{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:.5rem}
+.pass-pickups li{display:flex;align-items:center;justify-content:space-between;gap:.8rem;background:#fff;padding:.5rem .7rem;border-left:.4rem solid #3f7a2a}
+.pass-pickups li.late{border-left-color:#c98a00;background:#fff8e6}
+.pass-pickups .who{display:flex;flex-direction:column;gap:.15rem}
+.pass-pickups .who strong{font-size:1.15rem}
+.pass-pickups .state{font-size:.95rem;color:#36451b}
+.pass-pickups li.late .state{color:#5c3b00;font-weight:bold}
+.pass-picked{min-height:3rem;padding:.5rem 1.1rem;font:inherit;font-weight:bold;border-radius:6px;cursor:pointer;background:#3f7a2a;border:2px solid #3f7a2a;color:#fff}

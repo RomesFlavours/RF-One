@@ -16,6 +16,7 @@ from rfone_data_store import models as m
 from store import Board, Ticket, now, pending, release, undo_release, UNDO_MINUTES
 from kitchen_filter import categories_by_line, kitchen_payload, timing_by_line
 from display_settings import read_settings, save_settings, validated, SettingsError, SettingsConflict
+import pickup as pickups
 
 
 # The screen and pass codes are typed by people, so they may be short; the session
@@ -27,13 +28,16 @@ LOCKOUT = timedelta(minutes=15)
 SIGNED_IN_FOR = timedelta(days=365)
 
 
-def create_app(session_factory, *, secret, view_token, release_token, local=False, language=None):
+def create_app(session_factory, *, secret, view_token, release_token, local=False, language=None,
+               call_link=None, link_token=None):
     if len(secret or '') < MIN_SECRET_LENGTH:
         raise ValueError(f'The Kitchen Board session secret must contain at least {MIN_SECRET_LENGTH} characters')
     if any(len(value or '') < MIN_CODE_LENGTH for value in (view_token, release_token)):
         raise ValueError(f'The screen and pass codes must each contain at least {MIN_CODE_LENGTH} characters')
     if len({secret, view_token, release_token}) != 3:
         raise ValueError('Use three distinct Kitchen Board secrets')
+    if link_token is not None and (len(link_token) < MIN_SECRET_LENGTH or link_token in (secret, view_token, release_token)):
+        raise ValueError(f'The Kitchen Call link key must be its own key of at least {MIN_SECRET_LENGTH} characters')
     app = Flask(__name__)
     app.secret_key = secret
     # A screen or tablet signs in once and stays signed in across browser restarts.
@@ -66,6 +70,8 @@ def create_app(session_factory, *, secret, view_token, release_token, local=Fals
     def record_success():
         failures.pop(client_address(), None)
     locale = language or ('it' if local else 'en')
+    # Kitchen Call: the servers' phones. Without it the pass still sees and closes every pickup.
+    link = call_link or pickups.NoPhones()
     if locale not in ('en','it'):
         raise ValueError('Supported interface languages: en, it')
     component = (Path(__file__).parent / 'templates' / '_how_works.html').read_text(encoding='utf-8')
@@ -218,11 +224,15 @@ def create_app(session_factory, *, secret, view_token, release_token, local=Fals
         with session_factory() as db:
             configured(db, location_id)
             try:
-                return jsonify(release(db, location_id, order_id, body['released_by'].strip(), line_ids))
+                result = release(db, location_id, order_id, body['released_by'].strip(), line_ids)
             except LookupError:
                 abort(404)
             except ValueError:
                 return jsonify(error='Those dishes are not open on this ticket.'), 409
+            if not result.get('already_released'):
+                # What just went out becomes one pickup: the server's phone is called now.
+                pickups.start(db, location_id, result.get('part_id') or order_id, link)
+            return jsonify(result)
 
     @app.post('/api/locations/<int:location_id>/orders/<order_id>/undo-release')
     @allowed(write=True)
@@ -232,8 +242,11 @@ def create_app(session_factory, *, secret, view_token, release_token, local=Fals
             abort(400)
         with session_factory() as db:
             configured(db, location_id)
+            refs = pickups.open_refs(db, location_id, order_id)
             try:
-                return jsonify(undo_release(db, location_id, order_id, body['undone_by'].strip()))
+                result = undo_release(db, location_id, order_id, body['undone_by'].strip())
+                pickups.mark_undone(db, location_id, order_id, refs, link)
+                return jsonify(result)
             except LookupError:
                 abort(404)
             except PermissionError:
@@ -305,6 +318,40 @@ def create_app(session_factory, *, secret, view_token, release_token, local=Fals
                 .order_by(Ticket.released_at.desc(), Ticket.order_id).limit(30)))
             categories = categories_by_line(db, location_id, source_ids(tickets))
             return jsonify(released=[serialize(t, location, categories) for t in tickets])
+
+    @app.get('/api/locations/<int:location_id>/pickups')
+    @allowed(write=True, configuration=True)
+    def open_pickups(location_id):
+        # Asked by the pass tablet every two seconds; this is also when the timers run.
+        with session_factory() as db:
+            configured(db, location_id)
+            return jsonify(pickups=pickups.tick(db, location_id, link), phones=link.connected,
+                           call_all_after=int(pickups.CALL_ALL_AFTER.total_seconds()),
+                           manager_after=int(pickups.MANAGER_AFTER.total_seconds()),
+                           close_after=int(pickups.CLOSE_AFTER.total_seconds()))
+
+    @app.post('/api/locations/<int:location_id>/pickups/<ticket_id>/picked-up')
+    @allowed(write=True)
+    def pickup_done(location_id, ticket_id):
+        with session_factory() as db:
+            configured(db, location_id)
+            try:
+                return jsonify(pickup=pickups.picked_up(db, location_id, ticket_id, 'Pass', link))
+            except LookupError:
+                abort(404)
+
+    @app.get('/api/locations/<int:location_id>/staff')
+    def staff(location_id):
+        # For Kitchen Call's setup page only (machine key): the server names exactly as Clover
+        # puts them on orders, so a phone is matched to the right server.
+        if not link_token or not is_token(request.headers.get('X-Board-Token', ''), link_token):
+            abort(401)
+        with session_factory() as db:
+            configured(db, location_id)
+            rows = db.scalars(select(Ticket.payload).where(Ticket.location_id == location_id,
+                                                           Ticket.created_at >= now() - timedelta(days=60)))
+            names = sorted({p.get('server') for p in rows if p.get('server')}, key=str.lower)
+            return jsonify(names=names)
 
     @app.get('/archive/<int:location_id>')
     @allowed()

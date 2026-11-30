@@ -9,6 +9,10 @@
 <section aria-labelledby="open-heading"><h2 id="open-heading" class="pass-section">{{ 'Da uscire' if it else 'Waiting to go out' }} <span id="open-count"></span></h2>
 <div id="pass-tickets" class="pass-grid"></div>
 <p id="pass-empty" hidden>{{ 'Nessun ordine in attesa.' if it else 'No orders waiting.' }}</p></section>
+<section aria-labelledby="pickup-heading"><h2 id="pickup-heading" class="pass-section">{{ 'In attesa di ritiro' if it else 'Waiting for pickup' }} <span id="pickup-count"></span></h2>
+<p class="pass-hint">{{ 'Premi Ritirato quando i piatti lasciano il pass.' if it else 'Press Picked up when the plates leave the pass.' }}</p>
+<ul id="pass-pickups" class="pass-pickups"></ul>
+<p id="pickup-empty" hidden>{{ 'Niente in attesa di ritiro.' if it else 'Nothing waiting for pickup.' }}</p></section>
 <section aria-labelledby="recent-heading"><h2 id="recent-heading" class="pass-section">{{ 'Usciti di recente (annulla entro %d minuti)'|format(undo_minutes) if it else 'Recently sent out (undo within %d minutes)'|format(undo_minutes) }}</h2>
 <ul id="pass-recent" class="pass-recent"></ul></section>
 </main>{% endblock %}

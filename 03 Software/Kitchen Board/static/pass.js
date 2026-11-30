@@ -17,6 +17,7 @@ if (pass) {
   const csrf = pass.dataset.csrf;
   const grid = document.querySelector('#pass-tickets');
   const recent = document.querySelector('#pass-recent');
+  const pickupList = document.querySelector('#pass-pickups');
   const status = document.querySelector('#pass-status');
   const selected = new Map();  // order_id -> Set of line ids chosen on this tablet
   let busy = false, lastSignature = '';
@@ -139,6 +140,44 @@ if (pass) {
     return box;
   }
 
+  async function pickedUp(item) {
+    if (busy) return;
+    busy = true;
+    try {
+      await post(`/api/locations/${location_id}/pickups/${encodeURIComponent(item.ticket_id)}/picked-up`, {});
+      say(T(`${item.title}: picked up.`, `${item.title}: ritirato.`));
+    } catch (_) {
+      say(T('Not saved: connection problem. Try again.', 'Non salvato: problema di collegamento. Riprova.'), true);
+    } finally { busy = false; lastSignature = ''; refresh(); }
+  }
+
+  // What the pass needs to know about each pickup, in words.
+  function pickupState(item, phones) {
+    if (item.coming_by) return T(`${item.coming_by} is coming ✓`, `${item.coming_by} sta arrivando ✓`);
+    if (!phones) return T('Call the server: phones are not connected.', 'Chiama il cameriere: i telefoni non sono collegati.');
+    if (item.nobody_reached) return T('No phone answered the call. Call someone yourself.', 'Nessun telefono ha ricevuto la chiamata. Chiama qualcuno a voce.');
+    if (item.called_manager) return T('No pickup yet: manager alerted.', 'Non ancora ritirato: avvisato il manager.');
+    if (item.called_all) {
+      if (!item.server) return T('No server on the order: everyone called.', 'Nessun cameriere sull’ordine: chiamati tutti.');
+      if (!item.server_has_phone) return T(`${item.server} has no Kitchen Call phone: everyone called.`, `${item.server} non ha il telefono Kitchen Call: chiamati tutti.`);
+      return T(`${item.server} didn't answer: everyone called.`, `${item.server} non ha risposto: chiamati tutti.`);
+    }
+    return T(`Calling ${item.server}…`, `Chiamata a ${item.server}…`);
+  }
+
+  function pickupItem(item, phones, managerAfter) {
+    const row = el('li');
+    row.classList.toggle('late', item.waiting_seconds >= managerAfter);
+    const who = el('div', null, 'who');
+    const what = item.part ? T(`part ${item.part}`, `parte ${item.part}`) : T('whole order', 'ordine intero');
+    who.append(el('strong', `${item.title} · ${what} · ${item.dishes} ${T('dish(es)', 'piatto/i')}`));
+    who.append(el('span', `${Math.floor(item.waiting_seconds / 60)} min · ${pickupState(item, phones)}`, 'state'));
+    const button = el('button', T('Picked up', 'Ritirato'), 'pass-picked'); button.type = 'button';
+    button.addEventListener('click', () => pickedUp(item));
+    row.append(who, button);
+    return row;
+  }
+
   function recentItem(ticket) {
     const item = el('li');
     const what = ticket.part ? T(`part ${ticket.part}`, `parte ${ticket.part}`) : T('whole ticket', 'foglio intero');
@@ -151,13 +190,20 @@ if (pass) {
 
   async function refresh() {
     try {
-      const [orders, released] = await Promise.all([
+      const [orders, released, waiting] = await Promise.all([
         fetch(`/api/locations/${location_id}/orders`, {cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(8000)}),
         fetch(`/api/locations/${location_id}/released`, {cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(8000)}),
+        fetch(`/api/locations/${location_id}/pickups`, {cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(8000)}),
       ]);
-      if (orders.status === 401 || released.status === 401) { window.location.assign('/login?next=' + encodeURIComponent(window.location.pathname)); return; }
-      if (!orders.ok || !released.ok) throw new Error('unavailable');
-      const data = await orders.json(), past = await released.json();
+      if (orders.status === 401 || released.status === 401 || waiting.status === 401) { window.location.assign('/login?next=' + encodeURIComponent(window.location.pathname)); return; }
+      if (!orders.ok || !released.ok || !waiting.ok) throw new Error('unavailable');
+      const data = await orders.json(), past = await released.json(), pick = await waiting.json();
+      // The pickup list is small and changes every few seconds (timers, answers): always redrawn.
+      if (!busy) {
+        pickupList.replaceChildren(...pick.pickups.map(item => pickupItem(item, pick.phones, pick.manager_after)));
+        document.querySelector('#pickup-count').textContent = `(${pick.pickups.length})`;
+        document.querySelector('#pickup-empty').hidden = pick.pickups.length !== 0;
+      }
       // Redraw only when something changed, so a tap is never lost mid-redraw.
       const signature = JSON.stringify([data.orders, past.released.map(t => t.order_id), Math.floor(Date.now() / 30000)]);
       if (signature !== lastSignature && !busy) {

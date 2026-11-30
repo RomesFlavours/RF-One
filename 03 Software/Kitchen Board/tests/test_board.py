@@ -823,5 +823,156 @@ class ScreenColours(unittest.TestCase):
         self.assertIn("el('div', null, 'line void was')", board)
 
 
+class FakePhones:
+    """Kitchen Call stand-in: which names have a phone, who is a manager, who tapped Coming."""
+    connected = True
+
+    def __init__(self, phones=('Marco', 'Sara'), managers=('Gio',)):
+        self.phones, self.managers = list(phones), list(managers)
+        self.calls, self.cancelled, self.answers = [], [], {}
+
+    def call(self, location_id, ref, label, names=(), everyone=False, managers=False):
+        self.calls.append({'ref': ref, 'label': label, 'names': list(names), 'everyone': everyone, 'managers': managers})
+        if everyone:
+            return {'reached': self.phones + self.managers, 'missing': []}
+        if managers:
+            return {'reached': list(self.managers), 'missing': []}
+        return {'reached': [n for n in names if n in self.phones], 'missing': [n for n in names if n not in self.phones]}
+
+    def status(self, refs):
+        return {r: a for r, a in self.answers.items() if r in refs}
+
+    def cancel(self, refs):
+        self.cancelled.extend(refs)
+
+
+class PickupTest(unittest.TestCase):
+    """Shelbi, 30 Nov: Send out calls the server, Coming acknowledges, the pass taps Picked up; nothing stacks up."""
+    LINK = 'k' * 40
+
+    def setUp(self):
+        BoardTest.setUp(self)
+        self.phones = FakePhones()
+        self.app = create_app(self.factory, secret=SECRET, view_token=VIEW, release_token=RELEASE, local=True,
+                              call_link=self.phones, link_token=self.LINK)
+        self.client = self.app.test_client()
+        self.clover.orders[0]['employee'] = {'name': 'Marco'}
+        self.clock = now()
+
+    def tearDown(self):
+        BoardTest.tearDown(self)
+
+    def at(self, minutes):
+        from unittest.mock import patch
+        import pickup
+        return patch.object(pickup, 'now', return_value=self.clock + timedelta(minutes=minutes))
+
+    def send_out(self, **body):
+        BoardTest.sync(self)
+        with self.at(0):
+            return self.client.post('/api/locations/1/orders/order-1/release', headers=self.api,
+                                    json={'released_by': 'Pass', **body})
+
+    def waiting(self, minutes):
+        with self.at(minutes):
+            return self.client.get('/api/locations/1/pickups', headers=self.api).json
+
+    def test_send_out_calls_the_server_then_coming_then_picked_up(self):
+        self.send_out()
+        self.assertEqual(self.phones.calls[0]['names'], ['Marco'])
+        self.assertEqual(self.phones.calls[0]['label'], '#3 - OUTSIDE')
+        item = self.waiting(0.5)['pickups'][0]
+        self.assertEqual((item['ticket_id'], item['server'], item['coming_by']), ('order-1', 'Marco', None))
+        self.assertTrue(item['server_has_phone'])
+        self.phones.answers[self.phones.calls[0]['ref']] = {'by': 'Marco', 'at': (self.clock + timedelta(minutes=1)).isoformat()}
+        self.assertEqual(self.waiting(1)['pickups'][0]['coming_by'], 'Marco')
+        # Coming in time: nobody else is called at 2 minutes.
+        self.waiting(3)
+        self.assertEqual([c['everyone'] for c in self.phones.calls], [False])
+        with self.at(4):
+            self.assertEqual(self.client.post('/api/locations/1/pickups/order-1/picked-up', headers=self.api).status_code, 200)
+        self.assertEqual(self.waiting(4)['pickups'], [])
+        with self.factory() as db:
+            done = db.get(Ticket, (1, 'order-1')).payload['pickup']
+        self.assertEqual((done['closed'], done['closed_by'], done['coming_by']), ('picked up', 'Pass', 'Marco'))
+        self.assertIn(self.phones.calls[0]['ref'], self.phones.cancelled)
+
+    def test_server_without_phone_calls_everyone_at_once(self):
+        self.phones.phones = ['Sara']
+        self.send_out()
+        self.assertEqual([(c['names'], c['everyone']) for c in self.phones.calls], [(['Marco'], False), ([], True)])
+        item = self.waiting(0)['pickups'][0]
+        self.assertFalse(item['server_has_phone'])
+        self.assertTrue(item['called_all'])
+
+    def test_nothing_stacks_up(self):
+        self.send_out()
+        self.waiting(1.9)
+        self.assertEqual(len(self.phones.calls), 1)
+        self.assertTrue(self.waiting(2)['pickups'][0]['called_all'])
+        self.assertFalse(self.waiting(4.9)['pickups'][0]['called_manager'])
+        late = self.waiting(5)['pickups'][0]
+        self.assertTrue(late['called_manager'])
+        self.assertEqual(sum(1 for c in self.phones.calls if c['managers']), 1)
+        self.waiting(6)  # timers never repeat a call
+        self.assertEqual(len(self.phones.calls), 3)
+        self.assertEqual(self.waiting(15)['pickups'], [])
+        with self.factory() as db:
+            closed = db.get(Ticket, (1, 'order-1')).payload['pickup']
+        self.assertEqual((closed['closed'], closed['closed_by']), ('not confirmed', 'timer'))
+        self.assertEqual(sorted(set(self.phones.cancelled)), sorted(c['ref'] for c in self.phones.calls))
+
+    def test_first_coming_takes_it_and_stops_the_other_phones(self):
+        self.send_out()
+        self.waiting(2)  # everyone is called
+        everyone = self.phones.calls[1]['ref']
+        self.phones.answers[everyone] = {'by': 'Sara', 'at': (self.clock + timedelta(minutes=2.5)).isoformat()}
+        self.assertEqual(self.waiting(2.5)['pickups'][0]['coming_by'], 'Sara')
+        self.assertIn(self.phones.calls[0]['ref'], self.phones.cancelled)
+
+    def test_part_sent_out_is_its_own_pickup_and_undo_stops_the_call(self):
+        self.clover.lines.append({'id': 'line-2', 'name': 'Salad', 'printed': True})
+        self.send_out(line_ids=['line-1'])
+        item = self.waiting(0)['pickups'][0]
+        self.assertEqual((item['ticket_id'], item['part'], item['dishes']), ('order-1-part1', 1, 1))
+        with self.at(1):
+            undo = self.client.post('/api/locations/1/orders/order-1-part1/undo-release', headers=self.api,
+                                    json={'undone_by': 'Pass'})
+        self.assertEqual(undo.status_code, 200)
+        self.assertIn(self.phones.calls[0]['ref'], self.phones.cancelled)
+        self.assertEqual(self.waiting(1)['pickups'], [])
+
+    def test_retried_release_does_not_call_twice(self):
+        self.send_out()
+        with self.at(0):
+            self.client.post('/api/locations/1/orders/order-1/release', headers=self.api, json={'released_by': 'Pass'})
+        self.assertEqual(len(self.phones.calls), 1)
+
+    def test_staff_list_needs_the_link_key(self):
+        BoardTest.sync(self)
+        self.assertEqual(self.client.get('/api/locations/1/staff').status_code, 401)
+        self.assertEqual(self.client.get('/api/locations/1/staff', headers={'X-Board-Token': 'x' * 40}).status_code, 401)
+        self.assertEqual(self.client.get('/api/locations/1/staff', headers=self.api).status_code, 401)
+        ok = self.client.get('/api/locations/1/staff', headers={'X-Board-Token': self.LINK})
+        self.assertEqual(ok.json['names'], ['Marco'])
+
+    def test_without_phones_the_pass_still_sees_and_closes_pickups(self):
+        self.app = create_app(self.factory, secret=SECRET, view_token=VIEW, release_token=RELEASE, local=True)
+        self.client = self.app.test_client()
+        self.send_out()
+        data = self.waiting(0)
+        self.assertFalse(data['phones'])
+        self.assertEqual(data['pickups'][0]['ticket_id'], 'order-1')
+        with self.at(1):
+            self.client.post('/api/locations/1/pickups/order-1/picked-up', headers=self.api)
+        self.assertEqual(self.waiting(1)['pickups'], [])
+
+    def test_link_key_must_be_long_and_its_own(self):
+        with self.assertRaises(ValueError):
+            create_app(self.factory, secret=SECRET, view_token=VIEW, release_token=RELEASE, local=True, link_token='short')
+        with self.assertRaises(ValueError):
+            create_app(self.factory, secret=SECRET, view_token=VIEW, release_token=RELEASE, local=True, link_token=RELEASE)
+
+
 if __name__ == '__main__':
     unittest.main()
