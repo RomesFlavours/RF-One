@@ -1,7 +1,7 @@
 """allow the Mercury transactions export as a Bank import format
 
 Revision ID: m1e120261120
-Revises: w3c120261127
+Revises: r5a120261129
 Create Date: 2026-11-20
 
 BANK_MERCURY_CSV_001.
@@ -11,7 +11,7 @@ seven existing values stay exactly as they are and 'MERCURY' is added. No
 table or column is added, removed or changed, and no row is touched.
 
 `down_revision` is the revision the AWS database is stamped with on
-27 Nov 2026 (`w3c120261127`, the drink card beers, read from `alembic_version`).
+30 Nov 2026 (`r5a120261129`, Registry Roles & Areas, recorded in the AWS revision registry).
 Written 20 Nov after `e9a120261117`; moved to the current head so it goes in
 after every migration already on main. No other migration is edited.
 
@@ -26,7 +26,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "m1e120261120"
-down_revision: str | None = "w3c120261127"
+down_revision: str | None = "r5a120261129"
 branch_labels: str | None = None
 depends_on: str | None = None
 
