@@ -1,48 +1,65 @@
-/* Pass tablet: large tap targets, words first, colour only supports them. */
-.pass-page main{padding:.8rem}
+/* Pass tablet in RF-One's olive look (same as Display settings): white cards on light olive,
+   large tap targets, words first. Red, green and amber keep their kitchen meaning. */
+:root:has(body.pass-page){font-size:16px}
+body.pass-page{font-size:17px;min-height:100dvh;background:var(--olive-050);padding:0 1.5rem 2rem;color:var(--ink)}
+.pass-shell{max-width:1400px;margin:0 auto;padding:0}
+.pass-page .site-header{background:none;border-top:0;padding:1.2rem 0 .8rem;margin:0 0 .8rem}
+.pass-page .brand{display:flex;gap:.6rem;align-items:baseline;text-decoration:none;color:var(--olive-900)}
+.pass-page .brand-wordmark{font-size:1.4rem;font-weight:700}.pass-page .brand-suffix{font-size:1rem;color:var(--olive-700)}
+.pass-page a{color:var(--olive-700)}
+.pass-breadcrumb{font-size:.85rem;color:var(--muted);margin:0 0 .4rem}
+.pass-page main{padding:0}
+
 .pass-top{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
-.pass-top h1{font-size:1.3rem;margin:.2rem 0;flex:1}
-#pass-status{margin:0;min-height:1.3rem;color:#47604c}
-#pass-status.warning{background:#fff0ce;color:#704600;padding:.4rem .6rem}
-.pass-hint{color:#555;margin:.3rem 0 .8rem}
-.pass-section{font-size:1.05rem;margin:1rem 0 .5rem}
-.pass-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:.8rem;align-items:start}
-.pass-ticket{background:#fff;border-top:7px solid #26383c;padding:.7rem;display:flex;flex-direction:column;gap:.4rem}
-.pass-ticket.allergy{border-left:.4rem solid #b3261e}
+.pass-top h1{font-size:1.6rem;margin:.2rem 0;flex:1 1 16rem;color:var(--olive-900)}
+#pass-status{margin:0;min-height:1.3rem;color:var(--olive-700);font-size:.9rem}
+#pass-status.warning{background:#fff0ce;color:#704600;padding:.4rem .7rem;border-radius:6px;font-weight:600}
+.pass-hint{color:var(--muted);margin:.3rem 0 1rem}
+.pass-section{font-size:1.1rem;margin:1.6rem 0 .6rem;color:var(--olive-900)}
+.pass-section span{color:var(--muted);font-weight:600}
+#pass-empty,#pickup-empty{color:var(--muted);background:var(--paper);border:1px dashed var(--line);border-radius:var(--radius);padding:1rem 1.2rem;margin:0}
+
+/* Orders waiting to go out */
+.pass-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:1rem;align-items:start}
+.pass-ticket{background:var(--paper);border:1px solid var(--line);border-top:6px solid var(--olive-700);border-radius:var(--radius);box-shadow:var(--shadow-card);padding:1rem;display:flex;flex-direction:column;gap:.45rem}
+.pass-ticket.allergy{border-left:6px solid var(--bad)}
 .pass-ticket.deleted{border-top-color:#1d1d1d}
-.pass-ticket.deleted .pass-dish{text-decoration:line-through;text-decoration-color:#b3261e}
-.pass-ticket h3{margin:0;font-size:1.35rem;color:#2f78b7}
-.pass-flags{margin:0;font-size:.8rem;font-weight:bold;color:#5c3b00}
-.pass-ticket.deleted .pass-flags{background:#1d1d1d;color:#fff;padding:.2rem .3rem}
-.pass-meta{margin:0;color:#555;font-size:.9rem}
-.pass-lines{display:flex;flex-direction:column;gap:.35rem}
-.pass-line{display:flex;flex-direction:column;align-items:flex-start;text-align:left;width:100%;min-height:3rem;
-  padding:.5rem .6rem;background:#f4f6f7;border:2px solid #c5ced2;border-radius:6px;cursor:pointer;font:inherit;color:inherit}
-.pass-line[aria-pressed="true"]{background:#e3f0d8;border-color:#3f7a2a}
-.pass-line[aria-pressed="true"] .pass-dish::before{content:"✔ ";color:#3f7a2a}
-.pass-line small{color:#555;text-transform:uppercase;font-size:.75rem}
-.pass-dish{font-weight:bold}
-.pass-note{font-weight:bold;font-size:.9rem}
-.pass-mod{font-size:.9rem}
-.pass-allergy{color:#b3261e;font-weight:bold;font-size:.9rem}
-.pass-removed{margin:0;padding:.3rem .6rem;color:#7a2d24;text-decoration:line-through;text-decoration-color:#b3261e}
-.pass-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.3rem}
-.pass-actions button,.pass-undo{min-height:3rem;padding:.5rem .9rem;font:inherit;font-weight:bold;border-radius:6px;cursor:pointer}
-.pass-some{flex:1;background:#fff;border:2px solid #3f7a2a;color:#2d5a1e}
-.pass-some:disabled{border-color:#c5ced2;color:#777;cursor:default}
-.pass-all{flex:1;background:#26383c;border:2px solid #26383c;color:#fff}
-.pass-recent{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:.4rem}
-.pass-recent li{display:flex;align-items:center;justify-content:space-between;gap:.8rem;background:#fff;padding:.4rem .6rem}
-.pass-undo{background:#fff;border:2px solid #845217;color:#845217}
-button:focus-visible{outline:3px solid #2f78b7;outline-offset:2px}
-@media(max-width:400px){.pass-grid{grid-template-columns:1fr}}
+.pass-ticket.deleted .pass-dish{text-decoration:line-through;text-decoration-color:var(--bad)}
+.pass-ticket h3{margin:0;font-size:1.45rem;color:var(--olive-900)}
+.pass-flags{margin:0;font-size:.75rem;font-weight:700;letter-spacing:.06em;color:var(--olive-600)}
+.pass-ticket.deleted .pass-flags{background:#1d1d1d;color:#fff;padding:.3rem .45rem;border-radius:4px}
+.pass-meta{margin:0;color:var(--muted);font-size:.9rem}
+.pass-lines{display:flex;flex-direction:column;gap:.4rem;margin-top:.2rem}
+.pass-line{display:flex;flex-direction:column;align-items:flex-start;text-align:left;width:100%;min-height:3.2rem;
+  padding:.6rem .75rem;background:var(--olive-050);border:2px solid var(--olive-150);border-radius:8px;cursor:pointer;font:inherit;color:inherit}
+.pass-line:hover{border-color:var(--olive-300)}
+.pass-line[aria-pressed="true"]{background:#e2f1e7;border-color:var(--ok)}
+.pass-line[aria-pressed="true"] .pass-dish::before{content:"✔ ";color:var(--ok)}
+.pass-line small{color:var(--muted);text-transform:uppercase;font-size:.72rem;letter-spacing:.05em}
+.pass-dish{font-weight:700}
+.pass-note{font-weight:700;font-size:.92rem}
+.pass-mod{font-size:.9rem;color:var(--ink)}
+.pass-allergy{color:var(--bad);font-weight:700;font-size:.9rem}
+.pass-removed{margin:0;padding:.3rem .75rem;color:#7a2d24;text-decoration:line-through;text-decoration-color:var(--bad)}
+.pass-actions{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.4rem}
+.pass-actions button,.pass-undo,.pass-picked{min-height:3.2rem;padding:.55rem 1rem;font:inherit;font-weight:600;border-radius:8px;cursor:pointer}
+.pass-some{flex:1;background:var(--paper);border:2px solid var(--olive-700);color:var(--olive-700)}
+.pass-some:disabled{border-color:var(--olive-150);color:var(--muted);cursor:default}
+.pass-all{flex:1;background:var(--olive-700);border:2px solid var(--olive-700);color:#fff}
+.pass-ticket.deleted .pass-all{background:#1d1d1d;border-color:#1d1d1d}
 
 /* Waiting for pickup: one row per plate group sent out, until the pass taps Picked up. */
-.pass-pickups{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:.5rem}
-.pass-pickups li{display:flex;align-items:center;justify-content:space-between;gap:.8rem;background:#fff;padding:.5rem .7rem;border-left:.4rem solid #3f7a2a}
+.pass-pickups,.pass-recent{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:.5rem}
+.pass-pickups li,.pass-recent li{display:flex;align-items:center;justify-content:space-between;gap:.8rem;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-card);padding:.65rem .9rem}
+.pass-pickups li{border-left:6px solid var(--ok)}
 .pass-pickups li.late{border-left-color:#c98a00;background:#fff8e6}
 .pass-pickups .who{display:flex;flex-direction:column;gap:.15rem}
-.pass-pickups .who strong{font-size:1.15rem}
-.pass-pickups .state{font-size:.95rem;color:#36451b}
-.pass-pickups li.late .state{color:#5c3b00;font-weight:bold}
-.pass-picked{min-height:3rem;padding:.5rem 1.1rem;font:inherit;font-weight:bold;border-radius:6px;cursor:pointer;background:#3f7a2a;border:2px solid #3f7a2a;color:#fff}
+.pass-pickups .who strong{font-size:1.15rem;color:var(--olive-900)}
+.pass-pickups .state{font-size:.95rem;color:var(--olive-700)}
+.pass-pickups li.late .state{color:#704600;font-weight:700}
+.pass-picked{background:var(--ok);border:2px solid var(--ok);color:#fff}
+.pass-recent li{color:var(--muted)}
+.pass-undo{background:var(--paper);border:2px solid #845217;color:#845217}
+
+.pass-page button:focus-visible,.pass-page a:focus-visible{outline:3px solid var(--olive-500);outline-offset:2px}
+@media(max-width:600px){body.pass-page{padding:0 1rem 1.5rem}.pass-grid{grid-template-columns:1fr}.pass-pickups li,.pass-recent li{flex-wrap:wrap}}
