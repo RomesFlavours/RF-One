@@ -224,6 +224,15 @@ if (pass) {
   }
   // One polling loop; a release or undo only asks for an extra refresh.
   async function loop() { await refresh(); setTimeout(loop, 2000); }
+  // Keep the tablet's screen on while the pass page is open (Chrome drops the lock when the page is hidden).
+  let wake = null;
+  async function keepAwake() {
+    if (!('wakeLock' in navigator) || document.visibilityState !== 'visible' || wake) return;
+    try { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } catch (_) { wake = null; }
+  }
+  document.addEventListener('visibilitychange', keepAwake);
+  ['click', 'touchstart'].forEach(type => document.addEventListener(type, keepAwake, {passive: true}));
+  keepAwake();
   say(T('Connected · automatic updates', 'Collegato · aggiornamento automatico'));
   loop();
 }
