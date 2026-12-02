@@ -52,6 +52,7 @@ from rfone_data_store import rfone_recovery_service as recovery_service  # noqa:
 from rfone_data_store import rfone_web_session as shared_session  # noqa: E402
 from rfone_data_store.technical import account_email as ses_email  # noqa: E402
 from compensation_routes import register_compensation_routes  # noqa: E402
+from payments_routes import register_payments_routes  # noqa: E402
 from workweek_settings_routes import register_workweek_settings_routes  # noqa: E402
 from clover_download_settings_routes import register_clover_download_settings_routes  # noqa: E402
 from organizational_responsibility_routes import register_organizational_responsibility_routes  # noqa: E402
@@ -483,6 +484,13 @@ def selection_work_in_progress():
 # ---------------------------------------------------------------------------
 
 register_compensation_routes(
+    app, require_domain_access=require_domain_access, SessionFactory=SessionFactory,
+    load_current_account=load_current_account, require_csrf=require_csrf,
+)
+
+# Payments (PAYMENTS_MERCURY_001): pay registered employees from the central
+# Mercury account; every payment waits for approval in Mercury.
+register_payments_routes(
     app, require_domain_access=require_domain_access, SessionFactory=SessionFactory,
     load_current_account=load_current_account, require_csrf=require_csrf,
 )

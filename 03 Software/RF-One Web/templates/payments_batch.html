@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "_nav_macros.html" import breadcrumb %}
+{% block page_title %}Payments {{ batch.id }} · RF-One{% endblock %}
+{% block content %}
+{{ breadcrumb([('RF-One', url_for('home')), ('Payments', url_for('payments_home')), ('Batch ' ~ batch.id, None)]) }}
+<h1>Payments {{ batch.id }}</h1>
+<p class="muted">Period {{ batch.period_start.strftime('%m/%d/%Y') }} to {{ batch.period_end.strftime('%m/%d/%Y') }} · paid by {{ entities.get(batch.paying_legal_entity_id, '') }}{% if batch.note %} · {{ batch.note }}{% endif %}</p>
+{% if mercury_problem %}<div class="error">{{ mercury_problem }}</div>{% endif %}
+<div class="card">
+  <p>Total: <strong>{{ money(open_total) }}</strong>
+  {% if balance is not none %} · Mercury available balance: <strong>{{ '${:,.2f}'.format(balance) }}</strong>{% if sendable_total and balance * 100 < sendable_total %} <span class="badge warn">not enough for these payments</span>{% endif %}{% endif %}</p>
+  {% if sendable %}
+  <form method="post" action="{{ url_for('payments_send', batch_id=batch.id) }}" onsubmit="this.querySelector('button').disabled=true">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit">Send {{ sendable|length }} to Mercury for approval ({{ money(sendable_total) }})</button>
+  </form>
+  <p class="muted">Each payment then waits in Mercury until someone other than the person who connected RF-One approves it there.</p>
+  {% endif %}
+</div>
+<div class="card">
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th>Who</th><th>For</th><th>Amount</th><th>Description</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for l in lines %}
+      <tr>
+        <td>{{ employees[l.employee_id].display_name if l.employee_id in employees else l.employee_id }}</td>
+        <td>{{ entities.get(l.beneficiary_legal_entity_id, '') }}</td>
+        <td>{{ money(l.amount_minor) }}</td>
+        <td>{{ l.description }}</td>
+        <td><span class="badge {{ 'warn' if l.status in ('NEEDS_ATTENTION', 'FAILED') else '' }}">{{ {'DRAFT': 'Not sent', 'SUBMITTING': 'Sending', 'REQUESTED': 'Waiting for approval in Mercury', 'NEEDS_ATTENTION': 'Needs attention', 'FAILED': 'Refused by Mercury', 'CANCELLED': 'Cancelled'}[l.status] }}</span>
+          {% if l.message %}<br><small>{{ l.message }}</small>{% endif %}</td>
+        <td>{% if l.status in ('DRAFT', 'FAILED') %}
+          <form method="post" action="{{ url_for('payments_cancel_line', line_id=l.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Cancel</button></form>
+        {% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

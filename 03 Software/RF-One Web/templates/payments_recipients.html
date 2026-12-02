@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_nav_macros.html" import breadcrumb %}
+{% block page_title %}Payment recipients · RF-One{% endblock %}
+{% block content %}
+{{ breadcrumb([('RF-One', url_for('home')), ('Payments', url_for('payments_home')), ('Recipients', None)]) }}
+<h1>Recipients</h1>
+<p class="muted">Each person is saved once in Mercury, with their bank details, by someone signed in to Mercury. Here you link that Mercury recipient to the person in the Registry. RF-One never sees or stores bank details.</p>
+{% if mercury_problem %}<div class="error">{{ mercury_problem }}</div>{% endif %}
+<div class="card">
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th>Person</th><th>Company</th><th>Mercury recipient</th><th>Link to</th></tr></thead>
+    <tbody>
+    {% for p in payees %}
+      <tr>
+        <td>{{ p.name }}</td>
+        <td>{{ p.company }}</td>
+        <td>{% if p.link %}{{ recipient_names.get(p.link.provider_recipient_id, 'linked') }}{% else %}<span class="badge warn">not linked</span>{% endif %}</td>
+        <td>{% if recipients %}
+          <form method="post" action="{{ url_for('payments_link_recipient') }}" style="display:flex;gap:.4rem">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="employee_id" value="{{ p.employee_id }}">
+            <select name="recipient_id" aria-label="Mercury recipient for {{ p.name }}" required>
+              <option value="">-</option>
+              {% for r in recipients %}<option value="{{ r.id }}" {% if p.link and p.link.provider_recipient_id == r.id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+            </select>
+            <button type="submit">Link</button>
+          </form>
+        {% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="4" class="empty">Nobody has an open company membership in the Registry.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

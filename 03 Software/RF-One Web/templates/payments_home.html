@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_nav_macros.html" import breadcrumb %}
+{% block page_title %}Payments · RF-One{% endblock %}
+{% block content %}
+{{ breadcrumb([('RF-One', url_for('home')), ('Payments', None)]) }}
+<h1>Payments</h1>
+<p class="muted">Pay registered employees from the central Mercury account. RF-One prepares each payment; nothing leaves the account until it is approved in Mercury.</p>
+<p>
+  <a class="button" href="{{ url_for('payments_new') }}">New payments</a>
+  <a href="{{ url_for('payments_recipients') }}">Recipients</a>
+  {% if is_admin %} · <a href="{{ url_for('payments_settings') }}">Settings</a>{% endif %}
+</p>
+{% if not source %}<div class="error">No Mercury account is set up for payments yet.{% if is_admin %} Open Settings.{% endif %}</div>
+{% else %}<p class="muted">Paying from: {{ source.label or source.provider_account_id }} · maximum per payment {{ money(source.max_line_amount_minor) }}</p>{% endif %}
+<div class="card">
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th>#</th><th>Period</th><th>Payments</th><th>Total</th><th>Status</th><th>Created</th></tr></thead>
+    <tbody>
+    {% for b in batches %}{% set t = totals.get(b.id, {'total': 0, 'count': 0, 'statuses': {}}) %}
+      <tr>
+        <td><a href="{{ url_for('payments_batch', batch_id=b.id) }}">{{ b.id }}</a></td>
+        <td>{{ b.period_start.strftime('%m/%d/%Y') }} to {{ b.period_end.strftime('%m/%d/%Y') }}</td>
+        <td>{{ t.count }}</td>
+        <td>{{ money(t.total) }}</td>
+        <td>{% for status, n in t.statuses.items() %}<span class="badge">{{ status.replace('_', ' ').title() }} {{ n }}</span> {% endfor %}</td>
+        <td>{{ b.created_at.strftime('%m/%d/%Y') if b.created_at else '' }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="empty">No payments yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

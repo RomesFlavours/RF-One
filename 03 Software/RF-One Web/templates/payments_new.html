@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_nav_macros.html" import breadcrumb %}
+{% block page_title %}New payments · RF-One{% endblock %}
+{% block content %}
+{{ breadcrumb([('RF-One', url_for('home')), ('Payments', url_for('payments_home')), ('New payments', None)]) }}
+<h1>New payments</h1>
+<p class="muted">One line per payment. Only people with an open membership in the Registry are listed, with the company the payment is for. Saving sends nothing: you check the lines first.</p>
+{% if source %}<p class="muted">Maximum per payment: {{ money(source.max_line_amount_minor) }}</p>{% endif %}
+<form method="post" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="client_token" value="{{ client_token }}">
+  <div class="field-row"><label for="period_start">Period from</label><input type="date" id="period_start" name="period_start" value="{{ form.get('period_start', '') }}" required></div>
+  <div class="field-row"><label for="period_end">to</label><input type="date" id="period_end" name="period_end" value="{{ form.get('period_end', '') }}" required></div>
+  <div class="field-row"><label for="note">Note (optional, stays in RF-One)</label><input id="note" name="note" maxlength="255" value="{{ form.get('note', '') }}"></div>
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th>Who · company</th><th>Amount ($)</th><th>Description (e.g. Tips, Training hours)</th></tr></thead>
+    <tbody>
+    {% for i in slots %}
+      <tr>
+        <td><select name="payee_{{ i }}" aria-label="Who, line {{ i + 1 }}">
+          <option value="">-</option>
+          {% for p in payees %}<option value="{{ p.key }}" {% if not p.link %}disabled{% endif %} {% if form.get('payee_' ~ i) == p.key %}selected{% endif %}>{{ p.name }} · {{ p.company }}{% if not p.link %} (no Mercury recipient){% endif %}</option>{% endfor %}
+        </select></td>
+        <td><input name="amount_{{ i }}" inputmode="decimal" aria-label="Amount, line {{ i + 1 }}" value="{{ form.get('amount_' ~ i, '') }}"></td>
+        <td><input name="description_{{ i }}" maxlength="120" aria-label="Description, line {{ i + 1 }}" value="{{ form.get('description_' ~ i, '') }}"></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <button type="submit">Save payments</button>
+</form>
+{% endblock %}

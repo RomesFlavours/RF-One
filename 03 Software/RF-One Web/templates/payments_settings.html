@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_nav_macros.html" import breadcrumb %}
+{% block page_title %}Payments settings · RF-One{% endblock %}
+{% block content %}
+{{ breadcrumb([('RF-One', url_for('home')), ('Payments', url_for('payments_home')), ('Settings', None)]) }}
+<h1>Payments settings</h1>
+<p class="muted">The one Mercury account payments leave from, the company that owns it, and the most one payment can be. Start with $1.00 for the first test.</p>
+{% if mercury_problem %}<div class="error">{{ mercury_problem }}</div>{% endif %}
+{% if source %}<p>Now: {{ source.label or source.provider_account_id }} · owned by {{ entity_names.get(source.paying_legal_entity_id, '') }} · maximum {{ money(source.max_line_amount_minor) }}</p>{% endif %}
+<form method="post" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="field-row"><label for="provider_account_id">Mercury account</label>
+    <select id="provider_account_id" name="provider_account_id" required>
+      <option value="">-</option>
+      {% for a in accounts %}<option value="{{ a.id }}" {% if source and source.provider_account_id == a.id %}selected{% endif %}>{{ a.name or a.kind or a.type }} ({{ a.status }})</option>{% endfor %}
+    </select></div>
+  <div class="field-row"><label for="paying_legal_entity_id">Owned by</label>
+    <select id="paying_legal_entity_id" name="paying_legal_entity_id" required>
+      <option value="">-</option>
+      {% for e in entities %}<option value="{{ e.id }}" {% if source and source.paying_legal_entity_id == e.id %}selected{% endif %}>{{ e.legal_name }}</option>{% endfor %}
+    </select></div>
+  <div class="field-row"><label for="label">Name shown in RF-One</label><input id="label" name="label" maxlength="120" value="{{ source.label if source and source.label else '' }}"></div>
+  <div class="field-row"><label for="max_amount">Maximum per payment ($)</label><input id="max_amount" name="max_amount" inputmode="decimal" required value="{{ '%.2f'|format(source.max_line_amount_minor / 100) if source else '1.00' }}"></div>
+  <button type="submit">Save</button>
+</form>
+{% endblock %}

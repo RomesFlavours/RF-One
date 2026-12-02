@@ -241,6 +241,19 @@ DOMAINS: tuple[DomainDefinition, ...] = (
         ),
     ),
     DomainDefinition(
+        code="PAYMENTS",
+        display_name="Payments",
+        description=(
+            "Pay registered employees (tips, training, opening, refunds) from the central Mercury "
+            "account. Each payment waits for approval in Mercury."
+        ),
+        future_path="/payments",
+        # PAYMENTS_MERCURY_001 (`payments_routes.py`), mounted here and gated by
+        # `require_domain_access("PAYMENTS")`. Settings (which Mercury account,
+        # the maximum per payment) also need an administrator.
+        link="/payments",
+    ),
+    DomainDefinition(
         code="DEV_JOURNAL",
         display_name="Development Journal",
         description="Document by hand every phase of a piece of work, from study to the AWS release.",

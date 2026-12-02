@@ -282,3 +282,75 @@ class MercuryClient:
             estimated_delivery_date=data.get("estimatedDeliveryDate"), failed_at=data.get("failedAt"),
             reason_for_failure=data.get("reasonForFailure"), account_id=data.get("accountId"), raw=data,
         )
+
+
+# ---------------------------------------------------------------------------
+# PAYMENTS_MERCURY_001 (2 Dec 2026): payments that wait for a person's
+# approval in Mercury. Additive only: nothing above changes, and the Tips
+# sandbox path keeps its own token and URL.
+#
+# Mercury's "request to send money" (POST account/{accountId}/request-send-money,
+# scope "Send Money with Approval") queues a payment that a Mercury user
+# approves in Mercury's own web app; the approver must be a different user
+# from the one who created the API token. RF-One never calls the direct
+# `account/{id}/transactions` endpoint from this path.
+# ---------------------------------------------------------------------------
+
+DEFAULT_PRODUCTION_BASE_URL = "https://api.mercury.com/api/v1/"
+PAYMENTS_TOKEN_ENV = "MERCURY_PAYMENTS_API_TOKEN"
+PAYMENTS_BASE_URL_ENV = "MERCURY_PAYMENTS_BASE_URL"
+
+
+class MercuryNotConfiguredError(MercuryConnectorError):
+    """No payments token is configured. Never falls back to another token."""
+
+
+@dataclass
+class MercurySendMoneyRequest:
+    request_id: str
+    account_id: str | None
+    recipient_id: str | None
+    amount: Decimal
+    status: str | None
+    raw: dict = field(default_factory=dict, repr=False)
+
+
+def payments_client(*, timeout_seconds: float = 20.0) -> "MercuryClient":
+    """The client for approval-queued payments. Reads only
+    MERCURY_PAYMENTS_API_TOKEN (and optionally MERCURY_PAYMENTS_BASE_URL);
+    raises MercuryNotConfiguredError when the token is missing."""
+    token = (os.environ.get(PAYMENTS_TOKEN_ENV) or "").strip()
+    if not token:
+        raise MercuryNotConfiguredError(
+            f"Mercury is not connected: {PAYMENTS_TOKEN_ENV} is not set.")
+    base_url = (os.environ.get(PAYMENTS_BASE_URL_ENV) or "").strip() or DEFAULT_PRODUCTION_BASE_URL
+    return MercuryClient(base_url=base_url, token=token, timeout_seconds=timeout_seconds)
+
+
+def _request_status(data: dict) -> str | None:
+    reviews = data.get("reviews") or []
+    statuses = [r.get("status") for r in reviews if isinstance(r, dict) and r.get("status")]
+    return data.get("status") or (statuses[-1] if statuses else "pendingApproval")
+
+
+def request_send_money(
+    client: "MercuryClient", *, account_id: str, recipient_id: str, amount: Decimal,
+    idempotency_key: str, note: str, external_memo: str | None = None, payment_method: str = "ach",
+) -> MercurySendMoneyRequest:
+    """Queues ONE payment for approval in Mercury. `idempotency_key` is
+    RF-One's own deterministic key; this function never makes one up."""
+    if amount <= 0:
+        raise MercuryValidationError("Amount must be positive.")
+    body: dict[str, Any] = {
+        "recipientId": recipient_id, "amount": float(amount), "paymentMethod": payment_method,
+        "idempotencyKey": idempotency_key, "note": note,
+        "purpose": {"simple": {"category": "employee"}},
+    }
+    if external_memo:
+        body["externalMemo"] = external_memo
+    data = client._post(f"account/{account_id}/request-send-money", json_body=body)
+    return MercurySendMoneyRequest(
+        request_id=str(data.get("requestId") or data.get("id") or ""),
+        account_id=data.get("accountId"), recipient_id=data.get("recipientId"),
+        amount=Decimal(str(abs(data.get("amount", 0) or 0))), status=_request_status(data), raw=data,
+    )
