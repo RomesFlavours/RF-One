@@ -7,6 +7,7 @@
 <p class="muted">Pay registered employees from the central Mercury account. RF-One prepares each payment; nothing leaves the account until it is approved in Mercury.</p>
 <p>
   <a class="button" href="{{ url_for('payments_new') }}">New payments</a>
+  <a href="{{ url_for('payments_from_tips') }}">From a Tips calculation</a> ·
   <a href="{{ url_for('payments_recipients') }}">Recipients</a>
   {% if is_admin %} · <a href="{{ url_for('payments_settings') }}">Settings</a>{% endif %}
 </p>

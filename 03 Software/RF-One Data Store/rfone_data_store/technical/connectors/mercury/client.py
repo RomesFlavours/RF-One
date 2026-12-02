@@ -336,6 +336,7 @@ def _request_status(data: dict) -> str | None:
 def request_send_money(
     client: "MercuryClient", *, account_id: str, recipient_id: str, amount: Decimal,
     idempotency_key: str, note: str, external_memo: str | None = None, payment_method: str = "ach",
+    is_employee: bool = True,
 ) -> MercurySendMoneyRequest:
     """Queues ONE payment for approval in Mercury. `idempotency_key` is
     RF-One's own deterministic key; this function never makes one up."""
@@ -344,8 +345,10 @@ def request_send_money(
     body: dict[str, Any] = {
         "recipientId": recipient_id, "amount": float(amount), "paymentMethod": payment_method,
         "idempotencyKey": idempotency_key, "note": note,
-        "purpose": {"simple": {"category": "employee"}},
     }
+    if is_employee:
+        # Mercury's documented purpose category for paying an employee.
+        body["purpose"] = {"simple": {"category": "employee"}}
     if external_memo:
         body["externalMemo"] = external_memo
     data = client._post(f"account/{account_id}/request-send-money", json_body=body)

@@ -122,9 +122,9 @@ def main() -> int:
         csrf = CSRF_RE.search(page).group(1)
         owner.post("/payments/recipients/link", data={"employee_id": jane_id, "recipient_id": "rcp-jane", "csrf_token": csrf})
         page = owner.get("/payments/new").data.decode()
-        check("the linked person can be chosen", f'value="{jane_id}:' in page and "(no Mercury recipient)" not in page)
+        check("the linked person can be chosen", f'value="E-{jane_id}-' in page and "(no Mercury recipient)" not in page)
         csrf, token = CSRF_RE.search(page).group(1), TOKEN_RE.search(page).group(1)
-        key = re.search(rf'value="({jane_id}:\d+)"', page).group(1)
+        key = re.search(rf'value="(E-{jane_id}-\d+)"', page).group(1)
         form = {"csrf_token": csrf, "client_token": token, "period_start": "2026-11-24", "period_end": "2026-11-30",
                 "payee_0": key, "amount_0": "1.00", "description_0": "Tips",
                 # The form never decides who is asking.
@@ -152,6 +152,10 @@ def main() -> int:
         response = owner.post("/payments/new", data={**form, "client_token": TOKEN_RE.search(over).group(1),
                                                     "amount_0": "2.00", "csrf_token": CSRF_RE.search(over).group(1)})
         check("over the maximum is refused with a message", response.status_code == 200 and b"over the maximum" in response.data)
+
+        check("Payments links to the Tips preparation page", b"/payments/from-tips" in owner.get("/payments").data)
+        check("the Tips preparation page opens", b"No final Tips calculation" in owner.get("/payments/from-tips").data)
+        check("Recipients shows the vendor section", b"Vendors" in owner.get("/payments/recipients").data)
 
         clerk_client = login(web_app.app.test_client(), "clerk", "ClerkPass123!")
         csrf = CSRF_RE.search(owner.get(f"/admin/accounts/{clerk_id}/access").data.decode()).group(1)

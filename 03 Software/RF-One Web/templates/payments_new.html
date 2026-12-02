@@ -4,7 +4,7 @@
 {% block content %}
 {{ breadcrumb([('RF-One', url_for('home')), ('Payments', url_for('payments_home')), ('New payments', None)]) }}
 <h1>New payments</h1>
-<p class="muted">One line per payment. Only people with an open membership in the Registry are listed, with the company the payment is for. Saving sends nothing: you check the lines first.</p>
+<p class="muted">One line per payment, to a person or a vendor. People come from the Registry with the company the payment is for; vendors with their restaurant's company. Saving sends nothing: you check the lines first. Tips already calculated in RF-One: <a href="{{ url_for('payments_from_tips') }}">prepare them from the Tips calculation</a>.</p>
 {% if source %}<p class="muted">Maximum per payment: {{ money(source.max_line_amount_minor) }}</p>{% endif %}
 <form method="post" class="card">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -20,7 +20,9 @@
       <tr>
         <td><select name="payee_{{ i }}" aria-label="Who, line {{ i + 1 }}">
           <option value="">-</option>
-          {% for p in payees %}<option value="{{ p.key }}" {% if not p.link %}disabled{% endif %} {% if form.get('payee_' ~ i) == p.key %}selected{% endif %}>{{ p.name }} · {{ p.company }}{% if not p.link %} (no Mercury recipient){% endif %}</option>{% endfor %}
+          {% for group, label in (('E', 'People'), ('S', 'Vendors')) %}<optgroup label="{{ label }}">
+          {% for p in payees if p.kind == group %}<option value="{{ p.key }}" {% if not p.link %}disabled{% endif %} {% if form.get('payee_' ~ i) == p.key %}selected{% endif %}>{{ p.name }} · {{ p.company }}{% if not p.link %} (no Mercury recipient){% endif %}</option>{% endfor %}
+          </optgroup>{% endfor %}
         </select></td>
         <td><input type="text" name="amount_{{ i }}" inputmode="decimal" aria-label="Amount, line {{ i + 1 }}" value="{{ form.get('amount_' ~ i, '') }}"></td>
         <td><input type="text" name="description_{{ i }}" maxlength="120" aria-label="Description, line {{ i + 1 }}" value="{{ form.get('description_' ~ i, '') }}"></td>

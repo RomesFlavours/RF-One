@@ -84,10 +84,17 @@ def seed(db):
     db.add_all([CompanyMembership(employee_id=jane.id, company_id=md.id),
                 CompanyMembership(employee_id=mark.id, company_id=wp.id),
                 CompanyMembership(employee_id=nolink.id, company_id=md.id)])
+    md_restaurant = m.Restaurant(name="Rome's Flavours - MD", legal_entity_id=md_entity.id)
+    db.add(md_restaurant)
+    db.flush()
+    sysco = m.Supplier(name="Sysco Orlando", restaurant_id=md_restaurant.id, status="ACTIVE")
+    old = m.Supplier(name="Closed Vendor", restaurant_id=md_restaurant.id, status="INACTIVE")
+    db.add_all([sysco, old])
+    db.flush()
     admin = account_service.create_account(db, username="owner", display_name="Owner", password="OwnerPass123!",
                                            status="ACTIVE", is_admin=True)
     db.flush()
-    return dict(gelati=gelati, wp=wp, md=md, jane=jane, mark=mark, nolink=nolink, outsider=outsider, admin=admin)
+    return dict(md_restaurant=md_restaurant, sysco=sysco, gelati=gelati, wp=wp, md=md, jane=jane, mark=mark, nolink=nolink, outsider=outsider, admin=admin)
 
 
 def main() -> int:
@@ -133,8 +140,8 @@ def main() -> int:
             db.commit()
 
             keys = {p.name: p.key for p in pay.payees(db)}
-            check("payees come from open Registry memberships",
-                  set(keys) == {"Jane Doe", "Mark Roe", "No Link"}, str(keys))
+            check("payees come from open Registry memberships and active suppliers",
+                  set(keys) == {"Jane Doe", "Mark Roe", "No Link", "Sysco Orlando"}, str(keys))
             period = dict(period_start=date(2026, 11, 24), period_end=date(2026, 11, 30))
 
             # Validation: cap, missing link, slash, all-or-nothing.
@@ -143,7 +150,7 @@ def main() -> int:
                 ("a person without a Mercury link is refused", pay.LineInput(keys["No Link"], "1", "Tips"), "not linked"),
                 ("a description with '/' is refused", pay.LineInput(keys["Jane Doe"], "1", "Tips/extra"), "without '/'"),
                 ("a bad amount is refused", pay.LineInput(keys["Jane Doe"], "abc", "Tips"), "not an amount"),
-                ("someone outside the Registry is refused", pay.LineInput(f"{s['outsider'].id}:{s['md'].id}", "1", "Tips"), "no open membership"),
+                ("someone outside the Registry is refused", pay.LineInput(f"E-{s['outsider'].id}-{s['md'].id}", "1", "Tips"), "open membership in the Registry"),
             ):
                 try:
                     pay.create_batch(db, actor_id=actor, client_token=f"bad-{label[:20]}",
@@ -262,6 +269,59 @@ def main() -> int:
             pay.send_batch(db, batch_id=batch6.id, actor_id=actor, client=fresh)
             db.refresh(line6)
             check("an interrupted send is retried once with its key", len(fresh.posts) == 1 and line6.status == "REQUESTED")
+
+
+            # Vendors: linked like employees, beneficiary from the supplier's restaurant.
+            pay.link_supplier_recipient(db, actor_id=actor, supplier_id=s["sysco"].id,
+                                        provider_recipient_id="rcp-sysco", known_recipient_ids=recipients | {"rcp-sysco"})
+            db.commit()
+            vkey = next(p.key for p in pay.payees(db) if p.name == "Sysco Orlando")
+            vb = pay.create_batch(db, actor_id=actor, client_token="tok-v", lines=[
+                pay.LineInput(vkey, "0.90", "Invoice 4512")], **period)
+            db.commit()
+            vline = pay.batch_lines(db, vb.id)[0]
+            check("a vendor line pays the supplier for its restaurant's company",
+                  vline.supplier_id == s["sysco"].id and vline.employee_id is None
+                  and vline.beneficiary_legal_entity_id == s["md"].legal_entity_id
+                  and vline.idempotency_key.startswith(f"RFONE-PAY-L{vline.id}-S"))
+            vfake = FakeMercury()
+            pay.send_batch(db, batch_id=vb.id, actor_id=actor, client=vfake)
+            db.refresh(vline)
+            check("a vendor payment is queued without the employee purpose",
+                  vline.status == "REQUESTED" and vfake.posts[0][1]["recipientId"] == "rcp-sysco"
+                  and "purpose" not in vfake.posts[0][1])
+            check("an inactive supplier is not offered", "Closed Vendor" not in {p.name for p in pay.payees(db)})
+
+            # From a FINAL Tips calculation: one line per positive payable, once per run.
+            from datetime import time as _time
+            run = m.TipDistributionCalculationRun(restaurant_id=s["md_restaurant"].id,
+                period_start=datetime(2026, 11, 24, 9, tzinfo=timezone.utc), period_end=datetime(2026, 12, 1, 9, tzinfo=timezone.utc),
+                status="COMPLETE", state=m.TIPS_RUN_STATE_FINAL, first_business_date=date(2026, 11, 24),
+                last_business_date=date(2026, 11, 30), timezone_name="America/New_York",
+                operating_day_cutoff_time=_time(4, 0), control_difference_minor=0, finalized_at=datetime.now(timezone.utc))
+            db.add(run)
+            db.flush()
+            for emp, payable in ((s["jane"], 60), (s["nolink"], 50), (s["mark"], 40), (s["outsider"], 0)):
+                db.add(m.TipEntitlement(calculation_run_id=run.id, restaurant_id=s["md_restaurant"].id, employee_id=emp.id,
+                                        gross_amount_minor=payable, outbound_amount_minor=0, inbound_amount_minor=0,
+                                        payable_amount_minor=payable))
+            db.commit()
+            check("a final Tips run is offered", run.id in {r.id for r in pay.tip_runs_ready(db)})
+            tb, skipped = pay.prepare_from_tip_run(db, actor_id=actor, client_token="tok-tips", run_id=run.id)
+            db.commit()
+            tlines = pay.batch_lines(db, tb.id)
+            check("Tips run gives one line for each payable, linked MD employee",
+                  [(l.employee_id, l.amount_minor, l.description) for l in tlines] == [(s["jane"].id, 60, "Tips")], str(skipped))
+            check("people left out are listed with the reason",
+                  any("No Link" in x and "not linked" in x for x in skipped) and any("Mark Roe" in x and "MD" in x for x in skipped), str(skipped))
+            check("the batch covers the run's business dates",
+                  (tb.period_start, tb.period_end) == (date(2026, 11, 24), date(2026, 11, 30)) and tb.source_tip_run_id == run.id)
+            check("a run already prepared is not offered again", run.id not in {r.id for r in pay.tip_runs_ready(db)})
+            try:
+                pay.prepare_from_tip_run(db, actor_id=actor, client_token="tok-tips-2", run_id=run.id)
+                check("a run cannot be prepared twice", False)
+            except pay.PaymentError:
+                check("a run cannot be prepared twice", True)
 
             # The payments client never falls back to another token.
             saved = os.environ.pop(mercury.PAYMENTS_TOKEN_ENV, None)

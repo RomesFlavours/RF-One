@@ -24,7 +24,7 @@
     <tbody>
     {% for l in lines %}
       <tr>
-        <td>{{ employees[l.employee_id].display_name if l.employee_id in employees else l.employee_id }}</td>
+        <td>{% if l.supplier_id %}{{ suppliers.get(l.supplier_id, l.supplier_id) }} <span class="badge">vendor</span>{% else %}{{ employees.get(l.employee_id) or l.employee_id }}{% endif %}</td>
         <td>{{ entities.get(l.beneficiary_legal_entity_id, '') }}</td>
         <td>{{ money(l.amount_minor) }}</td>
         <td>{{ l.description }}</td>

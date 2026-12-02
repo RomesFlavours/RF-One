@@ -97,6 +97,33 @@ def register_payments_routes(app, *, require_domain_access, SessionFactory, load
                                    client_token=form.get("client_token") or uuid.uuid4().hex, source=source,
                                    money=pay.money)
 
+    @app.route("/payments/from-tips", methods=["GET", "POST"])
+    @gate
+    def payments_from_tips():
+        with SessionFactory() as db:
+            account = _account(db)
+            if request.method == "POST":
+                require_csrf()
+                try:
+                    batch, skipped = pay.prepare_from_tip_run(db, actor_id=account.id,
+                        client_token=request.form.get("client_token", ""), run_id=int(request.form.get("run_id") or 0))
+                    db.commit()
+                    flash("Prepared from the Tips calculation. Check the lines, then send them to Mercury for approval.", "info")
+                    if skipped:
+                        flash("Left out: " + " ".join(skipped), "error")
+                    return redirect(url_for("payments_batch", batch_id=batch.id))
+                except (pay.PaymentError, ValueError) as exc:
+                    db.rollback()
+                    flash(str(exc), "error")
+            runs = pay.tip_runs_ready(db)
+            restaurants = {r.id: r.name for r in db.scalars(select(m.Restaurant))}
+            totals = dict(db.execute(select(m.TipEntitlement.calculation_run_id, func.sum(m.TipEntitlement.payable_amount_minor))
+                                     .where(m.TipEntitlement.calculation_run_id.in_([r.id for r in runs] or [0]),
+                                            m.TipEntitlement.payable_amount_minor > 0)
+                                     .group_by(m.TipEntitlement.calculation_run_id)).all())
+            return render_template("payments_from_tips.html", runs=runs, restaurants=restaurants, totals=totals,
+                                   client_token=uuid.uuid4().hex, money=pay.money)
+
     @app.route("/payments/<int:batch_id>")
     @gate
     def payments_batch(batch_id):
@@ -104,7 +131,8 @@ def register_payments_routes(app, *, require_domain_access, SessionFactory, load
             _account(db)
             batch = db.get(pay.PaymentRequestBatch, batch_id) or abort(404)
             lines = pay.batch_lines(db, batch_id)
-            employees = {e.id: e for e in db.scalars(select(m.Employee).where(m.Employee.id.in_([l.employee_id for l in lines] or [0])))}
+            employees = {e.id: e.display_name for e in db.scalars(select(m.Employee).where(m.Employee.id.in_([l.employee_id for l in lines if l.employee_id] or [0])))}
+            suppliers = {x.id: x.name for x in db.scalars(select(m.Supplier).where(m.Supplier.id.in_([l.supplier_id for l in lines if l.supplier_id] or [0])))}
             entities = _names(db, [batch.paying_legal_entity_id] + [l.beneficiary_legal_entity_id for l in lines])
             open_total = sum(l.amount_minor for l in lines if l.status not in ("CANCELLED", "FAILED"))
             sendable = [l for l in lines if l.status in pay.SENDABLE]
@@ -117,7 +145,7 @@ def register_payments_routes(app, *, require_domain_access, SessionFactory, load
                     balance = account_row.available_balance if account_row else None
                 except mercury.MercuryConnectorError as exc:
                     problem = f"Mercury balance not available: {exc}"
-            return render_template("payments_batch.html", batch=batch, lines=lines, employees=employees,
+            return render_template("payments_batch.html", batch=batch, lines=lines, employees=employees, suppliers=suppliers,
                                    entities=entities, open_total=open_total, sendable=sendable,
                                    sendable_total=sum(l.amount_minor for l in sendable), balance=balance,
                                    mercury_problem=problem, money=pay.money)
@@ -171,7 +199,8 @@ def register_payments_routes(app, *, require_domain_access, SessionFactory, load
                 except mercury.MercuryConnectorError as exc:
                     problem = f"Mercury recipients not available: {exc}"
             names = {r.id: r.name for r in recipients}
-            return render_template("payments_recipients.html", payees=pay.payees(db), recipients=recipients,
+            return render_template("payments_recipients.html", payees=pay.employee_payees(db),
+                                   supplier_payees=pay.supplier_payees(db), recipients=recipients,
                                    recipient_names=names, mercury_problem=problem)
 
     @app.route("/payments/recipients/link", methods=["POST"])
@@ -186,8 +215,12 @@ def register_payments_routes(app, *, require_domain_access, SessionFactory, load
                 return redirect(url_for("payments_recipients"))
             try:
                 known = {r.id for r in client.get_recipients()}
-                pay.link_recipient(db, actor_id=account.id, employee_id=int(request.form.get("employee_id", "0")),
-                                   provider_recipient_id=request.form.get("recipient_id", ""), known_recipient_ids=known)
+                if request.form.get("supplier_id"):
+                    pay.link_supplier_recipient(db, actor_id=account.id, supplier_id=int(request.form["supplier_id"]),
+                                                provider_recipient_id=request.form.get("recipient_id", ""), known_recipient_ids=known)
+                else:
+                    pay.link_recipient(db, actor_id=account.id, employee_id=int(request.form.get("employee_id", "0")),
+                                       provider_recipient_id=request.form.get("recipient_id", ""), known_recipient_ids=known)
                 db.commit()
                 flash("Linked.", "info")
             except (pay.PaymentError, ValueError, mercury.MercuryConnectorError) as exc:

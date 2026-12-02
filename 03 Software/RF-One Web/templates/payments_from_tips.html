@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_nav_macros.html" import breadcrumb %}
+{% block page_title %}Payments from Tips · RF-One{% endblock %}
+{% block content %}
+{{ breadcrumb([('RF-One', url_for('home')), ('Payments', url_for('payments_home')), ('From a Tips calculation', None)]) }}
+<h1>From a Tips calculation</h1>
+<p class="muted">Choose a final Tips calculation. RF-One makes one payment per person with a positive amount, for the business dates of that calculation. People not linked to Mercury, or not in that restaurant's company in the Registry, are left out and listed. A calculation can be prepared once.</p>
+<div class="card">
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th>Restaurant</th><th>Business dates</th><th>To pay</th><th></th></tr></thead>
+    <tbody>
+    {% for r in runs %}
+      <tr>
+        <td>{{ restaurants.get(r.restaurant_id, r.restaurant_id) }}</td>
+        <td>{{ r.first_business_date.strftime('%m/%d/%Y') if r.first_business_date else '' }} to {{ r.last_business_date.strftime('%m/%d/%Y') if r.last_business_date else '' }}</td>
+        <td>{{ money(totals.get(r.id, 0)) }}</td>
+        <td><form method="post" onsubmit="this.querySelector('button').disabled=true">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="client_token" value="{{ client_token }}-{{ r.id }}">
+          <input type="hidden" name="run_id" value="{{ r.id }}">
+          <button type="submit">Prepare payments</button>
+        </form></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="4" class="empty">No final Tips calculation is waiting to be paid.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}
