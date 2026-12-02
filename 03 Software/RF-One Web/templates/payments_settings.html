@@ -19,8 +19,8 @@
       <option value="">-</option>
       {% for e in entities %}<option value="{{ e.id }}" {% if source and source.paying_legal_entity_id == e.id %}selected{% endif %}>{{ e.legal_name }}</option>{% endfor %}
     </select></div>
-  <div class="field-row"><label for="label">Name shown in RF-One</label><input id="label" name="label" maxlength="120" value="{{ source.label if source and source.label else '' }}"></div>
-  <div class="field-row"><label for="max_amount">Maximum per payment ($)</label><input id="max_amount" name="max_amount" inputmode="decimal" required value="{{ '%.2f'|format(source.max_line_amount_minor / 100) if source else '1.00' }}"></div>
+  <div class="field-row"><label for="label">Name shown in RF-One</label><input type="text" id="label" name="label" maxlength="120" value="{{ source.label if source and source.label else '' }}"></div>
+  <div class="field-row"><label for="max_amount">Maximum per payment ($)</label><input type="text" id="max_amount" name="max_amount" inputmode="decimal" required value="{{ '%.2f'|format(source.max_line_amount_minor / 100) if source else '1.00' }}"></div>
   <button type="submit">Save</button>
 </form>
 {% endblock %}
