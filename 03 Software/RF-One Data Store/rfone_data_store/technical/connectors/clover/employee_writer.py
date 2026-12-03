@@ -19,8 +19,8 @@ Writing is OFF unless the installation enables it explicitly with RFONE_CLOVER_E
     sandbox     -> https://apisandbox.dev.clover.com, token CLOVER_SANDBOX_API_TOKEN__<MERCHANT_ID>;
                    the sandbox merchant may differ from the production one:
                    CLOVER_SANDBOX_MERCHANT_ID__<PRODUCTION_MERCHANT_ID> (optional)
-    production  -> https://api.clover.com, the merchant's own token (WP: CLOVER_API_TOKEN for
-                   CLOVER_MERCHANT_ID; MD: CLOVER_MD_API_TOKEN for CLOVER_MD_MERCHANT_ID)
+    production  -> https://api.clover.com, the merchant's own token: RFONE_CLOVER_TOKEN__<MERCHANT_ID>, else
+                   (WP) CLOVER_API_TOKEN for CLOVER_MERCHANT_ID, (MD) CLOVER_MD_API_TOKEN for CLOVER_MD_MERCHANT_ID
     simulated   -> a local Clover stand-in kept in a JSON file (RFONE_CLOVER_SIMULATOR_FILE), refused
                    unless RF-One runs on a local SQLite database. Used by tests and the local preview;
                    it never contacts Clover.
@@ -112,7 +112,15 @@ def _italian() -> bool:
     return os.environ.get("RFONE_UI_LANGUAGE") == "it"
 
 
+PRODUCTION_TOKEN_PREFIX = "RFONE_CLOVER_TOKEN__"
+
+
 def _production_token(merchant_id: str) -> str | None:
+    """The merchant's own token: RFONE_CLOVER_TOKEN__<MERCHANT_ID> (used by the hire flow only, so other code
+    that reads CLOVER_* variables is not affected), else the existing WP / MD pairs."""
+    own = os.environ.get(PRODUCTION_TOKEN_PREFIX + merchant_id.strip().upper(), "").strip()
+    if own:
+        return own
     pairs = (("CLOVER_MERCHANT_ID", "CLOVER_API_TOKEN"), ("CLOVER_MD_MERCHANT_ID", "CLOVER_MD_API_TOKEN"))
     for merchant_env, token_env in pairs:
         if os.environ.get(merchant_env, "").strip() == merchant_id:
