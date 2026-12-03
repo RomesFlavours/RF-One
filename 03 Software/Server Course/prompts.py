@@ -314,6 +314,23 @@ def _management_system(unit: dict, profile: dict, progress: dict):
     return _system(rules, sources, dynamic)
 
 
+# The second course (The Service at Rome's Flavours): its own master and the
+# same rules, without the main course's levels and its different service details.
+_SERVICE_MASTER = ("# THE COURSE: " + _course.EXTRA["title"] + f" ({_course.EXTRA['id']}, version {_course.EXTRA['version']})\n"
+                   "This is the course you teach, and the newest and highest source: where any other reference differs on a step"
+                   " of the service, this wins. Its section 2 is your instructions and each unit's section is what you teach.\n\n"
+                   + _course.EXTRA_MASTER) if _course.EXTRA else ""
+_SERVICE_RULES = (_TRAINING_RULES
+                  .replace("teaching the master course below, one unit per session, module by module. On screen the course has {n} units"
+                           " in four levels (A to D); each unit has", "teaching the course below, one unit per session, module by module."
+                           " On screen the course has {n} units, S1 to S8, in any order; each unit has a short photo lesson,")
+                  .replace("explain the path (units in order, short sessions,", "explain the path (a photo lesson, a short practice with you, a quick test,"))
+_SERVICE_RULES += """
+
+Keep it moving (this course): a plain description of what they'd do, with the essentials, shows the module just as well as the exact words. Ask for the exact sentence at most once per module. If something is still missing after two tries, give the missing part in one sentence, then ask them to use it with a different guest or table; when they use it, mark the module. Never ask the same thing a third time. Phrases in the units are models: their own warm, professional wording with the same meaning is fine, except 'Arrivederci' and 'No rush', which we say as written. Don't add reasons, steps or equipment that aren't in the unit."""
+assert _SERVICE_RULES.count("S1 to S8") == 1 and _SERVICE_RULES.count("a photo lesson, a short practice") == 1
+
+
 def training_system(module_id: str, profile: dict, progress: dict):
     unit = _course.UNIT_BY_ID[module_id]
     if _course.KIND == "management":
@@ -353,5 +370,10 @@ def training_system(module_id: str, profile: dict, progress: dict):
         + "\n\n" + focus
     )
     picked = dict(_TRAINING_SOURCES, dish_cards=_MD_CARDS) if where == "Mount Dora" else _TRAINING_SOURCES
+    if unit["track"] == "service":
+        wanted = unit.get("sources") or []
+        sources = "\n\n".join([_SERVICE_MASTER] + ([_MD_MENU] if "dish_cards" in wanted else [])
+                              + [picked[k] for k in dict.fromkeys(["answers"] + wanted)])
+        return _system(_SERVICE_RULES.replace("{n}", str(len(_course.EXTRA_UNITS))), sources, dynamic)
     sources = "\n\n".join([_MASTER, _MD_MENU] + [picked[k] for k in unit.get("sources") or [] if k in picked])
     return _system(_TRAINING_RULES.replace("{n}", str(len(_course.UNITS))), sources, dynamic)

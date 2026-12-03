@@ -356,4 +356,4 @@ GUIDES = {
 
 # Extra guides attached to a course card, besides the course's own guide.
 EXTRA = {"m2": ["menu"], "m8": ["menu"], "m9": ["menu"], "m10": ["wines"]}
-EXTRA_TITLES = {"menu": "Winter Park menu guide", "wines": "Our wine list", "safety": "Safety card"}
+EXTRA_TITLES = {"menu": "Winter Park menu guide", "wines": "Our wine list", "safety": "Safety card", "service-card": "Service pocket card"}

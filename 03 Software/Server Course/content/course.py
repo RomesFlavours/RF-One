@@ -30,28 +30,48 @@ PASS_MARK = int(COURSE.get("pass_mark", 4))
 KIND = COURSE.get("kind", "server")
 SESSION_MINUTES = int(COURSE.get("session_minutes", 20))
 
-UNITS: list[dict] = []
-for n, u in enumerate(COURSE["units"], 1):
-    draw = min(int(u.get("draw") or len(u["test"])), len(u["test"]))
-    # A test is a random draw from the unit's bank. A safety unit needs every
-    # answer right; the others need PASS_MARK of the draw.
-    unit = dict(u, number=n, level_title=LEVELS[u["level"]]["title"], draw=draw,
-                pass_mark=draw if u.get("safety_critical") else min(PASS_MARK, draw),
-                pills=[dict(m, module=u["id"]) for m in u["modules"]])
-    unit.pop("modules", None)
-    UNITS.append(unit)
-UNIT_BY_ID = {u["id"]: u for u in UNITS}
-PILLS = {p["id"]: p for u in UNITS for p in u["pills"]}
-QUESTIONS = {q["id"]: dict(q, unit=u["id"]) for u in UNITS for q in u["test"]}
+# A second course on the same page, with its own units and progress. It never
+# counts toward the main course's completion or the lead's sign-off: those
+# read UNITS only. The management course has none.
+EXTRA_FILE = os.environ.get("RFONE_TRAINER_EXTRA_COURSE", "rf-service-course-v1.json") if KIND == "server" else ""
+EXTRA = json.loads((DIR / EXTRA_FILE).read_text(encoding="utf-8")) if EXTRA_FILE else None
+EXTRA_MASTER = (DIR / EXTRA["master_text"]).read_text(encoding="utf-8") if EXTRA else ""
+if EXTRA:
+    LEVELS.update({lv["id"]: lv for lv in EXTRA["levels"]})
+
+
+def _units(source: dict, track: str) -> list[dict]:
+    out = []
+    mark = int(source.get("pass_mark", 4))
+    for n, u in enumerate(source["units"], 1):
+        draw = min(int(u.get("draw") or len(u["test"])), len(u["test"]))
+        # A test is a random draw from the unit's bank. A safety unit needs every
+        # answer right; the others need the pass mark of the draw.
+        unit = dict(u, number=n, track=track, level_title=LEVELS[u["level"]]["title"], draw=draw,
+                    pass_mark=draw if u.get("safety_critical") else min(mark, draw),
+                    pills=[dict(m, module=u["id"]) for m in u["modules"]])
+        unit.pop("modules", None)
+        out.append(unit)
+    return out
+
+
+UNITS = _units(COURSE, "main")
+EXTRA_UNITS = _units(EXTRA, "service") if EXTRA else []
+ALL_UNITS = UNITS + EXTRA_UNITS
+UNIT_BY_ID = {u["id"]: u for u in ALL_UNITS}
+PILLS = {p["id"]: p for u in ALL_UNITS for p in u["pills"]}
+QUESTIONS = {q["id"]: dict(q, unit=u["id"]) for u in ALL_UNITS for q in u["test"]}
+assert len(UNIT_BY_ID) == len(ALL_UNITS), "Two units share an id"
 
 
 def unit_text(uid: str) -> str:
     """The unit's own section of the master document (### A1. ... up to the next unit or chapter)."""
-    m = re.search(rf"^### {re.escape(uid)}\. .*?(?=^### |^## |\Z)", MASTER, flags=re.M | re.S)
+    text = EXTRA_MASTER if UNIT_BY_ID[uid]["track"] == "service" else MASTER
+    m = re.search(rf"^### {re.escape(uid)}\. .*?(?=^### |^## |\Z)", text, flags=re.M | re.S)
     return m.group(0).strip() if m else ""
 
 
-for _u in UNITS:
+for _u in ALL_UNITS:
     assert unit_text(_u["id"]), f"No section for unit {_u['id']} in {COURSE['master_text']}"
     for _p in _u["prerequisites"]:
         assert _p in UNIT_BY_ID, f"Unknown prerequisite {_p} in {_u['id']}"

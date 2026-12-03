@@ -254,7 +254,7 @@ def _courses_for_training() -> list[dict]:
     the test and the guides to download."""
     out = []
     where = _hire_location()
-    for u in course.UNITS:
+    for u in course.ALL_UNITS:
         # The management course has no guide: it would show the reference reasoning before they've reasoned.
         guides = [] if course.KIND == "management" else [{"title": f"Unit {u['id']} guide", "href": f"guides/{u['id']}.pdf"}]
         # The menu guide follows the hire's location (Mount Dora hires get the Mount Dora menu).
@@ -272,7 +272,7 @@ def _page(trainee: bool, **extra):
             hire = {"id": h["id"], "name": h["name"], "location": h["location"], "tester": bool(h.get("tester")),
                     "rf": rf_training.status(h)}
     return render_template("index.html", modules=_courses_for_training(), course=course.COURSE,
-                           levels=course.COURSE["levels"], selection=MODULES, idle_seconds=IDLE_SECONDS,
+                           levels=list(course.LEVELS.values()), extra_course=course.EXTRA, selection=MODULES, idle_seconds=IDLE_SECONDS,
                            trainee=trainee, hire=hire, kind=course.KIND, session_minutes=course.SESSION_MINUTES,
                            rt_msg=session.pop("rt_msg", None) if trainee else None, training_url=rf_training.TRAINING_URL,
                            **extra)
@@ -303,7 +303,7 @@ def guide_pdf(course_id):
         abort(404)
     _track(lambda rec: rec.__setitem__("guides", rec.get("guides", 0) + 1))
     title = re.sub(r"[^\w ]", "", course.UNIT_BY_ID[course_id]["title"])
-    return _pdf(pdfs.unit_guide(course_id), f"Rome's Flavours Server Course - Unit {course_id} - {title}.pdf")
+    return _pdf(pdfs.unit_guide(course_id), f"Rome's Flavours {pdfs.course_name(course_id)} - Unit {course_id} - {title}.pdf")
 
 
 @app.route("/guides/extra/<key>.pdf")
@@ -503,10 +503,10 @@ def api_test_post(uid):
 PRACTICAL = ("demonstrated", "repeat", "not_observed")
 
 
-def _hire_summary(h: dict) -> dict:
+def _unit_rows(h: dict, units_of: list) -> list[dict]:
     p = _progress(h)
     units = []
-    for u in course.UNITS:
+    for u in units_of:
         mods = sum(1 for x in u["pills"] if x["id"] in p["understood"])
         t = p["tests"].get(u["id"]) or {}
         checks = (h.get("practical") or {}).get(u["id"]) or {}
@@ -515,6 +515,13 @@ def _hire_summary(h: dict) -> dict:
                       "practical": [dict(x, **(checks.get(x["title"]) or {"status": "not_observed"}))
                                     for x in u.get("practical") or []],
                       "complete": mods == len(u["pills"]) and (bool(t.get("passed")) or not u["test"])})
+    return units
+
+
+def _hire_summary(h: dict) -> dict:
+    p = _progress(h)
+    # Completion and the lead's sign-off read the main course only.
+    units, service = _unit_rows(h, course.UNITS), _unit_rows(h, course.EXTRA_UNITS)
     checks = [c for u in units for c in u["practical"]]
     act = h.get("activity") or {}
     adj = sum(a.get("seconds", 0) for a in h.get("time_adjustments") or [])
@@ -526,7 +533,8 @@ def _hire_summary(h: dict) -> dict:
             "seconds": sum(p["time"].values()) + adj, "time_adjustments": h.get("time_adjustments") or [],
             "referrals": p["referrals"], "ready": h.get("ready"), "archived": h.get("archived", False),
             "reasoning": p.get("reasoning") or [], "work_notes": p.get("work_notes") or [],
-            "tester": bool(h.get("tester"))}
+            "tester": bool(h.get("tester")), "service_units": service,
+            "service_complete": sum(1 for u in service if u["complete"])}
 
 
 def _can_be_ready(s: dict) -> bool:
@@ -542,7 +550,7 @@ def hires_list():
             h["archived"] = row.get("archived", False)
             out.append(_hire_summary(h))
     out.sort(key=lambda x: x.get("created") or "", reverse=True)
-    return jsonify(hires=out, units=len(course.UNITS))
+    return jsonify(hires=out, units=len(course.UNITS), service_units=len(course.EXTRA_UNITS))
 
 
 @app.route("/api/hires", methods=["POST"])
@@ -577,7 +585,7 @@ def hires_update(hid):
                 return
             h.setdefault("practical", {}).setdefault(uid, {})[title] = {
                 "status": status, "note": note, "by": str(x.get("by") or "")[:40], "date": _now()}
-            if status != "demonstrated" and (h.get("ready") or {}).get("value"):
+            if u["track"] == "main" and status != "demonstrated" and (h.get("ready") or {}).get("value"):
                 h["ready"] = {"value": False, "by": "", "date": _now(), "note": "Cleared: a practical check changed."}
         if "tester" in data:
             # A team member testing the course: every unit is open, in any order.

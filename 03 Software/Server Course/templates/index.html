@@ -45,13 +45,15 @@
 
     {% if trainee and not mgmt %}
     {% if hire and hire.rf.state == 'joined' %}<p class="sc-back"><a href="{{ training_url }}/training">&larr; Back to your training</a></p>{% endif %}
+    <div id="tracks" class="tracks"></div>
     <section class="sc-hero">
       <div class="sc-hero-main">
         <img src="{{ url_for('static', filename='rf-one-logo.png') }}" alt="RF One" class="sc-logo" width="72" height="72">
         <div>
           <div class="tag">Rome's Flavours Academy</div>
-          <h1>{{ course.title }}</h1>
-          <p class="sc-lead">{{ modules|length }} short units in four levels, one after the other. In each unit you chat with the AI Trainer through a few short modules, then take a quick multiple-choice test. Every unit has a guide you can download, and some end with a practical check with your lead.</p>
+          <h1 id="sc-title" data-main="{{ course.title }}">{{ course.title }}</h1>
+          {% set main_lead = (course.units|length)|string ~ " short units in four levels, one after the other. In each unit you chat with the AI Trainer through a few short modules, then take a quick multiple-choice test. Every unit has a guide you can download, and some end with a practical check with your lead." %}
+          <p class="sc-lead" id="sc-lead" data-main="{{ main_lead }}">{{ course.units|length }} short units in four levels, one after the other. In each unit you chat with the AI Trainer through a few short modules, then take a quick multiple-choice test. Every unit has a guide you can download, and some end with a practical check with your lead.</p>
         </div>
       </div>
       <div class="sc-progress">
@@ -85,7 +87,7 @@
         <p id="overall" class="overall"></p>
         {% if trainee %}<p class="small">{% if hire %}Your progress is saved with your name, so you can continue on any phone with your own link.{% else %}Your progress is saved on this device.{% endif %} Your reasoning on each case is kept as training evidence, separate from your real work, and you can see it and correct it. What you describe about how the work runs is kept without your name, to improve the processes. Nothing about health, family or private life is kept. This is paid training time: the time counted here leaves out pauses longer than {{ (idle_seconds // 60) }} minutes, and breaks you take with Take a break.</p>{% endif %}
         {% else %}
-        <p class="sub">{{ modules|length }} units in four levels, in order. In each unit we work through a few short modules with the AI Trainer, then take a short multiple-choice test. Every unit has a guide to download. Some units also have practical checks we do in person with the lead.</p>
+        <p class="sub">{{ course.units|length }} units in four levels, in order. In each unit we work through a few short modules with the AI Trainer, then take a short multiple-choice test. Every unit has a guide to download. Some units also have practical checks we do in person with the lead.</p>
         <p id="overall" class="overall"></p>
         {% if trainee %}<p class="small">{% if hire %}Your progress is saved with your name, so you can continue on any phone with your own link.{% else %}Your progress is saved on this device.{% endif %} The Rome's Flavours team can see how far you've got, your test results and your training time, so they can help you. Training is paid working time: the time counted here leaves out pauses longer than {{ (idle_seconds // 60) }} minutes, and breaks you take with Take a break.</p>
         <p class="small" id="total-time"></p>
@@ -131,6 +133,7 @@
       <div id="tr-activity" class="small">Loading…</div>
     </div>
     {% endif %}
+    {% if not trainee %}<div id="tracks" class="tracks"></div>{% endif %}
     <div id="trainee-box"></div>
     <div id="course-grid" class="courses"></div>
   </section>
@@ -155,7 +158,7 @@
 
   <!-- CHAT (training), in the original Trainer layout -->
   <section id="v-chat" class="view chat-view" hidden>
-    <p class="crumb"><button data-go="home" type="button">{{ course.title|replace("The ", "") if trainee else "Home" }}</button> › <span id="chat-title"></span></p>
+    <p class="crumb"><button data-go="home" type="button" class="crumb-home">{{ course.title|replace("The ", "") if trainee else "Home" }}</button> › <span id="chat-title"></span></p>
     <div class="chat-grid">
       <aside class="rail">
         <section class="box" id="rail-course">
@@ -189,9 +192,21 @@
     </div>
   </section>
 
+  <!-- THE PHOTO LESSON (The Service at Rome's Flavours) -->
+  <section id="v-lesson" class="view" hidden>
+    <p class="crumb"><button data-go="home" type="button" class="crumb-home">Home</button> › <span id="lesson-crumb"></span></p>
+    <div class="test-wrap">
+      <div class="tag" id="lesson-unit"></div>
+      <h1 id="lesson-title"></h1>
+      <div class="test-progress"><span id="lesson-step" class="small"></span><span class="progress"><span id="lesson-bar"></span></span></div>
+      <div id="lesson-box" class="box lesson-box"></div>
+      <div id="lesson-nav" class="lesson-nav"></div>
+    </div>
+  </section>
+
   <!-- THE SHORT TEST AT THE END OF A COURSE -->
   <section id="v-test" class="view" hidden>
-    <p class="crumb"><button data-go="home" type="button">{{ course.title|replace("The ", "") if trainee else "Home" }}</button> › <span id="test-crumb"></span></p>
+    <p class="crumb"><button data-go="home" type="button" class="crumb-home">{{ course.title|replace("The ", "") if trainee else "Home" }}</button> › <span id="test-crumb"></span></p>
     <div class="test-wrap">
       <div class="tag">Unit test</div>
       <h1 id="test-title"></h1>
@@ -305,6 +320,7 @@
 </div>
 
 <script>window.RF_KIND = {{ kind|tojson }}; window.RF_SESSION_MIN = {{ session_minutes }}; window.RF_COURSE_TITLE = {{ course.title|replace("The ", "")|tojson }};</script>
+<script>window.RF_EXTRA = {{ ({"title": extra_course.title, "lead": extra_course.lead} if extra_course else none)|tojson }};</script>
 <script>window.RF_TRAINEE = {{ trainee|tojson }}; window.RF_HIRE = {{ hire|tojson }};</script>
 <script>window.RF_MODULES = {{ modules|tojson }}; window.RF_SELECTION = {{ selection|tojson }}; window.RF_LEVELS = {{ levels|tojson }}; window.RF_IDLE = {{ idle_seconds }}; window.RF_CRITERIA = {{ criteria|tojson }}; window.RF_STAGES = {{ stages|tojson }};</script>
 <script src="{{ url_for('static', filename='banners.js') }}"></script>

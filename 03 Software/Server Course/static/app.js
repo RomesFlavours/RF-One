@@ -24,7 +24,20 @@
   // no practical checks, and the reasoning is kept as evidence.
   const MGMT = window.RF_KIND === "management";
   const SESSION_MIN = window.RF_SESSION_MIN || 20;
-  const TITLE = window.RF_COURSE_TITLE || "Server Course";
+  const MAIN_TITLE = window.RF_COURSE_TITLE || "Server Course";
+  // Two courses can share this page: the main one, and The Service at Rome's
+  // Flavours (track "service"), each with its own units and progress.
+  const EXTRA = window.RF_EXTRA || null;
+  let track = "main";
+  if (EXTRA) {
+    let kept = null;
+    try { kept = localStorage.getItem("rfTrainer.course"); } catch (e) { /* ignore */ }
+    track = new URLSearchParams(location.search).get("course") || kept || (window.RF_TRAINEE ? "service" : "main");
+    if (track !== "main" && track !== "service") track = "main";
+  }
+  const titleOf = t => t === "service" ? EXTRA.title : MAIN_TITLE;
+  const inTrack = t => COURSES.filter(c => (c.track || "main") === t);
+  const title = () => titleOf(track);
   const unitLabel = id => MGMT ? (id === "W5" ? "After the four modules" : "Module " + id.slice(1)) : "Unit " + id;
   const partWord = MGMT ? "part" : "module";
   const MODS = {};
@@ -96,7 +109,8 @@
   const testPassed = c => !c.test_count || !!(S.progress.tests[c.id] || {}).passed;
   // A course is complete when every module is done and its test is passed.
   const courseDone = c => modulesDone(c) && testPassed(c);
-  const allDone = () => COURSES.every(courseDone);
+  const allDone = () => inTrack("main").every(courseDone);
+  const backText = () => track === "service" ? "Back to the course" : "Back to the " + MAIN_TITLE;
   const courseMinutes = c => c.pills.length * 5 + (c.test_count ? 2 : 0);
   // Units follow the course's order: a unit opens when its prerequisites are
   // complete. The hiring team can open any unit to try it.
@@ -127,6 +141,7 @@
     if (name === "candidates") renderCandidates();
     if (name === "home") renderHires();
     if (name !== "test") test = null;
+    if (name !== "lesson") endLesson();
     voice.stop();
   }
   document.addEventListener("click", e => {
@@ -458,7 +473,7 @@
     $("say").hidden = true;
     if ($("break-btn")) $("break-btn").hidden = true;
     const time = counted != null ? " This session: " + fmtMin(counted) + " counted. This " + (MGMT ? "module" : "unit") + " so far: " + fmtMin(S.progress.time[chat.course]) + ". The whole course: " + fmtMin(totalTime()) + "." : "";
-    $("log").append(el("div", { class: "msg note" }, el("p", {}, msg + time + " "), el("button", { class: "ghost", type: "button", "data-go": "home" }, "Back to the " + TITLE)));
+    $("log").append(el("div", { class: "msg note" }, el("p", {}, msg + time + " "), el("button", { class: "ghost", type: "button", "data-go": "home" }, backText())));
   }
 
   // ---------- the candidate's interview page ----------
@@ -535,11 +550,13 @@
   // ---------- home (hiring team) ----------
   async function renderHome() {
     const t = S.trainee;
-    const completed = COURSES.filter(courseDone).length;
-    $("overall").textContent = t ? [t.fullName || t.name, t.location, completed + " of " + COURSES.length + (MGMT ? " modules done" : " units complete"), totalTime() ? fmtMin(totalTime()) + " of training counted" : ""].filter(Boolean).join(" · ") : "";
-    if ($("overall-bar")) $("overall-bar").style.width = Math.round(100 * completed / Math.max(1, COURSES.length)) + "%";
+    const MINE = inTrack(track);
+    const completed = MINE.filter(courseDone).length;
+    renderTracks();
+    $("overall").textContent = t ? [t.fullName || t.name, t.location, completed + " of " + MINE.length + (MGMT ? " modules done" : " units complete"), totalTime() ? fmtMin(totalTime()) + " of training counted" : ""].filter(Boolean).join(" · ") : "";
+    if ($("overall-bar")) $("overall-bar").style.width = Math.round(100 * completed / Math.max(1, MINE.length)) + "%";
     if ($("total-time")) {
-      const all = COURSES.reduce((a, c) => a + courseMinutes(c), 0);
+      const all = MINE.reduce((a, c) => a + courseMinutes(c), 0);
       $("total-time").textContent = "The conversation part takes about " + fmtMin(all * 60) + " in all, in sessions of up to 20 minutes, plus the practical checks with your lead.";
     }
     if (!window.RF_TRAINEE) api("api/candidates").then(d => { $("cand-count").textContent = d.candidates.length ? "(" + d.candidates.length + ")" : ""; }).catch(() => {});
@@ -569,16 +586,17 @@
     const grid = $("course-grid");
     grid.replaceChildren();
     let level = null;
-    COURSES.forEach((c, i) => {
+    MINE.forEach((c, i) => {
       if (c.level !== level) {
         level = c.level;
         const lv = LEVELS.find(x => x.id === level) || { title: "" };
-        grid.append(el("div", { class: "level-h" }, el("span", { class: "tag" }, MGMT ? "Management" : "Level " + level), el("h2", { class: "h2" }, lv.title), lv.question ? el("p", { class: "small" }, lv.question) : ""));
+        grid.append(el("div", { class: "level-h" }, el("span", { class: "tag" }, MGMT ? "Management" : track === "service" ? EXTRA.title : "Level " + level), el("h2", { class: "h2" }, lv.title), lv.question ? el("p", { class: "small" }, lv.question) : ""));
       }
       const done = doneCount(c), total = c.pills.length, complete = courseDone(c), testReady = modulesDone(c) && !complete;
       const missing = missingFor(c), locked = !isOpen(c);
       const after = missing.length > 2 ? "the earlier units" : missing.join(" and ");
       const chipText = complete ? (MGMT ? "Done ✓" : "Complete ✓") : locked ? (MGMT ? "After " + missing.map(unitLabel).join(" and ") : "After " + (missing.length > 2 ? "earlier units" : after)) : testReady ? "Test ready" : c.safety_critical ? "Safety first" : plural(total, partWord);
+      const lesson = !!(c.lesson || []).length;
       const action = complete ? "Review" : locked ? "Opens after " + (MGMT ? missing.map(unitLabel).join(" and ") : after) : testReady ? "Take the test" : done ? "Continue" : (MGMT ? "Start" : "Start learning");
       const steps = total + (c.test_count ? 1 : 0), stepsDone = done + (c.test_count && testPassed(c) ? 1 : 0);
       const needTrainee = () => { if (!S.trainee) { $("tr-name").focus(); return true; } return false; };
@@ -589,14 +607,15 @@
           el("span", { class: "num" }, unitLabel(c.id)),
           el("h3", {}, c.title),
           el("span", { class: "small" }, c.subtitle),
-          el("span", { class: "meta" }, MGMT ? "" : el("span", {}, "◷ about " + courseMinutes(c) + " min"), el("span", {}, "▤ " + done + "/" + total + " " + partWord + "s"),
+          el("span", { class: "meta" }, MGMT ? "" : el("span", {}, "◷ about " + courseMinutes(c) + " min"), lesson ? el("span", {}, "▣ " + plural(c.lesson.length, "step card")) : "", el("span", {}, "▤ " + done + "/" + total + " " + partWord + "s"),
             c.test_count ? el("span", {}, testPassed(c) ? "✓ test" : "✎ test") : "",
             (c.practical || []).length ? el("span", { title: c.practical.map(x => x.title).join(", ") }, "✋ " + plural(c.practical.length, "practical check") + " with your lead") : ""),
           el("span", { class: "progress" }, el("span", { style: "width:" + Math.round(100 * stepsDone / steps) + "%" })),
           el("button", Object.assign({ type: "button", class: complete ? "ghost" : "", onclick: () => {
             if (locked || needTrainee()) return;
-            if (testReady) startTest(c.id); else startTraining(c.id);
+            if (testReady) startTest(c.id); else if (lesson && !done) startLesson(c.id); else startTraining(c.id);
           } }, locked ? { disabled: "" } : {}), action),
+          lesson && done ? el("button", { type: "button", class: "linkish", onclick: () => { if (!needTrainee()) startLesson(c.id); } }, "See the steps again") : "",
           complete && c.test_count ? el("button", { type: "button", class: "linkish", onclick: () => { if (!needTrainee()) startTest(c.id); } }, "Retake the test") : "",
           el("span", { class: "guides" }, ...guideLinks(c))));
       grid.append(card);
@@ -753,9 +772,9 @@
 
   // The Server Course has one path for everyone (Pino's master course): what
   // the interview showed lets the Trainer go faster, it doesn't skip units.
-  function planFor() { return COURSES; }
+  function planFor() { return inTrack("main"); }
   function renderPlan() {
-    $("rv-plan").replaceChildren(el("p", { class: "small" }, "The Server Course, in order: " + COURSES.length + " units, from " + COURSES[0].id + " to " + COURSES[COURSES.length - 1].id + ". Where the interview already showed something, the Trainer shortens the explanation and keeps the checks."));
+    $("rv-plan").replaceChildren(el("p", { class: "small" }, "The Server Course, in order: " + inTrack("main").length + " units, from " + COURSES[0].id + " to " + inTrack("main").slice(-1)[0].id + ". Where the interview already showed something, the Trainer shortens the explanation and keeps the checks."));
   }
 
   $("rv-delete").addEventListener("click", async () => {
@@ -775,6 +794,120 @@
       })
       .catch(err => { $("rv-msg").textContent = err.message; });
   });
+
+  // ---------- the course chooser ----------
+  function renderTracks() {
+    const box = $("tracks");
+    if (!box || !EXTRA) return;
+    box.replaceChildren(...["service", "main"].map(t => {
+      const list = inTrack(t), n = list.filter(courseDone).length;
+      return el("button", { type: "button", class: "track" + (t === track ? " on" : ""), "aria-pressed": t === track ? "true" : "false", onclick: () => {
+        track = t;
+        try { localStorage.setItem("rfTrainer.course", t); } catch (e) { /* ignore */ }
+        renderHome();
+      } }, el("b", {}, t === "service" ? EXTRA.title : "The " + MAIN_TITLE),
+        el("span", {}, t === "service" ? "Step by step, at the table" : "The full course, in four levels"),
+        el("span", {}, n + " of " + list.length + " units complete"));
+    }));
+    if ($("sc-title")) {
+      const svc = track === "service";
+      $("sc-title").textContent = svc ? EXTRA.title : $("sc-title").dataset.main;
+      $("sc-lead").textContent = svc ? EXTRA.lead : $("sc-lead").dataset.main;
+    }
+    document.querySelectorAll(".crumb-home").forEach(b => { if (window.RF_TRAINEE) b.textContent = title(); });
+  }
+
+  // ---------- the photo lesson: one step at a time, before the Trainer ----------
+  let lesson = null;
+  function lessonMark() {
+    if (!lesson) return;
+    const now = Date.now();
+    lesson.counted += Math.min((now - lesson.lastMark) / 1000, IDLE);
+    lesson.lastMark = now;
+  }
+  // Reading the steps is training time too: counted with the same idle rule.
+  function lessonFlush() {
+    if (!lesson) return;
+    lessonMark();
+    const sec = Math.round(lesson.counted);
+    if (sec < 1) return;
+    lesson.counted -= sec;
+    S.progress.time[lesson.c.id] = (S.progress.time[lesson.c.id] || 0) + sec;
+    save();
+    const body = JSON.stringify({ kind: "time", module_id: lesson.c.id, counted: sec, breaks: 0, final: false });
+    try {
+      if (!(navigator.sendBeacon && navigator.sendBeacon("/api/track", new Blob([body], { type: "application/json" }))))
+        fetch("/api/track", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => {});
+    } catch (e) { /* the time stays on this device */ }
+  }
+  function endLesson() { if (lesson) { lessonFlush(); lesson = null; } }
+  ["pointerdown", "keydown", "touchstart", "scroll"].forEach(ev => document.addEventListener(ev, lessonMark, { passive: true }));
+  window.addEventListener("pagehide", lessonFlush);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") lessonFlush(); else if (lesson) lesson.lastMark = Date.now(); });
+
+  function startLesson(courseId) {
+    const c = courseBy(courseId);
+    chat = null;
+    endLesson();
+    show("lesson");
+    $("lesson-crumb").textContent = unitLabel(c.id);
+    $("lesson-unit").textContent = unitLabel(c.id) + " · the steps";
+    $("lesson-title").textContent = c.title;
+    const steps = c.lesson.map(x => ({ kind: "card", x })).concat((c.quick || []).map(x => ({ kind: "quick", x })),
+      c.order ? [{ kind: "order", x: c.order }] : []);
+    lesson = { c, steps, i: 0, counted: 0, lastMark: Date.now() };
+    renderLesson();
+  }
+
+  function renderLesson() {
+    const L = lesson, s = L.steps[L.i], x = s.x, box = $("lesson-box"), last = L.i === L.steps.length - 1;
+    lessonMark();
+    voice.stop();
+    $("lesson-step").textContent = (L.i + 1) + " of " + L.steps.length;
+    $("lesson-bar").style.width = Math.round(100 * (L.i + 1) / L.steps.length) + "%";
+    box.className = "box lesson-box" + (x.house ? " house" : "") + (s.kind === "card" && x.photo ? " with-photo" : "");
+    const body = el("div", { class: "lesson-body" });
+    const kids = [];
+    if (s.kind === "card") {
+      if (x.photo) kids.push(el("figure", {}, el("img", { src: "static/service/" + x.photo + ".jpg", alt: x.caption }), el("figcaption", {}, x.caption)));
+      body.append(el("h2", { class: "q" }, x.title), el("p", {}, x.text));
+      if (x.say) body.append(el("p", { class: "say-this" }, el("span", { class: "tag" }, "Say"), "“" + x.say + "”"));
+      if (voice.ok) body.append(el("button", { type: "button", class: "listen-btn", onclick: () => voice.say(x.title + ". " + x.text + (x.say ? " " + x.say : "")) }, "▶ Listen"));
+    } else if (s.kind === "quick") {
+      const fb = el("div", { class: "feedback", "aria-live": "polite" });
+      const opts = el("div", { class: "options" }, ...shuffled(x.options).map(o => el("button", { type: "button", class: "option", onclick: ev => {
+        const right = o === x.options[0];
+        ev.currentTarget.classList.add(right ? "right" : "wrong");
+        if (right) opts.querySelectorAll("button").forEach(b => { b.disabled = true; }); else ev.currentTarget.disabled = true;
+        fb.replaceChildren(el("p", { class: right ? "good" : "bad" }, right ? "That's it." : "Not this one. Try another."), right ? el("p", {}, x.why) : "");
+      } }, o)));
+      body.append(el("span", { class: "tag" }, "What would you do?"), el("h2", { class: "q" }, x.q), opts, fb);
+    } else {
+      const fb = el("p", { class: "small", "aria-live": "polite" }, "Tap what comes first, then the next.");
+      const done = el("ol", { class: "ordered" });
+      const left = el("div", { class: "options" });
+      let at = 0;
+      shuffled(x.steps).forEach(t => left.append(el("button", { type: "button", class: "option", onclick: ev => {
+        if (t === x.steps[at]) {
+          at += 1; done.append(el("li", {}, t)); ev.currentTarget.remove();
+          left.querySelectorAll(".wrong").forEach(b => b.classList.remove("wrong"));
+          fb.textContent = at === x.steps.length ? "Done: that's the whole sequence." : "Yes. What's next?";
+          if (at === x.steps.length) fb.className = "good-line";
+        } else { ev.currentTarget.classList.add("wrong"); fb.textContent = "Not yet. Something comes before that."; }
+      } }, t)));
+      body.append(el("span", { class: "tag" }, "Try it"), el("h2", { class: "q" }, x.title), fb, done, left);
+    }
+    kids.push(body);
+    box.replaceChildren(...kids);
+    $("lesson-nav").replaceChildren(
+      L.i ? el("button", { type: "button", class: "ghost", onclick: () => { L.i -= 1; renderLesson(); } }, "Back") : el("span", {}),
+      last ? (testPassed(L.c) && modulesDone(L.c)
+          ? el("button", { type: "button", "data-go": "home" }, backText())
+          : el("button", { type: "button", onclick: () => { const id = L.c.id; if (modulesDone(L.c)) startTest(id); else startTraining(id); } }, modulesDone(L.c) ? "Take the test" : "Practice with the Trainer"))
+        : el("button", { type: "button", onclick: () => { L.i += 1; renderLesson(); } }, "Next"));
+    const at = box.getBoundingClientRect().top;
+    if (at < 0) window.scrollTo(0, 0);
+  }
 
   // ---------- training ----------
   function startTraining(courseId) {
@@ -802,13 +935,14 @@
 
   // ---------- celebration ----------
   function celebrate(c) {
-    const completed = COURSES.filter(courseDone).length;
+    const MINE = inTrack(c.track || "main");
+    const completed = MINE.filter(courseDone).length;
     const next = nextCourse();
     $("cel-title").textContent = c.title;
-    $("cel-text").textContent = MGMT ? "Thank you, " + S.trainee.name + ". " + unitLabel(c.id) + " is done, " + completed + "/" + COURSES.length + " overall." + (next ? " Next: " + unitLabel(next.id) + ", " + next.title + "." : " That's the whole course.") :
-      "Well done, " + S.trainee.name + ". You've completed unit " + c.id + ", and " + completed + "/" + COURSES.length + " units overall." +
+    $("cel-text").textContent = MGMT ? "Thank you, " + S.trainee.name + ". " + unitLabel(c.id) + " is done, " + completed + "/" + MINE.length + " overall." + (next ? " Next: " + unitLabel(next.id) + ", " + next.title + "." : " That's the whole course.") :
+      "Well done, " + S.trainee.name + ". You've completed unit " + c.id + ", and " + completed + "/" + MINE.length + " units overall." +
       ((c.practical || []).length ? " Your lead will do its practical checks with you in person." : "") +
-      (next ? " Next up: " + next.id + ", " + next.title + "." : " That's the whole conversation part of the Server Course. The practical checks and the decision about working tables alone are with your lead.");
+      (next ? " Next up: " + next.id + ", " + next.title + "." : " That's the whole conversation part of " + (c.track === "service" ? EXTRA.title : "the Server Course") + ". The practical checks and the decision about working tables alone are with your lead.");
     $("celebrate").hidden = false;
     confetti($("confetti"));
   }
@@ -822,7 +956,8 @@
   // confirmed path (Guest safety first), then any other incomplete one.
   function nextCourse() {
     const plan = (S.trainee && S.trainee.plan) || [];
-    return COURSES.find(x => plan.includes(x.id) && !courseDone(x) && isOpen(x)) || COURSES.find(x => !courseDone(x) && isOpen(x)) || COURSES.find(x => !courseDone(x)) || null;
+    const MINE = inTrack(track);
+    return MINE.find(x => plan.includes(x.id) && !courseDone(x) && isOpen(x)) || MINE.find(x => !courseDone(x) && isOpen(x)) || MINE.find(x => !courseDone(x)) || null;
   }
 
   // ---------- support documents ----------
@@ -861,7 +996,7 @@
     catch (err) {
       $("test-box").replaceChildren(el("p", {}, err.message), el("div", { class: "row" },
         err.data && err.data.needs_trainer ? el("button", { type: "button", onclick: () => startTraining(c.id) }, "Review with the Trainer") : "",
-        el("button", { type: "button", class: "ghost", "data-go": "home" }, "Back to the " + TITLE)));
+        el("button", { type: "button", class: "ghost", "data-go": "home" }, backText())));
       return;
     }
     test = { course: c, d, i: 0, answers: {}, counted: 0, lastMark: Date.now() };
@@ -922,10 +1057,10 @@
             (r.needs_trainer ? " Two tries in a row didn't pass, so the next step is a short session with the Trainer on this unit." : " Go over the points below, then try again: the questions change."))),
       review,
       el("div", { class: "row" },
-        r.passed ? el("button", { type: "button", "data-go": "home" }, "Back to the " + TITLE)
+        r.passed ? el("button", { type: "button", "data-go": "home" }, backText())
           : r.needs_trainer ? el("button", { type: "button", onclick: () => startTraining(c.id) }, "Review with the Trainer")
           : el("button", { type: "button", onclick: () => startTest(c.id) }, "Try again"),
-        r.passed ? "" : el("button", { type: "button", class: "ghost", "data-go": "home" }, "Back to the " + TITLE)),
+        r.passed ? "" : el("button", { type: "button", class: "ghost", "data-go": "home" }, backText())),
       el("p", { class: "guides" }, ...guideLinks(c)));
     if (r.passed && !wasComplete && courseDone(c)) setTimeout(() => celebrate(c), 700);
   }
@@ -946,6 +1081,7 @@
     out.replaceChildren(...rows.map(h => el("button", { type: "button", class: "review-item hire", onclick: () => renderHire(h.id) },
       el("span", { class: "who" }, el("b", {}, h.name), el("span", { class: "small" }, h.location + (h.last ? " · last active " + new Date(h.last).toLocaleDateString() : " · not started"))),
       el("span", { class: "small" }, h.units_complete + "/" + d.units + (MGMT ? " modules" : " units")),
+      d.service_units ? el("span", { class: "small" }, "Service " + h.service_complete + "/" + d.service_units) : "",
       MGMT ? el("span", { class: "small" }, plural((h.reasoning || []).length, "reasoning record")) : el("span", { class: "small" }, h.checks_done + "/" + h.checks_total + " practical" + (h.checks_repeat ? " · " + h.checks_repeat + " to repeat" : "")),
       el("span", { class: "small" }, fmtMin(h.seconds)),
       MGMT ? el("span", { class: "small" }, plural((h.work_notes || []).length, "process note")) : el("span", { class: "stage" + (h.ready && h.ready.value ? " ready" : "") }, h.ready && h.ready.value ? "Ready to work alone ✓" : "Not yet alone"))));
@@ -1001,7 +1137,7 @@
           } }, "Sign: ready to work alone") : "");
 
     // Units: modules, test, time, and the practical checks to mark.
-    $("hr-units").replaceChildren(...h.units.map(u => {
+    const unitBox = u => {
       const t = u.test || {};
       const testLine = t.tries ? "Test: " + (t.passed ? "passed" : "not passed yet") + ", last " + t.score + "/" + t.total + ", best " + (t.best || t.score) + ", " + t.tries + " tr" + (t.tries > 1 ? "ies" : "y") : "Test: not taken";
       const missed = !t.passed && (t.missed || []).length ? el("p", { class: "small" }, el("b", {}, "Missed last time: "), t.missed.join(" · ")) : "";
@@ -1021,7 +1157,10 @@
       return el("div", { class: "box rv" + (u.complete ? " done" : "") },
         el("div", { class: "rv-head" }, el("b", {}, unitLabel(u.id) + ": " + u.title), el("span", { class: "pillstatus " + (u.complete ? "s-EVIDENCED" : u.modules_done ? "s-PARTIAL" : "s-NOT_ASSESSED") }, u.complete ? "Complete" : u.modules_done + "/" + u.modules + " modules")),
         el("p", { class: "small" }, (MGMT ? "" : testLine) + (u.seconds ? (MGMT ? "" : " · ") + fmtMin(u.seconds) : "")), missed, ...checks);
-    }));
+    };
+    $("hr-units").replaceChildren(...h.units.map(unitBox),
+      ...((h.service_units || []).length ? [el("h2", { class: "h2" }, EXTRA ? EXTRA.title : "Service"),
+        el("p", { class: "small" }, "Its own course, beside the Server Course. It isn't part of the sign-off above."), ...h.service_units.map(unitBox)] : []));
 
     // Time: counted, with corrections.
     const mins = el("input", { type: "number", placeholder: "Minutes, + or -", "aria-label": "Minutes to add or remove", style: "max-width:9em" });
@@ -1083,12 +1222,12 @@
     const t = S.trainee;
     if (!t) { box.hidden = true; return; }
     box.hidden = false;
-    const completed = COURSES.filter(courseDone).length;
+    const completed = inTrack("main").filter(courseDone).length;
     if (!allDone()) {
       box.className = "cert-box pending";
       box.append(el("div", { class: "cert-icon", "aria-hidden": "true" }, "★"),
         el("div", {}, el("b", {}, "Rome's Flavours Academy certificate"),
-          el("p", { class: "small" }, "Complete every course and its short test to receive your certificate of completion. " + completed + " of " + COURSES.length + " done.")));
+          el("p", { class: "small" }, "Complete every course and its short test to receive your certificate of completion. " + completed + " of " + inTrack("main").length + " done.")));
       return;
     }
     const when = completionDate();
