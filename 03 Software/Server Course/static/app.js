@@ -473,7 +473,7 @@
     clearInterval(clockTimer);
     $("say").hidden = true;
     if ($("break-btn")) $("break-btn").hidden = true;
-    const time = counted != null ? " This session: " + fmtMin(counted) + " counted. This " + (MGMT ? "module" : "unit") + " so far: " + fmtMin(S.progress.time[chat.course]) + ". The whole course: " + fmtMin(totalTime()) + "." : "";
+    const time = counted != null ? " This session: " + fmtMin(counted) + " counted. This " + (MGMT ? "module" : "unit") + " so far: " + fmtMin(S.progress.time[chat.course]) + ". " + (EXTRA ? "All your training: " : "The whole course: ") + fmtMin(totalTime()) + "." : "";
     $("log").append(el("div", { class: "msg note" }, el("p", {}, msg + time + " "), el("button", { class: "ghost", type: "button", "data-go": "home" }, backText())));
   }
 
