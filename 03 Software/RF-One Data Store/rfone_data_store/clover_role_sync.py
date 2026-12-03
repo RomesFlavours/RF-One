@@ -1,0 +1,307 @@
+"""Registry -> Clover roles, one site at a time (HIRE_FLOW_001, Product Owner 2026-12-03).
+
+Registry is the official source of roles. For one site (one Clover merchant):
+
+1. Role names: every active role of the Registry catalog exists on Clover with the same name. A Clover role
+   that exists with a different name is renamed (the pairs in ROLE_ALIASES, from the 2026-12-03 diagnosis);
+   a missing one is created (Clover tier EMPLOYEE). Clover roles outside the catalog (Admin, Employee, ...) are
+   left as they are. "Trainee", used while a person is in Training, is aligned the same way. A Registry role
+   in ROLE_MAP uses the existing Clover role named there (General Manager -> Admin) and is never created.
+2. People (per person and per site, Product Owner 2026-12-03): for a card linked with certainty to one Clover
+   employee at the site, when Registry has one or more roles there, the Clover roles become that complete list
+   (plus Trainee while the card is a Trainee there), on the same Clover employee ID. When Registry has no role
+   there (no assignment, or no presence at the site) nothing is written: the person is reported as
+   "Role missing in Registry". A Trainee with no Registry role there keeps the Clover roles already active and
+   gets Trainee added.
+3. "Link to verify" only when the identity is uncertain, and nothing is created: a card with more than one
+   Clover employee at the site, a Clover employee linked to no card.
+
+`plan` reads only; `apply` writes. No other merchant is ever read or written for the site.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from sqlalchemy import select
+
+from . import models as m
+from . import access_profiles as profiles
+from . import employee_directory as directory
+from .technical.connectors.clover import employee_writer as clover
+from .technical.connectors.clover.employee_writer import same_name_key
+
+TRAINEE = "Trainee"
+# Clover roles that already exist with another name (2026-12-03 read of both merchants).
+ROLE_ALIASES = {"Cook": ("Line Cook",), "Dishwasher": ("Dishwashers",), "Team Leader": ("Team Leade",),
+                "Server Assistant": ("Server Help",)}
+# Registry roles carried by an existing Clover role of another name, never created or renamed on Clover
+# (Product Owner 2026-12-03): the role with that name in the merchant of the site is used.
+ROLE_MAP = {"General Manager": "Admin"}
+NEW_ROLE_TIER = "EMPLOYEE"          # least privilege; the tier of a role is changed only on Clover
+INACTIVE_LINK_STATES = ("CORRECTED", "MISSING_REVIEW")
+
+
+def _t(en, it):
+    import os
+    return it if os.environ.get("RFONE_UI_LANGUAGE") == "it" else en
+
+
+class RolesNotAligned(ValueError):
+    pass
+
+
+@dataclass
+class RoleAction:
+    kind: str                         # OK | RENAME | CREATE | AMBIGUOUS
+    name: str                         # the Registry name
+    role_id: str | None = None
+    clover_name: str | None = None    # the current Clover name (RENAME)
+    system_role: str | None = None    # the Clover tier read from Clover, sent back unchanged on a rename
+
+
+@dataclass
+class SiteReport:
+    site: str
+    merchant: str
+    roles: list[RoleAction] = field(default_factory=list)
+    people: list[dict] = field(default_factory=list)      # card, name, clover_id, before, after, state
+    to_verify: list[dict] = field(default_factory=list)   # name, reason
+    errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+
+def catalog_names(db):
+    return [r.name for r in db.scalars(select(m.RestaurantRole).where(m.RestaurantRole.active.is_not(False))
+                                       .order_by(m.RestaurantRole.name))]
+
+
+def plan_roles(clover_roles, names):
+    """What aligning `names` on this merchant needs, from its role list. Reads nothing itself."""
+    catalog_keys = {same_name_key(n) for n in names}
+    actions = []
+    for name in names:
+        if name in ROLE_MAP:
+            target = [r for r in clover_roles if same_name_key(r["name"]) == same_name_key(ROLE_MAP[name])]
+            actions.append(RoleAction("MAPPED", name, target[0]["id"], target[0]["name"]) if len(target) == 1
+                           else RoleAction("AMBIGUOUS", name, None, ROLE_MAP[name]))
+            continue
+        same = [r for r in clover_roles if same_name_key(r["name"]) == same_name_key(name)]
+        if len(same) == 1:
+            actions.append(RoleAction("OK", name, same[0]["id"], same[0]["name"]))
+            continue
+        if len(same) > 1:
+            actions.append(RoleAction("AMBIGUOUS", name)); continue
+        aliases = [r for r in clover_roles if same_name_key(r["name"]) in {same_name_key(a) for a in ROLE_ALIASES.get(name, ())}
+                   and same_name_key(r["name"]) not in catalog_keys]
+        if len(aliases) == 1:
+            actions.append(RoleAction("RENAME", name, aliases[0]["id"], aliases[0]["name"], aliases[0].get("systemRole")))
+        elif len(aliases) > 1:
+            actions.append(RoleAction("AMBIGUOUS", name))
+        else:
+            actions.append(RoleAction("CREATE", name))
+    return actions
+
+
+def align_roles(writer, names):
+    """Rename or create what is missing; returns {Registry name: Clover role id}. Raises RolesNotAligned."""
+    roles = writer.list_roles()
+    if roles is None:
+        raise RolesNotAligned("Clover roles could not be read.")
+    ids = {}
+    for action in plan_roles(roles, names):
+        if action.kind == "AMBIGUOUS":
+            if action.name in ROLE_MAP:
+                raise RolesNotAligned(f"«{action.name}» uses the Clover role «{ROLE_MAP[action.name]}», which is missing or not unique on Clover.")
+            raise RolesNotAligned(f"Clover has more than one role that could be «{action.name}»: fix it on Clover.")
+        if action.kind == "RENAME":
+            if not action.system_role:
+                raise RolesNotAligned(f"Clover did not return the tier of «{action.clover_name}»; nothing was renamed.")
+            result = writer.rename_role(action.role_id, action.name, action.system_role)
+            if result.outcome == "REFUSED":
+                raise RolesNotAligned(f"Clover refused to rename «{action.clover_name}» to «{action.name}»: {result.message}")
+        elif action.kind == "CREATE":
+            result = writer.create_role(action.name, NEW_ROLE_TIER)
+            if result.outcome == "REFUSED":
+                raise RolesNotAligned(f"Clover refused to create the role «{action.name}»: {result.message}")
+        if action.kind not in ("OK", "MAPPED"):
+            # Read back (also after an uncertain answer): the role must now exist once with the Registry name.
+            found = [r for r in (writer.list_roles() or []) if same_name_key(r["name"]) == same_name_key(action.name)]
+            if len(found) != 1:
+                raise RolesNotAligned(f"Clover did not confirm the role «{action.name}». Try again.")
+            ids[action.name] = found[0]["id"]
+        else:
+            ids[action.name] = action.role_id
+    return ids
+
+
+def site_links(db, card_id, location_id):
+    return list(db.scalars(select(m.EmployeeCloverLink).where(m.EmployeeCloverLink.employee_id == card_id,
+        m.EmployeeCloverLink.location_id == location_id, m.EmployeeCloverLink.state.not_in(INACTIVE_LINK_STATES))
+        .order_by(m.EmployeeCloverLink.id)))
+
+
+def registry_roles(db, card_id, company_id):
+    """The roles assigned in Registry to the card at the site (open assignments of its company membership)."""
+    return sorted({name for name, in db.execute(select(m.RestaurantRole.name)
+        .join(profiles.RoleProfileAssignment, profiles.RoleProfileAssignment.role_id == m.RestaurantRole.id)
+        .join(profiles.CompanyMembership, profiles.CompanyMembership.id == profiles.RoleProfileAssignment.membership_id)
+        .where(profiles.CompanyMembership.employee_id == card_id, profiles.CompanyMembership.company_id == company_id,
+               profiles.CompanyMembership.valid_to.is_(None), profiles.RoleProfileAssignment.valid_to.is_(None)))})
+
+
+def is_trainee(db, card_id, site):
+    from .hire_flow import HireFlowEntry, S_TRAINEE
+    return db.scalar(select(HireFlowEntry.id).where(HireFlowEntry.employee_id == card_id,
+        HireFlowEntry.restaurant_id == site.restaurant_id, HireFlowEntry.status == S_TRAINEE).limit(1)) is not None
+
+
+def desired_roles(db, card_id, site):
+    """Registry roles at the site, plus Trainee while in Training (used for a new Clover employee)."""
+    names = registry_roles(db, card_id, site.company_id)
+    return names + [TRAINEE] if is_trainee(db, card_id, site) else names
+
+
+def _missing(name, employee_id, before):
+    return "MISSING_ROLE", dict(name=name, clover_id=employee_id, before=before, after=before, removed=[], added=[],
+                                reason=_t("Role missing in Registry", "Ruolo mancante in Registry"))
+
+
+def sync_person(db, card_id, site, writer, *, employee_id=None):
+    """Clover roles of one card at one site := its Registry roles there. Returns (state, detail dict).
+    state: DONE | UNCHANGED | MISSING_ROLE | VERIFY | NOT_ON_CLOVER | REFUSED | FAILED | PARTIAL | UNKNOWN."""
+    card = db.get(m.Employee, card_id)
+    name = card.display_name if card else str(card_id)
+    links = site_links(db, card_id, site.location_id)
+    if employee_id is None:
+        if len(links) > 1:
+            return "VERIFY", dict(name=name, reason=_t("more than one Clover employee at this site", "più di un dipendente Clover in questa sede"))
+        if not links:
+            return "NOT_ON_CLOVER", dict(name=name)
+        employee_id = links[0].external_employee_id
+    registry = registry_roles(db, card_id, site.company_id)
+    trainee = is_trainee(db, card_id, site)
+    view = writer.get_employee(employee_id)
+    if view is None:
+        return "FAILED", dict(name=name, clover_id=employee_id, reason=_t("Clover could not be read", "Clover non risponde"))
+    before = sorted(r["name"] for r in view.roles)
+    if not registry and not trainee:
+        return _missing(name, employee_id, before)          # nothing is written
+    try:
+        ids = align_roles(writer, registry + ([TRAINEE] if trainee else []))
+    except RolesNotAligned as exc:
+        return "FAILED", dict(name=name, clover_id=employee_id, reason=str(exc))
+    if registry:
+        target = sorted({ids[n] for n in registry + ([TRAINEE] if trainee else [])})
+    else:                                                    # Trainee with no Registry role: keep what is active
+        target = sorted({r["id"] for r in view.roles} | {ids[TRAINEE]})
+    if sorted(r["id"] for r in view.roles) == target:
+        return "UNCHANGED", dict(name=name, clover_id=employee_id, before=before, after=before)
+    result = writer.set_roles(employee_id, target, name=view.name)
+    if result.outcome == "REFUSED":
+        return "REFUSED", dict(name=name, clover_id=employee_id, before=before, after=before,
+                               reason=_t("Clover refused the roles", "Clover ha rifiutato i ruoli") + (f": {result.message}" if result.message else ""))
+    after_view = writer.get_employee(employee_id)
+    names_by_id = {**{r["id"]: r["name"] for r in view.roles}, **{ids[n]: n for n in ids}}
+    requested = sorted(names_by_id.get(i, i) for i in target)
+    if after_view is None:
+        return "UNKNOWN", dict(name=name, clover_id=employee_id, before=before, requested=requested,
+                               reason=_t("Outcome unknown: Clover could not be read back after the update.",
+                                         "Esito sconosciuto: dopo l'aggiornamento Clover non si è potuto rileggere."))
+    after = sorted(r["name"] for r in after_view.roles)
+    if sorted(r["id"] for r in after_view.roles) == target:
+        directory._event(db, "CLOVER_ROLES_FROM_REGISTRY", employee_id=card_id, details={
+            "merchant_id": site.merchant_id, "clover_employee_id": employee_id, "before": before, "after": after})
+        return "DONE", dict(name=name, clover_id=employee_id, before=before, after=after)
+    return "PARTIAL", dict(name=name, clover_id=employee_id, before=before, after=after, requested=requested,
+                           reason=_t(f"Partial update: requested {', '.join(requested) or '-'}; read back {', '.join(after) or '-'}.",
+                                     f"Aggiornamento parziale: richiesti {', '.join(requested) or '-'}; riletti {', '.join(after) or '-'}."))
+
+
+def site_report(db, site, writer, *, apply=False):
+    """Plan (apply=False, reads only) or apply the Registry -> Clover alignment of one site."""
+    report = SiteReport(site=site.name, merchant=site.merchant_id or "")
+    roles = writer.list_roles()
+    if roles is None:
+        report.errors.append("Clover roles could not be read."); return report
+    names = catalog_names(db) + [TRAINEE]
+    report.roles = plan_roles(roles, names)
+    renames = {a.role_id: a.name for a in report.roles if a.kind == "RENAME"}
+    if apply:
+        try:
+            align_roles(writer, names)
+        except RolesNotAligned as exc:
+            report.errors.append(str(exc)); return report
+    linked_ids = set()
+    cards = sorted({l.employee_id for l in db.scalars(select(m.EmployeeCloverLink).where(
+        m.EmployeeCloverLink.location_id == site.location_id, m.EmployeeCloverLink.employee_id.is_not(None),
+        m.EmployeeCloverLink.state.not_in(INACTIVE_LINK_STATES)))})
+    for card_id in cards:
+        canonical = directory.resolve_employee_id(db, card_id)
+        links = site_links(db, card_id, site.location_id)
+        linked_ids |= {l.external_employee_id for l in links}
+        if apply:
+            state, detail = sync_person(db, canonical, site, writer, employee_id=links[0].external_employee_id if len(links) == 1 else None)
+        else:
+            state, detail = _plan_person(db, canonical, site, writer, links, renames)
+        if state == "VERIFY":
+            report.to_verify.append(detail)
+        else:
+            if "removed" not in detail and detail.get("before") is not None and detail.get("after") is not None:
+                detail = dict(detail, removed=sorted(set(detail["before"]) - set(detail["after"])),
+                              added=sorted(set(detail["after"]) - set(detail["before"])))
+            report.people.append(dict(detail, card=canonical, state=state, site=site.name))
+    employees = writer.list_employees()
+    if employees is None:
+        report.warnings.append(_t("Link check incomplete: Clover did not return the list of employees.",
+                                  "Verifica collegamenti incompleta: Clover non ha restituito l'elenco dei dipendenti."))
+    for employee in employees or []:
+        if employee["id"] not in linked_ids:
+            link = db.scalar(select(m.EmployeeCloverLink).where(m.EmployeeCloverLink.merchant_id == site.merchant_id,
+                                                                m.EmployeeCloverLink.external_employee_id == employee["id"]))
+            if link is None or link.employee_id is None:
+                report.to_verify.append(dict(name=employee["name"], clover_id=employee["id"], reason=_t("Clover employee linked to no card", "dipendente Clover non collegato a nessuna scheda")))
+    return report
+
+
+def _plan_person(db, card_id, site, writer, links, renames=None):
+    """Read-only: the roles the card has on Clover now (named as after the role alignment) and after the sync."""
+    card = db.get(m.Employee, card_id)
+    name = card.display_name if card else str(card_id)
+    if len(links) > 1:
+        return "VERIFY", dict(name=name, reason=_t("more than one Clover employee at this site", "più di un dipendente Clover in questa sede"))
+    registry = registry_roles(db, card_id, site.company_id)
+    trainee = is_trainee(db, card_id, site)
+    employee_id = links[0].external_employee_id
+    view = writer.get_employee(employee_id)
+    if view is None:
+        return "FAILED", dict(name=name, clover_id=employee_id, reason=_t("Clover could not be read", "Clover non risponde"))
+    now = sorted((renames or {}).get(r["id"], r["name"]) for r in view.roles)
+    if not registry and not trainee:
+        return _missing(name, employee_id, now)
+    shown = [ROLE_MAP.get(n, n) for n in registry]          # General Manager is shown as the Clover role it uses
+    wanted = sorted(set(shown + ([TRAINEE] if trainee else []))) if registry else sorted(set(now) | {TRAINEE})
+    detail = dict(name=name, clover_id=employee_id, before=now, after=wanted,
+                  removed=sorted(set(now) - set(wanted)), added=sorted(set(wanted) - set(now)))
+    return ("UNCHANGED" if now == wanted else "TO_UPDATE"), detail
+
+
+def uncertain_clover_match(db, writer, card_id, the_site):
+    """Before creating a Clover employee: an unlinked Clover employee with the same name or email makes the
+    link uncertain. Returns the matching names (empty when creating is safe) or None when Clover can't be read."""
+    card = db.get(m.Employee, card_id)
+    employees = writer.list_employees()
+    if employees is None:
+        return None
+    name_key = " ".join(sorted((card.display_name or "").casefold().split()))
+    email = (card.email or "").strip().casefold()
+    out = []
+    for employee in employees:
+        link = db.scalar(select(m.EmployeeCloverLink).where(m.EmployeeCloverLink.merchant_id == the_site.merchant_id,
+                                                            m.EmployeeCloverLink.external_employee_id == employee["id"]))
+        if link is not None and link.employee_id is not None:
+            continue
+        same_name = name_key and " ".join(sorted((employee["name"] or "").casefold().split())) == name_key
+        same_email = email and (employee.get("email") or "").strip().casefold() == email
+        if same_name or same_email:
+            out.append(employee["name"] or employee["id"])
+    return out

@@ -12,7 +12,7 @@
 <div class="registry-navigation"><nav class="profile-tabs" aria-label="Role management">
 {% for code,label in [('people','People & assignments'),('roles','Roles & Areas'),('companies','Companies')] %}
 <a href="{{ url_for('role_profiles_home',tab=code,person=person) }}" {% if tab==code %}aria-current="page"{% endif %}>{{ label }}</a>
-{% endfor %}</nav>{% include "_registry_help.html" %}</div>
+{% endfor %}{% if can_manage_profiles %}<a href="{{ url_for('registry_clover_sync') }}">{{ 'Ruoli su Clover' if registry_it else 'Roles on Clover' }}</a>{% endif %}</nav>{% include "_registry_help.html" %}</div>
 <h1>Registry</h1>
 <div class="profile-heading-description">
 <p>Assign people to one or more companies. Their role permissions add together within each company.</p>

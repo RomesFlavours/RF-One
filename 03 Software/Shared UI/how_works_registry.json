@@ -8,8 +8,9 @@
         "restaurant_wine_card.html": "help/wine_card.html#wine-card",
         "role_profiles.html": "help/registry.html#registry",
         "employee_departments.html": "help/employee_departments.html#employee-departments",
-      "employee_directory.html": "help/employee_directory.html#employee-directory",
-      "employee_directory_detail.html": "help/employee_directory_detail.html#employee-directory-detail"
+        "employee_directory.html": "help/employee_directory.html#employee-directory",
+        "employee_directory_detail.html": "help/employee_directory_detail.html#employee-directory-detail",
+        "registry_clover_sync.html": "help/registry_clover_sync.html#registry-clover-sync"
       },
       "not_operational": {},
       "help_missing": {
