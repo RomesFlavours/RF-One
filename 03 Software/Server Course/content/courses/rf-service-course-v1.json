@@ -25,7 +25,7 @@
    "objective": "Welcome every table warmly before introducing yourself, and find out how much of an introduction they need.",
    "evidence": "Opens a new, a returning and a mixed table in the right way.",
    "prerequisites": [],
-   "banner": "m1",
+   "banner": "s1",
    "sources": [],
    "extra": [
     "service-card"
@@ -179,7 +179,7 @@
    "objective": "Give a short introduction to our Italian home-cooking tradition and guide the guest from what they like to a dish and a wine.",
    "evidence": "Introduces the kitchen briefly, asks what the guest is in the mood for and gives a reason for the dish suggested.",
    "prerequisites": [],
-   "banner": "m7",
+   "banner": "s2",
    "sources": [
     "dish_cards",
     "answers"
@@ -339,7 +339,7 @@
    "objective": "Number the seats from one fixed point and enter the order so that anyone can deliver it and the kitchen sees the full meal.",
    "evidence": "Uses the same pivot all meal and enters and sends an order in the right sequence.",
    "prerequisites": [],
-   "banner": "m12",
+   "banner": "s3",
    "sources": [
     "answers"
    ],
@@ -358,8 +358,8 @@
    ],
    "lesson": [
     {
-     "title": "Find your pivot",
-     "text": "Choose a fixed point of approach to the table. This is your pivot. Using it as your reference, number the seats in sequence in your order book."
+     "title": "Find the pivot",
+     "text": "The pivot is the fixed point of approach on the restaurant's table map, the same for everyone. Using it as your reference, number the seats in sequence in your order book."
     },
     {
      "title": "Write it by seat",
@@ -409,8 +409,8 @@
    "modules": [
     {
      "id": "S3.pivot",
-     "title": "Your pivot",
-     "known": "Picks a fixed point of approach, numbers seats in sequence from it, writes drinks, dishes and changes beside each seat number, and keeps the same reference all meal so a colleague can deliver to the right person.",
+     "title": "The pivot",
+     "known": "Uses the pivot on the restaurant's table map, the same for everyone, numbers seats in sequence from it, writes drinks, dishes and changes beside each seat number, and keeps the same reference all meal so a colleague can deliver to the right person.",
      "scenario": "You have a table of four. How do you take the order so that a colleague who has never been to the table can bring every dish to the right person?"
     },
     {
@@ -428,17 +428,17 @@
    ],
    "test": [
     {
-     "q": "What is your pivot?",
+     "q": "What is the pivot?",
      "options": [
-      "A fixed point from which you number the seats",
-      "The seat of the guest who will pay the check",
-      "The corner of the table nearest to the kitchen"
+      "The fixed point on our table map",
+      "The seat of the guest who pays",
+      "Any corner you choose yourself"
      ],
-     "why": "The pivot is a fixed point of approach used as the reference for seat numbers.",
+     "why": "The pivot is the fixed point of approach on the restaurant's table map, the same for everyone, and the reference for seat numbers.",
      "id": "S3.q1"
     },
     {
-     "q": "Why keep the same pivot all meal?",
+     "q": "Why keep to the same pivot all meal?",
      "options": [
       "So a colleague can deliver to the right person",
       "So the bill is easier to split at the end of the meal",
@@ -512,7 +512,7 @@
    "order": {
     "title": "Put the order in order",
     "steps": [
-     "Number the seats from your pivot",
+     "Number the seats from the pivot",
      "Go directly to the POS",
      "Sign out, then sign in as yourself",
      "Check the table and the number of guests",
@@ -530,7 +530,7 @@
    "objective": "Place, carry and pour drinks cleanly, without touching a rim.",
    "evidence": "Places glasses correctly, carries them safely and refills water the right way.",
    "prerequisites": [],
-   "banner": "m13",
+   "banner": "s4",
    "sources": [
     "answers"
    ],
@@ -707,7 +707,7 @@
    "objective": "Give the guest time to see the label and taste the wine, and handle the bottle gently through all eight steps.",
    "evidence": "Puts the eight steps in order and explains the key moments, then demonstrates them.",
    "prerequisites": [],
-   "banner": "m10",
+   "banner": "s5",
    "sources": [
     "answers"
    ],
@@ -923,7 +923,7 @@
    "objective": "Bring each dish to a table that's ready and set it down at the right seat, safely.",
    "evidence": "Checks the table first, carries plates steadily and serves in our order from the right side.",
    "prerequisites": [],
-   "banner": "m9",
+   "banner": "s6",
    "sources": [],
    "extra": [
     "service-card"
@@ -1093,7 +1093,7 @@
    "objective": "Keep watching the dining room and the pass, and match the pace of the orders to both.",
    "evidence": "Notices what calls for action and chooses the right pace for a quiet and a busy kitchen.",
    "prerequisites": [],
-   "banner": "m4",
+   "banner": "s7",
    "sources": [],
    "extra": [
     "service-card"
@@ -1251,7 +1251,7 @@
    "objective": "Clear without hurry, settle the check with privacy and say goodbye warmly.",
    "evidence": "Clears safely at the right time, presents the check correctly and closes the table.",
    "prerequisites": [],
-   "banner": "m14",
+   "banner": "s8",
    "sources": [
     "answers"
    ],

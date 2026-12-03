@@ -54,7 +54,7 @@ GUIDES = {
             ]),
             ("A guest who's been harmed", [
                 "Take care of the guest first.",
-                "Call the manager on shift immediately. If you're alone in an emergency, call 911.",
+                "Can't breathe, choking or a severe reaction: call 911 right away while someone else calls the manager.", "Any other emergency: call the manager on shift immediately. If you're alone, call 911.",
                 "Write down what the guest says, with the date, time, table and what they ate.",
                 "Don't argue, don't admit anything, don't promise anything. Never reply anywhere public.",
             ]),

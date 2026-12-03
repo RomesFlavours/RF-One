@@ -228,7 +228,7 @@ SERVICE_CARD = [
     ("Introduce and guide", ["First visit: our Italian home-cooking tradition, dishes from scratch. Mention extra time while they choose.",
                              "Your name with a question: \u201cWhat kind of dish are you in the mood for?\u201d",
                              "Check the current menu. Wine: its flavor and how it goes with the dish."]),
-    ("Order", ["One pivot, seats in sequence, the same all meal.", "Directly to the POS. Sign out, sign in as you, home screen. Table and guests.",
+    ("Order", ["The pivot on our table map, seats in sequence, the same all meal.", "Directly to the POS. Sign out, sign in as you, home screen. Table and guests.",
                "Items on seats. Shared starter or bottle under the table; on the guest, if one is treating.",
                "Beverages entered before preparing. Starter marked First.", "Kitchen first, no beverages. Then the complete FOH order.",
                "Mains: include the starters and mark any already served. Still pending? Tell the kitchen which updated order to follow."]),
@@ -290,7 +290,7 @@ def safety_card() -> bytes:
     story = _header("Rome's Flavours · keep it with you", "Safety card",
                     "What we do every time, from the restaurant's own answers. Roles, not names: the leads on each shift are told at the start of the shift.")
     _markdown(story, (BASE / "content" / "courses" / "server-company-answers.md").read_text(encoding="utf-8"), skip_intro=True)
-    story += [Spacer(1, 8), Paragraph("Not sure? Stop, say you'll check, and ask the lead on shift. In an emergency: the manager on shift now, 911 if you're alone.", _S["warn"])]
+    story += [Spacer(1, 8), Paragraph("Not sure? Stop, say you'll check, and ask the lead on shift. Can't breathe, choking or a severe reaction: 911 now, while someone else calls the manager. Any other emergency: the manager on shift now, 911 if you're alone.", _S["warn"])]
     return _build(story, "Safety card", "Rome's Flavours safety card")
 
 

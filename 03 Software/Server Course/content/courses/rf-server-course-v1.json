@@ -398,7 +398,7 @@
     {
      "id": "A4.emergency_authority",
      "title": "Emergencies and authority",
-     "known": "Knows that in an emergency we activate the required assistance immediately: we call the manager on shift, and if we're alone, 911, instead of waiting or asking the AI for a diagnosis; that if a guest has been harmed or has a reaction, we take care of the guest first, tell the manager immediately, note what they say and what they ate, and don't argue, admit or promise anything; and that we don't grant modifications, compensation or exceptions beyond the authority actually assigned.",
+     "known": "Knows that in an emergency we activate the required assistance immediately: if a guest can't breathe, is choking or has a severe reaction, we call 911 right away while someone else calls the manager; in any other emergency we call the manager on shift, and if we're alone, 911, instead of waiting or asking the AI for a diagnosis; that if a guest has been harmed or has a reaction, we take care of the guest first, tell the manager immediately, note what they say and what they ate, and don't argue, admit or promise anything; and that we don't grant modifications, compensation or exceptions beyond the authority actually assigned.",
      "scenario": "A guest starts having trouble breathing after their first bites. What do you do?"
     }
    ],
@@ -456,11 +456,11 @@
     {
      "q": "A guest says their throat feels tight after a few bites. What comes first?",
      "options": [
-      "Call the manager on shift now, or 911 if you're alone",
+      "Call 911 now, while someone else calls the manager",
       "Bring water and check back on them in a couple of minutes",
       "Ask them which ingredient they think caused it"
      ],
-     "why": "In an emergency we activate help immediately; we take care of the guest first and tell the manager at once.",
+     "why": "Trouble breathing is an emergency: 911 right away while someone else calls the manager. We take care of the guest first.",
      "id": "A4.q6"
     },
     {
@@ -929,7 +929,7 @@
     {
      "id": "B4.concluding",
      "title": "Concluding without haste",
-     "known": "Clears with respect for anyone still eating; presents dessert and coffee with a specific suggestion, without imposing a sequence; prepares an accurate check and presents it when requested; keeps attending to guests after payment; and knows the table is available only after they've left and it has been cleaned and reset.",
+     "known": "Clears with respect for anyone still eating; presents dessert and coffee with a specific suggestion, without imposing a sequence; prepares an accurate check and normally presents it when requested (if the table urgently needs to be freed, clears the finished dessert dishes, leaves the check and says 'No rush'); keeps attending to guests after payment; and knows the table is available only after they've left and it has been cleaned and reset.",
      "scenario": "A table has finished their mains and is chatting happily. How do you take them through to the end?"
     }
    ],
@@ -969,9 +969,9 @@
      "options": [
       "When the guests ask for it",
       "As soon as the mains are cleared",
-      "When the Host needs it"
+      "As soon as a new party is waiting"
      ],
-     "why": "We prepare an accurate check and present it when requested.",
+     "why": "We prepare an accurate check and normally present it when requested. The one exception: the table urgently needs to be freed.",
      "id": "B4.q4"
     },
     {
@@ -1307,13 +1307,13 @@
     {
      "id": "C3.deliver",
      "title": "Carrying and delivering",
-     "known": "Checks the pass and route first; carries a stable load that lets us see where we're going; uses the designated dry protection for hot plates and warns the guest; uses Pivot positions to deliver the right dish without auctioning ('who had the Carbonara?'), and checks before placing if unsure; more work doesn't mean carrying more plates.",
+     "known": "Checks the pass and route first; carries a stable load that lets us see where we're going; uses the designated dry protection for hot plates and warns the guest; uses Pivot positions to deliver the right dish without auctioning ('who had the Carbonara?'), and checks before placing if unsure; normally two plates, up to three in a rush if they can be kept steady.",
      "scenario": "It's the rush and a colleague says to carry four hot plates at once to go faster. What do you do?"
     },
     {
      "id": "C3.clearing",
      "title": "RF clearing",
-     "known": "Normally waits until everyone has finished the course unless a guest asks otherwise, asks permission about a specific plate if unclear, and never takes a plate while someone is still eating; uses the non-dominant hand as support and the dominant hand to collect; doesn't build stacks on the table; makes another trip or asks for help rather than lose control; keeps water and wine still in use, and checks before taking an unfinished beverage.",
+     "known": "Normally waits until everyone has finished the course unless a guest asks otherwise, asks permission about a specific plate if unclear, and never takes a plate while someone is still eating; uses the non-dominant hand as support and the dominant hand to collect; doesn't build stacks on the table and keeps stacks on the arm to three at most; makes another trip or asks for help rather than lose control; keeps water and wine still in use, and checks before taking an unfinished beverage.",
      "scenario": "Three guests have finished and one is still eating. What do you clear, and how?"
     }
    ],
@@ -1331,11 +1331,11 @@
     {
      "q": "A colleague says to carry four hot plates to go faster. What do you do?",
      "options": [
-      "Carry only what I control; make another trip",
+      "Two, or three if steady; make another trip",
       "Carry them, since speed matters most in a rush",
       "Carry them, but warn the guests as I go"
      ],
-     "why": "More work doesn't mean carrying more plates; we carry a stable load we control.",
+     "why": "Normally two plates; in a rush up to three if you can keep them steady.",
      "id": "C3.q2"
     },
     {
@@ -1432,7 +1432,7 @@
     {
      "id": "C4.bottle",
      "title": "Serving the bottle",
-     "known": "Follows the bottle sequence: check product, vintage where relevant and condition; present the label and verify it's the one ordered; open with the demonstrated technique, under control; offer the taste to the person who chose; after acceptance, serve the guests with safe access; then look after the bottle and its temperature. Knows the cork's smell isn't the only test, a reported defect means listening and involving the competent person, and serving order follows the RF criterion, requests and access, not rigid rules like 'women first'.",
+     "known": "Follows the bottle sequence: check product, vintage where relevant and condition; present the label and verify it's the one ordered; open with the demonstrated technique, under control; smell the cork and replace the bottle if it has a distinct vinegar odor; offer the taste to the person who chose; after acceptance, serve the women first and then the men, oldest to youngest within each group, with safe access; then look after the bottle and its temperature. Knows a defect the guest reports means listening and involving the competent person.",
      "scenario": "The guest tastes the wine and says it seems off. What do you do?"
     }
    ],
@@ -1494,7 +1494,7 @@
       "Smell the cork to show them it's fine",
       "Explain that this wine is meant to taste so"
      ],
-     "why": "A reported defect means listening and involving the competent person; the cork's smell isn't the only test.",
+     "why": "A reported defect means listening and involving the competent person.",
      "id": "C4.q6"
     },
     {
@@ -1751,8 +1751,8 @@
      "q": "You hand a table to a colleague. What do they need?",
      "options": [
       "Positions, orders, what's served, what's open, who handles it",
-      "The table number, and that everything's fine with them",
-      "A summary of the mood at the table and how long they've been"
+      "The table number, and a reassurance that everything's fine with them",
+      "A summary of the mood at the table"
      ],
      "why": "A handover covers table, positions, recorded orders, what's served, what's missing, verified requirements and open points.",
      "id": "D1.q5"
@@ -1766,26 +1766,6 @@
      ],
      "why": "Making the work transferable connects the handover to legacy.",
      "id": "D1.q6"
-    },
-    {
-     "q": "In a rush, a colleague suggests skipping the POS for two small items. What do you do?",
-     "options": [
-      "Enter them in the POS first, even in a rush",
-      "Serve them now and enter them when it calms down",
-      "Ask the kitchen to prepare them from a verbal order"
-     ],
-     "why": "Under pressure the safety constraints stay and the POS is never bypassed.",
-     "id": "D1.q7"
-    },
-    {
-     "q": "You hand over a table and one request still needs checking. What do you say about it?",
-     "options": [
-      "What was asked, that it isn't verified, and who is handling it",
-      "Nothing yet, because it may turn out not to matter",
-      "That it's all fine, so that the colleague doesn't worry"
-     ],
-     "why": "A handover carries the open points and who is handling them, so the colleague doesn't start from zero.",
-     "id": "D1.q8"
     }
    ],
    "draw": 5
@@ -1895,26 +1875,6 @@
      ],
      "why": "The AI conversations replace part of the explanation and practice; the practical checks and the human decision remain.",
      "id": "D2.q6"
-    },
-    {
-     "q": "Who organizes the demonstrations, the shadowing and the observation?",
-     "options": [
-      "The lead",
-      "The AI Trainer",
-      "The new server"
-     ],
-     "why": "The lead organizes demonstration, guided practice, shadowing and observation.",
-     "id": "D2.q7"
-    },
-    {
-     "q": "A practical check hasn't been watched yet. How is it recorded?",
-     "options": [
-      "Not yet observed",
-      "Demonstrated, if the test was passed",
-      "Repeat required, until someone watches it"
-     ],
-     "why": "A check is only demonstrated when the lead has seen it. Until then it's not yet observed.",
-     "id": "D2.q8"
     }
    ],
    "draw": 5

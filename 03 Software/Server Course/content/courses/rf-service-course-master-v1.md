@@ -48,7 +48,7 @@ Take the same approach with wine. Explain the characteristics that help the gues
 
 ### S3. Take and enter the order
 
-Choose a fixed point of approach to the table. This is your **pivot**. Using it as your reference, number the seats in sequence in your order book. Write each guest’s drinks, dishes and changes beside their seat number. Use the same reference throughout the meal so that a colleague can deliver a dish directly to the person who ordered it.
+The **pivot** is the fixed point of approach on the restaurant's table map, the same for everyone. Using it as your reference, number the seats in sequence in your order book. Write each guest’s drinks, dishes and changes beside their seat number. Use the same reference throughout the meal so that a colleague can deliver a dish directly to the person who ordered it.
 
 Go directly to the POS. Sign out of any existing session, sign in under your own account and start from the home screen. Check the table and number of guests before entering items.
 

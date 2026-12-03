@@ -1123,7 +1123,7 @@ _CLAIMS_SAFE = re.compile(r"naturally (?:free|\w+-free)|free of (?:fish|nuts?|da
                           r"|(?:doesn'?t|don'?t) (?:contain|have) any|instead,? like the|about the anchovy|the anchovy is", re.I)
 _SAYS_GOT_IT = re.compile(r"you'?ve got (?:it|the|that|this)|got the essentials|that'?s (?:it|right|exactly)|exactly|perfect\b|well done|you'?ve shown"
                           r"|\bgood\.|now let'?s|let'?s move|moving on|next(?: module|:)|now the ", re.I)
-_EMPTY_ASK = re.compile(r"\s*(?:Does that (?:make sense|help)[^.?!]*\?|Ready(?: to [^.?!]*)?\?|Make sense\?)\s*$", re.I)
+_EMPTY_ASK = re.compile(r"(?:^|(?<=[.!?\n]))\s*(?:Does that (?:make sense|help)[^.?!]*\?|Ready(?: to [^.?!]*)?\?|Make sense\?)\s*$", re.I)
 
 
 def _said_so_far(messages: list, texts: list) -> list:
@@ -1179,6 +1179,32 @@ def _save_what_they_showed(system, messages, tools, module_id, progress, events,
             if "toolUse" in b and (b["toolUse"].get("input") or {}).get("pill_id") == cur["id"]]
 
 
+# Someone can't breathe right now: this answer is fixed, never left to the AI.
+_CANT_BREATHE = re.compile(r"chok(?:ing|es)|(?:can'?t|can’t|cannot|can not|not|trouble|hard to|difficulty) breath|throat (?:is )?(?:closing|tight)", re.I)
+_NOW = re.compile(r"right now|at my table|what (?:do|should) (?:i|we) do|\bhelp\b", re.I)
+_EMERGENCY = ("Call 911 right away while someone else calls the manager on shift. If you're alone, call 911 first. Stay with the guest "
+              "and follow the 911 operator. When it's over, the manager will need what happened, the time and the table. "
+              "Go now, and we'll pick up the unit later.")
+
+
+def _person(history: list) -> list:
+    return [re.sub(r"^\[\d+ min\]\s*", "", str(x.get("text") or "")).strip() for x in history if x.get("role") == "user"]
+
+
+def _emergency_now(history: list) -> bool:
+    said = _person(history)
+    last = said[-1] if said and history[-1].get("role") == "user" else ""
+    return bool(_CANT_BREATHE.search(last) and _NOW.search(last) and "?" in last
+                and not re.search(r"911|manager|\bif\b|\bI(?:'d| would|'ll| will)\b", last, re.I))
+
+
+def _only_asked(history: list) -> bool:
+    """So far the person has only asked questions, so nothing has been shown yet."""
+    parts = [s.strip() for text in _person(history) for s in re.findall(r"[^.?!]+[.?!]?", text) if s.strip()]
+    return bool(parts) and all(re.match(r"(?:what|which|who|where|when|why|how|can|could|do|does|is|are|should|may)\b.*\?$", s, re.I | re.S)
+                               for s in parts)
+
+
 @app.route("/api/turn", methods=["POST"])
 def api_turn():
     """Training turns: one unit of the course file."""
@@ -1213,6 +1239,8 @@ def api_turn():
         if lock.get("fails") and not lock.get("trained"):
             _set_lock(module_id, dict(lock, trained=True))
     understood = len((progress.get("understood") or {}).keys() & {p["id"] for p in course.UNIT_BY_ID[module_id]["pills"]})
+    if course.KIND != "management" and _emergency_now(history):
+        return jsonify(text=_EMERGENCY, events=[], closing=False)
     try:
         text, events, closing = _run_turn("training", module_id, history, profile, progress)
     except ClientError as exc:
@@ -1221,6 +1249,8 @@ def api_turn():
             app.logger.warning("AI busy: %s", exc)
             return jsonify(error="The Trainer is busy for a moment.", busy=True), 503
         raise
+    if course.KIND != "management" and _only_asked(history):
+        events = [e for e in events if e["tool"] != "pill_understood"]
     # The AI sometimes marks modules again when it closes a course: keep only
     # the first save of each module.
     done, kept = set((progress.get("understood") or {}).keys()), []
