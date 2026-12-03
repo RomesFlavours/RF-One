@@ -186,12 +186,16 @@ def _lesson(u: dict) -> list:
         text = [Paragraph(f"<b>{_inline(card['title'])}</b>", _S["body"]), Paragraph(_inline(card["text"]), _S["body"])]
         if card.get("say"):
             text.append(Paragraph(f"<i>\u201c{_inline(card['say'])}\u201d</i>", _S["body"]))
+        text += [Paragraph(_inline(card[k]), _S["body" if k == "after" else "small"]) for k in ("after", "note") if card.get(k)]
         photo = ""
         if card.get("photo"):
             photo = Image(str(BASE / "static" / "service" / f"{card['photo']}.jpg"))
             scale = min(1.9 * inch / photo.imageWidth, 1.4 * inch / photo.imageHeight)
             photo.drawWidth, photo.drawHeight = photo.imageWidth * scale, photo.imageHeight * scale
             photo = [photo, Paragraph(_inline(card["caption"]), _S["small"])]
+            if card.get("photo2"):
+                second = Image(str(BASE / "static" / "service" / f"{card['photo2']}.jpg"), width=1.4 * inch, height=1.4 * inch)
+                photo += [second, Paragraph(_inline(card["caption2"]), _S["small"])]
         row = Table([[text, photo]], colWidths=[4.7 * inch, 2.1 * inch]) if photo else Table([[text]], colWidths=[6.8 * inch])
         row.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 8),
                                  ("BOTTOMPADDING", (0, 0), (-1, -1), 7), ("LINEBELOW", (0, 0), (-1, -1), 0.5, OLIVE_SOFT)]
@@ -221,11 +225,11 @@ def service_card() -> bytes:
 SERVICE_CARD = [
     ("Welcome", ["Welcome before your name.", "Not sure? \u201cWelcome to Rome\u2019s Flavours. Have you dined with us before?\u201d",
                  "Mixed table: the regular first, then the newcomers."]),
-    ("Introduce and guide", ["First visit: Italian home cooking, dishes from scratch. Mention extra time while they choose.",
+    ("Introduce and guide", ["First visit: our Italian home-cooking tradition, dishes from scratch. Mention extra time while they choose.",
                              "Your name with a question: \u201cWhat kind of dish are you in the mood for?\u201d",
                              "Check the current menu. Wine: its flavor and how it goes with the dish."]),
     ("Order", ["One pivot, seats in sequence, the same all meal.", "Directly to the POS. Sign out, sign in as you, home screen. Table and guests.",
-               "Items on seats. Shared starter or bottle on the table; on the guest, if one is treating to the bottle.",
+               "Items on seats. Shared starter or bottle under the table; on the guest, if one is treating.",
                "Beverages entered before preparing. Starter marked First.", "Kitchen first, no beverages. Then the complete FOH order.",
                "Mains: include the starters and mark any already served. Still pending? Tell the kitchen which updated order to follow."]),
     ("Water and drinks", ["Above the plate, slightly right, water closest to the plate.", "Stem held, two filled at most. Stemless low.",
@@ -241,7 +245,7 @@ SERVICE_CARD = [
                        "Room filling, few orders: drinks and starters together. Backlog: one course at a time."]),
     ("Clear, check, arrivederci", ["Wait for everyone, unless a guest asks. Ask permission. From the left. Stacks of three at most.",
                                    "Check printed and ready; presented when requested.", "Table urgently needed: clear dessert, leave it, \u201cNo rush.\u201d",
-                                   "Payment promptly, close the table, receipts and cash tips in your bank bag.", "Thank them: \u201cArrivederci.\u201d"]),
+                                   "Payment promptly, close the table, receipts and cash tips in your bank bag.", "Thank them: \u201cArrivederci\u201d (see you again)."]),
 ]
 
 

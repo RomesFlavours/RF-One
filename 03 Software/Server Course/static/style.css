@@ -270,3 +270,5 @@ summary { cursor: pointer; font-weight: 700; }
 .lesson-box .good-line { color: #2e7d4f; font-weight: 700; }
 .lesson-nav { display: flex; justify-content: space-between; gap: 10px; margin: 14px 0 0; }
 .lesson-nav button { min-width: 110px; min-height: 46px; }
+.lesson-box.pair { display: grid; grid-template-columns: 1fr 1fr; } .lesson-box.pair .lesson-body { grid-column: 1 / -1; }
+.lesson-box.tradition { border-color: var(--basil); background: var(--basil-soft); }

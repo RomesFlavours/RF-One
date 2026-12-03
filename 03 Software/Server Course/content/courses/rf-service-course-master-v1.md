@@ -26,6 +26,10 @@ Welcome the table before introducing yourself. If you are unsure whether the gue
 
 Welcome a returning guest warmly. At a mixed table, acknowledge the regular and turn to the newcomers for the introduction. Keep it personal and professional. “Welcome back, Maria. It’s lovely to meet your friends. May I tell you a little about our kitchen?”
 
+#### Our tradition (earlier service course and dish cards)
+
+- We use the Italian service style. It is the most common one and similar to the US style.
+
 ### S2. Introduce the restaurant and help guests choose
 
 For a first visit, give a short introduction to the Italian home-cooking tradition at Rome’s Flavours. Explain that we prepare dishes from scratch. If a dish takes extra time, mention it while the guest is choosing.
@@ -37,6 +41,10 @@ Take the same approach with wine. Explain the characteristics that help the gues
 #### House rule that still applies (company answers, 5 November 2026)
 
 - Allergy or dietary limit: check with the kitchen lead every time, even for a dish you know well. If you aren't sure, the answer is no and the guest chooses another dish. A recipe is never changed to remove an allergen.
+
+#### Our tradition (earlier service course and dish cards)
+
+- Cacio e pepe is a Roman classic: Pecorino and black pepper are its defining flavors. Its appeal is the intensity of a short ingredient list.
 
 ### S3. Take and enter the order
 
@@ -109,3 +117,7 @@ When the guest places a card or cash with the check, collect it promptly, thank 
 #### House rule that still applies (company answers, 5 November 2026)
 
 - Declined card: discreetly ask for another payment method. If it can't be solved, tell the FOH manager or the manager on duty.
+
+#### Our tradition (earlier service course and dish cards)
+
+- Arrivederci means “see you again.”

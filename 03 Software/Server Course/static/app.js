@@ -865,14 +865,18 @@
     voice.stop();
     $("lesson-step").textContent = (L.i + 1) + " of " + L.steps.length;
     $("lesson-bar").style.width = Math.round(100 * (L.i + 1) / L.steps.length) + "%";
-    box.className = "box lesson-box" + (x.house ? " house" : "") + (s.kind === "card" && x.photo ? " with-photo" : "");
+    box.className = "box lesson-box" + (x.house ? " house" : "") + (x.photo2 ? " pair" : "") + (x.tradition ? " tradition" : "") + (s.kind === "card" && x.photo ? " with-photo" : "");
     const body = el("div", { class: "lesson-body" });
     const kids = [];
     if (s.kind === "card") {
       if (x.photo) kids.push(el("figure", {}, el("img", { src: "static/service/" + x.photo + ".jpg", alt: x.caption }), el("figcaption", {}, x.caption)));
+      if (x.photo2) kids.push(el("figure", {}, el("img", { src: "static/service/" + x.photo2 + ".jpg", alt: x.caption2 }), el("figcaption", {}, x.caption2)));
+      if (x.tradition) body.append(el("span", { class: "tag" }, "Our tradition"));
       body.append(el("h2", { class: "q" }, x.title), el("p", {}, x.text));
       if (x.say) body.append(el("p", { class: "say-this" }, el("span", { class: "tag" }, "Say"), "“" + x.say + "”"));
-      if (voice.ok) body.append(el("button", { type: "button", class: "listen-btn", onclick: () => voice.say(x.title + ". " + x.text + (x.say ? " " + x.say : "")) }, "▶ Listen"));
+      if (x.after) body.append(el("p", {}, x.after));
+      if (x.note) body.append(el("p", { class: "small" }, x.note));
+      if (voice.ok) body.append(el("button", { type: "button", class: "listen-btn", onclick: () => voice.say(x.title + ". " + x.text + (x.say ? " " + x.say : "") + (x.after ? " " + x.after : "")) }, "▶ Listen"));
     } else if (s.kind === "quick") {
       const fb = el("div", { class: "feedback", "aria-live": "polite" });
       const opts = el("div", { class: "options" }, ...shuffled(x.options).map(o => el("button", { type: "button", class: "option", onclick: ev => {

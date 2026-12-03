@@ -7,7 +7,7 @@
  "academy": "Rome's Flavours Academy",
  "master_text": "rf-service-course-master-v1.md",
  "lead": "Eight short units, from the welcome to arrivederci. In each one you look at the steps with photos, practice them with the AI Trainer, and take a quick test. Start anywhere: it follows the order of a real service.",
- "notes": "Built from Pino's RF Service Course (3 December 2026) and his photos. It sits beside the Server Course with its own units, tests and practical checks, and no prerequisites. It doesn't count toward the Server Course's completion or 'ready to work alone'. Cards marked house come from the company answers of 5 November 2026. Quantities for wine pours after the tasting are left unspecified, as the source asks.",
+ "notes": "Built from Pino's RF Service Course (3 December 2026) and his photos. It sits beside the Server Course with its own units, tests and practical checks, and no prerequisites. It doesn't count toward the Server Course's completion or 'ready to work alone'. Cards marked house come from the company answers of 5 November 2026. Quantities for wine pours after the tasting are left unspecified, as the source asks. The step cards are his exact sentences (checked word for word). Cards marked tradition come from his earlier service course and the dish cards.",
  "pass_mark": 4,
  "levels": [
   {
@@ -38,21 +38,27 @@
    ],
    "lesson": [
     {
-     "title": "Welcome first, your name later",
-     "text": "Welcome the table before you introduce yourself."
+     "title": "Our service is Italian",
+     "text": "We use the Italian service style. It is the most common one and similar to the US style.",
+     "tradition": true
     },
     {
-     "title": "Not sure if they've been here?",
-     "text": "Ask. Their answer tells you how much of an introduction they need.",
-     "say": "Welcome to Rome’s Flavours. Have you dined with us before?"
+     "title": "Welcome first, your name later",
+     "text": "Welcome the table before introducing yourself."
+    },
+    {
+     "title": "Not sure if they’ve been here?",
+     "text": "If you are unsure whether the guests have eaten here, ask:",
+     "say": "Welcome to Rome’s Flavours. Have you dined with us before?",
+     "after": "Their answer tells you how much of an introduction they need."
     },
     {
      "title": "A returning guest",
-     "text": "Welcome them warmly. Keep it personal and professional."
+     "text": "Welcome a returning guest warmly."
     },
     {
      "title": "A regular with new friends",
-     "text": "Acknowledge the regular, then turn to the newcomers for the introduction.",
+     "text": "At a mixed table, acknowledge the regular and turn to the newcomers for the introduction. Keep it personal and professional.",
      "say": "Welcome back, Maria. It’s lovely to meet your friends. May I tell you a little about our kitchen?"
     }
    ],
@@ -169,21 +175,30 @@
    ],
    "lesson": [
     {
-     "title": "First visit: keep it short",
-     "text": "Tell them about the Italian home-cooking tradition at Rome’s Flavours, and that we prepare dishes from scratch. If a dish takes extra time, say it while the guest is choosing."
+     "title": "First visit: a short introduction",
+     "text": "For a first visit, give a short introduction to the Italian home-cooking tradition at Rome’s Flavours. Explain that we prepare dishes from scratch. If a dish takes extra time, mention it while the guest is choosing."
     },
     {
      "title": "Introduce yourself by offering help",
-     "text": "Your name comes with a question that starts the choice.",
+     "text": "Introduce yourself by offering help.",
      "say": "I’m John. What kind of dish are you in the mood for?"
     },
     {
      "title": "Follow their answer",
-     "text": "Guide them through Chef’s Signature dishes, pasta, pizza, meat or fish. If they like pasta, ask about the sauces they enjoy. A preference for a cheese sauce gives you a reason to describe cacio e pepe. Check the current menu before you recommend."
+     "text": "Use the answer to guide the conversation through Chef’s Signature dishes, pasta, pizza, meat or fish. For someone interested in pasta, ask about the sauces they enjoy. A preference for a cheese sauce gives you a reason to describe cacio e pepe."
+    },
+    {
+     "title": "Cacio e pepe",
+     "text": "A Roman classic. Pecorino and black pepper are its defining flavors: the appeal is the intensity of a short ingredient list.",
+     "tradition": true
+    },
+    {
+     "title": "Check, then recommend",
+     "text": "Check the current menu before recommending a dish."
     },
     {
      "title": "Wine, the same way",
-     "text": "Explain what helps the guest decide. A few clear words about the wine’s flavor and how it goes with their dish are enough."
+     "text": "Take the same approach with wine. Explain the characteristics that help the guest decide. A few clear words about the wine’s flavor and how it goes with their dish are enough."
     },
     {
      "title": "House rule: allergies",
@@ -226,7 +241,7 @@
     {
      "q": "How long is the introduction on a first visit?",
      "options": [
-      "Short: our home cooking, made from scratch",
+      "Short: Italian home cooking, from scratch",
       "Long enough to cover the whole menu",
       "There isn't one unless the guest asks"
      ],
@@ -324,19 +339,19 @@
    "lesson": [
     {
      "title": "Find your pivot",
-     "text": "Choose a fixed point of approach to the table. From there, number the seats in sequence in your order book. Use the same reference for the whole meal, so a colleague can bring a dish straight to the person who ordered it."
+     "text": "Choose a fixed point of approach to the table. This is your pivot. Using it as your reference, number the seats in sequence in your order book."
     },
     {
      "title": "Write it by seat",
-     "text": "Beside each seat number, write that guest’s drinks, dishes and changes."
+     "text": "Write each guest’s drinks, dishes and changes beside their seat number. Use the same reference throughout the meal so that a colleague can deliver a dish directly to the person who ordered it."
     },
     {
      "title": "Go directly to the POS",
-     "text": "Sign out of any existing session, sign in under your own account and start from the home screen. Check the table and the number of guests before entering items."
+     "text": "Go directly to the POS. Sign out of any existing session, sign in under your own account and start from the home screen. Check the table and number of guests before entering items."
     },
     {
      "title": "Who gets what",
-     "text": "Individual drinks and dishes go to their seats. A shared starter or bottle goes under the table. If one guest is treating the table to the bottle, assign it to that guest."
+     "text": "Assign individual drinks and dishes to their seats. Enter a shared starter or bottle under the table. If one guest is treating the table to the bottle, assign it to that guest."
     },
     {
      "title": "Drinks, changes, First",
@@ -344,15 +359,15 @@
     },
     {
      "title": "Send: kitchen, then FOH",
-     "text": "Send the kitchen order first, with beverages excluded. Then send the complete FOH order."
+     "text": "Send the kitchen order first, with beverages excluded, then the complete FOH order."
     },
     {
      "title": "Adding the mains",
-     "text": "Include the starters so the team can see the full meal. Mark any starter already served. If the starter is still pending, tell the kitchen which updated order to follow."
+     "text": "When adding mains, include the starters so the team can see the full meal. Mark any starter already served. If the starter is still pending, tell the kitchen which updated order to follow."
     },
     {
      "title": "Desserts",
-     "text": "Enter them against the correct seats and send the order to the kitchen and FOH."
+     "text": "Enter desserts against the correct seats and send the order to the kitchen and FOH."
     },
     {
      "title": "House rule: allergies",
@@ -511,23 +526,23 @@
    "lesson": [
     {
      "title": "Where the glasses go",
-     "text": "Above the plate, slightly to the right, with water closest to the plate.",
+     "text": "Place glasses above the plate, slightly to the right, with water closest to the plate.",
      "photo": "glass-place",
      "caption": "Glasses above the plate, slightly to the right"
     },
     {
      "title": "Something in the way?",
-     "text": "Use the nearest available position on the guest’s right, within their place setting. Ask permission before moving anything that belongs to a guest."
+     "text": "If a phone or another object occupies that spot, use the nearest available position on the guest’s right, within their place setting. Ask permission before moving anything belonging to a guest."
     },
     {
      "title": "Hold stemware by the stem",
-     "text": "Carry up to two filled stemmed glasses at a time.",
+     "text": "Hold stemware by the stem and carry up to two filled stemmed glasses at a time.",
      "photo": "glass-stem",
      "caption": "A stemmed glass, held by the stem"
     },
     {
      "title": "Stemless: hold it low",
-     "text": "Keep your hand low, away from the rim.",
+     "text": "Hold a stemless glass low, away from the rim.",
      "photo": "glass-stemless",
      "caption": "A stemless glass, held low and away from the rim"
     },
@@ -536,12 +551,12 @@
      "text": "Open bottled drinks at the table. Fountain sodas, juices and wine ordered by the glass arrive already poured."
     },
     {
-     "title": "Refilling water",
-     "text": "Keep the label visible. Hold a stemmed glass by the stem, pour smoothly and return it to its place. Leave about one quarter of the glass empty."
+     "title": "Pouring and refilling water",
+     "text": "Keep the label visible when pouring. For a water refill, hold a stemmed glass by the stem, pour smoothly and return it to its place. Leave about one quarter of the glass empty."
     },
     {
      "title": "Topping up from a bottle on the table",
-     "text": "Leave the glass in place and keep the bottle clear of its rim."
+     "text": "When topping up from a bottle already on the table, leave the glass in place and keep the bottle clear of its rim."
     },
     {
      "title": "House rule: alcohol",
@@ -696,20 +711,24 @@
      "house": true
     },
     {
+     "title": "The ritual of the bottle",
+     "text": "Give the guest time to see the label and taste the wine. Keep the presentation simple and handle the bottle gently throughout."
+    },
+    {
      "title": "1. Present the bottle",
-     "text": "Bring the clean bottle without shaking it. Show the label to the person who ordered while the bottle is still closed. Say the name of the wine, and the vintage if it’s on the label.",
+     "text": "Bring the clean bottle to the table without shaking it. Show the person who ordered the label while the bottle is still closed. Say the name of the wine and the vintage if it appears on the label.",
      "photo": "wine-present",
      "caption": "Showing the bottle to the guest who ordered"
     },
     {
      "title": "2. Remove the capsule",
-     "text": "Steady the bottle with your non-dominant hand. Cut the capsule with the corkscrew’s knife near the mouth of the bottle. Remove it, put it away and close the knife.",
+     "text": "Steady the bottle with your non-dominant hand. Use the knife on the corkscrew to cut the capsule near the mouth of the bottle. Remove the capsule, put it away and close the knife.",
      "photo": "wine-capsule",
      "caption": "Cutting the capsule near the mouth of the bottle"
     },
     {
      "title": "3. Center the spiral",
-     "text": "Set the tip in the center of the cork. Make a half-turn to anchor it. Screw clockwise and stop before the final turn, so the tip doesn’t pierce the bottom of the cork.",
+     "text": "Set the tip in the center of the cork. Make a half-turn to anchor it. Screw clockwise and stop before the final turn so the tip does not pierce the bottom of the cork.",
      "photo": "wine-spiral",
      "caption": "The spiral going into the center of the cork"
     },
@@ -737,13 +756,13 @@
     },
     {
      "title": "7. Serve the table",
-     "text": "After approval: women first, then men, oldest to youngest in each group. Approach from the right when possible and pour with your right hand. Label visible, bottle clear of the glass.",
+     "text": "After approval, serve the women first and then the men, oldest to youngest within each group. Approach each guest from the right when possible and pour with your right hand. Keep the label visible and the bottle clear of the glass.",
      "photo": "wine-pour",
      "caption": "Pouring with the bottle clear of the glass"
     },
     {
      "title": "8. Finish each pour cleanly",
-     "text": "Raise the neck while it’s still over the glass and rotate the bottle slightly counterclockwise to catch the last drop. Or use a service napkin at the lip. Repeat at every glass.",
+     "text": "Raise the neck while it is still over the glass and rotate the bottle slightly counterclockwise to catch the last drop. Alternatively, use a service napkin to catch the drop at the lip. Repeat at every glass.",
      "photo": "wine-drip",
      "caption": "Pouring with a service napkin"
     }
@@ -898,41 +917,37 @@
    "lesson": [
     {
      "title": "Table first, then the dishes",
-     "text": "Before you collect a course, check that the previous one is cleared and every guest has space and the right utensils. Small plates come before a shared dish."
+     "text": "Before collecting a course, check that the previous course has been cleared and that each guest has space and the right utensils. Bring small plates before a shared dish."
     },
     {
      "title": "Hot dishes, table not ready?",
-     "text": "Ask a colleague to clear space, or take the dishes back while the table is prepared."
+     "text": "If you arrive holding hot dishes and find the table unprepared, ask a colleague to clear space or take the dishes back while the table is prepared."
+    },
+    {
+     "title": "Two plates, three in a rush",
+     "text": "Normally carry two plates. During a rush, carry up to three if you can keep them steady.",
+     "photo": "plate-two",
+     "caption": "Carrying two plates",
+     "photo2": "plate-three",
+     "caption2": "Plates carried level along the forearm"
     },
     {
      "title": "The grip",
-     "text": "Forearm level, palm upward, thumb along the edge of the plate. Keep plates clear of your body.",
+     "text": "Keep your forearm level, palm upward and thumb along the edge of the plate. Hold the plates clear of your body.",
      "photo": "plate-one",
      "caption": "Thumb along the edge of the plate"
     },
     {
-     "title": "Normally two plates",
-     "text": "Two is the normal number.",
-     "photo": "plate-two",
-     "caption": "Carrying two plates"
-    },
-    {
-     "title": "In a rush, up to three",
-     "text": "Only if you can keep them steady.",
-     "photo": "plate-three",
-     "caption": "Plates carried level along the forearm"
-    },
-    {
      "title": "Over the table",
-     "text": "Lift a plate just enough to clear objects on the table, and keep it below the guest’s face."
+     "text": "Lift a plate just enough to clear objects on the table and keep it below the guest’s face."
     },
     {
      "title": "Who is served first",
-     "text": "Children, then women, then men. Use the pivot to find each seat and announce the dish as you set it down."
+     "text": "Serve children first, followed by women and then men. Use the pivot to identify each seat and announce the dish as you set it down."
     },
     {
      "title": "From the right",
-     "text": "Serve from the guest’s right with your right hand. If a booth or wall blocks you, approach from the left and use your left hand. Walk around the table whenever that lets you avoid reaching across a guest."
+     "text": "Serve from the guest’s right with your right hand. If a booth or wall blocks access, approach from the left and use your left hand. Walk around the table whenever that lets you avoid reaching across a guest."
     }
    ],
    "quick": [
@@ -1072,35 +1087,35 @@
    "lesson": [
     {
      "title": "Stand where you can see",
-     "text": "Choose a position where you can see the dining room and the pass. Keep scanning, even while folding silverware."
+     "text": "Choose a position where you can see the dining room and the pass. Keep scanning even while folding silverware."
     },
     {
      "title": "What calls for action",
-     "text": "An empty water glass, a guest looking for eye contact, a dish ready at the pass. Acknowledge the guest, help directly or alert the server responsible."
+     "text": "An empty water glass, a guest looking for eye contact or a dish ready at the pass calls for action. Acknowledge the guest, help directly or alert the server responsible."
     },
     {
      "title": "At the pass",
-     "text": "Identify the table, the course and the seat. If the assigned server is occupied, deliver the dish."
+     "text": "At the pass, identify the table, course and seat. If the assigned server is occupied, deliver the dish."
     },
     {
      "title": "Your own tables",
-     "text": "Check what the guests will need for the next course. A quiet glance as you pass is often enough."
+     "text": "At your own tables, check what the guests will need for the next course. A quiet glance as you pass is often enough."
     },
     {
      "title": "They’ve been waiting",
-     "text": "If they look uneasy, ask the kitchen for a realistic time and update the table before they have to ask."
+     "text": "If guests have been waiting and look uneasy, ask the kitchen for a realistic time and update the table before they have to ask."
     },
     {
-     "title": "Room filling, kitchen with few orders",
-     "text": "Take drinks and starters together. Collect the main-course order when you return with the drinks, if the guests are ready."
+     "title": "Match the kitchen and the room",
+     "text": "Match order-taking to the kitchen and the room. When the room is filling and the kitchen has few orders, take drinks and starters together. Collect the main-course order when you return with the drinks if the guests are ready."
     },
     {
      "title": "Kitchen already has a backlog",
-     "text": "Take one course at a time. With guests who want guidance, use the time to explain a dish or answer a question."
+     "text": "When the kitchen already has a backlog, take one course at a time. With guests who want guidance, use that time to explain a dish or answer a question."
     },
     {
      "title": "A reservation follows shortly",
-     "text": "Prepare the dessert menu and check early, so the guests never have to wait for you."
+     "text": "When a reservation follows shortly, prepare the dessert menu and check early so the guests never have to wait for you."
     }
    ],
    "quick": [
@@ -1240,7 +1255,7 @@
     },
     {
      "title": "How to clear",
-     "text": "Ask permission. Work from the left when access allows. Lift each plate individually and stack it on your arm once it’s clear of the table. Stacks of three at most."
+     "text": "Ask permission before clearing and work from the left when access allows. Lift each plate individually and stack it on your arm once it is clear of the table. Keep stacks to a maximum of three."
     },
     {
      "title": "The details",
@@ -1248,21 +1263,23 @@
     },
     {
      "title": "The check, ready",
-     "text": "Check that everything served is on the bill. When the table seems finished ordering, print the check and keep it ready. Normally, present it only when requested."
+     "text": "Check that everything served appears on the bill. When the table seems finished ordering, print the check and keep it ready. Normally, present it only when requested."
     },
     {
      "title": "The one exception",
-     "text": "If the table urgently needs to be freed: clear the finished dessert dishes, leave the check, and say this. In either case, step away and give the guests privacy.",
-     "say": "No rush."
+     "text": "There is one exception. If the table urgently needs to be freed, clear the finished dessert dishes, leave the check and say:",
+     "say": "No rush.",
+     "after": "In either case, step away and give the guests privacy."
     },
     {
      "title": "Payment",
-     "text": "When the guest places a card or cash with the check, collect it promptly, thank them, process the payment and close the table. Signed receipts and cash tips go in your assigned bank bag."
+     "text": "When the guest places a card or cash with the check, collect it promptly, thank them, process the payment and close the table. Put signed receipts and cash tips in your assigned bank bag."
     },
     {
      "title": "Arrivederci",
-     "text": "As the guests leave, thank them and say it.",
-     "say": "Arrivederci."
+     "text": "As the guests leave, thank them and say:",
+     "say": "Arrivederci.",
+     "note": "It means “see you again.”"
     }
    ],
    "quick": [
