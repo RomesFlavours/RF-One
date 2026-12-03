@@ -50,4 +50,7 @@ if service=='selection':
 if service=='tips':
  assert c.get('/training/trainer').status_code==403
  checks.append('Legacy Training login cannot bypass Registry')
+if service=='training':
+ import requests  # the Clover connector (employee_writer.py, HIRE_FLOW_001) needs it in the Training image
+ checks.append('requests '+requests.__version__+' importable')
 print(json.dumps({'service':service,'passed':len(checks),'checks':checks}));engine.dispose()
