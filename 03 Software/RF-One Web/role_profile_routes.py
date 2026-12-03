@@ -95,9 +95,14 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
             if not account.is_owner:
                 employee_id=directory.context_person_id(db,'RFONE_ACCOUNT',account.id)
                 if employee_id is not None and not directory.employee_is_active(db.get(m.Employee,employee_id),[]):abort(403)
-            tab=request.values.get('tab','people')
-            if tab not in ('roles','areas','companies','people'):tab='people'
-            person=request.values.get('person','')
+            # On POST the submitted form is authoritative: the page URL may still
+            # carry a stale or empty ?person= from the previous redirect.
+            source=request.form if request.method=='POST' else request.args
+            tab=source.get('tab',request.args.get('tab','people'))
+            if tab=='areas':tab='roles'           # REGISTRY_ROLE_AREA_001: one Roles & Areas tab
+            if tab not in ('roles','companies','people'):tab='people'
+            company=source.get('company',request.args.get('company',''))
+            person=source.get('person',request.args.get('person',''))
             if person:
                 try:
                     target_kind,target_id=person.split(':');target_id=int(target_id)
@@ -133,16 +138,22 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                         profiles.save_person_profile(db,person,name=request.form.get('name'),company_ids=request.form.getlist('company_ids'),assignments=json.loads(request.form.get('person_roles','[]')),actor=account.id,**{key:request.form[key] for key in ('email','phone') if key in request.form})
                         anchor='people-table'
                     elif action=='area_save':
-                        record=profiles.save_area(db,name=request.form.get('area_name',request.form.get('name')),area_id=identity or None,actor=account.id);anchor=f'area-{record.id}'
+                        profiles.save_area(db,name=request.form.get('area_name',request.form.get('name')),area_id=identity or None,actor=account.id)
                     elif action=='role_save':
-                        record=profiles.save_role(db,name=request.form.get('name'),area_ids=request.form.getlist('area_ids'),role_id=identity or None,actor=account.id);anchor=f'role-{record.id}'
+                        # Manage roles: name only; a new role gets its area in the Roles & Areas table.
+                        profiles.save_role(db,name=request.form.get('name'),area_ids=request.form.getlist('area_ids') or None,role_id=identity or None,actor=account.id)
+                    elif action=='role_areas':
+                        profiles.set_company_role_areas(db,company_id=int(request.form.get('company','')),
+                            areas={key.removeprefix('area_'): value for key,value in request.form.items() if key.startswith('area_')},
+                            expected_areas={key.removeprefix('before_area_'): value for key,value in request.form.items() if key.startswith('before_area_')},
+                            actor=account.id)
                     elif action in ('archive','restore'):profiles.set_archived(db,request.form.get('kind'),identity,action=='archive',account.id)
                     elif action=='permissions':
                         values={d.code:{'mode':request.form.get('access_'+d.code,'none'),'role':request.form.get('role_'+d.code,''),'items':request.form.getlist('items_'+d.code)} for d in domains}
                         profiles.save_permissions(db,identity,values,domains,account.id)
                     elif action=='membership':
                         record=profiles.membership(db,person,int(request.form.get('company_id','')),account.id);anchor=f'membership-{record.id}'
-                    elif action=='assignment':profiles.assign_role(db,membership_id=int(request.form.get('membership_id','')),role_id=int(request.form.get('role_id','')),area_id=int(request.form.get('area_id','')),actor=account.id)
+                    elif action=='assignment':profiles.assign_role(db,membership_id=int(request.form.get('membership_id','')),role_id=int(request.form.get('role_id','')),area_id=int(request.form['area_id']) if request.form.get('area_id') else None,actor=account.id)
                     elif action in ('withdraw_membership','withdraw_assignment'):profiles.withdraw(db,action.removeprefix('withdraw_'),identity,account.id)
                     else:raise ValueError('Unknown action.')
                     db.commit()
@@ -150,11 +161,11 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                     db.rollback()
                     error=str(exc) if isinstance(exc,ValueError) else 'A matching active record already exists. Nothing saved.'
                     # Reopen the same modal with its input and error.
-                    return render_page(db,tab,person,dialog=request.form.to_dict(flat=False),error=error),422
-                return redirect(url_for('role_profiles_home',tab=tab,person=person,_anchor=anchor))
-            return render_page(db,tab,person)
+                    return render_page(db,tab,person,dialog=request.form.to_dict(flat=False),error=error,company=company),422
+                return redirect(url_for('role_profiles_home',tab=tab,person=person or None,company=(company or None) if tab=='roles' else None,_anchor=anchor))
+            return render_page(db,tab,person,company=company)
 
-    def render_page(db,tab,person,dialog=None,error=None):
+    def render_page(db,tab,person,dialog=None,error=None,company=''):
         roles=list(db.scalars(select(m.RestaurantRole).order_by(m.RestaurantRole.name,m.RestaurantRole.id)))
         areas=list(db.scalars(select(m.OperationalArea).order_by(m.OperationalArea.name,m.OperationalArea.id)))
         companies=list(db.scalars(select(profiles.CompanyContext).order_by(profiles.CompanyContext.name)))
@@ -163,6 +174,14 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
         area_names={area.id:area.name.casefold() for area in areas}
         for ids in pairs.values():ids.sort(key=lambda identity:(area_names.get(identity,''),identity))
         roles.sort(key=lambda role:(not bool(pairs[role.id]),tuple(area_names.get(identity,'') for identity in pairs[role.id]),role.name.casefold(),role.id))
+        # REGISTRY_ROLE_AREA_001: the Roles & Areas table shows one company; Edit person
+        # needs the area of every role in every active company.
+        active_companies=[c for c in companies if c.active]
+        by_company={str(c.id):c for c in active_companies}
+        selected_company=by_company.get(str(company)) or next(iter(sorted((c for c in active_companies if c.kind=='COMPANY'),key=lambda c:c.id)),None)             or next(iter(active_companies),None)
+        company_areas={c.id:profiles.company_role_areas(db,c.id) for c in active_companies}
+        role_area_view=company_areas.get(selected_company.id,{}) if selected_company else {}
+        role_area_conflicts=profiles.role_area_conflicts(db,selected_company.id) if selected_company and tab=='roles' else []
         grants=defaultdict(dict)
         for grant in db.scalars(select(profiles.RolePermission)):grants[grant.role_id][grant.domain_code]=grant
         # Presentation-only snapshot, scoped to this render. Authorization and
@@ -245,10 +264,13 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
         return render_template('role_profiles.html',clover_pending=clover_pending,
             clover_people=clover_people,
             registry_it=os.environ.get('RFONE_UI_LANGUAGE') == 'it',people_rows=people_rows,dismissed_rows=dismissed_rows,tab=tab,person=person,roles=roles,areas=areas,companies=companies,
-            pairs=dict(pairs),grants=dict(grants),domains=domains,choices=choices,members=members,assignments=assignments,
+            pairs=dict(pairs),selected_company=selected_company,role_area_view=role_area_view,role_area_conflicts=role_area_conflicts,
+            grants=dict(grants),domains=domains,choices=choices,members=members,assignments=assignments,
             history=history,effective=effective,events=events,dialog=dialog,error=error,can_assign_target=can_assign_target,
             area_by_id={a.id:a for a in areas},role_by_id={r.id:r for r in roles},company_by_id={c.id:c for c in companies},
             domain_names={d.code:d.display_name for d in domains},
+            company_role_area={c:{r:v['area_id'] for r,v in view.items()} for c,view in company_areas.items()},
+            member_company={member.id:member.company_id for member in members},
             role_payload=[{'id':r.id,'name':r.name,'active':r.active is not False,'areas':pairs[r.id],
                 'permissions':{code:{'mode':'all' if p.scope=='ALL' else 'selected','role':p.role_code or '', 'items':p.items} for code,p in grants[r.id].items()}} for r in roles],
             area_payload=[{'id':a.id,'name':a.name,'active':a.active is not False} for a in areas])

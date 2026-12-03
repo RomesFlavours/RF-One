@@ -2,6 +2,7 @@
 
 No network, commits or employment/payroll changes. Caller owns transactions.
 """
+from collections import defaultdict
 from contextvars import ContextVar
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -63,6 +64,19 @@ class RolePermission(m.Base):
     items=Column(JSON,nullable=False,default=list)
 
 
+class CompanyRoleArea(m.Base):
+    """The area of a role in one company (REGISTRY_ROLE_AREA_001, migration
+    r5a120261129). One row per (company, role); set only from Roles & Areas."""
+    __tablename__='registry_company_role_areas'
+    __table_args__=(UniqueConstraint('company_id','restaurant_role_id',name='uq_registry_company_role_area'),)
+    id=Column(Integer,primary_key=True)
+    company_id=Column(ForeignKey('rfone_company_contexts.id'),nullable=False,index=True)
+    restaurant_role_id=Column(ForeignKey('restaurant_roles.id'),nullable=False)
+    operational_area_id=Column(ForeignKey('operational_areas.id'),nullable=False)
+    updated_at=Column(DateTime(timezone=True),nullable=False,server_default=func.now())
+    updated_by_account_id=Column(ForeignKey('rfone_accounts.id'))
+
+
 class ProfileEvent(m.Base):
     __tablename__='rfone_access_profile_events'
     id=Column(Integer,primary_key=True)
@@ -86,6 +100,187 @@ def _name(value):
     return value
 
 
+# ---------------------------------------------------------------------------
+# Roles & Areas (REGISTRY_ROLE_AREA_001, Product Owner 2026-11-29). In each
+# company every role belongs to ONE area, chosen in the Roles & Areas table
+# (`set_company_role_areas`) and nowhere else; several roles may share an area.
+# A person's assignment takes the area of its role in that company.
+#   * A company row (`CompanyRoleArea`) wins.
+#   * While NO company has chosen for the role, the existing catalog link
+#     (`operational_area_roles`) is used when it names exactly one active area,
+#     so current values are preserved. The first choice records that value for
+#     the other companies, so a choice in one company never changes another.
+#   * Otherwise the role has no area there: it is reported, never guessed.
+# `operational_area_roles` stays the list of allowed (area, role) pairs that the
+# permission rules join on; a pair is added when a company chooses it and is
+# never removed here.
+# ---------------------------------------------------------------------------
+
+def role_area_ids(db,role_id):
+    """All catalog areas linked to the role, active or archived, sorted."""
+    return sorted(db.scalars(select(m.OperationalAreaRole.operational_area_id).where(
+        m.OperationalAreaRole.restaurant_role_id==role_id)))
+
+
+def _catalog_area(db,role_id):
+    ids=[i for i in role_area_ids(db,role_id) if active(db.get(m.OperationalArea,i))]
+    return ids[0] if len(ids)==1 else None
+
+
+def company_role_area(db,company_id,role_id):
+    """The area of the role in the company, or None when it is not decided."""
+    row=db.scalar(select(CompanyRoleArea).where(CompanyRoleArea.company_id==company_id,
+        CompanyRoleArea.restaurant_role_id==role_id))
+    if row is not None:return row.operational_area_id
+    if db.scalar(select(CompanyRoleArea.id).where(CompanyRoleArea.restaurant_role_id==role_id).limit(1)) is not None:return None
+    return _catalog_area(db,role_id)
+
+
+def company_role_areas(db,company_id):
+    """For every active role: its area in the company and why ('COMPANY', 'CATALOG'),
+    or the reason it has none ('NO_AREA', 'SEVERAL_AREAS'). An area that is archived
+    is still returned (flag `archived`) so the table shows the real current value."""
+    rows={r.restaurant_role_id:r.operational_area_id for r in db.scalars(select(CompanyRoleArea).where(CompanyRoleArea.company_id==company_id))}
+    chosen_somewhere=set(db.scalars(select(CompanyRoleArea.restaurant_role_id)))
+    out={}
+    for role in db.scalars(select(m.RestaurantRole).order_by(m.RestaurantRole.name,m.RestaurantRole.id)):
+        if not active(role):continue
+        if role.id in rows:
+            area_id,source,candidates=rows[role.id],'COMPANY',[rows[role.id]]
+        else:
+            candidates=[] if role.id in chosen_somewhere else [i for i in role_area_ids(db,role.id) if active(db.get(m.OperationalArea,i))]
+            area_id=candidates[0] if len(candidates)==1 else None
+            source='CATALOG' if area_id else ('SEVERAL_AREAS' if candidates else 'NO_AREA')
+        out[role.id]={'area_id':area_id,'source':source,'candidates':candidates,
+                      'archived':area_id is not None and not active(db.get(m.OperationalArea,area_id))}
+    return out
+
+
+def role_area_conflicts(db,company_id):
+    """Roles of the company to be decided by the Product Owner: no area, several
+    catalog areas, an archived area, or current assignments recorded in an area
+    different from the role's area."""
+    out=[]
+    view=company_role_areas(db,company_id)
+    names={r.id:r.name for r in db.scalars(select(m.RestaurantRole))}
+    other=defaultdict(int)
+    for role_id,area_id in db.execute(select(RoleProfileAssignment.role_id,RoleProfileAssignment.area_id).join(CompanyMembership,
+            CompanyMembership.id==RoleProfileAssignment.membership_id).where(CompanyMembership.company_id==company_id,
+            CompanyMembership.valid_to.is_(None),RoleProfileAssignment.valid_to.is_(None))):
+        if role_id in view and view[role_id]['area_id'] is not None and area_id!=view[role_id]['area_id']:other[role_id]+=1
+    for role_id,item in view.items():
+        reason=None
+        if item['source']=='NO_AREA':reason='NO_AREA'
+        elif item['source']=='SEVERAL_AREAS':reason='SEVERAL_AREAS'
+        elif item['archived']:reason='ARCHIVED_AREA'
+        elif other.get(role_id):reason='ASSIGNMENTS_IN_OTHER_AREA'
+        if reason:out.append({'role_id':role_id,'role':names[role_id],'reason':reason,'area_ids':item['candidates'],'assignments':other.get(role_id,0)})
+    return out
+
+
+def _follow_company_role_area(db,company_id,role_id,area_id,actor=None):
+    """Move the CURRENT assignments of the role in the company to `area_id`: the old
+    row is closed and a new one opened (history kept). Other companies untouched."""
+    now=datetime.now(timezone.utc);moved=[]
+    rows=list(db.scalars(select(RoleProfileAssignment).join(CompanyMembership,CompanyMembership.id==RoleProfileAssignment.membership_id).where(
+        CompanyMembership.company_id==company_id,CompanyMembership.valid_to.is_(None),RoleProfileAssignment.role_id==role_id,
+        RoleProfileAssignment.valid_to.is_(None),RoleProfileAssignment.area_id!=area_id).with_for_update(of=RoleProfileAssignment)))
+    for row in rows:
+        row.valid_to=now;db.flush()
+        twin=db.scalar(select(RoleProfileAssignment).where(RoleProfileAssignment.membership_id==row.membership_id,
+            RoleProfileAssignment.role_id==role_id,RoleProfileAssignment.area_id==area_id,RoleProfileAssignment.valid_to.is_(None)))
+        if twin is None:
+            twin=RoleProfileAssignment(membership_id=row.membership_id,role_id=role_id,area_id=area_id,valid_from=now)
+            db.add(twin);db.flush()
+        moved.append({'closed':row.id,'open':twin.id,'from_area':row.area_id})
+    return moved
+
+
+def _lock_roles(db, role_ids):
+    # Lock roles before membership rows so a person save and an area change
+    # agree on the current area, including the first choice in any company.
+    return {role.id: role for role in db.scalars(
+        select(m.RestaurantRole).where(m.RestaurantRole.id.in_(role_ids))
+        .order_by(m.RestaurantRole.id).with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    )}
+
+
+def set_company_role_areas(db, *, company_id, areas, expected_areas, actor=None):
+    """Apply only changes made in this form, if the displayed area is still current."""
+    company = db.get(CompanyContext, company_id)
+    if not active(company):
+        raise ValueError('Choose an active company.')
+    requested = {}
+    for role_id, value in areas.items():
+        if not str(value or '').strip():
+            continue
+        if role_id not in expected_areas:
+            raise ValueError('Reload Roles & Areas before saving.')
+        area_id = int(value)
+        expected = int(expected_areas[role_id]) if expected_areas[role_id] else None
+        if area_id != expected:
+            requested[int(role_id)] = (area_id, expected)
+    if not requested:
+        return []
+
+    roles = _lock_roles(db, requested)
+    pending = []
+    for role_id, (area_id, expected) in sorted(requested.items()):
+        role = roles.get(role_id)
+        if not active(role):
+            raise ValueError('Choose active roles only.')
+        before = company_role_area(db, company.id, role_id)
+        if before == area_id:
+            continue
+        if before != expected:
+            raise ValueError(f'{role.name}: the area changed while the page was open. Review the current area and try again.')
+        if not active(db.get(m.OperationalArea, area_id)):
+            raise ValueError(f'{role.name}: choose an active area.')
+        pending.append((role_id, before, area_id))
+    if not pending:
+        return []
+
+    # Lock every affected membership, in the same order as Edit person,
+    # before closing or opening any assignment.
+    db.scalars(select(CompanyMembership.id).where(
+        CompanyMembership.company_id == company.id, CompanyMembership.valid_to.is_(None),
+        select(RoleProfileAssignment.id).where(
+            RoleProfileAssignment.membership_id == CompanyMembership.id,
+            RoleProfileAssignment.valid_to.is_(None),
+            RoleProfileAssignment.role_id.in_([role_id for role_id, _, _ in pending]),
+        ).exists(),
+    ).order_by(CompanyMembership.id).with_for_update()).all()
+
+    changes = []
+    for role_id, before, area_id in pending:
+        first_choice = db.scalar(select(CompanyRoleArea.id).where(
+            CompanyRoleArea.restaurant_role_id == role_id).limit(1)) is None
+        catalog = _catalog_area(db, role_id) if first_choice else None
+        if catalog is not None:
+            for other in db.scalars(select(CompanyContext.id).where(CompanyContext.id != company.id)):
+                db.add(CompanyRoleArea(company_id=other, restaurant_role_id=role_id,
+                                       operational_area_id=catalog, updated_by_account_id=actor))
+        if db.get(m.OperationalAreaRole, (area_id, role_id)) is None:
+            db.add(m.OperationalAreaRole(operational_area_id=area_id, restaurant_role_id=role_id))
+        db.flush()
+        row = db.scalar(select(CompanyRoleArea).where(
+            CompanyRoleArea.company_id == company.id, CompanyRoleArea.restaurant_role_id == role_id))
+        if row is None:
+            db.add(CompanyRoleArea(company_id=company.id, restaurant_role_id=role_id,
+                                   operational_area_id=area_id, updated_by_account_id=actor))
+        else:
+            row.operational_area_id = area_id
+            row.updated_by_account_id = actor
+            row.updated_at = datetime.now(timezone.utc)
+        db.flush()
+        moved = _follow_company_role_area(db, company.id, role_id, area_id, actor)
+        changes.append({'role_id': role_id, 'before': before, 'after': area_id, 'assignments': moved})
+    event(db, 'COMPANY_ROLE_AREAS', actor, company_id=company.id, changes=changes)
+    db.flush()
+    return changes
+
+
 def save_area(db,*,name,area_id=None,actor=None):
     name=_name(name)
     area=db.get(m.OperationalArea,area_id) if area_id else m.OperationalArea(restaurant_id=None,active=True)
@@ -98,23 +293,29 @@ def save_area(db,*,name,area_id=None,actor=None):
     return area
 
 
-def save_role(db,*,name,area_ids,role_id=None,actor=None):
-    name=_name(name);area_ids=set(int(i) for i in area_ids)
-    if not area_ids:raise ValueError('Choose at least one area.')
-    areas=list(db.scalars(select(m.OperationalArea).where(m.OperationalArea.id.in_(area_ids))))
-    if len(areas)!=len(area_ids) or not all(active(a) for a in areas):raise ValueError('Choose active areas only.')
+def save_role(db,*,name,area_ids=None,role_id=None,actor=None):
+    """Create or rename a role. `area_ids=None` (Manage roles) leaves the catalog
+    areas as they are; a new role then has no area until one is chosen in the
+    Roles & Areas table. A list (Reparti e ruoli) sets the catalog areas."""
+    name=_name(name)
+    if area_ids is not None:
+        area_ids=set(int(i) for i in area_ids)
+        if not area_ids:raise ValueError('Choose at least one area.')
+        areas=list(db.scalars(select(m.OperationalArea).where(m.OperationalArea.id.in_(area_ids))))
+        if len(areas)!=len(area_ids) or not all(active(a) for a in areas):raise ValueError('Choose active areas only.')
     role=db.get(m.RestaurantRole,role_id) if role_id else m.RestaurantRole(restaurant_id=None,active=True)
     if role is None:raise ValueError('Role not found.')
     duplicate=db.scalar(select(m.RestaurantRole.id).where(func.lower(m.RestaurantRole.name)==name.lower(),
         m.RestaurantRole.id!=(role.id or -1)))
     if duplicate:raise ValueError('This role already exists in the same catalog.')
     before=role.name;role.name=name;db.add(role);db.flush()
-    previous=list(db.scalars(select(m.OperationalAreaRole).where(m.OperationalAreaRole.restaurant_role_id==role.id)))
-    for pair in previous:
-        if pair.operational_area_id not in area_ids:db.delete(pair)
-    old={p.operational_area_id for p in previous}
-    for identity in area_ids-old:db.add(m.OperationalAreaRole(restaurant_role_id=role.id,operational_area_id=identity))
-    event(db,'ROLE_SAVE',actor,id=role.id,before=before,name=name,area_ids=sorted(area_ids))
+    if area_ids is not None:
+        previous=list(db.scalars(select(m.OperationalAreaRole).where(m.OperationalAreaRole.restaurant_role_id==role.id)))
+        for pair in previous:
+            if pair.operational_area_id not in area_ids:db.delete(pair)
+        old={p.operational_area_id for p in previous}
+        for identity in area_ids-old:db.add(m.OperationalAreaRole(restaurant_role_id=role.id,operational_area_id=identity))
+    event(db,'ROLE_SAVE',actor,id=role.id,before=before,name=name,area_ids=sorted(area_ids) if area_ids is not None else None)
     db.flush();return role
 
 
@@ -196,11 +397,18 @@ def membership_target_condition(db,employee_id=None,account_id=None):
     return (CompanyMembership.employee_id==employee_id) | CompanyMembership.account_id.in_(related)
 
 
-def assign_role(db,*,membership_id,role_id,area_id,actor=None):
+def assign_role(db,*,membership_id,role_id,area_id=None,actor=None):
+    """`area_id` omitted: the area of the role in the membership's company (REGISTRY_ROLE_AREA_001)."""
+    role = _lock_roles(db, {role_id}).get(role_id)
     member=db.scalar(select(CompanyMembership).where(CompanyMembership.id==membership_id).with_for_update())
     if member is None or member.valid_to is not None or not active(db.get(CompanyContext,member.company_id)):raise ValueError('Choose a current company membership.')
     person_target(db,f'employee:{member.employee_id}' if member.employee_id is not None else f'account:{member.account_id}')
-    role,area=db.get(m.RestaurantRole,role_id),db.get(m.OperationalArea,area_id)
+    if area_id is None:
+        area_id=company_role_area(db,member.company_id,role_id)
+        if area_id is None or not active(db.get(m.OperationalArea,area_id)):
+            company=db.get(CompanyContext,member.company_id)
+            raise ValueError(f'{role.name if role else "Role"}: no area chosen in {company.name}. Choose it in Roles & Areas.')
+    area=db.get(m.OperationalArea,area_id)
     pair=db.get(m.OperationalAreaRole,(area_id,role_id))
     if not active(role) or not active(area) or pair is None:raise ValueError('Choose an active role and one of its configured areas.')
     row=db.scalar(select(RoleProfileAssignment).where(RoleProfileAssignment.membership_id==member.id,
@@ -328,14 +536,20 @@ def save_person_profile(db,target,*,name,company_ids,assignments,actor=None,emai
     if phone is not _CONTACT_UNSET:phone=_contact(phone,64,'phone')
     company_ids={int(v) for v in company_ids}
     if not isinstance(assignments,list):raise ValueError('Invalid role assignments.')
+    # REGISTRY_ROLE_AREA_001: a row is (company, role); the area comes from the
+    # role in that company. On save every kept assignment takes the role's
+    # current area in its own company (old row closed, new row opened); when the
+    # role has no usable area there, the assignment keeps the area it has.
     desired=set()
     for row in assignments:
         if not isinstance(row,dict):raise ValueError('Invalid role assignment.')
-        key=(int(row['company_id']),int(row['role_id']),int(row['area_id']))
+        key=(int(row['company_id']),int(row['role_id']))
         if key[0] not in company_ids:raise ValueError('Each role must belong to a selected company.')
         desired.add(key)
+    roles = _lock_roles(db, {role_id for _, role_id in desired})
     condition=membership_target_condition(db,employee,account)
-    current=list(db.scalars(select(CompanyMembership).where(condition,CompanyMembership.valid_to.is_(None)).with_for_update()))
+    current=list(db.scalars(select(CompanyMembership).where(condition,CompanyMembership.valid_to.is_(None))
+                            .order_by(CompanyMembership.id).with_for_update()))
     current_companies={v.company_id for v in current}
     for company_id in company_ids-current_companies:
         if not active(db.get(CompanyContext,company_id)):raise ValueError('Choose an active company.')
@@ -345,11 +559,17 @@ def save_person_profile(db,target,*,name,company_ids,assignments,actor=None,emai
     for company_id in company_ids-current_companies:members[company_id]=membership(db,target,company_id,actor)
     for company_id,member in members.items():
         existing=list(db.scalars(select(RoleProfileAssignment).where(RoleProfileAssignment.membership_id==member.id,RoleProfileAssignment.valid_to.is_(None))))
-        existing_keys={(company_id,v.role_id,v.area_id) for v in existing}
+        existing_keys={(company_id,v.role_id) for v in existing}
         for row in existing:
-            if (company_id,row.role_id,row.area_id) not in desired:withdraw(db,'assignment',row.id,actor)
-        for key in desired-existing_keys:
-            if key[0]==company_id:assign_role(db,membership_id=member.id,role_id=key[1],area_id=key[2],actor=actor)
+            if (company_id,row.role_id) not in desired:withdraw(db,'assignment',row.id,actor);continue
+            if not active(roles.get(row.role_id)):
+                continue
+            area_id=company_role_area(db,company_id,row.role_id)
+            if area_id is not None and area_id!=row.area_id and active(db.get(m.OperationalArea,area_id)):
+                withdraw(db,'assignment',row.id,actor)
+                assign_role(db,membership_id=member.id,role_id=row.role_id,area_id=area_id,actor=actor)
+        for key in sorted(desired-existing_keys):
+            if key[0]==company_id:assign_role(db,membership_id=member.id,role_id=key[1],actor=actor)
     record=db.get(m.Employee,employee) if employee is not None else db.get(m.RFOneAccount,account)
     if employee is not None:
         directory.update_management(db,record,display_name=name,custom_id=record.custom_id,active=record.active,account_id=actor,

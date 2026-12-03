@@ -10,14 +10,6 @@
   function form(id) { return document.getElementById(id).querySelector('form'); }
   function reset(id) { var f = form(id); f.reset(); f.querySelectorAll('.profile-form-error').forEach(function (e) { e.remove(); }); return f; }
   function field(f, name, value) { var element = f.elements.namedItem(name); if (element) element.value = value; }
-  function roleDialog(id, button) {
-    var f = reset('role-dialog'), role = roles.get(String(id));
-    field(f, 'id', role ? role.id : 0); field(f, 'name', role ? role.name : '');
-    field(f, 'return_to', role ? 'role-' + role.id : 'catalog');
-    f.querySelectorAll('[name=area_ids]').forEach(function (cb) { cb.checked = !!role && role.areas.indexOf(Number(cb.value)) >= 0; });
-    document.getElementById('role-dialog-title').textContent = role ? 'Edit role · ' + role.name : 'Create role';
-    dialogs['role-dialog'].open(button);
-  }
   // The Level only matters when the domain grants access (Whole domain or
   // Selected functions); with No access it is disabled and shown empty, so
   // the dialog never suggests a level that would not be saved.
@@ -46,20 +38,24 @@
     syncLevels(f);
     dialogs['permission-dialog'].open(button);
   }
+  // REGISTRY_ROLE_AREA_001: the area is never chosen per person. It is the area
+  // of the role in the company (Roles & Areas table), shown read-only.
+  function areaName(id) { var a = areas.get(String(id)); return a ? a.name + (a.active ? '' : ' · archived') : ''; }
+  function companyRoleArea(companyId, roleId) { var map = (data.companyRoleArea || {})[String(companyId)] || {}; return map[String(roleId)] || null; }
+  function roleAreaLabel(companyId, roleId, keptAreaId) {
+    if (!roleId) return '—';
+    var current = companyRoleArea(companyId, roleId), currentArea = current ? areas.get(String(current)) : null;
+    var id = (currentArea && currentArea.active) ? current : (keptAreaId || current);
+    return id ? areaName(id) : 'No area in this company: choose it in Roles & Areas';
+  }
   function assignmentAreas() {
-    var f = form('assignment-dialog'), role = roles.get(f.elements.role_id.value), select = f.elements.area_id;
-    select.innerHTML = ''; select.add(new Option('Choose an area', ''));
-    (role ? role.areas : []).forEach(function (id) { var area = areas.get(String(id)); if (area && area.active) select.add(new Option(area.name, id)); });
+    var f = form('assignment-dialog'), out = f.querySelector('[data-assignment-area]'); if (!out) return;
+    out.textContent = roleAreaLabel((data.memberCompany || {})[f.elements.membership_id.value], f.elements.role_id.value, null);
   }
   document.addEventListener('click', function (event) {
     var button = event.target.closest('button'), row = event.target.closest('[data-permission-row]');
-    if (button && button.hasAttribute('data-new-role')) roleDialog(null, button);
-    else if (button && button.dataset.editRole) roleDialog(button.dataset.editRole, button);
-    else if (button && (button.hasAttribute('data-new-area') || button.dataset.editArea)) {
-      var area = areas.get(button.dataset.editArea), f = reset('area-dialog');
-      field(f, 'id', area ? area.id : 0); field(f, 'area_name', area ? area.name : ''); field(f, 'return_to', area ? 'area-' + area.id : 'catalog');
-      document.getElementById('area-dialog-title').textContent = area ? 'Edit area' : 'Create area'; dialogs['area-dialog'].open(button);
-    } else if (button && button.dataset.permissions) permissionDialog(button.dataset.permissions, button);
+    if (button && button.dataset.openManager) dialogs[button.dataset.openManager].open(button);
+    else if (button && button.dataset.permissions) permissionDialog(button.dataset.permissions, button);
     else if (button && button.dataset.openDialog) { reset(button.dataset.openDialog); dialogs[button.dataset.openDialog].open(button); }
     else if (button && button.dataset.addAssignment) {
       var f = reset('assignment-dialog'); field(f, 'membership_id', button.dataset.addAssignment); field(f, 'return_to', 'membership-' + button.dataset.addAssignment);
@@ -67,6 +63,8 @@
     } else if (row && !event.target.closest('a,button,input,form')) permissionDialog(row.dataset.permissionRow, row.querySelector('[data-permissions]'));
   });
   form('assignment-dialog').elements.role_id.addEventListener('change', assignmentAreas);
+  form('assignment-dialog').elements.membership_id.addEventListener('change', assignmentAreas);
+  document.querySelectorAll('[data-autosubmit]').forEach(function (select) { select.addEventListener('change', function () { select.form.submit(); }); });
   form('permission-dialog').querySelectorAll('[type=checkbox]').forEach(function (checkbox) {
     checkbox.addEventListener('change', function () { if (checkbox.checked) {
       var box = checkbox.closest('[data-domain]'); var radio = box.querySelector('[type=radio][value=selected]'); if (radio) radio.checked = true;
@@ -80,7 +78,7 @@
   var people = new Map(data.people.map(function(p){return [p.key,p];}));
   var editor = form('person-dialog'), roleRows = document.getElementById('person-role-rows');
   function selectedCompanies(){return Array.from(editor.querySelectorAll('[name=company_ids]:checked')).map(function(c){return c.value;});}
-  function syncPersonRoles(){editor.elements.person_roles.value=JSON.stringify(Array.from(roleRows.querySelectorAll('.person-role-row')).map(function(row){return {company_id:row.dataset.companyId,role_id:row.querySelector('[data-role]').value,area_id:row.querySelector('[data-area]').value};}));}
+  function syncPersonRoles(){editor.elements.person_roles.value=JSON.stringify(Array.from(roleRows.querySelectorAll('.person-role-row')).map(function(row){return {company_id:row.dataset.companyId,role_id:row.querySelector('[data-role]').value};}));}
   function systemAuthorizations(person){
     var link=document.getElementById('person-system-authorizations'),help=document.getElementById('person-authorizations-help');
     link.hidden=!person;document.getElementById('person-reset-password').hidden=!person;field(document.getElementById('person-password-form'),'person',person?person.key:'');
@@ -104,12 +102,18 @@
     var row=document.createElement('div');row.className='person-role-row';
     function select(label,attribute){var wrap=document.createElement('label');wrap.textContent=label;var el=document.createElement('select');el.required=true;el.setAttribute(attribute,'');wrap.append(el);row.append(wrap);return el;}
     row.dataset.companyId=String(value.company_id);
-    var role=select('Role','data-role'),area=select('Area','data-area');
+    var role=select('Role','data-role');
     role.add(new Option('Choose a role',''));
     data.roles.forEach(function(r){if(r.active || Number(value.role_id)===r.id)role.add(new Option(r.name,r.id));});
     role.value=value.role_id||'';
-    function fillAreas(){area.replaceChildren(new Option('Choose an area',''));var r=roles.get(role.value);(r?r.areas:[]).forEach(function(id){var a=areas.get(String(id));if(a&&(a.active||Number(value.area_id)===a.id))area.add(new Option(a.name,id));});}
-    fillAreas();area.value=value.area_id||'';role.addEventListener('change',fillAreas);
+    // The area is not chosen here: it is the role's current area in the company,
+    // applied on save. Only when the role has no usable area there does a saved
+    // assignment show (and keep) the area it was recorded with.
+    var areaWrap=document.createElement('span');areaWrap.className='person-role-area';areaWrap.textContent='Area ';
+    var area=document.createElement('output');area.setAttribute('data-area-label','');areaWrap.append(area);row.append(areaWrap);
+    var keptRole=String(value.role_id||''),keptArea=value.area_id||null;
+    function showArea(){area.textContent=roleAreaLabel(value.company_id,role.value,role.value&&role.value===keptRole?keptArea:null);}
+    showArea();role.addEventListener('change',showArea);
     var remove=document.createElement('button');remove.type='button';remove.className='link-button';remove.textContent='Remove';remove.addEventListener('click',function(){row.remove();});row.append(remove);var group=Array.from(roleRows.children).find(function(g){return g.dataset.companyId===String(value.company_id);});if(group)group.querySelector('.company-role-rows').append(row);
   }
   function editPerson(p,b){
@@ -134,8 +138,13 @@
     document.querySelectorAll('[data-person-row]').forEach(function(row){var p=people.get(row.dataset.personRow);var matches=(!name||p.key===name)&&(!company||p.companies.indexOf(Number(company))>=0)&&(!role||p.assignments.some(function(a){return a.role_id===Number(role)&&(!company||a.company_id===Number(company));}));row.hidden=!matches;if(matches)count++;});document.getElementById('people-empty').hidden=count>0;
   });});
   if (data.reopen) {
-    var action = (data.reopen.action || [''])[0], id = { role_save: 'role-dialog', area_save: 'area-dialog', permissions: 'permission-dialog', membership: 'membership-dialog', assignment: 'assignment-dialog', person_save: 'person-dialog', person_create: 'person-dialog', person_dismiss: 'person-dialog' }[action];
-    if (id) {
+    var action = (data.reopen.action || [''])[0], id = { role_save: 'roles-manager', area_save: 'areas-manager', archive: null, restore: null, permissions: 'permission-dialog', membership: 'membership-dialog', assignment: 'assignment-dialog', person_save: 'person-dialog', person_create: 'person-dialog', person_dismiss: 'person-dialog' }[action];
+    if (id === 'roles-manager' || id === 'areas-manager') {
+      // Manager dialogs hold one form per row: show the error, never refill them.
+      var panel = document.getElementById(id).querySelector('.profile-modal');
+      if (data.error) { var message = document.createElement('p'); message.className = 'profile-form-error'; message.setAttribute('role', 'alert'); message.textContent = data.error; panel.insertBefore(message, panel.children[1]); }
+      dialogs[id].open();
+    } else if (id) {
       var f = reset(id);
       Object.keys(data.reopen).forEach(function (name) {
         var values = data.reopen[name];
@@ -151,6 +160,7 @@
       dialogs[id].open();
     }
   }
+  if (!data.reopen && (location.hash === '#roles-manager' || location.hash === '#areas-manager')) dialogs[location.hash.slice(1)].open();
   if (!data.reopen && data.returnPerson) {
     var returnPerson=people.get(data.returnPerson);
     if(returnPerson){

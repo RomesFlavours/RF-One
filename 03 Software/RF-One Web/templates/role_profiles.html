@@ -4,13 +4,13 @@
 {% block wrap_class %}registry-shell{% endblock %}
 {% block head_extra %}
 <script defer src="{{ url_for('static',filename='js/registry-layout.js') }}?v=20261113"></script>
-<link rel="stylesheet" href="{{ url_for('static',filename='css/role-profiles.css') }}?v=contacts1">
+<link rel="stylesheet" href="{{ url_for('static',filename='css/role-profiles.css') }}?v=rolearea1">
 <link rel="stylesheet" href="{{ url_for('static',filename='css/registry-layout.css') }}?v=20261113">
 {% endblock %}
 {% block content %}
 {{ breadcrumb([('RF-One',url_for('home')),('Registry',none)]) }}
 <div class="registry-navigation"><nav class="profile-tabs" aria-label="Role management">
-{% for code,label in [('people','People & assignments'),('roles','Roles'),('areas','Areas'),('companies','Companies')] %}
+{% for code,label in [('people','People & assignments'),('roles','Roles & Areas'),('companies','Companies')] %}
 <a href="{{ url_for('role_profiles_home',tab=code,person=person) }}" {% if tab==code %}aria-current="page"{% endif %}>{{ label }}</a>
 {% endfor %}</nav>{% include "_registry_help.html" %}</div>
 <h1>Registry</h1>
@@ -20,26 +20,24 @@
 </div>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 
-{% macro hidden(action,return_to='catalog') %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="{{ action }}"><input type="hidden" name="tab" value="{{ tab }}"><input type="hidden" name="person" value="{{ person }}"><input type="hidden" name="return_to" value="{{ return_to }}">{% endmacro %}
-{% macro archive(kind,id,restore=false) %}<form method="post" class="inline-form">{{ hidden('restore' if restore else 'archive',kind~'-'~id) }}<input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="id" value="{{ id }}"><button class="link-button">{{ 'Restore' if restore else 'Archive' }}</button></form>{% endmacro %}
-{% macro role_table(rows,archived=false) %}<div class="table-scroll"><div class="registry-table-card"><table>
-<thead><tr><th>Role</th><th>Areas</th><th>Permissions</th><th>Actions</th></tr></thead><tbody>
-{% for role in rows %}<tr id="role-{{ role.id }}" data-rr-key="role:{{ role.id }}" {% if not archived %}data-permission-row="{{ role.id }}"{% endif %}>
-<td><button type="button" class="link-button role-name" {% if not archived %}data-permissions="{{ role.id }}"{% else %}disabled{% endif %}>{{ role.name }}</button></td>
-<td>{% for id in pairs.get(role.id,[]) %}<span class="profile-chip">{{ area_by_id[id].name }}{% if area_by_id[id].active is sameas false %} · archived{% endif %}</span>{% else %}<span class="muted">Not assigned</span>{% endfor %}</td>
-<td>{{ grants.get(role.id,{})|length }} domains{% if not archived %} · <button class="link-button" type="button" data-permissions="{{ role.id }}">Manage permissions</button>{% endif %}</td>
-<td>{% if not archived %}<button class="link-button" type="button" data-edit-role="{{ role.id }}">Edit</button> · {% endif %}{{ archive('role',role.id,archived) }}</td>
-</tr>{% else %}<tr><td colspan="4">No roles.</td></tr>{% endfor %}</tbody></table></div></div>{% endmacro %}
-
+{% macro hidden(action,return_to='catalog') %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="{{ action }}"><input type="hidden" name="tab" value="{{ tab }}"><input type="hidden" name="person" value="{{ person }}"><input type="hidden" name="return_to" value="{{ return_to }}">{% if selected_company %}<input type="hidden" name="company" value="{{ selected_company.id }}">{% endif %}{% endmacro %}
+{% macro archive(kind,id,restore=false,return_to=none) %}<form method="post" class="inline-form">{{ hidden('restore' if restore else 'archive',return_to or kind~'-'~id) }}<input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="id" value="{{ id }}"><button class="link-button">{{ 'Restore' if restore else 'Archive' }}</button></form>{% endmacro %}
+{% set reason_text = {'NO_AREA':'no area yet: choose one','SEVERAL_AREAS':'several areas in the catalog: choose one','ARCHIVED_AREA':'its area is archived: choose an active area','ASSIGNMENTS_IN_OTHER_AREA':'some current assignments are recorded in another area'} %}
 {% if tab=='roles' %}
-<div class="profile-toolbar"><h2>Active roles</h2><button type="button" data-new-role>Create role</button></div>
-{{ role_table(roles|rejectattr('active','sameas',false)|list) }}
-<details class="profile-archive"><summary>Archived roles ({{ roles|selectattr('active','sameas',false)|list|length }})</summary>{{ role_table(roles|selectattr('active','sameas',false)|list,true) }}</details>
-{% elif tab=='areas' %}
-<div class="profile-toolbar"><h2>Active areas</h2><button type="button" data-new-area>Create area</button></div>
-<div class="registry-table-card"><table><thead><tr><th>Area</th><th>Actions</th></tr></thead><tbody>
-{% for area in areas if area.active is not sameas false %}<tr id="area-{{ area.id }}" data-rr-key="area:{{ area.id }}"><td>{{ area.name }}</td><td><button class="link-button" type="button" data-edit-area="{{ area.id }}">Edit</button> · {{ archive('area',area.id) }}</td></tr>{% else %}<tr><td colspan="2">No active areas.</td></tr>{% endfor %}</tbody></table></div>
-<details class="profile-archive"><summary>Archived areas</summary><div class="registry-table-card"><table><tbody>{% for area in areas if area.active is sameas false %}<tr id="area-{{ area.id }}" data-rr-key="area:{{ area.id }}"><td>{{ area.name }}</td><td>{{ archive('area',area.id,true) }}</td></tr>{% else %}<tr><td>No archived areas.</td></tr>{% endfor %}</tbody></table></div></details>
+<div class="profile-toolbar"><h2>Roles &amp; Areas</h2><span class="role-area-actions"><button type="button" data-open-manager="roles-manager">Manage roles</button> <button type="button" data-open-manager="areas-manager">Manage areas</button></span></div>
+<form method="get" class="role-area-company" id="role-area-company"><input type="hidden" name="tab" value="roles"><label>Company <select name="company" data-autosubmit>{% for company in companies if company.active %}<option value="{{ company.id }}" {% if selected_company and company.id==selected_company.id %}selected{% endif %}>{{ company.name }}</option>{% endfor %}</select></label><noscript><button>Show</button></noscript></form>
+{% if selected_company %}
+<p class="muted">Each role belongs to one area in {{ selected_company.name }}; several roles can share an area. The area chosen here is the one people with that role in {{ selected_company.name }} inherit.</p>
+{% if role_area_conflicts %}<div class="error" role="alert" id="role-area-conflicts"><p>To decide in {{ selected_company.name }}:</p><ul>{% for item in role_area_conflicts %}<li><a href="#role-{{ item.role_id }}">{{ item.role }}</a> · {{ reason_text[item.reason] }}{% if item.reason=='SEVERAL_AREAS' %} ({% for id in item.area_ids %}{{ area_by_id[id].name }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}{% if item.assignments %} ({{ item.assignments }}){% endif %}</li>{% endfor %}</ul></div>{% endif %}
+<form method="post" id="role-area-form">{{ hidden('role_areas','role-area-table') }}
+<div class="table-scroll"><div class="registry-table-card"><table id="role-area-table"><thead><tr><th>Role</th><th>Area</th><th>Permissions</th></tr></thead><tbody>
+{% for role in roles|sort(attribute='name') if role.active is not sameas false %}{% set item = role_area_view.get(role.id, {}) %}<tr id="role-{{ role.id }}" data-rr-key="role:{{ role.id }}">
+<td>{{ role.name }}</td>
+<td><input type="hidden" name="before_area_{{ role.id }}" value="{{ item.area_id or '' }}"><select name="area_{{ role.id }}" aria-label="Area of {{ role.name }}" data-role-area="{{ role.id }}"><option value="" {% if not item.area_id %}selected{% endif %}>Choose an area</option>{% for area in areas if area.active is not sameas false %}<option value="{{ area.id }}" {% if area.id==item.area_id %}selected{% endif %}>{{ area.name }}</option>{% endfor %}{% if item.archived %}<option value="{{ item.area_id }}" selected disabled>{{ area_by_id[item.area_id].name }} · archived</option>{% endif %}</select>{% if item.source in ('NO_AREA','SEVERAL_AREAS') or item.archived %} <span class="role-area-flag">{{ reason_text['ARCHIVED_AREA' if item.archived else item.source] }}</span>{% endif %}</td>
+<td>{{ grants.get(role.id,{})|length }} domains · <button class="link-button" type="button" data-permissions="{{ role.id }}">Manage permissions</button></td>
+</tr>{% else %}<tr><td colspan="3">No active roles. Create one with Manage roles.</td></tr>{% endfor %}</tbody></table></div></div>
+<div class="btn-row"><button>Save areas</button></div></form>
+{% else %}<p>No active company.</p>{% endif %}
 {% elif tab=='companies' %}
 <h2>Companies & group</h2><p>WP and MD refer to the existing companies. RFGroup is a group context; membership does not automatically include other companies.</p>
 <div class="registry-table-card"><table><thead><tr><th>Company</th><th>Type</th><th>Status</th><th>Actions</th></tr></thead><tbody>
@@ -65,13 +63,29 @@
 <label class="person-name-field">Name <input name="name" maxlength="255" placeholder="Full name" required></label>
 <div class="person-contact-fields"><label>Email <input type="email" name="email" maxlength="255" autocomplete="off"></label><label>Phone <input type="tel" name="phone" maxlength="64" autocomplete="off"></label></div>
 <fieldset><legend>Company · select one or more</legend><div class="profile-area-list">{% for company in companies %}<label><input type="checkbox" name="company_ids" value="{{ company.id }}" data-company-active="{{ 'true' if company.active else 'false' }}"> {{ company.name }}{% if not company.active %} · archived{% endif %}</label>{% endfor %}</div></fieldset>
-<fieldset><legend>Roles by company and area</legend><div id="person-role-rows"></div><p class="muted">Select companies above, then add their roles here.</p></fieldset>
+<fieldset><legend>Roles by company · area inherited from the role</legend><div id="person-role-rows"></div><p class="muted">Select companies above, then add their roles here.</p></fieldset>
 <input type="hidden" name="person_roles" value="[]">
 <div class="person-extra"><button type="submit" id="person-system-authorizations" form="person-access-form" hidden>Other system authorizations</button><button type="submit" id="person-reset-password" form="person-password-form" hidden>Reset password</button><p id="person-authorizations-help" class="muted">Save the person first to manage their system authorizations.</p></div>
 <section class="person-dismissal" id="person-dismissal"><div><h3>Dismiss person</h3><p>Keep their history and remove them from active selections.</p></div><label>Dismissal date <input type="date" name="dismissal_date" id="person-dismissal-date"></label><button type="submit" id="person-dismiss-button" disabled formnovalidate>Dismiss person</button></section>
 <div class="btn-row"><button>Save changes</button><button type="button" class="link-button" data-modal-close>Cancel</button></div></form>{% endcall %}
-{% call profile_modal('role-dialog','Role') %}<form method="post">{{ hidden('role_save') }}<input name="id" type="hidden" value="0"><label>Name <input name="name" maxlength="255" required></label><fieldset><legend>Areas</legend><div class="profile-area-list">{% for area in areas if area.active is not sameas false %}<label><input type="checkbox" name="area_ids" value="{{ area.id }}"> {{ area.name }}</label>{% endfor %}</div></fieldset><div class="btn-row"><button>Save role</button><button type="button" class="link-button" data-modal-close>Cancel</button></div></form>{% endcall %}
-{% call profile_modal('area-dialog','Area') %}<form method="post" autocomplete="off">{{ hidden('area_save') }}<input name="id" type="hidden" value="0"><label>Name <input name="area_name" maxlength="255" autocomplete="off" autocorrect="off" spellcheck="false" required></label><div class="btn-row"><button>Save area</button><button type="button" class="link-button" data-modal-close>Cancel</button></div></form>{% endcall %}
+{% call profile_modal('roles-manager','Manage roles') %}
+<form method="post" class="manager-create">{{ hidden('role_save','roles-manager') }}<input name="id" type="hidden" value="0"><label>New role <input name="name" maxlength="255" required placeholder="Role name"></label><button>Create role</button></form>
+<p class="muted">A new role appears in the Roles &amp; Areas table, where you choose its area.</p>
+<div class="registry-table-card"><table><thead><tr><th>Role</th><th>Actions</th></tr></thead><tbody>
+{% for role in roles|sort(attribute='name') if role.active is not sameas false %}<tr data-manager-role="{{ role.id }}"><td><form method="post" class="manager-rename">{{ hidden('role_save','roles-manager') }}<input name="id" type="hidden" value="{{ role.id }}"><label class="sr-only" for="role-name-{{ role.id }}">Name of {{ role.name }}</label><input id="role-name-{{ role.id }}" name="name" maxlength="255" required value="{{ role.name }}"><button class="link-button">Rename</button></form></td>
+<td><button class="link-button" type="button" data-permissions="{{ role.id }}">Manage permissions</button> · {{ archive('role',role.id,return_to='roles-manager') }}</td></tr>{% else %}<tr><td colspan="2">No active roles.</td></tr>{% endfor %}</tbody></table></div>
+<details class="profile-archive"><summary>Archived roles ({{ roles|selectattr('active','sameas',false)|list|length }})</summary><div class="registry-table-card"><table><tbody>{% for role in roles|sort(attribute='name') if role.active is sameas false %}<tr><td>{{ role.name }}</td><td>{{ archive('role',role.id,true,return_to='roles-manager') }}</td></tr>{% else %}<tr><td>No archived roles.</td></tr>{% endfor %}</tbody></table></div></details>
+<div class="btn-row"><button type="button" class="link-button" data-modal-close>Close</button></div>
+{% endcall %}
+{% call profile_modal('areas-manager','Manage areas') %}
+<form method="post" class="manager-create" autocomplete="off">{{ hidden('area_save','areas-manager') }}<input name="id" type="hidden" value="0"><label>New area <input name="area_name" maxlength="255" required placeholder="Area name" autocomplete="off" spellcheck="false"></label><button>Create area</button></form>
+<p class="muted">A new area becomes available in the Area lists of every company.</p>
+<div class="registry-table-card"><table><thead><tr><th>Area</th><th>Actions</th></tr></thead><tbody>
+{% for area in areas if area.active is not sameas false %}<tr data-manager-area="{{ area.id }}"><td><form method="post" class="manager-rename" autocomplete="off">{{ hidden('area_save','areas-manager') }}<input name="id" type="hidden" value="{{ area.id }}"><label class="sr-only" for="area-name-{{ area.id }}">Name of {{ area.name }}</label><input id="area-name-{{ area.id }}" name="area_name" maxlength="255" required value="{{ area.name }}" spellcheck="false"><button class="link-button">Rename</button></form></td>
+<td>{{ archive('area',area.id,return_to='areas-manager') }}</td></tr>{% else %}<tr><td colspan="2">No active areas.</td></tr>{% endfor %}</tbody></table></div>
+<details class="profile-archive"><summary>Archived areas ({{ areas|selectattr('active','sameas',false)|list|length }})</summary><div class="registry-table-card"><table><tbody>{% for area in areas if area.active is sameas false %}<tr><td>{{ area.name }}</td><td>{{ archive('area',area.id,true,return_to='areas-manager') }}</td></tr>{% else %}<tr><td>No archived areas.</td></tr>{% endfor %}</tbody></table></div></details>
+<div class="btn-row"><button type="button" class="link-button" data-modal-close>Close</button></div>
+{% endcall %}
 {% call profile_modal('permission-dialog','Role permissions') %}
 <p>These permissions apply to everyone holding this role in their assigned company. Other roles add their permissions.</p>
 <form method="post">{{ hidden('permissions') }}<input name="id" type="hidden" value="0">
@@ -82,11 +96,11 @@
 </div>{% if domain.items %}<div class="profile-items">{% for item in domain.items %}<label><input type="checkbox" name="items_{{ domain.code }}" value="{{ item.code }}"> {{ item.label }}</label>{% endfor %}</div>{% endif %}</fieldset>{% endfor %}
 <div class="btn-row"><button>Save permissions</button><button class="link-button" type="button" data-modal-close>Cancel</button></div></form>{% endcall %}
 {% call profile_modal('membership-dialog','Add company') %}<form method="post">{{ hidden('membership') }}<label>Company <select name="company_id" required><option value="">Choose a company</option>{% for company in companies if company.active %}<option value="{{ company.id }}">{{ company.name }}</option>{% endfor %}</select></label><div class="btn-row"><button>Add company</button><button class="link-button" type="button" data-modal-close>Cancel</button></div></form>{% endcall %}
-{% call profile_modal('assignment-dialog','Assign role') %}<form method="post">{{ hidden('assignment') }}<label>Company membership <select name="membership_id" required>{% for member in members %}<option value="{{ member.id }}">{{ company_by_id[member.company_id].name }}</option>{% endfor %}</select></label><label>Role <select name="role_id" required><option value="">Choose a role</option>{% for role in roles if role.active is not sameas false %}<option value="{{ role.id }}">{{ role.name }}</option>{% endfor %}</select></label><label>Area <select name="area_id" required><option value="">Choose an area</option></select></label><div class="btn-row"><button>Assign role</button><button class="link-button" type="button" data-modal-close>Cancel</button></div></form>{% endcall %}
+{% call profile_modal('assignment-dialog','Assign role') %}<form method="post">{{ hidden('assignment') }}<label>Company membership <select name="membership_id" required>{% for member in members %}<option value="{{ member.id }}">{{ company_by_id[member.company_id].name }}</option>{% endfor %}</select></label><label>Role <select name="role_id" required><option value="">Choose a role</option>{% for role in roles if role.active is not sameas false %}<option value="{{ role.id }}">{{ role.name }}</option>{% endfor %}</select></label><p class="muted">Area <output data-assignment-area>—</output> · inherited from the role in this company.</p><div class="btn-row"><button>Assign role</button><button class="link-button" type="button" data-modal-close>Cancel</button></div></form>{% endcall %}
 
 <form id="person-password-form" method="post" target="_blank" rel="noopener">{{ hidden('person_password') }}</form>
 <form id="person-access-form" method="post" target="_blank" rel="noopener">{{ hidden('person_access') }}</form>
-<script id="profile-data" type="application/json">{{ {'people':people_rows,'companies':companies|map(attribute='id')|list,'roles':role_payload,'areas':area_payload,'reopen':dialog,'error':error,'returnPerson':person}|tojson }}</script>
+<script id="profile-data" type="application/json">{{ {'people':people_rows,'companies':companies|map(attribute='id')|list,'roles':role_payload,'areas':area_payload,'companyRoleArea':company_role_area,'memberCompany':member_company,'reopen':dialog,'error':error,'returnPerson':person}|tojson }}</script>
 <script defer src="{{ url_for('static',filename='js/rf-one-row-return.js') }}"></script>
-<script defer src="{{ url_for('static',filename='js/role-profiles.js') }}?v=level1"></script>
+<script defer src="{{ url_for('static',filename='js/role-profiles.js') }}?v=rolearea2"></script>
 {% endblock %}
