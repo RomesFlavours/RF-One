@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{ t.tables }} · {{ t.title }} · RF-One</title>
+{% include "_pos_style.html" %}
+<style>
+.tables-wrap{padding:8px 16px 32px}
+.area h2{font-size:15px;text-transform:uppercase;letter-spacing:.05em;color:var(--pos-mute);margin:18px 0 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+.tile{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:4px;min-height:92px;padding:12px;border-radius:14px;border:2px solid var(--pos-line);background:#fff;text-align:left}
+.tile .num{font-size:22px;font-weight:800}
+.tile .sub{font-size:13px;color:var(--pos-mute)}
+.tile.free{border-color:#b9c79a}
+.tile.mine{background:var(--pos-olive);border-color:var(--pos-olive);color:#fff}
+.tile.mine .sub{color:#e8edd9}
+.tile.other{background:#ececea;border-color:#ececea;color:#8a8d84;cursor:not-allowed}
+.tile.other .sub{color:#6b6e66;font-weight:600}
+.empty-card{background:#fff;border:1px solid var(--pos-line);border-radius:14px;padding:16px;margin-top:12px}
+.empty-card h2{margin:0 0 8px;font-size:18px}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 12px}
+.keys button{min-height:56px;border-radius:12px;border:1px solid var(--pos-line);background:#fff;font-size:20px;font-weight:700}
+.keys button.on{background:var(--pos-olive);color:#fff;border-color:var(--pos-olive)}
+#guests-input{width:100%;font-size:22px;padding:10px 12px;border:1px solid var(--pos-line);border-radius:12px}
+</style>
+</head>
+<body>
+{% set help_section = "pos_tables" %}{% set help_title = t.help_home %}
+<header class="pos-top">
+  <nav class="pos-crumbs" aria-label="Breadcrumb"><a href="/">RF-One</a><span class="sep">›</span><b>{{ t.title }}</b><span class="pos-badge">{{ t.prototype }}</span></nav>
+  <div class="pos-user" title="RF-One">{{ user_name }}</div>
+</header>
+<div class="pos-help">{% include "_how_works.html" %}</div>
+{% if not clover_ready %}<div class="pos-banner" role="status">{{ t.clover_off }}</div>{% endif %}
+
+<main class="tables-wrap" id="tables-root" data-tables='{{ tables|tojson }}'>
+  {% if not tables %}
+  <section class="empty-card" role="status">
+    <h2>{{ t.no_tables_title }}</h2>
+    <p>{{ t.no_tables_body }}</p>
+  </section>
+  {% endif %}
+  <div id="areas"></div>
+</main>
+
+<div class="pos-modal" id="guests-modal" role="dialog" aria-modal="true" aria-labelledby="guests-title">
+  <div class="pos-sheet">
+    <div class="pos-sheet-head"><h2 id="guests-title"></h2><button class="pos-x" type="button" aria-label="{{ t.close }}" data-close>×</button></div>
+    <div class="pos-sheet-body">
+      <p style="margin:0 0 6px;font-weight:600">{{ t.guests_q }}</p>
+      <div class="keys" id="guest-keys"></div>
+      <input id="guests-input" type="number" inputmode="numeric" min="1" max="40" aria-label="{{ t.guests_q }}">
+      <p class="pos-msg" id="guests-msg" role="alert"></p>
+    </div>
+    <div class="pos-sheet-foot"><button class="pos-btn" type="button" data-close>{{ t.cancel }}</button><button class="pos-btn primary" type="button" id="guests-ok">{{ t.confirm }}</button></div>
+  </div>
+</div>
+<input type="hidden" id="csrf" value="{{ csrf_token() }}">
+<script>
+(function(){
+  const T = {{ t|tojson }};
+  const root = document.getElementById('tables-root');
+  const areasEl = document.getElementById('areas');
+  const modal = document.getElementById('guests-modal');
+  const input = document.getElementById('guests-input');
+  const msg = document.getElementById('guests-msg');
+  const okBtn = document.getElementById('guests-ok');
+  let tables = JSON.parse(root.dataset.tables || '[]');
+  let current = null, busy = false;
+  const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
+
+  function render(){
+    const byArea = new Map();
+    tables.forEach(t => { const a = t.area || ''; if(!byArea.has(a)) byArea.set(a, []); byArea.get(a).push(t); });
+    areasEl.innerHTML = '';
+    byArea.forEach((list, area) => {
+      const sec = document.createElement('section'); sec.className = 'area';
+      if (area) { const h = document.createElement('h2'); h.textContent = area; sec.appendChild(h); }
+      const g = document.createElement('div'); g.className = 'grid';
+      list.forEach(t => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'tile ' + t.state; b.dataset.id = t.id;
+        const n = document.createElement('span'); n.className = 'num'; n.textContent = t.label;
+        const s = document.createElement('span'); s.className = 'sub';
+        if (t.state === 'free') s.textContent = T.free;
+        else if (t.state === 'mine') s.textContent = T.mine + ' · ' + fmt(T.guests_n, {n: t.guests});
+        else { s.textContent = t.holder; b.setAttribute('aria-disabled', 'true'); b.title = fmt(T.taken, {holder: t.holder}); }
+        b.append(n, s); g.appendChild(b);
+      });
+      sec.appendChild(g); areasEl.appendChild(sec);
+    });
+  }
+
+  areasEl.addEventListener('click', e => {
+    const b = e.target.closest('.tile'); if (!b) return;
+    const t = tables.find(x => String(x.id) === b.dataset.id); if (!t) return;
+    if (t.state === 'mine') { location.href = '/restaurant/pos/table/' + t.assignment_id; return; }
+    if (t.state === 'other') return;
+    current = t; msg.textContent = ''; input.value = '';
+    document.getElementById('guests-title').textContent = T.table + ' ' + t.label;
+    keys.querySelectorAll('button').forEach(k => k.classList.remove('on'));
+    modal.classList.add('open'); input.focus({preventScroll:true});
+  });
+
+  const keys = document.getElementById('guest-keys');
+  for (let i = 1; i <= 12; i++) {
+    const k = document.createElement('button'); k.type = 'button'; k.textContent = i;
+    k.addEventListener('click', () => { input.value = i; keys.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === k)); });
+    keys.appendChild(k);
+  }
+  function close(){ modal.classList.remove('open'); current = null; }
+  modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+  modal.addEventListener('click', e => { if (e.target === modal) close(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && modal.classList.contains('open')) close(); });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') okBtn.click(); });
+
+  okBtn.addEventListener('click', async () => {
+    if (busy || !current) return;
+    const n = parseInt(input.value, 10);
+    if (!(n >= 1 && n <= 40)) { msg.textContent = T.guests_bad; return; }
+    busy = true; okBtn.disabled = true; msg.textContent = '';
+    const body = new FormData(); body.append('csrf_token', document.getElementById('csrf').value); body.append('guests', n);
+    try {
+      const r = await fetch('/restaurant/pos/api/tables/' + current.id + '/assign', {method: 'POST', body, credentials: 'same-origin'});
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.ok) { location.href = j.url; return; }
+      if (j.error === 'taken') { msg.textContent = fmt(T.taken, {holder: j.holder}); refresh(); }
+      else if (j.error === 'guests') msg.textContent = T.guests_bad;
+      else msg.textContent = (j.error || r.status) + '';
+    } catch (err) { msg.textContent = T.network; }
+    busy = false; okBtn.disabled = false;
+  });
+
+  async function refresh(){
+    try {
+      const r = await fetch('/restaurant/pos/api/tables', {credentials: 'same-origin'});
+      if (!r.ok) return; const j = await r.json(); if (j.ok) { tables = j.tables; render(); }
+    } catch (e) {}
+  }
+  render();
+  setInterval(() => { if (!modal.classList.contains('open') && !document.hidden) refresh(); }, 8000);
+})();
+</script>
+</body>
+</html>

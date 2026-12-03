@@ -1,0 +1,447 @@
+"""POS prototype business steps (POS_MD_PROTOTYPE_001).
+
+Tables: the Location's `physical_tables` (RF-One configuration). Nothing is derived from Clover order
+titles: the order history shows only the tables used recently, never the complete list.
+
+Assignment: one open assignment per table, enforced by a partial unique index; the loser of a race gets
+`TableTaken` with the name of the holder. Opening an assignment also records the canonical Table Service
+(declared guest count, source MANUAL).
+
+Submit (one order per assignment in this version):
+  1. the draft is validated against the live Clover catalog (items, modifier groups, min/max, pivots);
+  2. the row is locked and marked SUBMITTING before Clover is called, so a double tap or a second tablet
+     sees "in progress" and never sends a second order;
+  3. the order note carries a unique marker; after an uncertain answer the next attempt first looks for an
+     order with that marker on Clover and adopts it instead of creating another one;
+  4. once the order exists, the print request is separate: it can fail and be retried alone.
+"""
+from __future__ import annotations
+
+import re
+import secrets
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from .. import models as m
+from ..display_format import employee_short_name
+from .models import (ASSIGNMENT_OPEN, ORDER_CREATED, ORDER_FAILED, ORDER_SUBMITTING, ORDER_UNCERTAIN,
+                     PRINT_FAILED, PRINT_NONE, PRINT_PRINTED, PRINT_REQUESTED, PRINT_UNCERTAIN,
+                     PosOrder, PosTableAssignment)
+
+MOUNT_DORA_MERCHANT_ID = "WP3NHX517C0M1"
+MAX_GUESTS = 40
+MAX_LINES = 150
+MAX_NOTE = 200
+SUBMIT_LEASE = timedelta(seconds=90)
+PRINT_SENDING = "SENDING"
+PRINT_LEASE = timedelta(seconds=60)
+RECOVERY_WINDOW = timedelta(minutes=15)
+
+
+class PosError(ValueError):
+    """A refusal to show to the person (nothing was changed)."""
+
+
+class TableTaken(PosError):
+    def __init__(self, holder: str):
+        super().__init__(holder)
+        self.holder = holder
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _aware(value: datetime | None) -> datetime | None:
+    if value is not None and value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
+# ---------------------------------------------------------------------------
+# Location, tables, assignment
+# ---------------------------------------------------------------------------
+
+
+def pos_location(db, merchant_id: str = MOUNT_DORA_MERCHANT_ID) -> m.Location | None:
+    return db.scalars(
+        select(m.Location).join(m.Merchant, m.Merchant.id == m.Location.merchant_id)
+        .where(m.Merchant.source_merchant_id == merchant_id).order_by(m.Location.id)
+    ).first()
+
+
+def table_label(table: m.PhysicalTable) -> str:
+    return (table.name or table.table_number or f"#{table.id}").strip()
+
+
+def _natural(text: str):
+    return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", text or "")]
+
+
+def waiter_label(account) -> str:
+    return employee_short_name(account.display_name or account.username)
+
+
+def list_tables(db, location_id: int, account_id: int) -> list[dict]:
+    tables = db.scalars(select(m.PhysicalTable).where(
+        m.PhysicalTable.location_id == location_id, m.PhysicalTable.active.is_(True))).all()
+    open_rows = db.execute(
+        select(PosTableAssignment, m.RFOneAccount)
+        .join(m.RFOneAccount, m.RFOneAccount.id == PosTableAssignment.account_id)
+        .where(PosTableAssignment.location_id == location_id, PosTableAssignment.status == ASSIGNMENT_OPEN)
+    ).all()
+    by_table = {a.physical_table_id: (a, acc) for a, acc in open_rows}
+    out = []
+    for t in tables:
+        row = {"id": t.id, "label": table_label(t), "area": (t.area or "").strip(), "state": "free"}
+        if t.id in by_table:
+            a, acc = by_table[t.id]
+            row.update(state="mine" if a.account_id == account_id else "other", holder=waiter_label(acc),
+                       assignment_id=a.id if a.account_id == account_id else None, guests=a.guest_count)
+        out.append(row)
+    out.sort(key=lambda r: (_natural(r["area"]), _natural(r["label"])))
+    return out
+
+
+def assign_table(db, *, account, location_id: int, physical_table_id: int, guests) -> PosTableAssignment:
+    try:
+        guests = int(guests)
+    except (TypeError, ValueError):
+        raise PosError("guests") from None
+    if not 1 <= guests <= MAX_GUESTS:
+        raise PosError("guests")
+    table = db.get(m.PhysicalTable, physical_table_id)
+    if table is None or table.location_id != location_id or not table.active:
+        raise PosError("table")
+    current = _open_assignment(db, physical_table_id)
+    if current is not None:
+        if current.account_id == account.id:
+            return current
+        raise TableTaken(waiter_label(db.get(m.RFOneAccount, current.account_id)))
+    now = _now()
+    service = m.TableService(location_id=location_id, opened_at=now, declared_guest_count=guests,
+                             declared_guest_count_source="MANUAL")
+    db.add(service)
+    db.flush()
+    db.add(m.TableServicePhysicalTable(table_service_id=service.id, physical_table_id=table.id))
+    assignment = PosTableAssignment(location_id=location_id, physical_table_id=table.id,
+                                    table_service_id=service.id, account_id=account.id, guest_count=guests,
+                                    status=ASSIGNMENT_OPEN, opened_at=now)
+    db.add(assignment)
+    try:
+        db.commit()
+    except IntegrityError:
+        # Another tablet took the table between our check and our insert: the unique index decided.
+        db.rollback()
+        current = _open_assignment(db, physical_table_id)
+        if current is not None and current.account_id == account.id:
+            return current
+        holder = db.get(m.RFOneAccount, current.account_id) if current else None
+        raise TableTaken(waiter_label(holder) if holder else "?") from None
+    return assignment
+
+
+def _open_assignment(db, physical_table_id: int) -> PosTableAssignment | None:
+    return db.scalars(select(PosTableAssignment).where(
+        PosTableAssignment.physical_table_id == physical_table_id,
+        PosTableAssignment.status == ASSIGNMENT_OPEN)).first()
+
+
+def assignment_for(db, assignment_id: int, account, *, lock: bool = False) -> PosTableAssignment:
+    stmt = select(PosTableAssignment).where(PosTableAssignment.id == assignment_id)
+    if lock:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    a = db.scalars(stmt).first()
+    if a is None or a.status != ASSIGNMENT_OPEN:
+        raise LookupError(assignment_id)
+    if a.account_id != account.id:
+        raise PermissionError(assignment_id)
+    return a
+
+
+# ---------------------------------------------------------------------------
+# Waiter -> Clover employee
+# ---------------------------------------------------------------------------
+
+
+def resolve_clover_employee(db, account_id: int, merchant_id: str) -> tuple[str | None, str]:
+    """The Clover employee of this RF-One account on `merchant_id`: (id, "LINKED") only when exactly one
+    present Clover identity is linked to the account's employee record(s); otherwise (None, "NOT_LINKED")
+    or (None, "AMBIGUOUS"). Never guessed from names."""
+    from .. import people_registry as pr
+    employee_ids = set(db.scalars(select(m.EmployeeContextLink.employee_id)
+                                  .where(m.EmployeeContextLink.rfone_account_id == account_id)))
+    try:
+        employee_ids |= set(db.scalars(
+            select(pr.PersonEmployeeLink.employee_id)
+            .join(pr.PersonAccountLink, pr.PersonAccountLink.person_id == pr.PersonEmployeeLink.person_id)
+            .where(pr.PersonAccountLink.account_id == account_id)))
+    except Exception:
+        db.rollback()
+    if employee_ids:
+        employee_ids |= set(db.scalars(select(m.EmployeeIdentityAlias.canonical_employee_id)
+                                       .where(m.EmployeeIdentityAlias.employee_id.in_(employee_ids))))
+        employee_ids |= set(db.scalars(select(m.EmployeeIdentityAlias.employee_id)
+                                       .where(m.EmployeeIdentityAlias.canonical_employee_id.in_(employee_ids))))
+    if not employee_ids:
+        return None, "NOT_LINKED"
+    ids = sorted(set(db.scalars(select(m.EmployeeCloverLink.external_employee_id).where(
+        m.EmployeeCloverLink.employee_id.in_(employee_ids), m.EmployeeCloverLink.merchant_id == merchant_id,
+        m.EmployeeCloverLink.state == "PRESENT"))))
+    if len(ids) == 1:
+        return ids[0], "LINKED"
+    return None, ("AMBIGUOUS" if ids else "NOT_LINKED")
+
+
+# ---------------------------------------------------------------------------
+# Draft validation against the Clover catalog
+# ---------------------------------------------------------------------------
+
+
+def validate_lines(catalog: dict, lines, guests: int) -> list[dict]:
+    """Returns the normalized lines or raises PosError listing what is wrong (English, for the log; the
+    page validates the same rules before sending)."""
+    if not isinstance(lines, list) or not lines:
+        raise PosError("empty")
+    if len(lines) > MAX_LINES:
+        raise PosError("too_many_lines")
+    items, groups = catalog["items"], catalog["groups"]
+    out, problems = [], []
+    for n, line in enumerate(lines, 1):
+        if not isinstance(line, dict):
+            problems.append(f"line {n}: not an object")
+            continue
+        item = items.get(str(line.get("item_id") or ""))
+        if item is None:
+            problems.append(f"line {n}: item not in the Clover catalog")
+            continue
+        if not item["available"]:
+            problems.append(f"line {n}: {item['name']} is not available")
+        try:
+            pivot = int(line.get("pivot"))
+        except (TypeError, ValueError):
+            pivot = 0
+        if not 1 <= pivot <= guests:
+            problems.append(f"line {n}: {item['name']}: pivot must be 1..{guests}")
+        mods = [str(x) for x in (line.get("modifier_ids") or [])]
+        if len(mods) != len(set(mods)):
+            problems.append(f"line {n}: {item['name']}: a modifier is repeated")
+        allowed = {mo["id"]: gid for gid in item["groups"] for mo in groups[gid]["modifiers"]}
+        for mid in mods:
+            if mid not in allowed:
+                problems.append(f"line {n}: {item['name']}: modifier not allowed for this item")
+        for gid in item["groups"]:
+            g = groups[gid]
+            chosen = sum(1 for mid in mods if allowed.get(mid) == gid)
+            if g["min"] and chosen < g["min"]:
+                problems.append(f"line {n}: {item['name']}: {g['name']} requires at least {g['min']}")
+            if g["max"] and chosen > g["max"]:
+                problems.append(f"line {n}: {item['name']}: {g['name']} allows at most {g['max']}")
+        note = " ".join(str(line.get("note") or "").split())
+        if len(note) > MAX_NOTE:
+            problems.append(f"line {n}: note longer than {MAX_NOTE} characters")
+        out.append({"item_id": item["id"], "name": item["name"], "modifier_ids": mods,
+                    "modifier_names": [mo["name"] for gid in item["groups"] for mo in groups[gid]["modifiers"] if mo["id"] in mods],
+                    "note": note, "pivot": pivot})
+    if problems:
+        raise PosError("; ".join(problems))
+    return out
+
+
+def ticket_title(table: str, waiter: str, guests: int) -> str:
+    return f"Table {table} · {waiter} · {guests} guest{'s' if guests != 1 else ''}"[:99]
+
+
+def line_note(line: dict) -> str:
+    return f"P{line['pivot']}" + (f" · {line['note']}" if line["note"] else "")
+
+
+def build_cart(lines: list[dict], *, title: str, note: str) -> dict:
+    """The atomic order for Clover: real item and modifier ids; lines grouped by pivot (P1 first), the
+    pivot and the waiter's note in the line note, table / waiter / guests in the order title."""
+    ordered = sorted(enumerate(lines), key=lambda p: (p[1]["pivot"], p[0]))
+    return {"title": title, "note": note, "lineItems": [
+        {"item": {"id": ln["item_id"]}, "note": line_note(ln),
+         "modifications": [{"modifier": {"id": mid}} for mid in ln["modifier_ids"]]}
+        for _, ln in ordered]}
+
+
+# ---------------------------------------------------------------------------
+# Submit and print
+# ---------------------------------------------------------------------------
+
+
+def order_for_assignment(db, assignment_id: int) -> PosOrder | None:
+    return db.scalars(select(PosOrder).where(PosOrder.assignment_id == assignment_id)
+                      .execution_options(populate_existing=True)).first()
+
+
+def submit(db, client, *, assignment: PosTableAssignment, account, lines: list[dict], submission_key: str,
+           table: str) -> PosOrder:
+    """`assignment` must have been loaded with lock=True in the current transaction. `lines` are already
+    validated. Returns the order row after this attempt (its states say what happened)."""
+    now = _now()
+    order = order_for_assignment(db, assignment.id)
+    if order is not None and order.order_state == ORDER_SUBMITTING and \
+            _aware(order.attempt_started_at) and now - _aware(order.attempt_started_at) < SUBMIT_LEASE:
+        db.commit()
+        return order                                   # another tap / tablet is sending right now
+    if order is not None and order.order_state in (ORDER_SUBMITTING, ORDER_UNCERTAIN):
+        order.order_state = ORDER_UNCERTAIN
+        if not _recover(db, client, order):
+            db.commit()
+            return order                               # Clover unreadable: still uncertain, nothing sent
+        if order.order_state == ORDER_CREATED:
+            db.commit()
+            return finish_after_create(db, client, order)
+    if order is not None and order.order_state == ORDER_CREATED:
+        db.commit()
+        return finish_after_create(db, client, order)
+
+    clover_employee, employee_state = resolve_clover_employee(db, account.id, client.merchant_id)
+    if order is None:
+        order = PosOrder(assignment_id=assignment.id, account_id=account.id, merchant_id=client.merchant_id,
+                         marker="RF1-POS-" + secrets.token_hex(5).upper(), payload={}, created_at=now,
+                         updated_at=now, submission_key="", order_state=ORDER_SUBMITTING, attempts=0,
+                         print_state=PRINT_NONE)
+        db.add(order)
+    order.submission_key = (submission_key or "")[:64]
+    order.payload = {"lines": lines, "guests": assignment.guest_count, "table": table,
+                     "waiter": waiter_label(account)}
+    order.order_state, order.order_message = ORDER_SUBMITTING, ""
+    order.attempt_started_at, order.updated_at = now, now
+    order.attempts = (order.attempts or 0) + 1
+    order.clover_employee_id = clover_employee
+    order.employee_state = employee_state
+    try:
+        db.commit()                                    # SUBMITTING is visible before Clover is called
+    except IntegrityError:
+        db.rollback()
+        existing = order_for_assignment(db, assignment.id)
+        if existing is None:
+            raise
+        return existing
+
+    waiter = waiter_label(account)
+    cart = build_cart(lines, title=ticket_title(table, waiter, assignment.guest_count),
+                      note=f"{order.marker} · {waiter} · Table {table}")
+    result = client.create_order(cart)
+    order.updated_at = _now()
+    if result.ok and (result.body or {}).get("id"):
+        order.order_state, order.clover_order_id = ORDER_CREATED, result.body["id"]
+        order.order_message = ""
+        db.commit()
+        return finish_after_create(db, client, order, created=result.body)
+    if result.uncertain or result.ok:
+        order.order_state = ORDER_UNCERTAIN
+        order.order_message = result.message or "No clear answer from Clover."
+    else:
+        order.order_state = ORDER_FAILED
+        order.order_message = f"Clover refused the order ({result.status}): {result.message}"
+    db.commit()
+    return order
+
+
+def _recover(db, client, order: PosOrder) -> bool:
+    """After an uncertain attempt: is the order on Clover? Adopts it when found. False = Clover could not
+    be read (stay uncertain). True = checked (order_state CREATED if found, else ready for a new attempt)."""
+    since = (_aware(order.attempt_started_at) or _now()) - RECOVERY_WINDOW
+    found = client.find_order_by_marker(order.marker, int(since.timestamp() * 1000))
+    if not found.ok:
+        order.order_message = f"Could not check Clover: {found.message}"
+        order.updated_at = _now()
+        return False
+    if found.body:
+        order.order_state, order.clover_order_id = ORDER_CREATED, found.body["id"]
+        order.order_message = "Order found on Clover after an uncertain answer."
+    else:
+        order.order_state = ORDER_FAILED
+        order.order_message = "Not found on Clover: it was not created."
+    order.updated_at = _now()
+    return True
+
+
+def finish_after_create(db, client, order: PosOrder, created: dict | None = None) -> PosOrder:
+    """Employee (only when the link is certain), then the print request if none was made yet."""
+    if order.employee_state == "LINKED" and order.clover_employee_id:
+        fields = {"employee": {"id": order.clover_employee_id}}
+        if created is not None and str(created.get("state") or "").lower() not in ("open", "locked"):
+            fields["state"] = "open"
+        r = client.update_order(order.clover_order_id, fields)
+        order.employee_state = "SET" if r.ok else "FAILED"
+        order.updated_at = _now()
+        db.commit()
+    elif created is not None and str(created.get("state") or "").lower() not in ("open", "locked"):
+        client.update_order(order.clover_order_id, {"state": "open"})
+    if order.print_state == PRINT_NONE:
+        return request_print(db, client, order)
+    return order
+
+
+def request_print(db, client, order: PosOrder, *, retry: bool = False) -> PosOrder:
+    """Asks Clover to print the order. Without `retry` only a never-requested print is sent; with `retry`
+    (the "retry print" button) also a failed / unconfirmed one. A request already accepted is never sent
+    again from here: its status is read with `refresh_print`."""
+    if order.order_state != ORDER_CREATED or not order.clover_order_id:
+        raise PosError("no_order")
+    now = _now()
+    locked = db.scalars(select(PosOrder).where(PosOrder.id == order.id).with_for_update()
+                        .execution_options(populate_existing=True)).first()
+    sending_fresh = locked.print_state == PRINT_SENDING and _aware(locked.print_requested_at) and         now - _aware(locked.print_requested_at) < PRINT_LEASE
+    if sending_fresh or locked.print_state in (PRINT_REQUESTED, PRINT_PRINTED) or             (locked.print_state != PRINT_NONE and not retry):
+        db.commit()
+        return locked
+    locked.print_state, locked.print_requested_at, locked.updated_at = PRINT_SENDING, now, now
+    db.commit()
+    r = client.print_order(locked.clover_order_id)
+    locked.updated_at = _now()
+    if r.ok:
+        body = r.body or {}
+        locked.print_state, locked.print_event_id = PRINT_REQUESTED, body.get("id")
+        locked.print_device_id = (body.get("deviceRef") or {}).get("id")
+        locked.print_message = str(body.get("state") or "")
+    elif r.uncertain:
+        locked.print_state, locked.print_message = PRINT_UNCERTAIN, r.message or "No clear answer from Clover."
+    else:
+        locked.print_state = PRINT_FAILED
+        locked.print_message = f"Clover refused the print request ({r.status}): {r.message}"
+    db.commit()
+    return locked
+
+
+def refresh_print(db, client, order: PosOrder) -> PosOrder:
+    """Reads the print request back. Clover keeps an event only while CREATED / PRINTING / FAILED; once
+    printed it is discarded, so a missing event is confirmed as printed only if the order lines are."""
+    if order.print_state != PRINT_REQUESTED or not order.print_event_id:
+        return order
+    r = client.get_print_event(order.print_event_id)
+    if r.ok:
+        state = str((r.body or {}).get("state") or "").upper()
+        order.print_message = state
+        if state == "DONE":
+            order.print_state = PRINT_PRINTED
+        elif state == "FAILED":
+            order.print_state = PRINT_FAILED
+            order.print_message = "Clover reports the print as failed."
+    elif "missing" in (r.message or "").lower():
+        o = client.get_order(order.clover_order_id)
+        lis = ((o.body or {}).get("lineItems") or {}).get("elements", []) if o.ok else []
+        if lis and all(li.get("printed") for li in lis):
+            order.print_state, order.print_message = PRINT_PRINTED, "Clover marks every line as printed."
+        else:
+            order.print_message = "Print not confirmed by Clover yet."
+    order.updated_at = _now()
+    db.commit()
+    return order
+
+
+def order_view(order: PosOrder | None) -> dict | None:
+    if order is None:
+        return None
+    return {"order_state": order.order_state, "order_message": order.order_message,
+            "clover_order_id": order.clover_order_id, "employee_state": order.employee_state,
+            "print_state": order.print_state, "print_message": order.print_message,
+            "print_event_id": order.print_event_id, "print_device_id": order.print_device_id,
+            "lines": (order.payload or {}).get("lines", []), "attempts": order.attempts}
