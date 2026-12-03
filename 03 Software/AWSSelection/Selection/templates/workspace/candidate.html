@@ -145,17 +145,20 @@
       <input type="hidden" name="pc_id" value="{{ pc.id }}">
       <input type="hidden" name="back" value="{{ url_for('positions.candidate_detail', position_id=position.id, pc_id=pc.id) }}#decisione">
       <div class="row">
-        {% for code in ['INTERVIEW','DEEPEN','HIRED','ON_HOLD','NOT_SELECTED'] %}
-        <label class="row" style="margin:0;color:var(--ink)"><input type="radio" name="decision" value="{{ code }}" {{ 'checked' if decision and decision.decision == code }}{{ ' disabled' if code == 'HIRED' and not practical_ok and not (decision and decision.decision == code) }}> {{ DECISION_LABELS[code]|ui }}</label>{% endfor %}
+        {% for code in ['INTERVIEW','DEEPEN','TRAINING','ON_HOLD','NOT_SELECTED'] %}
+        <label class="row" style="margin:0;color:var(--ink)"><input type="radio" name="decision" value="{{ code }}" {{ 'checked' if decision and decision.decision == code }}{{ ' disabled' if code == 'TRAINING' and (not practical_ok or hire_missing) and not (decision and decision.decision == code) }}> {{ DECISION_LABELS[code]|ui }}</label>{% endfor %}
       </div>
-      {% if not practical_ok and not (decision and decision.decision == 'HIRED') %}<p class="small muted">Send to Training unlocks when the practical selection test above is Approved.</p>{% endif %}
+      {% if decision and decision.decision == 'HIRED' %}<p class="small"><span class="badge ok">Hired</span> Confirmed by Training.</p>{% endif %}
+      {% if not practical_ok and not (decision and decision.decision in ('TRAINING','HIRED')) %}<p class="small muted">Send to Training unlocks when the practical selection test above is Approved.</p>{% endif %}
+      {% if hire_missing and not (decision and decision.decision in ('TRAINING','HIRED')) %}<p class="small muted">Send to Training also needs the site and the planned role of the Job (below).</p>{% endif %}
       <div class="grid g2">
         <div><label>Reason (for “Not selected”)</label><select name="reason"><option value="">—</option>
           {% for code, label in NOT_SELECTED_REASONS.items() %}<option value="{{ code }}">{{ label|ui }}</option>{% endfor %}</select></div>
         <div><label>Note</label><input type="text" name="note"></div>
       </div>
       <p><button class="btn">Save</button></p>
-    </form>{% endif %}
+    </form>
+    {% with back=url_for('positions.candidate_detail', position_id=position.id, pc_id=pc.id) ~ '#decisione' %}{% include 'workspace/_hire_setup.html' %}{% endwith %}{% endif %}
     {% for d in decisions %}<div class="small" style="margin:.3rem 0">{{ d.created_at|local(position.timezone) }} · <b>{{ d.actor_name }}</b>:
       {{ DECISION_LABELS[d.decision]|ui }}{% if d.reason_code %} — {{ NOT_SELECTED_REASONS[d.reason_code] }}{% endif %}{% if d.note %} · «{{ d.note }}»{% endif %}
       {% if d.differs_from_proposal %}<span class="muted">(different from the proposal “{{ GROUP_LABELS[d.proposal_group]|ui }}»)</span>{% endif %}</div>{% endfor %}

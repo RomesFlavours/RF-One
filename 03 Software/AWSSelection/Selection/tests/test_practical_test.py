@@ -26,7 +26,7 @@ mail_delivery.enqueue = lambda *a, **k: type('R', (), {'next_attempt_at': None})
 
 def fake_invite(base, **k):
     invites.append(k)
-    return 'off', ''
+    return 'off', '', {}
 
 
 training_invite.request_invite = fake_invite
@@ -40,7 +40,15 @@ with app.SessionFactory() as db:
     p = ws.Position(title='Server', role_code='SERVER', location_label='Mount Dora', timezone='America/New_York', status='OPEN',
                     manager_account_id=owner.id, created_by_account_id=owner.id, requirement_set_id=r.id,
                     approved_snapshot_id=snap.id, headcount=4)
-    db.add(p); db.commit(); tok, pid, oid, over = p.public_token, p.id, owner.id, owner.session_version
+    db.add(p)
+    # HIRE_FLOW_001: one site and one catalog role, so the position can be completed before Send to Training.
+    mer = m.Merchant(source_merchant_id='SIMMD', name='MD', active=True); db.add(mer); db.flush()
+    loc = m.Location(merchant_id=mer.id, name="Rome's Flavours - MD", timezone='America/New_York', active=True)
+    site = m.Restaurant(name="Rome's Flavours - MD"); db.add_all([loc, site]); db.flush()
+    role = m.RestaurantRole(restaurant_id=site.id, name='Server', code='SERVER', active=True); db.add(role); db.flush()
+    db.add(m.RestaurantLocation(restaurant_id=site.id, location_id=loc.id, is_primary=True))
+    db.commit(); tok, pid, oid, over = p.public_token, p.id, owner.id, owner.session_version
+    site_id, role_id = site.id, role.id
 c = app.app.test_client()
 job = f'/selection/jobs/{tok}'
 t = re.search(r'name="csrf_token" value="([^"]+)"', c.get(job).get_data(as_text=True)).group(1)
@@ -83,12 +91,21 @@ def flashes(resp):
 
 html = staff.get(cand).get_data(as_text=True)
 check('Practical selection test' in html, 'candidate page shows the Practical selection test card')
-check(re.search(r'value="HIRED"[^>]*disabled', html) is not None, 'Send to Training is disabled before the test')
+check(re.search(r'value="TRAINING"[^>]*disabled', html) is not None, 'Send to Training is disabled before the test')
+check('value="HIRED"' not in html, 'Hired is not a choice in Selection (recorded by Confirm hire only)')
 open(os.path.join(OUT, '1-before.html'), 'w', encoding='utf-8').write(html)
 dec = f'/selection/posizioni/{pid}/decisioni'
-r = staff.post(dec, data={'csrf_token': 'csrf-x', 'pc_id': pc_id, 'decision': 'HIRED', 'back': cand})
+staff.post(dec, data={'csrf_token': 'csrf-x', 'pc_id': pc_id, 'decision': 'HIRED', 'back': cand})
+check(decisions() == [], 'Hired forced from Selection is refused')
+r = staff.post(dec, data={'csrf_token': 'csrf-x', 'pc_id': pc_id, 'decision': 'TRAINING', 'back': cand})
+check(decisions() == [] and 'site and the planned role' in flashes(r), 'Send to Training refused while the position has no site and planned role')
+r = staff.post(f'/selection/posizioni/{pid}/sede-ruolo', data={'csrf_token': 'csrf-x', 'restaurant_id': site_id, 'planned_role_id': role_id, 'back': cand})
+with app.SessionFactory() as db:
+    saved = db.get(ws.Position, pid)
+    check((saved.restaurant_id, saved.planned_role_id) == (site_id, role_id) and 'planned role Server' in flashes(r), 'site and planned role saved once on the position')
+r = staff.post(dec, data={'csrf_token': 'csrf-x', 'pc_id': pc_id, 'decision': 'TRAINING', 'back': cand})
 check(decisions() == [] and 'needs an approved practical selection test' in flashes(r), 'Send to Training refused without a test, even if forced')
-staff.post(dec, data={'csrf_token': 'csrf-x', 'quick': f'{pc_id}:HIRED', 'back': cand})
+staff.post(dec, data={'csrf_token': 'csrf-x', 'quick': f'{pc_id}:TRAINING', 'back': cand})
 check(decisions() == [], 'quick card button refused too')
 url = f'{cand}/prova-pratica'
 base = {'csrf_token': 'csrf-x', 'test_date': '2026-11-23', 'evaluator': 'Tatiana', 'note': 'Friendly with guests, a bit slow clearing.'}
@@ -100,15 +117,15 @@ staff.post(url, data={**base, 'result': 'APPROVED', 'menu_faq_ok': '1', 'note': 
 check(tests() == [], 'missing attitude note refused')
 staff.post(url, data={**base, 'result': 'NOT_APPROVED'})
 check(tests() == [('NOT_APPROVED', False)], 'Not approved recorded')
-staff.post(dec, data={'csrf_token': 'csrf-x', 'pc_id': pc_id, 'decision': 'HIRED', 'back': cand})
+staff.post(dec, data={'csrf_token': 'csrf-x', 'pc_id': pc_id, 'decision': 'TRAINING', 'back': cand})
 check(decisions() == [], 'Send to Training still refused after Not approved')
 staff.post(url, data={**base, 'result': 'APPROVED', 'menu_faq_ok': '1', 'note': 'Retest: calm, knew the specials and the FAQs.'})
 check(tests()[0] == ('APPROVED', True), 'Approved recorded, newest counts')
 html = staff.get(cand).get_data(as_text=True)
-check(re.search(r'value="HIRED"[^>]*disabled', html) is None, 'Send to Training unlocked after approval')
+check(re.search(r'value="TRAINING"[^>]*disabled', html) is None, 'Send to Training unlocked after approval')
 open(os.path.join(OUT, '2-approved.html'), 'w', encoding='utf-8').write(html)
-staff.post(dec, data={'csrf_token': 'csrf-x', 'pc_id': pc_id, 'decision': 'HIRED', 'back': cand})
-check(decisions() == ['HIRED'] and len(invites) == 1, 'Send to Training works and asks Training for the invitation')
+staff.post(dec, data={'csrf_token': 'csrf-x', 'pc_id': pc_id, 'decision': 'TRAINING', 'back': cand})
+check(decisions() == ['TRAINING'] and len(invites) == 1, 'Send to Training works and hands the person to Training')
 with app.SessionFactory() as db:
     ev = [e.detail for e in db.scalars(select(ws.WorkspaceEvent).where(ws.WorkspaceEvent.kind == 'PRACTICAL_TEST'))]
 check(len(ev) == 2 and 'by Tatiana' in ev[-1], 'job history records each result: ' + (ev[-1][:100] if ev else ''))
