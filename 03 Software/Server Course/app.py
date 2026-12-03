@@ -25,7 +25,7 @@ from pathlib import Path
 
 import boto3
 from botocore.config import Config
-from botocore.exceptions import ClientError
+from botocore.exceptions import ClientError, ConnectionClosedError, EndpointConnectionError
 from flask import Flask, Response, abort, jsonify, redirect, render_template, request, session, url_for
 
 import pdfs
@@ -997,6 +997,10 @@ def _converse(system, messages, tools, second_route=False):
             return _bedrock.converse(modelId=MODEL_ID, **kw)
         try:
             return _bedrock_once.converse(modelId=MODEL_ID, **kw)
+        except (ConnectionClosedError, EndpointConnectionError):
+            # An idle connection was dropped: send it again on a fresh one.
+            app.logger.warning("AI connection dropped, sending again")
+            return _bedrock.converse(modelId=MODEL_ID, **kw)
         except ClientError as exc:
             if exc.response.get("Error", {}).get("Code") not in _AI_BUSY:
                 raise
