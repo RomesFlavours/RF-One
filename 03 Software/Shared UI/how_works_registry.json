@@ -85,7 +85,10 @@
     "RF-One Web": {
       "root": "03 Software/RF-One Web",
       "templates": "03 Software/RF-One Web/templates",
-      "pages": {},
+      "pages": {
+        "pos_tables.html": "help/pos_tables.html#pos-tables",
+        "pos_order.html": "help/pos_order.html#pos-order"
+      },
       "not_operational": {
         "base.html": "layout of RF-One Web",
         "login.html": "sign-in",

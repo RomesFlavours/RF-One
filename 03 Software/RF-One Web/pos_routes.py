@@ -1,0 +1,274 @@
+"""RF-One Web — Restaurant > POS Mount Dora (prototype, POS_MD_PROTOTYPE_001).
+
+Pages (gated by `require_domain_access("POS")`):
+  * /restaurant/pos                     tables of Mount Dora; tap a free table, give the guests, open the menu;
+  * /restaurant/pos/table/<assignment>  menu (Clover categories left, items right), draft, send to Clover.
+
+JSON calls (same gate, CSRF token as a form field like every POST of this app):
+  * GET  /restaurant/pos/api/tables
+  * POST /restaurant/pos/api/tables/<table_id>/assign        guests
+  * GET  /restaurant/pos/api/catalog
+  * GET  /restaurant/pos/api/assignments/<id>/order
+  * POST /restaurant/pos/api/assignments/<id>/submit         payload (JSON draft), submission_key
+  * POST /restaurant/pos/api/assignments/<id>/print          retry the print only
+  * POST /restaurant/pos/api/assignments/<id>/print-status   read the print request back
+
+Business rules are in `rfone_data_store.pos.service`; Clover calls in `rfone_data_store.pos.clover_pos`.
+Interface language: English on the shared/AWS service, Italian when the local launcher sets
+RFONE_UI_LANGUAGE=it (UI_DEVELOPMENT_LANGUAGE_001)."""
+from __future__ import annotations
+
+import json
+import os
+
+from flask import abort, jsonify, render_template, request
+
+from rfone_data_store.pos import clover_pos, service
+from rfone_data_store.pos.service import PosError, TableTaken
+
+DOMAIN_CODE = "POS"
+
+TEXT = {
+    "en": {
+        "title": "POS Mount Dora", "prototype": "Prototype", "tables": "Tables", "help_home": "How POS works",
+        "free": "Free", "mine": "Yours", "guests_n": "{n} guests", "guests_q": "How many guests?",
+        "confirm": "Confirm", "cancel": "Cancel", "close": "Close", "table": "Table",
+        "no_tables_title": "The Mount Dora table list is missing",
+        "no_tables_body": "RF-One has no tables configured for Mount Dora (Physical Tables of the location are empty) and Clover does not publish its table layout through its API. The tables used in recent Clover orders are not a complete list, so none is shown. Once the complete numbering is configured, the tables appear here.",
+        "taken": "Table already assigned to {holder}.", "guests_bad": "Enter a number of guests between 1 and 40.",
+        "network": "No connection. Nothing was lost: try again.",
+        "categories": "Categories", "view_order": "View order", "send": "Send to Clover",
+        "note": "Note", "note_ph": "Note for the kitchen", "pivot": "Pivot", "add": "Add to order",
+        "save": "Save", "required_n": "Required: choose at least {n}", "max_n": "Up to {n}",
+        "choose_pivot": "Choose the pivot.", "group_min": "{g}: choose at least {n}.", "group_max": "{g}: at most {n}.",
+        "empty_order": "The order is empty.", "edit": "Edit", "remove": "Remove", "order_title": "Order",
+        "pivot_n": "Pivot {n}", "unavailable": "Not available", "loading": "Loading the Clover menu…",
+        "catalog_error": "The Clover menu could not be loaded.", "retry": "Try again",
+        "result_title": "Clover result", "insert": "Insertion in Clover", "print": "Kitchen print",
+        "st_SUBMITTING": "Sending…", "st_CREATED": "Order created", "st_UNCERTAIN": "Not confirmed yet",
+        "st_FAILED": "Not created", "pr_NONE": "Not requested", "pr_SENDING": "Sending the print request…",
+        "pr_REQUESTED": "Print requested", "pr_UNCERTAIN": "Print request not confirmed",
+        "pr_FAILED": "Print failed", "pr_PRINTED": "Printed (confirmed by Clover)",
+        "retry_send": "Check and send again", "retry_print": "Retry print only", "check_print": "Check print status",
+        "uncertain_help": "Clover did not answer clearly. «Check and send again» first looks for the order on Clover and never creates a second one.",
+        "requested_help": "Clover accepted the request; printing is not confirmed until Clover reports it.",
+        "sent_locked": "This table's order has already been inserted in Clover.",
+        "employee_SET": "Waiter set on the Clover order.", "employee_NOT_LINKED": "Your RF-One account is not linked to a Mount Dora Clover employee: the waiter is written in the order title only.",
+        "employee_AMBIGUOUS": "More than one Mount Dora Clover employee is linked to you: the waiter is written in the order title only.",
+        "employee_FAILED": "Clover did not accept the waiter on the order: it is written in the order title.",
+        "clover_off": "Clover is not configured on this server: orders cannot be sent.",
+        "back_tables": "Tables", "order_id": "Clover order", "line_s": "lines",
+    },
+    "it": {
+        "title": "POS Mount Dora", "prototype": "Prototipo", "tables": "Tavoli", "help_home": "Come funziona il POS",
+        "free": "Libero", "mine": "Tuo", "guests_n": "{n} clienti", "guests_q": "Quanti clienti?",
+        "confirm": "Conferma", "cancel": "Annulla", "close": "Chiudi", "table": "Tavolo",
+        "no_tables_title": "Manca l'elenco dei tavoli di Mount Dora",
+        "no_tables_body": "RF-One non ha tavoli configurati per Mount Dora (i Physical Tables della sede sono vuoti) e Clover non pubblica la piantina dei tavoli tramite API. I tavoli comparsi negli ordini Clover recenti non sono un elenco completo, quindi non ne mostro nessuno. Appena la numerazione completa è configurata, i tavoli compaiono qui.",
+        "taken": "Tavolo già assegnato a {holder}.", "guests_bad": "Indica un numero di clienti tra 1 e 40.",
+        "network": "Connessione assente. Non hai perso nulla: riprova.",
+        "categories": "Categorie", "view_order": "Vedi comanda", "send": "Inserisci in Clover",
+        "note": "Note", "note_ph": "Nota per la cucina", "pivot": "Pivot", "add": "Aggiungi alla comanda",
+        "save": "Salva", "required_n": "Obbligatorio: almeno {n}", "max_n": "Fino a {n}",
+        "choose_pivot": "Scegli il pivot.", "group_min": "{g}: scegli almeno {n}.", "group_max": "{g}: al massimo {n}.",
+        "empty_order": "La comanda è vuota.", "edit": "Modifica", "remove": "Togli", "order_title": "Comanda",
+        "pivot_n": "Pivot {n}", "unavailable": "Non disponibile", "loading": "Carico il menu Clover…",
+        "catalog_error": "Non riesco a caricare il menu Clover.", "retry": "Riprova",
+        "result_title": "Esito Clover", "insert": "Inserimento in Clover", "print": "Stampa in cucina",
+        "st_SUBMITTING": "Invio in corso…", "st_CREATED": "Ordine creato", "st_UNCERTAIN": "Non ancora confermato",
+        "st_FAILED": "Non creato", "pr_NONE": "Non richiesta", "pr_SENDING": "Richiesta di stampa in corso…",
+        "pr_REQUESTED": "Stampa richiesta", "pr_UNCERTAIN": "Richiesta di stampa non confermata",
+        "pr_FAILED": "Stampa non riuscita", "pr_PRINTED": "Stampata (confermato da Clover)",
+        "retry_send": "Verifica e reinvia", "retry_print": "Riprova solo la stampa", "check_print": "Verifica stampa",
+        "uncertain_help": "Clover non ha risposto con chiarezza. «Verifica e reinvia» cerca prima l'ordine su Clover e non ne crea mai un secondo.",
+        "requested_help": "Clover ha accettato la richiesta; la stampa non è confermata finché Clover non lo comunica.",
+        "sent_locked": "La comanda di questo tavolo è già stata inserita in Clover.",
+        "employee_SET": "Cameriere associato all'ordine Clover.", "employee_NOT_LINKED": "Il tuo account RF-One non è collegato a un dipendente Clover di Mount Dora: il cameriere è scritto solo nel titolo dell'ordine.",
+        "employee_AMBIGUOUS": "Al tuo nome sono collegati più dipendenti Clover di Mount Dora: il cameriere è scritto solo nel titolo dell'ordine.",
+        "employee_FAILED": "Clover non ha accettato il cameriere sull'ordine: è scritto nel titolo.",
+        "clover_off": "Clover non è configurato su questo server: non si possono inviare ordini.",
+        "back_tables": "Tavoli", "order_id": "Ordine Clover", "line_s": "righe",
+    },
+}
+
+
+def _lang() -> str:
+    return "it" if os.environ.get("RFONE_UI_LANGUAGE") == "it" else "en"
+
+
+def register_pos_routes(app, *, SessionFactory, require_domain_access, load_current_account, require_csrf):
+    def texts():
+        return TEXT[_lang()]
+
+    def ui(s):
+        return {"How this page works": "Come funziona questa pagina", "Close": "Chiudi"}.get(s, s) if _lang() == "it" else s
+
+    def account_and_location(db):
+        account = load_current_account(db)
+        if account is None:
+            abort(403)
+        location = service.pos_location(db)
+        if location is None:
+            abort(404)
+        return account, location
+
+    def clover():
+        return clover_pos.client_for(service.MOUNT_DORA_MERCHANT_ID,
+                                     database_url=os.environ.get("RFONE_DATABASE_URL", ""))
+
+    def clover_ready() -> bool:
+        try:
+            clover()
+            return True
+        except clover_pos.CloverNotConfigured:
+            return False
+
+    def error(code: str, status: int = 400, **extra):
+        return jsonify({"ok": False, "error": code, **extra}), status
+
+    @app.route("/restaurant/pos")
+    @require_domain_access(DOMAIN_CODE)
+    def pos_tables():
+        with SessionFactory() as db:
+            account, location = account_and_location(db)
+            tables = service.list_tables(db, location.id, account.id)
+            return render_template("pos_tables.html", t=texts(), lang=_lang(), tables=tables,
+                                   user_name=account.display_name or account.username, ui=ui,
+                                   location_name=location.name, clover_ready=clover_ready())
+
+    @app.route("/restaurant/pos/table/<int:assignment_id>")
+    @require_domain_access(DOMAIN_CODE)
+    def pos_order_page(assignment_id: int):
+        with SessionFactory() as db:
+            account, location = account_and_location(db)
+            try:
+                a = service.assignment_for(db, assignment_id, account)
+            except LookupError:
+                abort(404)
+            except PermissionError:
+                abort(403)
+            table = db.get(service.m.PhysicalTable, a.physical_table_id)
+            order = service.order_for_assignment(db, a.id)
+            return render_template("pos_order.html", t=texts(), lang=_lang(), ui=ui,
+                                   user_name=account.display_name or account.username,
+                                   assignment_id=a.id, table_label=service.table_label(table),
+                                   guests=a.guest_count, order=service.order_view(order),
+                                   clover_ready=clover_ready())
+
+    @app.route("/restaurant/pos/api/tables")
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_tables():
+        with SessionFactory() as db:
+            account, location = account_and_location(db)
+            return jsonify({"ok": True, "tables": service.list_tables(db, location.id, account.id)})
+
+    @app.route("/restaurant/pos/api/tables/<int:table_id>/assign", methods=["POST"])
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_assign(table_id: int):
+        require_csrf()
+        with SessionFactory() as db:
+            account, location = account_and_location(db)
+            try:
+                a = service.assign_table(db, account=account, location_id=location.id,
+                                         physical_table_id=table_id, guests=request.form.get("guests"))
+            except TableTaken as e:
+                return error("taken", 409, holder=e.holder)
+            except PosError as e:
+                return error(str(e))
+            return jsonify({"ok": True, "assignment_id": a.id, "guests": a.guest_count,
+                            "url": f"/restaurant/pos/table/{a.id}"})
+
+    @app.route("/restaurant/pos/api/catalog")
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_catalog():
+        try:
+            data = clover_pos.catalog(clover(), refresh=request.args.get("refresh") == "1")
+        except clover_pos.CloverNotConfigured:
+            return error("clover_off", 503)
+        except Exception as e:
+            app.logger.warning("POS catalog read failed: %s", e)
+            return error("catalog_error", 502)
+        return jsonify({"ok": True, "catalog": data})
+
+    def owned(db, assignment_id, account, lock=False):
+        try:
+            return service.assignment_for(db, assignment_id, account, lock=lock)
+        except LookupError:
+            abort(404)
+        except PermissionError:
+            abort(403)
+
+    @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/order")
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_order(assignment_id: int):
+        with SessionFactory() as db:
+            account, _ = account_and_location(db)
+            a = owned(db, assignment_id, account)
+            return jsonify({"ok": True, "order": service.order_view(service.order_for_assignment(db, a.id))})
+
+    @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/submit", methods=["POST"])
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_submit(assignment_id: int):
+        require_csrf()
+        try:
+            client = clover()
+        except clover_pos.CloverNotConfigured:
+            return error("clover_off", 503)
+        try:
+            draft = json.loads(request.form.get("payload") or "[]")
+        except ValueError:
+            return error("bad_payload")
+        with SessionFactory() as db:
+            account, _ = account_and_location(db)
+            a = owned(db, assignment_id, account, lock=True)     # serializes taps on this table
+            existing = service.order_for_assignment(db, a.id)
+            lines = []
+            if existing is None or existing.order_state == service.ORDER_FAILED:
+                try:
+                    lines = service.validate_lines(clover_pos.catalog(client), draft, a.guest_count)
+                except PosError as e:
+                    db.rollback()
+                    return error("invalid_draft", detail=str(e))
+                except Exception as e:
+                    db.rollback()
+                    app.logger.warning("POS catalog read failed: %s", e)
+                    return error("catalog_error", 502)
+            elif existing.order_state in (service.ORDER_UNCERTAIN, service.ORDER_SUBMITTING):
+                lines = (existing.payload or {}).get("lines") or []
+            table = service.table_label(db.get(service.m.PhysicalTable, a.physical_table_id))
+            order = service.submit(db, client, assignment=a, account=account, lines=lines,
+                                   submission_key=request.form.get("submission_key", ""), table=table)
+            return jsonify({"ok": True, "order": service.order_view(order)})
+
+    @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/print", methods=["POST"])
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_print(assignment_id: int):
+        require_csrf()
+        try:
+            client = clover()
+        except clover_pos.CloverNotConfigured:
+            return error("clover_off", 503)
+        with SessionFactory() as db:
+            account, _ = account_and_location(db)
+            a = owned(db, assignment_id, account)
+            order = service.order_for_assignment(db, a.id)
+            if order is None or order.order_state != service.ORDER_CREATED:
+                return error("no_order", 409)
+            order = service.request_print(db, client, order, retry=True)
+            return jsonify({"ok": True, "order": service.order_view(order)})
+
+    @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/print-status", methods=["POST"])
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_print_status(assignment_id: int):
+        require_csrf()
+        try:
+            client = clover()
+        except clover_pos.CloverNotConfigured:
+            return error("clover_off", 503)
+        with SessionFactory() as db:
+            account, _ = account_and_location(db)
+            a = owned(db, assignment_id, account)
+            order = service.order_for_assignment(db, a.id)
+            if order is None:
+                return error("no_order", 409)
+            return jsonify({"ok": True, "order": service.order_view(service.refresh_print(db, client, order))})
