@@ -46,6 +46,7 @@ SIMULATOR_FILE_ENV = "RFONE_CLOVER_SIMULATOR_FILE"
 BASE_URLS = {"sandbox": "https://apisandbox.dev.clover.com", "production": "https://api.clover.com"}
 MODES = ("sandbox", "production", "simulated")
 TIMEOUT_SECONDS = 20
+READ_RETRY_DELAYS = (0.5, 1.0, 2.0, 4.0)   # GET only; a write is never retried
 PAGE_SIZE = 100
 
 
@@ -187,17 +188,29 @@ class HttpCloverEmployeeWriter:
                 "Content-Type": "application/json"}
 
     def _get(self, path, params=None):
+        """Reads only, so they are retried when Clover limits the rate (429) or is briefly unavailable (5xx)."""
         import requests
-        try:
-            response = self._session.get(self._base + path, headers=self._headers(), params=params,
-                                         timeout=TIMEOUT_SECONDS)
-        except requests.RequestException as exc:
-            return 0, None, f"network error: {exc.__class__.__name__}"
-        try:
-            data = response.json()
-        except ValueError:
-            data = None
-        return response.status_code, data, None if response.ok else f"HTTP {response.status_code}"
+        import time
+        for attempt in range(len(READ_RETRY_DELAYS) + 1):
+            try:
+                response = self._session.get(self._base + path, headers=self._headers(), params=params,
+                                             timeout=TIMEOUT_SECONDS)
+            except requests.RequestException as exc:
+                if attempt < len(READ_RETRY_DELAYS):
+                    self._sleep(READ_RETRY_DELAYS[attempt]); continue
+                return 0, None, f"network error: {exc.__class__.__name__}"
+            if (response.status_code == 429 or response.status_code >= 500) and attempt < len(READ_RETRY_DELAYS):
+                self._sleep(READ_RETRY_DELAYS[attempt]); continue
+            try:
+                data = response.json()
+            except ValueError:
+                data = None
+            return response.status_code, data, None if response.ok else f"HTTP {response.status_code}"
+
+    @staticmethod
+    def _sleep(seconds):
+        import time
+        time.sleep(seconds)
 
     def _post(self, path, body, success):
         import requests
