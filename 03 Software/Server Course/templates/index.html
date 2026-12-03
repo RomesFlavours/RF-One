@@ -60,7 +60,7 @@
         <div class="sc-bar"><span id="overall-bar" style="width:0%"></span></div>
         <p id="overall" class="overall"></p>
       </div>
-      <p class="sc-callout"><b>Finishing the course doesn't mean working tables alone yet.</b> Your lead watches the practical checks in person and decides when you're ready. Until then, you work alongside a lead or a trainer server.</p>
+      {% if not (hire and hire.service_only) %}<p class="sc-callout"><b>Finishing the course doesn't mean working tables alone yet.</b> Your lead watches the practical checks in person and decides when you're ready. Until then, you work alongside a lead or a trainer server.</p>{% endif %}
       <details class="sc-more">
         <summary>How this course works</summary>
         <p class="small">{% if hire %}Your progress is saved with your name, so you can continue on any phone with your own link.{% else %}Your progress is saved on this device.{% endif %} The Rome's Flavours team can see how far you've got, your test results and your training time, so they can help you. Training is paid working time: the time counted here leaves out pauses longer than {{ (idle_seconds // 60) }} minutes, and breaks you take with Take a break.</p>

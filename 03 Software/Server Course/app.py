@@ -270,6 +270,7 @@ def _page(trainee: bool, **extra):
         h = store.get_hire(session["hire"])
         if h:
             hire = {"id": h["id"], "name": h["name"], "location": h["location"], "tester": bool(h.get("tester")),
+                    "service_only": bool(h.get("service_only")), "needs_service": _needs_service(h),
                     "rf": rf_training.status(h)}
     return render_template("index.html", modules=_courses_for_training(), course=course.COURSE,
                            levels=list(course.LEVELS.values()), extra_course=course.EXTRA, selection=MODULES, idle_seconds=IDLE_SECONDS,
@@ -518,9 +519,17 @@ def _unit_rows(h: dict, units_of: list) -> list[dict]:
     return units
 
 
+# From this moment on, a new hire also needs the Service course (units and checks) before a
+# lead signs them ready. Everyone added before, and anyone marked "already works here", doesn't.
+SERVICE_FROM = "2026-12-03T19:00"
+
+
+def _needs_service(h: dict) -> bool:
+    return bool(course.EXTRA_UNITS) and not h.get("service_only") and str(h.get("created") or "") >= SERVICE_FROM
+
+
 def _hire_summary(h: dict) -> dict:
     p = _progress(h)
-    # Completion and the lead's sign-off read the main course only.
     units, service = _unit_rows(h, course.UNITS), _unit_rows(h, course.EXTRA_UNITS)
     checks = [c for u in units for c in u["practical"]]
     act = h.get("activity") or {}
@@ -534,11 +543,17 @@ def _hire_summary(h: dict) -> dict:
             "referrals": p["referrals"], "ready": h.get("ready"), "archived": h.get("archived", False),
             "reasoning": p.get("reasoning") or [], "work_notes": p.get("work_notes") or [],
             "tester": bool(h.get("tester")), "service_units": service,
+            "service_only": bool(h.get("service_only")), "needs_service": _needs_service(h),
+            "service_checks_total": sum(len(u["practical"]) for u in service),
+            "service_checks_done": sum(1 for u in service for c in u["practical"] if c["status"] == "demonstrated"),
             "service_complete": sum(1 for u in service if u["complete"])}
 
 
 def _can_be_ready(s: dict) -> bool:
-    return s["units_complete"] == len(course.UNITS) and s["checks_done"] == s["checks_total"]
+    main = s["units_complete"] == len(course.UNITS) and s["checks_done"] == s["checks_total"]
+    if not s.get("needs_service"):
+        return main
+    return main and s["service_complete"] == len(course.EXTRA_UNITS) and s["service_checks_done"] == s["service_checks_total"]
 
 
 @app.route("/api/hires")
@@ -585,8 +600,12 @@ def hires_update(hid):
                 return
             h.setdefault("practical", {}).setdefault(uid, {})[title] = {
                 "status": status, "note": note, "by": str(x.get("by") or "")[:40], "date": _now()}
-            if u["track"] == "main" and status != "demonstrated" and (h.get("ready") or {}).get("value"):
+            if (u["track"] == "main" or _needs_service(h)) and status != "demonstrated" and (h.get("ready") or {}).get("value"):
                 h["ready"] = {"value": False, "by": "", "date": _now(), "note": "Cleared: a practical check changed."}
+        if "service_only" in data:
+            # Someone who already works here and only takes The Service at Rome's Flavours.
+            h["service_only"] = bool(data["service_only"])
+            h["service_only_set"] = _now()
         if "tester" in data:
             # A team member testing the course: every unit is open, in any order.
             h["tester"] = bool(data["tester"])

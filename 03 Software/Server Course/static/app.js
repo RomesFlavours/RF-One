@@ -32,7 +32,8 @@
   if (EXTRA) {
     let kept = null;
     try { kept = localStorage.getItem("rfTrainer.course"); } catch (e) { /* ignore */ }
-    track = new URLSearchParams(location.search).get("course") || kept || (window.RF_TRAINEE ? "service" : "main");
+    track = new URLSearchParams(location.search).get("course") || (window.RF_HIRE && window.RF_HIRE.service_only ? "service" : kept)
+      || (window.RF_TRAINEE && !(window.RF_HIRE && window.RF_HIRE.needs_service) ? "service" : "main");
     if (track !== "main" && track !== "service") track = "main";
   }
   const titleOf = t => t === "service" ? EXTRA.title : MAIN_TITLE;
@@ -800,14 +801,15 @@
   function renderTracks() {
     const box = $("tracks");
     if (!box || !EXTRA) return;
-    box.replaceChildren(...["service", "main"].map(t => {
+    const order = window.RF_HIRE && window.RF_HIRE.needs_service ? ["main", "service"] : ["service", "main"];
+    box.replaceChildren(...order.map(t => {
       const list = inTrack(t), n = list.filter(courseDone).length;
       return el("button", { type: "button", class: "track" + (t === track ? " on" : ""), "aria-pressed": t === track ? "true" : "false", onclick: () => {
         track = t;
         try { localStorage.setItem("rfTrainer.course", t); } catch (e) { /* ignore */ }
         renderHome();
       } }, el("b", {}, t === "service" ? EXTRA.title : "The " + MAIN_TITLE),
-        el("span", {}, t === "service" ? "Step by step, at the table" : "The full course, in four levels"),
+        el("span", {}, t === "service" ? "Step by step, at the table" : window.RF_HIRE && window.RF_HIRE.service_only ? "Optional for you" : "The full course, in four levels"),
         el("span", {}, n + " of " + list.length + " units complete"));
     }));
     if ($("sc-title")) {
@@ -1093,7 +1095,7 @@
       d.service_units ? el("span", { class: "small" }, "Service " + h.service_complete + "/" + d.service_units) : "",
       MGMT ? el("span", { class: "small" }, plural((h.reasoning || []).length, "reasoning record")) : el("span", { class: "small" }, h.checks_done + "/" + h.checks_total + " practical" + (h.checks_repeat ? " · " + h.checks_repeat + " to repeat" : "")),
       el("span", { class: "small" }, fmtMin(h.seconds)),
-      MGMT ? el("span", { class: "small" }, plural((h.work_notes || []).length, "process note")) : el("span", { class: "stage" + (h.ready && h.ready.value ? " ready" : "") }, h.ready && h.ready.value ? "Ready to work alone ✓" : "Not yet alone"))));
+      MGMT ? el("span", { class: "small" }, plural((h.work_notes || []).length, "process note")) : el("span", { class: "stage" + (h.ready && h.ready.value ? " ready" : "") }, h.service_only ? "Already works here: Service only" : h.ready && h.ready.value ? "Ready to work alone ✓" : "Not yet alone"))));
   }
 
   if ($("hire-form")) $("hire-form").addEventListener("submit", async e => {
@@ -1131,19 +1133,35 @@
 
     // Ready to work alone: only a lead signs it, and only when everything is done.
     const rb = $("hr-ready");
-    const can = h.units_complete === h.units.length && h.checks_done === h.checks_total;
+    const svcUnits = (h.service_units || []).length, need = h.needs_service;
+    const can = h.units_complete === h.units.length && h.checks_done === h.checks_total
+      && (!need || (h.service_complete === svcUnits && h.service_checks_done === h.service_checks_total));
     const ready = h.ready && h.ready.value;
-    rb.replaceChildren(el("h2", { class: "h2" }, "Ready to work tables alone?"),
+    if (h.service_only) rb.replaceChildren(el("h2", { class: "h2" }, "Already works here: Service only"),
+      el("p", { class: "small" }, "They take The Service at Rome's Flavours with their own link or RF-One login. "
+        + h.service_complete + " of " + svcUnits + " units and " + h.service_checks_done + " of " + h.service_checks_total + " practical checks done. No sign-off is needed, and the Server Course is optional."));
+    else rb.replaceChildren(el("h2", { class: "h2" }, "Ready to work tables alone?"),
       ready ? el("p", {}, el("b", {}, "Yes. "), "Signed by " + (h.ready.by || "a lead") + " on " + new Date(h.ready.date).toLocaleString() + (h.ready.note ? ". " + h.ready.note : "."))
         : el("p", { class: "small" }, can ? "Every unit and every practical check is complete. A lead can sign it below."
           : "Not yet. Still needed: " + [h.units_complete < h.units.length ? (h.units.length - h.units_complete) + " unit" + (h.units.length - h.units_complete > 1 ? "s" : "") + " (modules and test)" : "",
-            h.checks_done < h.checks_total ? (h.checks_total - h.checks_done) + " practical check" + (h.checks_total - h.checks_done > 1 ? "s" : "") + " demonstrated" : ""].filter(Boolean).join(" and ") + ". Until it's signed, they work with a lead or a trainer server, never alone."
+            h.checks_done < h.checks_total ? (h.checks_total - h.checks_done) + " practical check" + (h.checks_total - h.checks_done > 1 ? "s" : "") + " demonstrated" : "",
+            need && h.service_complete < svcUnits ? plural(svcUnits - h.service_complete, "Service unit") : "",
+            need && h.service_checks_done < h.service_checks_total ? plural(h.service_checks_total - h.service_checks_done, "Service practical check") : ""].filter(Boolean).join(", ") + ". Until it's signed, they work with a lead or a trainer server, never alone."
           + (h.ready && h.ready.note ? " (" + h.ready.note + ")" : "")),
       ready ? el("button", { type: "button", class: "ghost", onclick: async () => { if (confirm("Withdraw the sign-off?") && await patch({ ready: { value: false, by: $("hr-signer").value } })) renderHire(id); } }, "Withdraw")
         : can ? el("button", { type: "button", onclick: async () => {
             if (!$("hr-signer").value.trim()) { $("hr-signer").focus(); alert("Add your role first (for example 'Lead on shift')."); return; }
             if (confirm("Sign that " + h.name + " is ready to work tables alone?") && await patch({ ready: { value: true, by: $("hr-signer").value.trim() } })) renderHire(id);
           } }, "Sign: ready to work alone") : "");
+
+    if (EXTRA && !MGMT) {
+      const box = el("input", { type: "checkbox" });
+      box.checked = !!h.service_only;
+      box.addEventListener("change", async () => {
+        if (await patch({ service_only: box.checked })) renderHire(id); else box.checked = !box.checked;
+      });
+      rb.append(el("label", { class: "small", style: "display:flex;gap:.5em;align-items:center;margin-top:.8em" }, box, "Already works here: only takes The Service at Rome's Flavours"));
+    }
 
     // Units: modules, test, time, and the practical checks to mark.
     const unitBox = u => {
@@ -1169,7 +1187,7 @@
     };
     $("hr-units").replaceChildren(...h.units.map(unitBox),
       ...((h.service_units || []).length ? [el("h2", { class: "h2" }, EXTRA ? EXTRA.title : "Service"),
-        el("p", { class: "small" }, "Its own course, beside the Server Course. It isn't part of the sign-off above."), ...h.service_units.map(unitBox)] : []));
+        el("p", { class: "small" }, h.needs_service ? "New hire: these units and their practical checks are part of the sign-off above." : "Its own course, beside the Server Course. It isn't part of the sign-off above."), ...h.service_units.map(unitBox)] : []));
 
     // Time: counted, with corrections.
     const mins = el("input", { type: "number", placeholder: "Minutes, + or -", "aria-label": "Minutes to add or remove", style: "max-width:9em" });
