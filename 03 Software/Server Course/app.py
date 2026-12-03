@@ -451,7 +451,10 @@ def api_test_get(uid):
     if lock.get("fails", 0) >= 2 and not lock.get("trained"):
         return jsonify(error="Two tries in a row didn't pass. Do a short session with the Trainer on this unit, then try again.",
                        needs_trainer=True), 409
-    draw = random.sample(u["test"], u["draw"])
+    # Questions marked "always" (allergies, ID) are in every draw; the rest are random.
+    must = [q for q in u["test"] if q.get("always")][:u["draw"]]
+    draw = must + random.sample([q for q in u["test"] if not q.get("always")], u["draw"] - len(must))
+    random.shuffle(draw)
     session["test"] = {"unit": uid, "ids": [q["id"] for q in draw]}
     return jsonify(unit=uid, pass_mark=u["pass_mark"], total=len(draw), safety=bool(u.get("safety_critical")),
                    questions=[{"id": q["id"], "q": q["q"], "options": random.sample(q["options"], len(q["options"]))}
@@ -1224,6 +1227,38 @@ def _only_asked(history: list) -> bool:
                                for s in parts)
 
 
+_COMMON = set("""about after again all also always and any are around ask back because been before being both but can come could
+did does doing done each even every exactly first for from get give given goes going good got guest guests happy have help here him his how
+into its just keep know let like look make makes many may mean more most much need never next nice not now off okay one only other our out
+over person please professionally properly really right said same say says see sense server she should show some something start sure table
+take tell than thank thanks that the their them then there these they thing things think this time understand understood until use
+very want was way well were what when where which while who why will with work would yeah yes you your""".split())
+
+
+def _stems(text: str) -> set:
+    return {w[:5] for w in re.findall(r"[a-z]{3,}", text.lower().replace("\u2019", "'")) if w not in _COMMON}
+
+
+def _nothing_shown(history: list, uid: str) -> bool:
+    """Service course: the last messages say nothing of the unit ("ok got it", "idk", "just be nice"),
+    so hearing the answer from the Trainer isn't credited as knowing it."""
+    said = _person(history)
+    if not said:
+        return True
+    if _language(history):
+        return len(said[-1].split()) < 4
+    u = course.UNIT_BY_ID[uid]
+    unit = _stems(course.unit_text(uid) + " " + " ".join(p.get("known", "") for p in u["pills"]))
+    last = len(_stems(said[-1]) & unit)
+    if last >= 2:
+        return False
+    return last == 0 or len(_stems(" ".join(said[-3:])) & unit) < 5
+
+
+_SHOW_IT = ("\n\n(Course note, not from the person: their message doesn't say what they would do, so nothing can be marked yet."
+            " Don't call pill_understood and don't say the module is done. Write only your message to them, speaking to them as you, and never mention this note: in one or two short sentences, ask what they would do or say at this table, in their own words.)")
+
+
 @app.route("/api/turn", methods=["POST"])
 def api_turn():
     """Training turns: one unit of the course file."""
@@ -1268,6 +1303,16 @@ def api_turn():
             app.logger.warning("AI busy: %s", exc)
             return jsonify(error="The Trainer is busy for a moment.", busy=True), 503
         raise
+    if (history and course.UNIT_BY_ID[module_id]["track"] == "service" and _nothing_shown(history, module_id)
+            and any(e["tool"] == "pill_understood" for e in events)):
+        try:
+            again = history[:-1] + [dict(history[-1], text=str(history[-1].get("text") or "") + _SHOW_IT)]
+            text, events, closing = _run_turn("training", module_id, again, profile, progress)
+        except ClientError as exc:
+            app.logger.warning("retry not sent: %s", exc)
+        if any(e["tool"] == "pill_understood" for e in events) or re.match(r"\W*(?:they|the person|course note)\b", text, re.I) or "course note" in text.lower():
+            text = "Tell me in your own words what you would do at this table."
+        events, closing = [e for e in events if e["tool"] != "pill_understood"], False
     if course.KIND != "management" and _only_asked(history):
         events = [e for e in events if e["tool"] != "pill_understood"]
     # The AI sometimes marks modules again when it closes a course: keep only

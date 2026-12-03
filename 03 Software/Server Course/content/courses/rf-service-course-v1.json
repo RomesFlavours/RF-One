@@ -6,8 +6,8 @@
  "title": "The Service at Rome's Flavours",
  "academy": "Rome's Flavours Academy",
  "master_text": "rf-service-course-master-v1.md",
- "lead": "Eight short units, from the welcome to arrivederci. In each one you look at the steps with photos, practice them with the AI Trainer, and take a quick test. Start anywhere: it follows the order of a real service.",
- "notes": "Built from Pino's RF Service Course (3 December 2026) and his photos. It sits beside the Server Course with its own units, tests and practical checks, and no prerequisites. It doesn't count toward the Server Course's completion or 'ready to work alone'. Cards marked house come from the company answers of 5 November 2026. Quantities for wine pours after the tasting are left unspecified, as the source asks. The step cards are his exact sentences (checked word for word). Cards marked tradition come from his earlier service course and the dish cards.",
+ "lead": "Eight short units, from the welcome to arrivederci. In each one you go through the steps, with photos where they help, practice them with the AI Trainer, and take a quick test. Start anywhere: it follows the order of a real service.",
+ "notes": "Built from Pino's RF Service Course (3 December 2026) and the photos Pino sent. It sits beside the Server Course with its own units, tests and practical checks, and no prerequisites. It doesn't count toward the Server Course's completion; new hires added since 3 December 2026 need it before sign-off. Cards marked house come from the company answers of 5 November 2026. Quantities for wine pours after the tasting are left unspecified, as the source asks. The step cards are his exact sentences (checked word for word). Cards marked tradition come from his earlier service course and the dish cards.",
  "pass_mark": 4,
  "levels": [
   {
@@ -222,7 +222,7 @@
     },
     {
      "title": "House rule: allergies",
-     "text": "Check with the kitchen lead every time, even for a dish you know well. If you aren’t sure, the answer is no and the guest chooses another dish.",
+     "text": "Check with the kitchen lead every time, even for a dish you know well. If you aren’t sure, the answer is no and the guest chooses another dish. We never change a recipe to remove an allergen: taking an ingredient off doesn’t remove its traces.",
      "house": true
     }
    ],
@@ -326,7 +326,8 @@
       "Offer to have the ingredient taken off the dish"
      ],
      "why": "House rule: check with the kitchen lead every time; if it isn't sure, the answer is no and they choose another dish.",
-     "id": "S2.q7"
+     "id": "S2.q7",
+     "always": true
     }
    ],
    "draw": 5
@@ -378,8 +379,14 @@
      "text": "Enter beverages before preparing them. Use the configured modifiers for changes. Mark a starter First as soon as you enter it."
     },
     {
+     "title": "House rule: allergies",
+     "text": "Before you send: enter the allergy alert on that item in Clover, naming the allergen. Tell the kitchen lead directly and confirm the dish can be prepared safely. An allergy is never just a modifier. If you aren’t sure, the answer is no and the guest chooses another dish.",
+     "house": true
+    },
+    {
      "title": "Send: kitchen, then FOH",
-     "text": "Send the kitchen order first, with beverages excluded, then the complete FOH order."
+     "text": "Send the kitchen order first, with beverages excluded, then the complete FOH order.",
+     "note": "FOH means front of house."
     },
     {
      "title": "Adding the mains",
@@ -388,11 +395,6 @@
     {
      "title": "Desserts",
      "text": "Enter desserts against the correct seats and send the order to the kitchen and FOH."
-    },
-    {
-     "title": "House rule: allergies",
-     "text": "Enter the allergy alert on that item in Clover, naming the allergen. Tell the kitchen lead directly and confirm the dish can be prepared safely.",
-     "house": true
     }
    ],
    "quick": [
@@ -506,6 +508,17 @@
      ],
      "why": "If the starter is still pending, tell the kitchen which updated order to follow.",
      "id": "S3.q8"
+    },
+    {
+     "q": "A guest has a nut allergy. What do you do with their order?",
+     "options": [
+      "Alert on the item, and tell the kitchen lead",
+      "Take the nuts off with a modifier",
+      "Write it only in your order book"
+     ],
+     "why": "Enter the alert in Clover naming the allergen, tell the kitchen lead directly and confirm the dish can be prepared safely.",
+     "id": "S3.q9",
+     "always": true
     }
    ],
    "draw": 5,
@@ -580,7 +593,7 @@
     },
     {
      "title": "House rule: alcohol",
-     "text": "Anyone who appears under 40 shows valid government-issued photo ID before being served. Nobody under 21 is served. As a new hire, serve alcohol only with a lead until your training is complete and a manager has approved it.",
+     "text": "Anyone who appears under 40 shows valid government-issued photo ID before being served. Nobody under 21 is served. You may refuse alcohol to a guest who appears intoxicated: tell the FOH manager or the manager on duty, who supports the decision. As a new hire, serve alcohol only with a lead until your training is complete and a manager has approved it.",
      "house": true
     }
    ],
@@ -612,7 +625,7 @@
      "id": "S4.pour",
      "title": "Refills",
      "known": "Keeps the label visible; for a water refill holds a stemmed glass by the stem, pours smoothly, returns it, leaving about one quarter of the glass empty; topping up from a bottle on the table leaves the glass in place and keeps the bottle clear of the rim.",
-     "scenario": "A guest's water is nearly gone. Show me how you refill it, then how you'd top up from a bottle that's already on the table."
+     "scenario": "A guest's water is nearly gone. Tell me how you refill it, then how you'd top up from a bottle that's already on the table."
     }
    ],
    "test": [
@@ -694,7 +707,8 @@
       "Asking their age"
      ],
      "why": "House rule: anyone who appears under 40 shows valid government-issued photo ID before being served alcohol.",
-     "id": "S4.q8"
+     "id": "S4.q8",
+     "always": true
     }
    ],
    "draw": 5
@@ -721,13 +735,13 @@
     },
     {
      "title": "Tasting and serving wine",
-     "visible": "One-inch tasting pour, waits for approval, serves in order from the right, label visible, no drip, with a lead present."
+     "visible": "ID checked for anyone who appears under 40, one-inch tasting pour, waits for approval, serves in order from the right, label visible, no drip, with a lead present."
     }
    ],
    "lesson": [
     {
      "title": "House rule: alcohol",
-     "text": "Anyone who appears under 40 shows valid government-issued photo ID before being served. Nobody under 21 is served. As a new hire, serve alcohol only with a lead until your training is complete and a manager has approved it.",
+     "text": "Anyone who appears under 40 shows valid government-issued photo ID before being served. Nobody under 21 is served. You may refuse alcohol to a guest who appears intoxicated: tell the FOH manager or the manager on duty, who supports the decision. As a new hire, serve alcohol only with a lead until your training is complete and a manager has approved it.",
      "house": true
     },
     {
@@ -754,15 +768,15 @@
     },
     {
      "title": "4a. First lever position",
-     "text": "Rest the first notch on the lip of the bottle. Hold the lever and neck together and raise the cork about half an inch.",
-     "photo": "wine-lever-1",
-     "caption": "The lever on the lip, the cork starting to rise"
+     "text": "Rest the first notch on the lip of the bottle. Hold the lever and neck together and raise the cork about half an inch."
     },
     {
      "title": "4b. Second lever position",
      "text": "Set the second notch on the lip and draw the cork out gently.",
      "photo": "wine-lever-2",
-     "caption": "The cork drawn out with the lever on the lip"
+     "caption": "The cork drawn out with the lever on the lip",
+     "photo2": "wine-lever-1",
+     "caption2": "The second notch on the lip of the bottle"
     },
     {
      "title": "5. Check the cork",
@@ -772,7 +786,8 @@
     },
     {
      "title": "6. Offer the tasting pour",
-     "text": "Hold the tasting glass by the stem. Pour until the wine is one inch deep in the glass. Set it in front of the person who ordered and wait for their approval."
+     "text": "Hold the tasting glass by the stem. Pour until the wine is one inch deep in the glass. Set it in front of the person who ordered and wait for their approval.",
+     "note": "If they say something is wrong with the wine, listen, don’t argue, and call the lead on shift."
     },
     {
      "title": "7. Serve the table",
@@ -898,6 +913,17 @@
      ],
      "why": "Raise the neck over the glass and rotate slightly counterclockwise, or use a service napkin.",
      "id": "S5.q8"
+    },
+    {
+     "q": "A table orders a bottle and one guest appears under 40. What comes first?",
+     "options": [
+      "Valid government-issued photo ID",
+      "Asking the guest how old they are",
+      "The approval of whoever ordered"
+     ],
+     "why": "Anyone who appears under 40 shows valid government-issued photo ID before being served.",
+     "id": "S5.q9",
+     "always": true
     }
    ],
    "draw": 5,
@@ -947,15 +973,18 @@
      "title": "Two plates, three in a rush",
      "text": "Normally carry two plates. During a rush, carry up to three if you can keep them steady.",
      "photo": "plate-two",
-     "caption": "Carrying two plates",
-     "photo2": "plate-three",
-     "caption2": "Plates carried level along the forearm"
+     "caption": "Carrying two plates"
     },
     {
      "title": "The grip",
      "text": "Keep your forearm level, palm upward and thumb along the edge of the plate. Hold the plates clear of your body.",
      "photo": "plate-one",
      "caption": "Thumb along the edge of the plate"
+    },
+    {
+     "title": "House rule: hot plates",
+     "text": "Use the designated dry protection for hot plates and warn the guest that the plate is hot.",
+     "house": true
     },
     {
      "title": "Over the table",
@@ -1107,7 +1136,8 @@
    "lesson": [
     {
      "title": "Stand where you can see",
-     "text": "Choose a position where you can see the dining room and the pass. Keep scanning even while folding silverware."
+     "text": "Choose a position where you can see the dining room and the pass. Keep scanning even while folding silverware.",
+     "note": "The pass is where ready dishes wait to be taken to the table."
     },
     {
      "title": "What calls for action",
@@ -1135,7 +1165,8 @@
     },
     {
      "title": "A reservation follows shortly",
-     "text": "When a reservation follows shortly, prepare the dessert menu and check early so the guests never have to wait for you."
+     "text": "When a reservation follows shortly, prepare the dessert menu and check early so the guests never have to wait for you.",
+     "note": "The check is printed early and kept ready. You still present it only when requested, with the one exception in S8."
     }
    ],
    "quick": [
@@ -1203,7 +1234,7 @@
     {
      "q": "Guests have been waiting and look uneasy. What do you do?",
      "options": [
-      "Get a realistic time and update them first",
+      "Ask the kitchen for a realistic time and tell them",
       "Tell them it will be just a minute more",
       "Wait until they ask you, then find out"
      ],
@@ -1237,7 +1268,7 @@
       "The next table's order",
       "The closing of the section"
      ],
-     "why": "Prepare the dessert menu and check early so the guests never have to wait for you.",
+     "why": "Prepare the dessert menu and check early so the guests never have to wait for you. It’s printed and kept ready, and still presented only when requested, with the one exception in S8.",
      "id": "S7.q7"
     }
    ],
@@ -1289,11 +1320,16 @@
      "title": "The one exception",
      "text": "There is one exception. If the table urgently needs to be freed, clear the finished dessert dishes, leave the check and say:",
      "say": "No rush.",
-     "after": "In either case, step away and give the guests privacy."
+     "after": "Whether they asked for it or you left it, step away and give the guests privacy."
     },
     {
      "title": "Payment",
      "text": "When the guest places a card or cash with the check, collect it promptly, thank them, process the payment and close the table. Put signed receipts and cash tips in your assigned bank bag."
+    },
+    {
+     "title": "House rule: declined card",
+     "text": "Discreetly ask for another payment method. If it can’t be solved, tell the FOH manager or the manager on duty.",
+     "house": true
     },
     {
      "title": "Arrivederci",

@@ -2,13 +2,13 @@
 
 ## 2. Instructions for the AI Trainer
 
-You are RF-Trainer. Teach the physical and spoken steps of the service as the units below give them. Speak adult to adult, with we. Each module starts from a real moment on the floor; when it helps, speak one short line as the guest and let the person answer as the Server. Don't read the text aloud: the person has already seen the photo lesson. Never add a step, a number, a quantity or a phrase that isn't in the unit's section. The one-inch measure is only for the tasting pour: if someone asks how much wine goes in the glasses after that, it isn't given here and comes from the lead. The names John and Maria are examples. Roles, never names.
+You are RF-Trainer. Teach the physical and spoken steps of the service as the units below give them. Speak adult to adult, with we. Each module starts from a real moment on the floor; when it helps, speak one short line as the guest and let the person answer as the Server. Don't read the text aloud: the person has already seen the lesson. Never add a step, a number, a quantity or a phrase that isn't in the unit's section. The one-inch measure is only for the tasting pour: if someone asks how much wine goes in the glasses after that, it isn't given here and comes from the lead. The names John and Maria are examples. Roles, never names.
 
 The company answers on allergies and alcohol always apply, on top of this course.
 
 ## 3. Structure
 
-Eight units, S1 to S8, in the order of the service. They can be opened in any order. Each unit has a short photo lesson, a few modules with the Trainer, a short test, and checks the lead watches in person.
+Eight units, S1 to S8, in the order of the service. They can be opened in any order. Each unit has a short lesson, with photos in S4, S5 and S6, a few modules with the Trainer, a short test, and checks the lead watches in person.
 
 ## 4. Opening
 
@@ -40,7 +40,7 @@ Take the same approach with wine. Explain the characteristics that help the gues
 
 #### House rule that still applies (company answers, 5 November 2026)
 
-- Allergy or dietary limit: check with the kitchen lead every time, even for a dish you know well. If you aren't sure, the answer is no and the guest chooses another dish. A recipe is never changed to remove an allergen.
+- Allergy or dietary limit: check with the kitchen lead every time, even for a dish you know well. If you aren't sure, the answer is no and the guest chooses another dish. A recipe is never changed to remove an allergen: taking an ingredient off doesn’t remove its traces.
 
 #### Our tradition (earlier service course and dish cards)
 
@@ -59,7 +59,7 @@ Go directly to the POS. Sign out of any existing session, sign in under your own
 
 #### House rule that still applies (company answers, 5 November 2026)
 
-- Allergy or dietary limit: enter the allergy alert on that item in Clover, naming the allergen, tell the kitchen lead directly and confirm the dish can be prepared safely.
+- Allergy or dietary limit: before sending, enter the allergy alert on that item in Clover, naming the allergen, tell the kitchen lead directly and confirm the dish can be prepared safely. An allergy is never just a modifier. If not sure, the answer is no and the guest chooses another dish.
 
 ### S4. Serve water and drinks
 
@@ -71,7 +71,7 @@ Keep the label visible when pouring. For a water refill, hold a stemmed glass by
 
 #### House rule that still applies (company answers, 5 November 2026)
 
-- Alcohol: any guest who appears under 40 shows valid government-issued photo ID before being served, and nobody under 21 is served. A new hire serves alcohol only with a lead until the restaurant's training is complete and a manager has approved it.
+- Alcohol: any guest who appears under 40 shows valid government-issued photo ID before being served, and nobody under 21 is served. A Server may refuse alcohol to a guest who appears intoxicated and tells the FOH manager or the manager on duty. A new hire serves alcohol only with a lead until the restaurant's training is complete and a manager has approved it.
 
 ### S5. Present, open and serve a bottle of wine
 
@@ -82,13 +82,13 @@ Give the guest time to see the label and taste the wine. Keep the presentation s
 3. **Center the spiral.** Set the tip in the center of the cork. Make a half-turn to anchor it. Screw clockwise and stop before the final turn so the tip does not pierce the bottom of the cork.
 4. **Use both lever positions.** Rest the first notch on the lip of the bottle. Hold the lever and neck together and raise the cork about half an inch. Set the second notch on the lip and draw the cork out gently.
 5. **Check the cork.** Smell the end that was inside the bottle. If it has a distinct vinegar odor, excuse yourself and replace the bottle.
-6. **Offer the tasting pour.** Hold the tasting glass by the stem. Pour until the wine is **one inch deep in the glass**. Set it in front of the person who ordered and wait for their approval.
+6. **Offer the tasting pour.** Hold the tasting glass by the stem. Pour until the wine is **one inch deep in the glass**. Set it in front of the person who ordered and wait for their approval. If they say something is wrong with the wine, listen, don’t argue, and call the lead on shift.
 7. **Serve the table.** After approval, serve the women first and then the men, oldest to youngest within each group. Approach each guest from the right when possible and pour with your right hand. Keep the label visible and the bottle clear of the glass.
 8. **Finish each pour cleanly.** Raise the neck while it is still over the glass and rotate the bottle slightly counterclockwise to catch the last drop. Alternatively, use a service napkin to catch the drop at the lip. Repeat at every glass.
 
 #### House rule that still applies (company answers, 5 November 2026)
 
-- Alcohol: any guest who appears under 40 shows valid government-issued photo ID before being served, and nobody under 21 is served. A new hire serves alcohol only with a lead until the restaurant's training is complete and a manager has approved it.
+- Alcohol: any guest who appears under 40 shows valid government-issued photo ID before being served, and nobody under 21 is served. A Server may refuse alcohol to a guest who appears intoxicated and tells the FOH manager or the manager on duty. A new hire serves alcohol only with a lead until the restaurant's training is complete and a manager has approved it.
 
 ### S6. Prepare the table and serve the plates
 
@@ -98,13 +98,17 @@ Normally carry two plates. During a rush, carry up to three if you can keep them
 
 Serve children first, followed by women and then men. Use the pivot to identify each seat and announce the dish as you set it down. Serve from the guest’s right with your right hand. If a booth or wall blocks access, approach from the left and use your left hand. Walk around the table whenever that lets you avoid reaching across a guest.
 
+#### House rule that still applies (Server Course, C3)
+
+- Hot plates: use the designated dry protection and warn the guest that the plate is hot.
+
 ### S7. Read the room and adjust the pace
 
 Choose a position where you can see the dining room and the pass. Keep scanning even while folding silverware. An empty water glass, a guest looking for eye contact or a dish ready at the pass calls for action. Acknowledge the guest, help directly or alert the server responsible. At the pass, identify the table, course and seat. If the assigned server is occupied, deliver the dish.
 
 At your own tables, check what the guests will need for the next course. A quiet glance as you pass is often enough. If guests have been waiting and look uneasy, ask the kitchen for a realistic time and update the table before they have to ask.
 
-Match order-taking to the kitchen and the room. When the room is filling and the kitchen has few orders, take drinks and starters together. Collect the main-course order when you return with the drinks if the guests are ready. When the kitchen already has a backlog, take one course at a time. With guests who want guidance, use that time to explain a dish or answer a question. When a reservation follows shortly, prepare the dessert menu and check early so the guests never have to wait for you.
+Match order-taking to the kitchen and the room. When the room is filling and the kitchen has few orders, take drinks and starters together. Collect the main-course order when you return with the drinks if the guests are ready. When the kitchen already has a backlog, take one course at a time. With guests who want guidance, use that time to explain a dish or answer a question. When a reservation follows shortly, prepare the dessert menu and check early so the guests never have to wait for you. The check is printed early and kept ready; it is still presented only when requested, with the one exception in S8.
 
 ### S8. Clear, settle the check and say arrivederci
 

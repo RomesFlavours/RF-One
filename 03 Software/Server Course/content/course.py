@@ -31,8 +31,8 @@ KIND = COURSE.get("kind", "server")
 SESSION_MINUTES = int(COURSE.get("session_minutes", 20))
 
 # A second course on the same page, with its own units and progress. It never
-# counts toward the main course's completion or the lead's sign-off: those
-# read UNITS only. The management course has none.
+# counts toward the main course's completion; new hires also need it before the
+# lead's sign-off (app.py, _needs_service). The management course has none.
 EXTRA_FILE = os.environ.get("RFONE_TRAINER_EXTRA_COURSE", "rf-service-course-v1.json") if KIND == "server" else ""
 EXTRA = json.loads((DIR / EXTRA_FILE).read_text(encoding="utf-8")) if EXTRA_FILE else None
 EXTRA_MASTER = (DIR / EXTRA["master_text"]).read_text(encoding="utf-8") if EXTRA else ""

@@ -323,12 +323,12 @@ _SERVICE_MASTER = ("# THE COURSE: " + _course.EXTRA["title"] + f" ({_course.EXTR
 _SERVICE_RULES = (_TRAINING_RULES
                   .replace("teaching the master course below, one unit per session, module by module. On screen the course has {n} units"
                            " in four levels (A to D); each unit has", "teaching the course below, one unit per session, module by module."
-                           " On screen the course has {n} units, S1 to S8, in any order; each unit has a short photo lesson,")
-                  .replace("explain the path (units in order, short sessions,", "explain the path (a photo lesson, a short practice with you, a quick test,"))
+                           " On screen the course has {n} units, S1 to S8, in any order; each unit has a short lesson,")
+                  .replace("explain the path (units in order, short sessions,", "explain the path (a lesson, a short practice with you, a quick test,"))
 _SERVICE_RULES += """
 
 Keep it moving (this course): a plain description of what they'd do, with the essentials, shows the module just as well as the exact words. Ask for the exact sentence at most once per module. If something is still missing after two tries, give the missing part in one sentence, then ask them to use it with a different guest or table; when they use it, mark the module. Never ask the same thing a third time. Phrases in the units are models: their own warm, professional wording with the same meaning is fine, except 'Arrivederci' and 'No rush', which we say as written. Don't add reasons, examples, steps or equipment that aren't in the unit (for the pivot: no example of where it is; it's on the restaurant's table map, the same for everyone, and the lead shows it; nobody chooses their own). With a bottle the order is fixed: label, capsule, spiral, lever, smell the cork, tasting pour, approval, then the table; a cork with a distinct vinegar odor means replacing the bottle, before any tasting. Once you've moved on from a module, don't go back to it."""
-assert _SERVICE_RULES.count("S1 to S8") == 1 and _SERVICE_RULES.count("a photo lesson, a short practice") == 1
+assert _SERVICE_RULES.count("S1 to S8") == 1 and _SERVICE_RULES.count("a lesson, a short practice") == 1
 
 
 def training_system(module_id: str, profile: dict, progress: dict):
