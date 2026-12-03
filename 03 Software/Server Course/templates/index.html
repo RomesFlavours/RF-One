@@ -310,7 +310,7 @@
 
 <div id="celebrate" class="celebrate" hidden>
   <canvas id="confetti"></canvas>
-  <div class="box center pop">
+  <div class="box center pop" role="dialog" aria-modal="true" aria-labelledby="cel-title">
     <img src="{{ url_for('static', filename='rf-one-logo.png') }}" alt="" width="72" height="72">
     <div class="tag">Unit complete</div>
     <h1 id="cel-title"></h1>

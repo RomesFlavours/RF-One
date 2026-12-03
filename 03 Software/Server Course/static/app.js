@@ -346,7 +346,8 @@
     try {
       const body = CAND ? { history: chat.history } : {
         mode: "training", module_id: chat.course, history: chat.history, profile: chat.profile, session: chat.startedAt,
-        progress: { understood: S.progress.understood, sessions: chat.anySessions || 0, last_note: S.progress.last_note[chat.course] || "" },
+        progress: { understood: S.progress.understood, sessions: chat.anySessions || 0, last_note: S.progress.last_note[chat.course] || "",
+          missed: testPassed(courseBy(chat.course)) ? [] : (S.progress.tests[chat.course] || {}).missed || [] },
       };
       let data = null;
       for (let attempt = 0; ; attempt++) {
@@ -909,6 +910,9 @@
           ? el("button", { type: "button", "data-go": "home" }, backText())
           : el("button", { type: "button", onclick: () => { const id = L.c.id; if (modulesDone(L.c)) startTest(id); else startTraining(id); } }, modulesDone(L.c) ? "Take the test" : "Practice with the Trainer"))
         : el("button", { type: "button", onclick: () => { L.i += 1; renderLesson(); } }, "Next"));
+    // Keyboard and screen reader users land on the new step.
+    const head = box.querySelector("h2");
+    if (head) { head.setAttribute("tabindex", "-1"); head.focus({ preventScroll: true }); }
     const at = box.getBoundingClientRect().top;
     if (at < 0) window.scrollTo(0, 0);
   }
@@ -948,6 +952,7 @@
       ((c.practical || []).length ? " Your lead will do its practical checks with you in person." : "") +
       (next ? " Next up: " + next.id + ", " + next.title + "." : " That's the whole conversation part of " + (c.track === "service" ? EXTRA.title : "the Server Course") + ". The practical checks and the decision about working tables alone are with your lead.");
     $("celebrate").hidden = false;
+    $("cel-close").focus();
     confetti($("confetti"));
   }
   $("cel-close").addEventListener("click", () => {
@@ -1041,7 +1046,7 @@
       return;
     }
     const prev = S.progress.tests[c.id] || {};
-    S.progress.tests[c.id] = Object.assign({}, prev, { score: r.score, total: r.total, passed: r.passed || !!prev.passed, date: today(), tries: (prev.tries || 0) + 1 });
+    S.progress.tests[c.id] = Object.assign({}, prev, { score: r.score, total: r.total, passed: r.passed || !!prev.passed, missed: r.passed ? [] : (r.missed || []).map(m => m.q), date: today(), tries: (prev.tries || 0) + 1 });
     if (r.passed && allDone() && !S.progress.completed_at) S.progress.completed_at = new Date().toISOString();
     const testSec = Math.round(t.counted);
     S.progress.time[c.id] = (S.progress.time[c.id] || 0) + testSec;

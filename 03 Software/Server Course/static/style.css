@@ -58,7 +58,8 @@ button.ghost:hover { background: var(--basil-soft); }
 button.warn { border-color: var(--tomato); background: transparent; color: var(--tomato); padding: 6px 12px; }
 button.linkish { background: none; border: 0; color: var(--basil); text-decoration: underline; padding: 0; font-weight: 400; }
 button:disabled { opacity: .5; cursor: not-allowed; }
-button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px solid var(--basil); outline-offset: 2px; }
+h2[tabindex="-1"]:focus { outline: none; }
+button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px solid var(--basil); outline-offset: 2px; }
 .check { display: flex; gap: 8px; align-items: center; font-weight: 400; margin: 10px 0; }
 .check input { width: auto; }
 .crumb { margin: 10px 0 6px; font-size: .88rem; color: var(--muted); }

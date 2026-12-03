@@ -122,7 +122,7 @@
      "q": "A regular arrives with two new guests. What do you do?",
      "options": [
       "Greet the regular, then turn to the newcomers",
-      "Introduce the restaurant to the regular again",
+      "Introduce the restaurant to the regular all over again",
       "Speak only with the regular, who knows the menu"
      ],
      "why": "At a mixed table we acknowledge the regular and turn to the newcomers for the introduction.",
@@ -132,8 +132,8 @@
      "q": "How do we greet a returning guest?",
      "options": [
       "Warmly, personal and professional",
-      "Quickly, they already know us",
-      "The same way as a first visit"
+      "Quickly, since they already know us well",
+      "With the same introduction as a first visit"
      ],
      "why": "We welcome a returning guest warmly and keep it personal and professional.",
      "id": "S1.q5"
@@ -142,11 +142,31 @@
      "q": "Which opening is ours?",
      "options": [
       "“Welcome to Rome’s Flavours. Have you dined with us before?”",
-      "“Hi, I’m your server. What can I get you to drink?”",
-      "“Good evening. Are you ready to order?”"
+      "“Hi there, I’ll be your server. What can I get you to drink?”",
+      "“Good evening, everyone. Are you ready to order your food?”"
      ],
      "why": "Welcome first, then the question that tells us what they need.",
      "id": "S1.q6"
+    },
+    {
+     "q": "Which service style do we use?",
+     "options": [
+      "The Italian service style",
+      "The French service style",
+      "The buffet service style"
+     ],
+     "why": "We use the Italian service style, the most common one and similar to the US style.",
+     "id": "S1.q7"
+    },
+    {
+     "q": "A regular brings friends who are new. How is your welcome?",
+     "options": [
+      "Personal and professional",
+      "Personal only: they're friends",
+      "Formal, and the same for all"
+     ],
+     "why": "At a mixed table, keep it personal and professional.",
+     "id": "S1.q8"
     }
    ],
    "draw": 5
@@ -243,7 +263,7 @@
      "options": [
       "Short: Italian home cooking, from scratch",
       "Long enough to cover the whole menu",
-      "There isn't one unless the guest asks"
+      "We skip it unless the guest asks for it"
      ],
      "why": "A first visit gets a short introduction to our tradition and to dishes prepared from scratch.",
      "id": "S2.q1"
@@ -272,8 +292,8 @@
      "q": "A guest likes cheese sauces. What does that give you?",
      "options": [
       "A reason to describe cacio e pepe",
-      "A reason to suggest the priciest pasta",
-      "A reason to read all the pasta dishes"
+      "A reason to suggest the most expensive pasta",
+      "A reason to read out all the pasta dishes"
      ],
      "why": "A preference gives us a reason to describe one dish.",
      "id": "S2.q4"
@@ -302,8 +322,8 @@
      "q": "A guest asks if a dish is safe for their allergy and you aren't sure. What do you do?",
      "options": [
       "Check with the kitchen lead; if not sure, it's no",
-      "Say yes if you have served it before",
-      "Offer to take the ingredient off the dish"
+      "Say yes, if you have served it before without a problem",
+      "Offer to have the ingredient taken off the dish"
      ],
      "why": "House rule: check with the kitchen lead every time; if it isn't sure, the answer is no and they choose another dish.",
      "id": "S2.q7"
@@ -411,8 +431,8 @@
      "q": "What is your pivot?",
      "options": [
       "A fixed point from which you number the seats",
-      "The seat of the guest who pays the check",
-      "The corner of the table nearest the kitchen"
+      "The seat of the guest who will pay the check",
+      "The corner of the table nearest to the kitchen"
      ],
      "why": "The pivot is a fixed point of approach used as the reference for seat numbers.",
      "id": "S3.q1"
@@ -421,8 +441,8 @@
      "q": "Why keep the same pivot all meal?",
      "options": [
       "So a colleague can deliver to the right person",
-      "So the bill is easier to split at the end",
-      "So the guests know their own number"
+      "So the bill is easier to split at the end of the meal",
+      "So the guests can remember their own seat number"
      ],
      "why": "A colleague can deliver a dish directly to the person who ordered it.",
      "id": "S3.q2"
@@ -461,8 +481,8 @@
      "q": "What do you send first?",
      "options": [
       "The kitchen order, without beverages",
-      "The complete FOH order",
-      "The beverages only"
+      "The complete FOH order, with beverages",
+      "The beverages, and the food after"
      ],
      "why": "Kitchen order first, beverages excluded, then the complete FOH order.",
      "id": "S3.q6"
@@ -482,7 +502,7 @@
      "options": [
       "Tell the kitchen which updated order to follow",
       "Wait for the starter before entering the mains",
-      "Cancel the first order and say nothing"
+      "Cancel the first order and enter a new one"
      ],
      "why": "If the starter is still pending, tell the kitchen which updated order to follow.",
      "id": "S3.q8"
@@ -610,8 +630,8 @@
      "q": "Which glass is closest to the plate?",
      "options": [
       "Water",
-      "Red wine",
-      "White wine"
+      "The red wine",
+      "The white wine"
      ],
      "why": "Water goes closest to the plate.",
      "id": "S4.q2"
@@ -621,7 +641,7 @@
      "options": [
       "Up to two",
       "Up to four",
-      "As many as fit in your hand"
+      "Up to six"
      ],
      "why": "Carry up to two filled stemmed glasses at a time.",
      "id": "S4.q3"
@@ -630,8 +650,8 @@
      "q": "How do you hold a stemless glass?",
      "options": [
       "Low, away from the rim",
-      "From above, near the rim",
-      "With the fingers inside"
+      "From above, by the rim",
+      "With two fingers inside"
      ],
      "why": "Hold a stemless glass low, away from the rim.",
      "id": "S4.q4"
@@ -650,8 +670,8 @@
      "q": "How full is a water refill?",
      "options": [
       "About one quarter is left empty",
-      "Up to the rim",
-      "Half the glass"
+      "It is filled right up to the rim",
+      "About half of the glass is left empty"
      ],
      "why": "Leave about one quarter of the glass empty.",
      "id": "S4.q6"
@@ -824,7 +844,7 @@
      "options": [
       "Before the final turn",
       "When it can't go any further",
-      "After the first half-turn"
+      "Right after the first half-turn"
      ],
      "why": "Stop before the final turn so the tip doesn't pierce the bottom of the cork.",
      "id": "S5.q3"
@@ -863,8 +883,8 @@
      "q": "After approval, in which order do you serve?",
      "options": [
       "Women, then men, oldest to youngest",
-      "Clockwise from the person who ordered",
-      "Men, then women, youngest first"
+      "Clockwise, from the person who ordered",
+      "Men, then women, youngest to oldest"
      ],
      "why": "Women first and then men, oldest to youngest within each group.",
      "id": "S5.q7"
@@ -872,9 +892,9 @@
     {
      "q": "How do you end a pour?",
      "options": [
-      "Neck raised over the glass, slight turn",
-      "Bottle pulled away quickly",
-      "Bottle touched to the rim"
+      "Neck raised over the glass, slight counterclockwise turn",
+      "Bottle pulled away quickly from the glass",
+      "Bottle neck rested on the rim of the glass"
      ],
      "why": "Raise the neck over the glass and rotate slightly counterclockwise, or use a service napkin.",
      "id": "S5.q8"
@@ -987,7 +1007,7 @@
      "options": [
       "Table cleared, with space and utensils",
       "That everyone at the table is seated",
-      "That the bill is up to date"
+      "That the bill is up to date so far"
      ],
      "why": "The previous course is cleared and each guest has space and the right utensils.",
      "id": "S6.q1"
@@ -996,7 +1016,7 @@
      "q": "A shared dish is coming. What goes first?",
      "options": [
       "Small plates",
-      "The bread",
+      "The bread basket",
       "The main-course knives"
      ],
      "why": "Bring small plates before a shared dish.",
@@ -1016,8 +1036,8 @@
      "q": "When can you carry three?",
      "options": [
       "In a rush, if you keep them steady",
-      "Whenever the plates are small",
-      "Never, for any reason"
+      "Whenever the plates are small enough",
+      "Never, whatever the reason"
      ],
      "why": "During a rush, carry up to three if you can keep them steady.",
      "id": "S6.q4"
@@ -1037,7 +1057,7 @@
      "options": [
       "Children",
       "Women",
-      "The person who ordered first"
+      "The oldest guest"
      ],
      "why": "Children first, followed by women and then men.",
      "id": "S6.q6"
@@ -1056,8 +1076,8 @@
      "q": "A booth blocks the right side. What do you do?",
      "options": [
       "Approach from the left, with your left hand",
-      "Reach across the nearest guest",
-      "Hand the plate to a guest to pass"
+      "Reach across the nearest guest, with care",
+      "Hand the plate to a guest to pass along"
      ],
      "why": "If a booth or wall blocks access, approach from the left and use your left hand.",
      "id": "S6.q8"
@@ -1184,8 +1204,8 @@
      "q": "Guests have been waiting and look uneasy. What do you do?",
      "options": [
       "Get a realistic time and update them first",
-      "Say it will be just a minute",
-      "Wait until they ask"
+      "Tell them it will be just a minute more",
+      "Wait until they ask you, then find out"
      ],
      "why": "Ask the kitchen for a realistic time and update the table before they have to ask.",
      "id": "S7.q4"
@@ -1194,7 +1214,7 @@
      "q": "Room filling, kitchen with few orders. What do you take?",
      "options": [
       "Drinks and starters together",
-      "Only the drinks",
+      "Only the drinks for the moment",
       "The whole meal, dessert included"
      ],
      "why": "Take drinks and starters together, then mains when you return with the drinks if the guests are ready.",
@@ -1327,9 +1347,9 @@
     {
      "q": "One guest asks you to take their plate sooner. What do you do?",
      "options": [
-      "Take it",
+      "Remove it, as they asked",
       "Explain that we wait for everyone",
-      "Ask the rest of the table to decide"
+      "Ask the table to decide first"
      ],
      "why": "If one guest asks you to remove their plate sooner, do so.",
      "id": "S8.q2"
@@ -1369,7 +1389,7 @@
      "options": [
       "“No rush.”",
       "“We need this table.”",
-      "“Whenever you can, please hurry.”"
+      "“Please hurry.”"
      ],
      "why": "There is one exception: clear the finished dessert dishes, leave the check and say “No rush.”",
      "id": "S8.q6"

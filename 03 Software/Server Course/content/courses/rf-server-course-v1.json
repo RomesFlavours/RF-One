@@ -999,7 +999,7 @@
      "options": [
       "With a specific suggestion, not imposing a sequence",
       "Bring the dessert menu to every table automatically",
-      "Bring the dessert menu automatically to every single table"
+      "Wait for the guests to bring up dessert themselves"
      ],
      "why": "We present dessert and coffee with a specific suggestion, without imposing a sequence.",
      "id": "B4.q7"
@@ -1751,8 +1751,8 @@
      "q": "You hand a table to a colleague. What do they need?",
      "options": [
       "Positions, orders, what's served, what's open, who handles it",
-      "The table number, and a reassurance that everything's fine with them",
-      "A summary of the mood at the table"
+      "The table number, and that everything's fine with them",
+      "A summary of the mood at the table and how long they've been"
      ],
      "why": "A handover covers table, positions, recorded orders, what's served, what's missing, verified requirements and open points.",
      "id": "D1.q5"
@@ -1766,6 +1766,26 @@
      ],
      "why": "Making the work transferable connects the handover to legacy.",
      "id": "D1.q6"
+    },
+    {
+     "q": "In a rush, a colleague suggests skipping the POS for two small items. What do you do?",
+     "options": [
+      "Enter them in the POS first, even in a rush",
+      "Serve them now and enter them when it calms down",
+      "Ask the kitchen to prepare them from a verbal order"
+     ],
+     "why": "Under pressure the safety constraints stay and the POS is never bypassed.",
+     "id": "D1.q7"
+    },
+    {
+     "q": "You hand over a table and one request still needs checking. What do you say about it?",
+     "options": [
+      "What was asked, that it isn't verified, and who is handling it",
+      "Nothing yet, because it may turn out not to matter",
+      "That it's all fine, so that the colleague doesn't worry"
+     ],
+     "why": "A handover carries the open points and who is handling them, so the colleague doesn't start from zero.",
+     "id": "D1.q8"
     }
    ],
    "draw": 5
@@ -1875,6 +1895,26 @@
      ],
      "why": "The AI conversations replace part of the explanation and practice; the practical checks and the human decision remain.",
      "id": "D2.q6"
+    },
+    {
+     "q": "Who organizes the demonstrations, the shadowing and the observation?",
+     "options": [
+      "The lead",
+      "The AI Trainer",
+      "The new server"
+     ],
+     "why": "The lead organizes demonstration, guided practice, shadowing and observation.",
+     "id": "D2.q7"
+    },
+    {
+     "q": "A practical check hasn't been watched yet. How is it recorded?",
+     "options": [
+      "Not yet observed",
+      "Demonstrated, if the test was passed",
+      "Repeat required, until someone watches it"
+     ],
+     "why": "A check is only demonstrated when the lead has seen it. Until then it's not yet observed.",
+     "id": "D2.q8"
     }
    ],
    "draw": 5

@@ -1052,6 +1052,7 @@ def _run_turn(mode, module_id, history, profile, progress, cv=None):
                 " If their message asks a question of their own, answer it first (rule 0). If you say a detail comes from"
                 " the lead because it isn't given here, call log_referral in this turn. Keep this turn under 70 words.)")
 
+    before = list(messages)
     events, texts = [], []
     for _ in range(6):
         resp = _converse(system, messages, tools, second_route=mode == "training")
@@ -1084,6 +1085,12 @@ def _run_turn(mode, module_id, history, profile, progress, cv=None):
         resp = _converse(system, messages, tools, second_route=mode == "training")
         texts += [b["text"].strip() for b in resp["output"]["message"]["content"] if b.get("text", "").strip()]
 
+    if mode == "training" and course.KIND != "management":
+        events += _save_what_they_showed(system, before, tools, module_id, progress, events, texts)
+        saved = set((progress or {}).get("understood") or {}) | {e["input"].get("pill_id") for e in events if e["tool"] == "pill_understood"}
+        left = [p["title"] for p in course.UNIT_BY_ID[module_id]["pills"] if p["id"] not in saved]
+        texts = _answer_first(system, before, tools, history, texts, left)
+
     # Selection's closing turn: make sure the interview really ends here, with
     # the hiring team's note, instead of carrying on after the goodbye.
     if closing and not any(e["tool"] == "finish_interview" for e in events):
@@ -1098,9 +1105,78 @@ def _run_turn(mode, module_id, history, profile, progress, cv=None):
                 events.append({"tool": "finish_interview", "input": block["toolUse"].get("input") or {}})
 
     text = _clean("\n\n".join(texts))
+    if mode == "training" and course.KIND != "management":
+        text = _EMPTY_ASK.sub("", re.sub(r" ?Ready to (?:begin|start)\?", "", text)).strip() or text
     if mode == "training" and course.KIND == "management":
         text = _no_verdicts(text)
     return text, events, closing
+
+
+# Two habits the prompt alone doesn't stop: putting off the person's own
+# question, and telling them they've got it without saving the module.
+_PUTS_OFF = re.compile(r"we'?ll (?:get to|come back to|cover|talk about) (?:that|it|this)|question for (?:the|a) (?:next|later|another) (?:module|unit)"
+                       r"|(?:that|which) comes (?:after|later)|let'?s stay with|before we get (?:to that|there)|get to it in a moment"
+                       r"|(?:later|next) (?:unit|module)|come back to[^.?!]{0,20} in a (?:moment|minute)|we'?ll (?:get to|cover|come back to) ", re.I)
+_SAYS_DONE = re.compile(r"unit [A-DS]\d (?:is|'s) (?:now )?complete|completed (?:unit )?[A-DS]\d|test is (?:now )?ready|(?:take|ready for) the (?:short |unit )?test|finished (?:this|the) unit"
+                        r"|(?:covered|that's) (?:all|everything) (?:in|for) (?:this|the) unit|ready for the practical checks", re.I)
+_CLAIMS_SAFE = re.compile(r"naturally (?:free|\w+-free)|free of (?:fish|nuts?|dairy|gluten|shellfish|eggs?)|\b(?:is|are|would be|should be) (?:safe|fine) for"
+                          r"|(?:doesn'?t|don'?t) (?:contain|have) any|instead,? like the|about the anchovy|the anchovy is", re.I)
+_SAYS_GOT_IT = re.compile(r"you'?ve got (?:it|the|that|this)|got the essentials|that'?s (?:it|right|exactly)|exactly|perfect\b|well done|you'?ve shown"
+                          r"|\bgood\.|now let'?s|let'?s move|moving on|next(?: module|:)|now the ", re.I)
+_EMPTY_ASK = re.compile(r"\s*(?:Does that (?:make sense|help)[^.?!]*\?|Ready(?: to [^.?!]*)?\?|Make sense\?)\s*$", re.I)
+
+
+def _said_so_far(messages: list, texts: list) -> list:
+    """The conversation before this turn, plus this turn's words, without its tool calls."""
+    return list(messages) + [{"role": "assistant", "content": [{"text": chr(10).join(texts)}]}]
+
+
+def _answer_first(system, messages, tools, history, texts: list, left: list) -> list:
+    last = str((history or [{}])[-1].get("text") or "")
+    said = " ".join(texts)
+    put_off = "?" in last and _PUTS_OFF.search(said)
+    unsafe = re.search(r"allerg|celiac|intoleran", last, re.I) and _CLAIMS_SAFE.search(said)
+    early = left and _SAYS_DONE.search(said)
+    if not texts or not (put_off or unsafe or early):
+        return texts
+    why = ("that turn named or described a dish as safe or free of an allergen, or treated an unconfirmed ingredient as certain."
+           " Only the kitchen lead confirms which dishes work, every time" if unsafe else "that turn said the unit or its test was ready, but " + left[0] + " isn't saved yet:"
+           " say what's still missing in one sentence and ask for it with a new, simple situation" if early else "that turn put off the person's own question")
+    msgs = _said_so_far(messages, texts)
+    msgs.append({"role": "user", "content": [{"text": "(Note to the AI: " + why + ". Write the turn"
+                 " again: answer the question itself first, in one or two sentences, only from the course, the dish cards and the"
+                 " company answers given here (if it isn't there, say the detail comes from the lead), then one question back to"
+                 " the module. Under 60 words, no mention of this note, no tool calls.)"}]})
+    try:
+        resp = _converse(system, msgs, tools, second_route=True)
+    except ClientError as exc:
+        app.logger.warning("second answer skipped: %s", exc)
+        return texts
+    again = [b["text"].strip() for b in resp["output"]["message"]["content"] if b.get("text", "").strip()]
+    return again or texts
+
+
+def _save_what_they_showed(system, messages, tools, module_id, progress, events, texts: list) -> list:
+    """The Trainer moved on as if the module was shown, but didn't save it: look once more."""
+    if any(e["tool"] == "pill_understood" for e in events) or not _SAYS_GOT_IT.search(" ".join(texts)):
+        return []
+    todo = [p for p in course.UNIT_BY_ID[module_id]["pills"] if p["id"] not in ((progress or {}).get("understood") or {})]
+    msgs = _said_so_far(messages, texts)
+    if not todo or len(msgs) < 3:
+        return []
+    cur = todo[0]
+    shows = "every part of it" if course.UNIT_BY_ID[module_id].get("safety_critical") else "the essentials of it"
+    msgs.append({"role": "user", "content": [{"text": f"(Note to the AI: one check. Look only at what the person said themselves about"
+                 f" {cur['title']}. If their own words show {shows} ({cur['known']}) and contain no uncorrected mistake, call"
+                 f" pill_understood for {cur['id']} with their words. If not, answer only: not yet.)"}]})
+    only = [t for t in tools if t.get("toolSpec", {}).get("name") == "pill_understood"]
+    try:
+        resp = _converse(system, msgs, only, second_route=True)
+    except ClientError as exc:
+        app.logger.warning("module check skipped: %s", exc)
+        return []
+    return [{"tool": "pill_understood", "input": b["toolUse"].get("input") or {}} for b in resp["output"]["message"]["content"]
+            if "toolUse" in b and (b["toolUse"].get("input") or {}).get("pill_id") == cur["id"]]
 
 
 @app.route("/api/turn", methods=["POST"])
@@ -1117,9 +1193,13 @@ def api_turn():
     if h:
         hp = _progress(h)
         progress = dict(progress, understood=hp["understood"], last_note=hp["last_note"].get(module_id, ""),
+                        missed=[],
                         work_kept=[f"{w['process']}: {w['described']}" for w in hp.get("work_notes") or []][-12:],
                         reasoning_kept=sorted({r["module"] for r in hp.get("reasoning") or []}))
         profile = dict(profile, name=h["name"].split(" ")[0], location=h["location"])
+        test = hp["tests"].get(module_id) or {}
+        if not test.get("passed"):
+            progress["missed"] = test.get("missed") or []
     history = data.get("history") or []
     cur_pid = None
     if course.KIND == "management":
@@ -1127,10 +1207,10 @@ def api_turn():
         cur_pid = todo[0] if todo else None
         progress = dict(progress, part_turns=int(((hp.get("part_turns") or {}).get(cur_pid) or 0) if h and cur_pid else 0),
                         language=_language(history))
-    if not history:
-        # A session with the Trainer on this unit opens the test again after two failed tries.
+    if sum(1 for t in history if t.get("role") == "user") >= 2:
+        # A real session (at least two answers) opens the test again after two failed tries.
         lock = _locks().get(module_id) or {}
-        if lock.get("fails"):
+        if lock.get("fails") and not lock.get("trained"):
             _set_lock(module_id, dict(lock, trained=True))
     understood = len((progress.get("understood") or {}).keys() & {p["id"] for p in course.UNIT_BY_ID[module_id]["pills"]})
     try:
@@ -1264,7 +1344,7 @@ def _management_records(unit_id: str, events: list, sid: str = ""):
 
 
 _EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿️]")
-_IDS = re.compile(r"\s*\(?\b(m\d{1,2}\.[a-z_]+|[A-DW][1-5]\.[a-z_]+|cv[1-4])\b\)?")
+_IDS = re.compile(r"\s*\(?\b(m\d{1,2}\.[a-z_]+|[A-DW][1-5]\.[a-z_]+|S[1-8]\.[a-z_]+|cv[1-4])\b\)?")
 
 
 def _clean(text: str) -> str:
