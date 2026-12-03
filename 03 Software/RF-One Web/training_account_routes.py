@@ -19,12 +19,13 @@ def activation_url(base, token):
 
 def pending_link_activation(db, account):
     """A login created by the Training onboarding that was never activated:
-    unverified email, mandatory password replacement, Training-student only."""
+    unverified email and mandatory password replacement. Access added in the Registry
+    before activation does not open the login without the personal link."""
     import training_integration as integration
     link = integration.get_link_for_rfone_account(db, account.id)
     profile = db.get(ws.TrainingStudentProfile, link.training_account_id) if link else None
     return bool(profile and profile.must_change_password and not account.email_verified_at
-                and account.status == 'ACTIVE' and integration.is_pure_training_student(db, account))
+                and account.status == 'ACTIVE' and not account.is_admin and not account.is_owner)
 
 
 def invite(db, account, initial_password=None, display_username=None):
