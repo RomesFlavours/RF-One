@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 
 from rfone_data_store import models as m
 from rfone_data_store import employee_directory as directory
+from rfone_data_store import access_profiles as profiles
 from rfone_data_store.validation_accounts import validation_account
 from rfone_data_store.database import create_configured_engine, create_session_factory
 
@@ -322,6 +323,28 @@ class EmployeeDirectoryTest(unittest.TestCase):
         self.assertEqual(assignments[0].location_id, self.md.id)
         self.assertEqual(self.legacy.location_id, self.wp.id)
 
+    def test_registry_membership_decides_the_site_not_the_clover_link(self):
+
+        self.sync([{"id": "E1", "name": "Jane Smith"}])          # Clover says Winter Park
+        entity = m.LegalEntity(legal_name="MD company", status="ACTIVE")
+        self.db.add(entity); self.db.flush()
+        restaurant = m.Restaurant(name="MD restaurant", legal_entity_id=entity.id)
+        self.db.add(restaurant); self.db.flush()
+        self.db.add(m.RestaurantLocation(restaurant_id=restaurant.id, location_id=self.md.id))
+        company = profiles.CompanyContext(name="MD company", legal_entity_id=entity.id)
+        self.db.add(company); self.db.flush()
+        membership = profiles.CompanyMembership(employee_id=self.legacy.id, company_id=company.id)
+        self.db.add(membership); self.db.flush()
+        self.assertEqual(directory.employee_options(self.db)[0].location_ids, (self.md.id,))
+        self.assertEqual(directory.employee_options(self.db, location_ids=[self.wp.id]), [])
+        # History keeps every known workplace.
+        self.assertEqual(set(directory.employee_options(self.db, include_inactive=True)[0].location_ids),
+                         {self.wp.id, self.md.id})
+        # No open membership: Clover still fills in, as before.
+        membership.valid_to = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        self.db.flush()
+        self.assertEqual(directory.employee_options(self.db)[0].location_ids, (self.wp.id,))
+
     def test_selector_state_matches_directory_and_preserves_internal_override(self):
         self.legacy.active = None
         self.sync([{"id": "E1", "name": "Jane Smith"}])
@@ -393,7 +416,8 @@ class EmployeeDirectoryTest(unittest.TestCase):
         self.assertFalse(self.db.dirty)
         self.assertFalse(self.db.new)
         self.assertTrue(all(statement.lstrip().upper().startswith(("SELECT", "BEGIN", "PRAGMA")) for statement in statements))
-        self.assertLessEqual(sum(statement.lstrip().upper().startswith("SELECT") for statement in statements), 6)
+        # One bounded query per kind (Registry sites added 2026-12-04), never one per person.
+        self.assertLessEqual(sum(statement.lstrip().upper().startswith("SELECT") for statement in statements), 7)
 
     def test_bank_employee_choices_use_shared_state_and_exclude_aliases(self):
         from rfone_data_store.bank_reconciliation.configuration import cardholder_candidates

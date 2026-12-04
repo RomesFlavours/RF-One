@@ -112,6 +112,28 @@ def employee_is_active(employee, links):
     return employee.active is not False
 
 
+def registry_location_ids(db, employee_ids):
+    """{employee_id: location ids} from the Registry: open company memberships, through the company's restaurant.
+
+    Registry is the source of a person's sites (Product Owner, 2026-12-04). Clover links only fill in for a person
+    with no open membership yet."""
+    from sqlalchemy import inspect
+    out = {employee_id: set() for employee_id in employee_ids}
+    if not out or not inspect(db.connection()).has_table("rfone_person_company_memberships"):
+        return out
+    from . import access_profiles as profiles
+    rows = db.execute(select(profiles.CompanyMembership.employee_id, m.RestaurantLocation.location_id)
+        .join(profiles.CompanyContext, profiles.CompanyContext.id == profiles.CompanyMembership.company_id)
+        .join(m.Restaurant, m.Restaurant.legal_entity_id == profiles.CompanyContext.legal_entity_id)
+        .join(m.RestaurantLocation, m.RestaurantLocation.restaurant_id == m.Restaurant.id)
+        .where(profiles.CompanyMembership.employee_id.in_(out), profiles.CompanyMembership.valid_to.is_(None),
+               m.RestaurantLocation.valid_to.is_(None)))
+    for employee_id, location_id in rows:
+        if location_id is not None:
+            out[employee_id].add(location_id)
+    return out
+
+
 def employee_location_ids(employee, links, *, include_historical=False):
     """Relevant sites; historical selectors retain all known workplaces."""
     if include_historical:
@@ -167,6 +189,7 @@ def employee_options(db, *, location_ids=None, include_inactive=False, selected_
     for identity, site in db.execute(assignment_query):
         if site is not None:
             assignment_sites[identity].add(site)
+    registry_sites = registry_location_ids(db, list(by_employee))
     locations = {loc.id: loc.name for loc in db.scalars(
         select(m.Location) if scope is None else select(m.Location).where(m.Location.id.in_(scope)))}
     options = []
@@ -176,7 +199,13 @@ def employee_options(db, *, location_ids=None, include_inactive=False, selected_
         selected = employee.id in selected_ids
         if not include_inactive and not active and not selected:
             continue
-        sites = employee_location_ids(employee, links, include_historical=include_inactive or selected) | assignment_sites[employee.id]
+        historical = include_inactive or selected
+        if registry_sites[employee.id] and not historical:
+            # The Registry decides where a person works; a Clover link or an old assignment never moves them.
+            sites = set(registry_sites[employee.id])
+        else:
+            sites = (employee_location_ids(employee, links, include_historical=historical) | assignment_sites[employee.id]
+                     | registry_sites[employee.id])
         if scope is not None:
             sites &= scope
             if not sites:
