@@ -12,6 +12,8 @@ from rfone_data_store import access_profiles as profiles
 def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current_account,require_csrf,domains):
     from rfone_data_store.web_access import install_access_context
     install_access_context(app, SessionFactory, load_current_account)
+    from clover_sync_routes import register_clover_sync_routes  # HIRE_FLOW_001: Registry -> Clover per site
+    register_clover_sync_routes(app, SessionFactory=SessionFactory, require_admin=require_admin, require_csrf=require_csrf)
 
     @app.context_processor
     def role_profile_context():

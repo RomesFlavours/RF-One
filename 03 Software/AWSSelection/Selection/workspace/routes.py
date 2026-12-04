@@ -55,6 +55,9 @@ from rfone_data_store.selection.industry.restaurant_templates import (
 from rfone_data_store.selection.parsing.ai_client import AIProviderUnavailable
 
 from . import ai_adapter, engine, organization_adapter, mail_delivery, position_settings, ai_checks, training_invite, pdl_rule_application
+from . import practical_test
+from . import hire_setup
+from . import not_selected_email
 from .channels import CHANNEL_LABELS, CHANNELS
 from .role_descriptions import ROLE_DESCRIPTIONS, default_description, is_default_or_empty
 from . import job_ad
@@ -851,6 +854,9 @@ def position_detail(db, actor, position_id):
         public_url=external_url("careers.job_page", token=position.public_token), standard_pool=standard_pool,
         days=days, offers=offers, names=names, now=ps.utcnow(),
         hired=len(decided[ps.D_HIRED]), configuration=position_settings.get(position),
+        hire_missing=hire_setup.missing(db, position), hire_labels=hire_setup.labels(db, position),
+        hire_sites=hire_setup.site_options(db), hire_roles=hire_setup.role_options(db),
+        hire_suggested_role=hire_setup.suggested_role_id(db, position),
         configuration_features=position_settings.FEATURES, ai_checks=position_settings.context(position).get("ai_checks", {}),
         platform_policy=ai_adapter.POLICY, section={"colloqui": "interviews", "decisioni": "decisions"}.get(
             tab, "applications"),
@@ -1178,6 +1184,11 @@ def candidate_detail(db, actor, position_id, pc_id):
         mail_recipient=mail_delivery.email_for(db, pc), deliveries=mail_delivery.rows_for(db, pc.id),
         mail_status_labels=mail_delivery.STATUS_LABELS,
         slot_url=lambda o: external_url("careers.slot_page", token=o.token), now=ps.utcnow(),
+        practical=practical_test.history(db, pc.id), practical_ok=practical_test.approved(db, pc.id),
+        hire_missing=hire_setup.missing(db, position), hire_labels=hire_setup.labels(db, position),
+        hire_sites=hire_setup.site_options(db), hire_roles=hire_setup.role_options(db),
+        hire_suggested_role=hire_setup.suggested_role_id(db, position),
+        practical_labels=practical_test.RESULT_LABELS, today=datetime.now(ZoneInfo(position.timezone)).date().isoformat(),
         section="evaluation", sp_dossier=sp_routes().dossier(db, position, pc.id),
         history=sp_routes().history(db, position, pc), job_candidates=_job_candidates(db, position))
 
@@ -1221,6 +1232,26 @@ def compare(db, actor, position_id):
     return render_template("workspace/compare.html", actor=actor, position=position, data=engine.comparison(db, position, pcs[:6]))
 
 
+@bp.route("/posizioni/<int:position_id>/candidati/<int:pc_id>/prova-pratica", methods=["POST"])
+@access_required
+def record_practical_test(db, actor, position_id, pc_id):
+    position = _position(db, actor, position_id, edit=True)
+    pc = _pc(db, position, pc_id)
+    back = url_for(".candidate_detail", position_id=position.id, pc_id=pc.id) + "#prova-pratica"
+    values, error = practical_test.validate(
+        test_date=request.form.get("test_date"), evaluator=request.form.get("evaluator"),
+        result=request.form.get("result"), menu_faq_ok=request.form.get("menu_faq_ok") == "1",
+        note=request.form.get("note"), today=datetime.now(ZoneInfo(position.timezone)).date())
+    if error:
+        flash(error, "error")
+        return redirect(back)
+    name = _first_name(db, pc) or "Candidate"
+    practical_test.record(db, position=position, pc=pc, actor=actor, values=values, candidate_name=name)
+    db.commit()
+    flash(f"Practical selection test recorded for {name}: {practical_test.RESULT_LABELS[values['result']]}.")
+    return redirect(back)
+
+
 @bp.route("/posizioni/<int:position_id>/decisioni", methods=["POST"])
 @access_required
 def record_decision(db, actor, position_id):
@@ -1233,25 +1264,62 @@ def record_decision(db, actor, position_id):
     if ":" in quick and quick.split(":", 1)[0].isdigit():
         pc_ids, decision = [int(quick.split(":", 1)[0])], quick.split(":", 1)[1]
     back = _safe_back(request.form.get("back"), url_for(".position_detail", position_id=position.id))
-    if decision not in ps.DECISION_LABELS or not pc_ids:
+    if decision not in ps.MANAGER_DECISIONS or not pc_ids:
+        # Hired is recorded only by Confirm hire in Training (HIRE_FLOW_001).
         flash("Choose a decision and at least one candidate.")
         return redirect(back)
     if decision == ps.D_NOT_SELECTED and (reason not in ps.NOT_SELECTED_REASONS or (reason == "OTHER" and not note)):
         flash("For “Not selected”, choose a reason (and add a note for “Other”).")
         return redirect(back)
+    if decision == ps.D_TRAINING and hire_setup.missing(db, position):
+        # The site and the planned role travel with the person to Training, the Registry and Clover (HIRE_FLOW_001).
+        flash("Send to Training needs the site and the planned role of the position. Complete them once, below.", "error")
+        return redirect(back)
+    if decision == ps.D_TRAINING:
+        # Practical selection test first (Pino, 20 and 23 Nov 2026). Nothing is recorded if anyone lacks it.
+        missing = [_first_name(db, _pc(db, position, i)) or "Candidate" for i in pc_ids
+                   if not practical_test.approved(db, i)]
+        if missing:
+            flash("Send to Training needs an approved practical selection test first (with Menu and FAQs "
+                  f"demonstrated). Not yet approved: {', '.join(missing)}.", "error")
+            return redirect(back)
     for pc_id in pc_ids:
         _record_decision(db, actor, position, _pc(db, position, pc_id), decision, reason, note)
     db.commit()
     flash(f"Decision recorded for {len(pc_ids)} candidate(s).")
-    if decision == ps.D_HIRED:
-        # The decision is saved first; the Training invitation never blocks or undoes it.
+    # Not selected: a kind email after a 2-hour grace period; any other decision cancels one still waiting.
+    queued = not_selected_email.after_decisions(db, pc_ids, decision, reason, actor.id)
+    if queued:
+        flash(f"{queued} candidate(s) will get a polite Not selected email in 2 hours. "
+              "Change the decision before then and the email is cancelled.")
+    if decision == ps.D_TRAINING:
+        # The decision is saved first; Training never blocks or undoes it. Each step has its own outcome.
         for pc_id in pc_ids:
-            status, message = training_invite.request_invite(
+            status, message, data = training_invite.request_invite(
                 _cfg.rfone_web_base_url(), position_candidate_id=pc_id, actor_account_id=actor.id)
-            if message:
-                name = _first_name(db, _pc(db, position, pc_id)) or "Candidate"
-                # No invitation went out (Indeed address, no email, Training unreachable): show it in red.
-                flash(f"{name}: {message}", "error" if status in ("skipped", "refused", "error", "created") else "message")
+            name = _first_name(db, _pc(db, position, pc_id)) or "Candidate"
+            for text, ok in training_invite.step_messages(status, message, data):
+                flash(f"{name}: {text}", "message" if ok else "error")
+    return redirect(back)
+
+
+@bp.route("/posizioni/<int:position_id>/sede-ruolo", methods=["POST"])
+@access_required
+def position_hire_setup(db, actor, position_id):
+    """HIRE_FLOW_001: the site and the planned role of the hire, completed once on the position."""
+    position = _position(db, actor, position_id, edit=True)
+    back = _safe_back(request.form.get("back"), url_for(".position_detail", position_id=position.id))
+    try:
+        hire_setup.save(db, position, restaurant_id=request.form.get("restaurant_id", type=int),
+                        role_id=request.form.get("planned_role_id", type=int))
+    except ValueError as exc:
+        flash(str(exc), "error")
+        return redirect(back)
+    site, role = hire_setup.labels(db, position)
+    ps.log_event(db, position_id=position.id, kind="HIRE_SETUP", actor_id=actor.id, actor_name=actor.name,
+                 detail=f"Site and planned role of the hire: {site}, {role}")
+    db.commit()
+    flash(f"Saved: site {site}, planned role {role}.")
     return redirect(back)
 
 

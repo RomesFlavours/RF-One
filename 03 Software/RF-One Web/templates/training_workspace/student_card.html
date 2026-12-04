@@ -1,0 +1,23 @@
+{% extends 'training_workspace/_base.html' %}
+{% set crumb = hf_t('Registry card of ', 'Scheda anagrafica di ') ~ name %}
+{% block title %}{{ hf_t('Registry card', 'Scheda anagrafica') }} · Training{% endblock %}
+{% block main %}
+<div class="tw-heading"><div><h1>{{ hf_t('Link to the Registry card', 'Collega alla scheda anagrafica') }}</h1>
+<p>{{ hf_t('Training account', 'Account Training') }}: <strong>{{ name }}</strong> · {{ account.username }}{% if email %} · {{ email }}{% endif %}{% if phone %} · {{ phone }}{% endif %}</p></div></div>
+{% if linked %}
+<section class="tw-card"><p>{{ hf_t('Already linked to', 'Già collegato a') }} <strong>{{ linked.name }}</strong>.</p></section>
+{% else %}
+<section class="tw-card">
+<p>{{ hf_t('Choose the existing card of this person. The card keeps its sites, roles and Clover employee IDs; only the account is linked to it.', "Scegli la scheda già esistente di questa persona. La scheda conserva sedi, ruoli e Clover employee ID; viene collegato solo l'account.") }}</p>
+{% if candidates|length > 1 %}<p class="error" role="alert">{{ hf_t('More than one card could be this person: check sites, roles and Clover IDs before choosing.', 'Più schede potrebbero essere questa persona: controlla sedi, ruoli e ID Clover prima di scegliere.') }}</p>{% endif %}
+{% if candidates %}
+<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<fieldset><legend>{{ hf_t('Registry cards with the same email, phone or name', 'Schede anagrafiche con la stessa email, telefono o nome') }}</legend>
+{% for c in candidates %}<label class="tw-check" data-card="{{ c.id }}"><input type="radio" name="choice" value="card:{{ c.id }}" required {{ 'checked' if candidates|length == 1 and preselected == c.id }}> <span><strong>{{ c.name }}</strong> — {{ hf_t('same', 'stesso') }} {{ c.reasons|join(', ') }}<br>
+<span class="muted">{% for mb in c.memberships %}{{ mb.company }}: {{ mb.roles|join(', ') or hf_t('no role', 'nessun ruolo') }}{% if not loop.last %} · {% endif %}{% endfor %}</span><br>
+<span class="muted">Clover: {% for x in c.clover %}{{ x.location }} <code>{{ x.employee_id }}</code>{% if not loop.last %} · {% endif %}{% else %}—{% endfor %}</span></span></label>{% endfor %}
+</fieldset>
+<div class="tw-modal-actions"><a class="btn secondary" href="{{ url_for('tw_students') }}#student-{{ student.id }}">{{ hf_t('Cancel', 'Annulla') }}</a><button>{{ hf_t('Link to this card', 'Collega a questa scheda') }}</button></div></form>
+{% else %}<p>{{ hf_t('No card has the same email, phone or name. Check the Registry before linking.', "Nessuna scheda ha la stessa email, telefono o nome. Controlla l'Anagrafica prima di collegare.") }}</p>{% endif %}
+</section>{% endif %}
+{% endblock %}

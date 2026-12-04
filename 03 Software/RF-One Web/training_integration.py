@@ -479,8 +479,15 @@ def generate_username(session, first_name: str, last_name: str) -> str:
 
 
 def generate_initial_password(length: int = 14) -> str:
-    """Random initial password with upper, lower case letters and digits;
+    """The configured temporary password, or a random one with upper, lower case letters and digits;
     visually ambiguous characters are excluded because it is typed from email."""
+    # One temporary password for every new or reissued invitation, when configured.
+    # The value is a service setting, never in the repository.
+    configured = os.environ.get('TRAINING_INITIAL_PASSWORD', '').strip()
+    if configured:
+        if len(configured) < 8:
+            raise ValueError('TRAINING_INITIAL_PASSWORD must contain at least 8 characters.')
+        return configured
     upper, lower, digits = 'ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnopqrstuvwxyz', '23456789'
     alphabet = upper + lower + digits
     while True:

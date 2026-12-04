@@ -1,0 +1,51 @@
+{% extends 'training_workspace/_base.html' %}
+{% set crumb = entry.name or hf_t('Entry', 'Ingresso') %}
+{% block title %}{{ entry.name }} · {{ hf_t('Entry', 'Ingresso') }} · Training{% endblock %}
+{% macro badge(state) %}<span class="tw-badge" data-state="{{ state }}">{{ hf_step(state) }}</span>{% endmacro %}
+{% block main %}
+<div class="tw-heading"><div><h1>{{ entry.name }}</h1>
+<p>{{ hf_t('Sent to Training from Selection', 'Mandato al Training da Selection') }} · {{ site.name if site else '—' }} · {{ hf_t('planned role', 'ruolo previsto') }}: <strong>{{ role.name if role else '—' }}</strong></p>
+<p><span class="tw-badge" id="entry-status">{{ {'IDENTITY_REQUIRED': hf_t('Card to choose', 'Scheda da scegliere'), 'TRAINEE': 'Trainee', 'EMPLOYEE': 'Employee'}[entry.status] }}</span></p></div></div>
+
+<section class="tw-card" id="step-card"><h2>1. {{ hf_t('Registry card', 'Scheda anagrafica') }} {{ badge('DONE' if card else 'PENDING') }}</h2>
+{% if card %}
+<p><strong>{{ card.name }}</strong>{% if card.email %} · {{ card.email }}{% endif %}{% if card.phone %} · {{ card.phone }}{% endif %}</p>
+<ul>{% for mb in card.memberships %}<li>{{ mb.company }}: {{ mb.roles|join(', ') if mb.roles else ('Trainee' if entry.status == 'TRAINEE' and site and mb.company_id == site.company_id else hf_t('no role', 'nessun ruolo')) }}</li>{% endfor %}</ul>
+<p class="muted">Clover: {% for c in card.clover %}{{ c.location }} <code>{{ c.employee_id }}</code>{% if not loop.last %} · {% endif %}{% else %}{{ hf_t('no Clover employee yet', 'ancora nessun dipendente Clover') }}{% endfor %}</p>
+{% elif may_choose %}
+<p>{{ hf_t('More than one card could be this person, or only the name matches. Choose the card: nothing is linked without your choice.', 'Più schede potrebbero essere questa persona, oppure corrisponde solo il nome. Scegli la scheda: nulla viene collegato senza la tua scelta.') }}</p>
+<p class="muted">{{ entry.email or '—' }}{% if entry.phone %} · {{ entry.phone }}{% endif %}</p>
+<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="choose_card">
+<fieldset><legend>{{ hf_t('Registry cards', 'Schede anagrafiche') }}</legend>
+{% for c in candidates %}<label class="tw-check"><input type="radio" name="choice" value="card:{{ c.id }}" required> <span><strong>{{ c.name }}</strong> — {{ hf_t('same', 'stesso') }} {{ c.reasons|join(', ') }}<br>
+<span class="muted">{% for mb in c.memberships %}{{ mb.company }}: {{ mb.roles|join(', ') or hf_t('no role', 'nessun ruolo') }}{% if not loop.last %} · {% endif %}{% endfor %}{% if c.clover %} · Clover {% for x in c.clover %}{{ x.location }} <code>{{ x.employee_id }}</code> {% endfor %}{% endif %}</span></span></label>{% endfor %}
+<label class="tw-check"><input type="radio" name="choice" value="new" required> <span>{{ hf_t('None of these: create a new card', 'Nessuna di queste: crea una nuova scheda') }}</span></label>
+</fieldset><button>{{ hf_t('Confirm the card', 'Conferma la scheda') }}</button></form>
+{% else %}<p>{{ hf_t('A Registry administrator must choose the card of this person.', "Un amministratore dell'Anagrafica deve scegliere la scheda di questa persona.") }}</p>{% endif %}
+</section>
+
+<section class="tw-card" id="step-invite"><h2>2. {{ hf_t('Training invitation', 'Invito al Training') }} {{ badge('DONE' if activated else entry.invite_state) }}</h2>
+{% if activated %}<p>{{ hf_t('Invitation activated: the person has a Training account.', 'Invito attivato: la persona ha un account Training.') }}</p>
+{% else %}{% if entry.invite_message %}<p>{{ entry.invite_message }}</p>{% endif %}
+{% if invitation and not invitation.revoked_at %}<p class="muted">{{ hf_t('One invitation', 'Un solo invito') }}: {{ invitation.email }} · {{ hf_t('valid until', 'valido fino al') }} {{ invitation.expires_at|local_dt(tz) if tz else invitation.expires_at }}</p>{% endif %}
+{% if card and entry.invite_state in ('FAILED', 'PENDING', 'WORKING') %}<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="invite"><button>{{ hf_t('Send the invitation again', "Invia di nuovo l'invito") }}</button></form>{% endif %}{% endif %}
+</section>
+
+<section class="tw-card" id="step-clover-entry"><h2>3. {{ hf_t('Clover at entry', "Clover all'ingresso") }} — {{ site.name if site else '' }} {{ badge(entry.clover_entry_state) }}</h2>
+<p class="muted">{{ hf_t('Registry roles at this site plus Trainee, in the merchant of the site', 'Ruoli di Registry in questa sede più Trainee, nel merchant della sede') }}{% if entry.clover_employee_id %} · Clover employee ID <code id="clover-employee-id">{{ entry.clover_employee_id }}</code>{% endif %}</p>
+{% if entry.clover_entry_message %}<p>{{ entry.clover_entry_message }}</p>{% endif %}
+{% if card and entry.status == 'TRAINEE' and entry.clover_entry_state in ('PENDING', 'FAILED', 'BLOCKED', 'UNCERTAIN', 'WORKING') %}
+<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="clover_entry"><button>{{ hf_t('Try Clover again', 'Riprova su Clover') }}</button></form>{% endif %}
+</section>
+
+<section class="tw-card" id="step-hire"><h2>4. {{ hf_t('Confirm hire', 'Conferma assunzione') }} {{ badge('DONE' if entry.status == 'EMPLOYEE' else 'PENDING') }}</h2>
+{% if entry.status == 'EMPLOYEE' %}<p>{{ hf_t('Hired in Selection; Employee in the Registry at', 'Hired in Selection; Employee in Anagrafica a') }} {{ site.name if site else '' }} {{ hf_t('as', 'come') }} <strong>{{ role.name if role else '' }}</strong>{% if entry.hired_at %} · {{ entry.hired_at|local_dt(tz) if tz else entry.hired_at }}{% endif %}.</p>
+{% else %}<p class="muted">{{ hf_t('From Training, Students, when the course is complete and signed (or with the authorized override).', "Da Training, Studenti, quando il corso è completo e firmato (o con la deroga autorizzata).") }}</p>{% endif %}
+</section>
+
+<section class="tw-card" id="step-clover-hire"><h2>5. {{ hf_t('Clover at hire', "Clover all'assunzione") }} {{ badge(entry.clover_hire_state) }}</h2>
+<p class="muted">{{ hf_t('The same Clover employee, in this merchant only, gets the complete list of its Registry roles at this site, including', "Lo stesso dipendente Clover, solo in questo merchant, riceve l'elenco completo dei suoi ruoli di Registry in questa sede, compreso") }} <strong>{{ role.name if role else '' }}</strong>.</p>
+{% if entry.clover_hire_message %}<p>{{ entry.clover_hire_message }}</p>{% endif %}
+{% if entry.status == 'EMPLOYEE' and entry.clover_hire_state != 'DONE' %}<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="clover_hire"><button>{{ hf_t('Try Clover again', 'Riprova su Clover') }}</button></form>{% endif %}
+</section>
+{% endblock %}

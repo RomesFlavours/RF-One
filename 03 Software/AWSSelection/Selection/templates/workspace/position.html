@@ -93,12 +93,13 @@
 {# =============================== 5 DECISIONI =============================== #}
 {% else %}
 <div class="grid g3">
-  {% for code in ['HIRED','ON_HOLD','NOT_SELECTED'] %}
+  {% for code in ['TRAINING','HIRED','ON_HOLD','NOT_SELECTED'] %}
   <div class="col"><h3>{{ DECISION_LABELS[code]|ui }} <span class="badge">{{ decided[code]|length }}{{ ' / ' ~ position.headcount if code == 'HIRED' }}</span></h3>
     {% for c in decided[code] %}{{ card(c, select=False, quick=False) }}{% else %}<p class="small muted">None.</p>{% endfor %}</div>
   {% endfor %}
 </div>
-<p class="small muted">Record the outcome in each candidate’s dossier (Evaluation). There is no automatic connection to Management, Training or Organization.</p>
+<p class="small muted">Record the outcome in each candidate’s dossier (Evaluation). Send to Training hands the person to Training as a Trainee at the site below; Hired is recorded when Training confirms the hire.</p>
+{% with back=url_for('positions.position_detail', position_id=position.id, tab='decisioni') %}{% include 'workspace/_hire_setup.html' %}{% endwith %}
 {% if can_edit %}
 <div class="card row" style="justify-content:space-between">
   <div class="small">{% if position.status == 'CLOSED' %}Job closed on {{ position.closed_at|local(position.timezone) }}.

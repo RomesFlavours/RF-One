@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% from '_nav_macros.html' import breadcrumb %}
+{% block page_title %}Clover · Registry · RF-One{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static',filename='css/role-profiles.css') }}?v=rolearea1">{% endblock %}
+{% block content %}
+{{ breadcrumb([('RF-One',url_for('home')),('Registry',url_for('role_profiles_home')),(tr('Roles on Clover','Ruoli su Clover'),none)]) }}
+<h1>{{ tr('Roles on Clover', 'Ruoli su Clover') }}</h1>
+<hr>
+<div style="display:flex;justify-content:flex-end">{% with ui=registry_ui %}{% include "_how_works.html" %}{% endwith %}</div>
+<p>{{ tr('Registry is the source of roles. For one site, Clover gets the Registry role names and, for every person linked with certainty to a Clover employee there who has roles in Registry at that site, the complete list of those roles (plus Trainee during Training). People with no role in Registry at the site are not written. Nothing changes until you apply.', "Registry è la fonte dei ruoli. Per una sede, Clover riceve i nomi dei ruoli di Registry e, per ogni persona collegata con certezza a un dipendente Clover di quella sede che ha ruoli in Registry in quella sede, l'elenco completo di quei ruoli (più Trainee durante il Training). Le persone senza ruolo in Registry nella sede non vengono scritte. Nulla cambia finché non applichi.") }}</p>
+<form method="get" class="profile-company-selector"><label>{{ tr('Site', 'Sede') }} <select name="site">{% for s in sites %}<option value="{{ s.restaurant_id }}" {{ 'selected' if site and s.restaurant_id == site.restaurant_id }}>{{ s.name }}</option>{% endfor %}</select></label><button>{{ tr('Show', 'Mostra') }}</button></form>
+{% if mode == 'simulated' %}<p class="muted" id="clover-mode">{{ tr('Simulated Clover (local): no real merchant is contacted.', 'Clover simulato (locale): nessun merchant reale viene contattato.') }}</p>{% endif %}
+{% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+{% if report %}
+{% for e in report.errors %}<div class="error" role="alert">{{ e }}</div>{% endfor %}
+{% for w in report.warnings %}<div class="error" role="alert" data-warning>{{ w }}</div>{% endfor %}
+<section class="profile-card"><h2>{{ tr('Role names on Clover', 'Nomi dei ruoli su Clover') }} · {{ report.site }}</h2>
+{% set changes = report.roles|rejectattr('kind', 'equalto', 'OK')|list %}{# MAPPED rows are shown: the Registry role uses an existing Clover role #}
+{% if changes %}<table><thead><tr><th>{{ tr('Action', 'Azione') }}</th><th>Clover</th><th>Registry</th></tr></thead><tbody>
+{% for a in changes %}<tr><td>{{ {'RENAME': tr('Rename', 'Rinomina'), 'CREATE': tr('Create', 'Crea'), 'MAPPED': tr('Uses the existing role', 'Usa il ruolo esistente'), 'AMBIGUOUS': tr('To verify', 'Da verificare')}[a.kind] }}</td><td>{{ a.clover_name or '—' }}</td><td>{{ a.name }}</td></tr>{% endfor %}
+</tbody></table>{% else %}<p>{{ tr('All Registry role names already exist on Clover.', 'Tutti i nomi dei ruoli di Registry esistono già su Clover.') }}</p>{% endif %}</section>
+<section class="profile-card" id="people"><h2>{{ tr('People whose Clover roles change', 'Persone i cui ruoli Clover cambiano') }}</h2>
+{% set moving = report.people|rejectattr('state', 'in', ['UNCHANGED', 'MISSING_ROLE'])|list %}
+{% if moving %}<table><thead><tr><th>{{ tr('Person', 'Persona') }}</th><th>{{ tr('Site', 'Sede') }}</th><th>Clover ID</th><th>{{ tr('Roles now', 'Ruoli ora') }}</th><th>{{ tr('Roles removed', 'Ruoli rimossi') }}</th><th>{{ tr('Roles added', 'Ruoli aggiunti') }}</th><th>{{ tr('Outcome', 'Esito') }}</th></tr></thead><tbody>
+{% for p in moving %}<tr data-person="{{ p.name }}"><td>{{ p.name }}</td><td>{{ p.site }}</td><td><code>{{ p.clover_id }}</code></td><td>{{ (p.before or [])|join(', ') or '—' }}</td><td><strong>{{ (p.removed or [])|join(', ') or '—' }}</strong></td><td>{{ (p.added or [])|join(', ') or '—' }}</td><td>{{ {'TO_UPDATE': tr('Would change', 'Cambierebbe'), 'DONE': tr('Updated', 'Aggiornato'), 'REFUSED': tr('Refused by Clover', 'Rifiutato da Clover'), 'FAILED': tr('Failed', 'Non riuscito'), 'PARTIAL': tr('Partial update', 'Aggiornamento parziale'), 'UNKNOWN': tr('Outcome unknown', 'Esito sconosciuto')}.get(p.state, p.state) }}{% if p.reason %}<br><span class="muted">{{ p.reason }}</span>{% endif %}</td></tr>{% endfor %}
+</tbody></table>{% else %}<p>{{ tr('No change.', 'Nessuna modifica.') }}</p>{% endif %}
+<p class="muted">{{ tr('Unchanged', 'Invariati') }}: {{ report.people|selectattr('state', 'equalto', 'UNCHANGED')|list|length }}</p></section>
+<section class="profile-card" id="missing-role"><h2>{{ tr('Role missing in Registry', 'Ruolo mancante in Registry') }}</h2>
+{% set missing = report.people|selectattr('state', 'equalto', 'MISSING_ROLE')|list %}
+{% if missing %}<p class="muted">{{ tr('On Clover at this site but with no role in Registry here: Apply to Clover skips them and their Clover roles stay as they are. Complete their roles in Registry.', 'Su Clover in questa sede ma senza ruolo in Registry qui: «Applica a Clover» li salta e i loro ruoli Clover restano come sono. Completa i loro ruoli in Registry.') }}</p>
+<table><thead><tr><th>{{ tr('Person', 'Persona') }}</th><th>{{ tr('Site', 'Sede') }}</th><th>Clover ID</th><th>{{ tr('Roles on Clover (kept)', 'Ruoli su Clover (conservati)') }}</th></tr></thead><tbody>
+{% for p in missing %}<tr data-missing="{{ p.name }}"><td>{{ p.name }}</td><td>{{ p.site }}</td><td><code>{{ p.clover_id }}</code></td><td>{{ (p.before or [])|join(', ') or '—' }}</td></tr>{% endfor %}
+</tbody></table>{% else %}<p>{{ tr('None.', 'Nessuno.') }}</p>{% endif %}</section>
+<section class="profile-card" id="to-verify"><h2>{{ tr('Links to verify', 'Collegamenti da verificare') }}</h2>
+{% if report.to_verify %}<ul>{% for v in report.to_verify %}<li><strong>{{ v.name }}</strong>{% if v.clover_id %} · <code>{{ v.clover_id }}</code>{% endif %} — {{ v.reason }}</li>{% endfor %}</ul>
+{% else %}<p>{{ tr('None.', 'Nessuno.') }}</p>{% endif %}</section>
+{% if not applied %}<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="site" value="{{ site.restaurant_id }}">
+<button onclick="return confirm('{{ tr('Apply to Clover for this site only?', 'Applicare a Clover solo per questa sede?') }}')">{{ tr('Apply to Clover', 'Applica a Clover') }}</button></form>{% endif %}
+{% endif %}
+{% endblock %}
