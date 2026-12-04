@@ -554,19 +554,16 @@ def interpret_rule_statement(
             clarification=ClarificationNeeded(question="What Tip Distribution Rule would you like to set up?"),
         )
 
-    roles = list(
-        session.scalars(
-            select(m.RestaurantRole).where(m.RestaurantRole.restaurant_id == restaurant_id).order_by(m.RestaurantRole.name)
-        )
-    )
+    from .. import restaurant_role_service as role_svc
+    roles = role_svc.registry_roles(session)   # the Registry catalog, shared by every restaurant
     if not roles:
         return InterpretationResult(
             outcome=OUTCOME_CLARIFICATION_NEEDED,
             clarification=ClarificationNeeded(
                 question=(
-                    "This Restaurant has no configured Roles yet, so I cannot resolve who a Rule applies to. "
+                    "The Registry has no active Roles yet, so I cannot resolve who a Rule applies to. "
                     "Please add the relevant Roles (e.g. the role that serves guests, and the role that would "
-                    "receive a tip-out) under Manage Roles first, then describe the Rule again."
+                    "receive a tip-out) in Registry > Roles & Areas first, then describe the Rule again."
                 ),
             ),
         )

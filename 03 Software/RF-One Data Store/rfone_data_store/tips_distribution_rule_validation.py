@@ -275,19 +275,22 @@ def _build_fixture_and_assert(session: Session, result: ValidationResult) -> Non
     )
     session.expire_all()
 
-    rejected_cross_restaurant_role = False
+    # The Registry has one role catalog for every restaurant (4 Dec 2026): a role first made for another
+    # restaurant is valid; an inactive role is not.
+    host_b.active = False
+    session.flush()
+    rejected_inactive_role = False
     try:
         rule_svc.create_rule(
             session, restaurant_id=restaurant_a.id, source_role_id=server_a.id, recipient_role_id=host_b.id,
             calculation_base=m.CALC_BASE_TIP_PLUS_GRATUITY, rate=Decimal("5.0000"), effective_from=effective_from,
         )
     except ValueError:
-        rejected_cross_restaurant_role = True
+        rejected_inactive_role = True
         session.rollback()
     result.check(
-        "M: creating a Rule for Restaurant A using a Recipient Role that belongs to Restaurant B is "
-        "rejected by the backend",
-        rejected_cross_restaurant_role,
+        "M: creating a Rule with an inactive Registry Role is rejected by the backend",
+        rejected_inactive_role,
     )
     session.expire_all()
 

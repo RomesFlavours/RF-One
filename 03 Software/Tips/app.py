@@ -1520,11 +1520,7 @@ def _distribution_rules_base_context(session, restaurant) -> dict:
     rules_rows = []
     roles = []
     if restaurant is not None:
-        roles = list(
-            session.scalars(
-                select(m.RestaurantRole).where(m.RestaurantRole.restaurant_id == restaurant.id).order_by(m.RestaurantRole.name)
-            )
-        )
+        roles = role_svc.registry_roles(session)   # one Registry catalog for every restaurant
         for rule in rule_svc.list_rules(session, restaurant.id):
             versions = rule_svc.list_versions(session, rule.id)
             current = versions[-1] if versions else None
@@ -1711,11 +1707,7 @@ def distribution_rule_detail(rule_id: int):
             return redirect(url_for("configuration_home", _anchor="distribution-rules"))
         _remember_site(rule.restaurant_id)
         versions = rule_svc.list_versions(session, rule_id)
-        roles = list(
-            session.scalars(
-                select(m.RestaurantRole).where(m.RestaurantRole.restaurant_id == rule.restaurant_id).order_by(m.RestaurantRole.name)
-            )
-        )
+        roles = role_svc.registry_roles(session)   # one Registry catalog for every restaurant
         return render_template(
             "distribution_rule_detail.html", rule=rule, versions=versions, roles=roles,
             calculation_bases=m.TIP_DISTRIBUTION_CALCULATION_BASES, active_nav="configuration",
