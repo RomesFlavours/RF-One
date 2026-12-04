@@ -84,6 +84,20 @@ class EmployeeView:
     roles: list[dict]                  # [{"id": ..., "name": ...}]
 
 
+# Why reading one employee failed (Registry -> Clover, 2026-12-03): a 404 is not the same as Clover being busy.
+READ_NOT_FOUND = "NOT_FOUND"          # HTTP 404: no such employee in this merchant (link to verify, nothing written)
+READ_RATE_LIMITED = "RATE_LIMITED"    # HTTP 429 still after the read retries
+READ_NETWORK = "NETWORK"              # no answer (timeout, connection error) after the read retries
+READ_UNAVAILABLE = "UNAVAILABLE"      # any other HTTP error (5xx after retries, 401/403, ...) or an unreadable answer
+
+
+@dataclass
+class EmployeeRead:
+    view: EmployeeView | None
+    problem: str | None = None         # None when `view` is set, else one of READ_*
+    status_code: int = 0
+
+
 class CloverEmployeeWriter(Protocol):
     merchant_id: str
     mode: str
@@ -92,6 +106,7 @@ class CloverEmployeeWriter(Protocol):
     def create_employee(self, *, name: str, custom_id: str, role_id: str) -> WriteResult: ...
     def set_roles(self, employee_id: str, role_ids: list[str], *, name: str) -> WriteResult: ...
     def get_employee(self, employee_id: str) -> EmployeeView | None: ...
+    def read_employee(self, employee_id: str) -> EmployeeRead: ...
     def find_by_custom_id(self, custom_id: str) -> FindResult: ...
     def list_roles(self) -> list[dict] | None: ...
     def create_role(self, name: str, system_role: str = "EMPLOYEE") -> WriteResult: ...
@@ -258,13 +273,22 @@ class HttpCloverEmployeeWriter:
         return self._post(f"/v3/merchants/{self.merchant_id}/employees/{employee_id}", body, "UPDATED")
 
     def get_employee(self, employee_id):
+        return self.read_employee(employee_id).view
+
+    def read_employee(self, employee_id):
         status, data, error = self._get(f"/v3/merchants/{self.merchant_id}/employees/{employee_id}",
                                         {"expand": "roles"})
+        if status == 404:
+            return EmployeeRead(None, READ_NOT_FOUND, 404)
+        if status == 429:
+            return EmployeeRead(None, READ_RATE_LIMITED, 429)
+        if status == 0:
+            return EmployeeRead(None, READ_NETWORK, 0)
         if error or not isinstance(data, dict) or not data.get("id"):
-            return None
+            return EmployeeRead(None, READ_UNAVAILABLE, status)
         roles = [{"id": str(r.get("id")), "name": r.get("name") or ""}
                  for r in ((data.get("roles") or {}).get("elements") or []) if r.get("id")]
-        return EmployeeView(str(data["id"]), data.get("name") or "", data.get("customId"), roles)
+        return EmployeeRead(EmployeeView(str(data["id"]), data.get("name") or "", data.get("customId"), roles), None, status)
 
     def _all(self, path, params=None):
         out, offset = [], 0
@@ -387,16 +411,24 @@ class SimulatedCloverEmployeeWriter:
         return WriteResult("UPDATED", employee_id=employee_id, status_code=200)
 
     def get_employee(self, employee_id):
+        return self.read_employee(employee_id).view
+
+    def read_employee(self, employee_id):
+        """`read_faults` {employee_id: "rate_limited"|"network"|"unavailable"} fails every read of that employee."""
         with _SIM_LOCK:
             data = self._load(); merchant = self._merchant(data)
             if merchant.pop("fail_next_read", False):
-                self._save(data); return None
+                self._save(data); return EmployeeRead(None, READ_NETWORK, 0)
+        fault = (merchant.get("read_faults") or {}).get(employee_id)
+        if fault:
+            return {"rate_limited": EmployeeRead(None, READ_RATE_LIMITED, 429), "network": EmployeeRead(None, READ_NETWORK, 0)
+                    }.get(fault, EmployeeRead(None, READ_UNAVAILABLE, 503))
         employee = merchant["employees"].get(employee_id)
         if employee is None:
-            return None
+            return EmployeeRead(None, READ_NOT_FOUND, 404)
         names = {r["id"]: r["name"] for r in merchant["roles"]}
-        return EmployeeView(employee_id, employee.get("name", ""), employee.get("customId"),
-                            [{"id": r, "name": names.get(r, "")} for r in employee.get("roles", [])])
+        return EmployeeRead(EmployeeView(employee_id, employee.get("name", ""), employee.get("customId"),
+                                         [{"id": r, "name": names.get(r, "")} for r in employee.get("roles", [])]), None, 200)
 
     def find_by_custom_id(self, custom_id):
         with _SIM_LOCK:

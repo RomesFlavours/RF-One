@@ -14,7 +14,9 @@ Registry is the official source of roles. For one site (one Clover merchant):
    "Role missing in Registry". A Trainee with no Registry role there keeps the Clover roles already active and
    gets Trainee added.
 3. "Link to verify" only when the identity is uncertain, and nothing is created: a card with more than one
-   Clover employee at the site, a Clover employee linked to no card.
+   Clover employee at the site, a Clover employee linked to no card, a linked Clover employee that Clover does
+   not find at the site (HTTP 404: "Clover employee not found at this site"; the person is skipped, the others
+   go on). A rate limit or a network error is not a 404: the person is reported as failed, to try again.
 
 `plan` reads only; `apply` writes. No other merchant is ever read or written for the site.
 """
@@ -166,6 +168,30 @@ def _missing(name, employee_id, before):
                                 reason=_t("Role missing in Registry", "Ruolo mancante in Registry"))
 
 
+NOT_FOUND_AT_SITE = ("Clover employee not found at this site", "Scheda Clover non trovata in questa sede")
+
+
+def _read_employee(writer, employee_id, name):
+    """(view, None) or (None, (state, detail)): a 404 is a link to verify (nothing is written), a rate limit or a
+    network error is a failure to try again, kept distinct in the reason shown."""
+    if hasattr(writer, "read_employee"):
+        read = writer.read_employee(employee_id)
+    else:                                                   # a writer without classified reads
+        read = clover.EmployeeRead(writer.get_employee(employee_id), clover.READ_UNAVAILABLE)
+    if read.view is not None:
+        return read.view, None
+    if read.problem == clover.READ_NOT_FOUND:
+        return None, ("VERIFY", dict(name=name, clover_id=employee_id, reason=_t(*NOT_FOUND_AT_SITE)))
+    if read.problem == clover.READ_RATE_LIMITED:
+        reason = _t("Clover rate limit reached: try again in a minute", "Limite di richieste Clover raggiunto: riprova tra un minuto")
+    elif read.problem == clover.READ_NETWORK:
+        reason = _t("Clover not reachable (network error): try again", "Clover non raggiungibile (errore di rete): riprova")
+    else:
+        code = f" (HTTP {read.status_code})" if read.status_code else ""
+        reason = _t(f"Clover could not be read{code}", f"Clover non risponde{code}")
+    return None, ("FAILED", dict(name=name, clover_id=employee_id, reason=reason))
+
+
 def sync_person(db, card_id, site, writer, *, employee_id=None):
     """Clover roles of one card at one site := its Registry roles there. Returns (state, detail dict).
     state: DONE | UNCHANGED | MISSING_ROLE | VERIFY | NOT_ON_CLOVER | REFUSED | FAILED | PARTIAL | UNKNOWN."""
@@ -180,9 +206,9 @@ def sync_person(db, card_id, site, writer, *, employee_id=None):
         employee_id = links[0].external_employee_id
     registry = registry_roles(db, card_id, site.company_id)
     trainee = is_trainee(db, card_id, site)
-    view = writer.get_employee(employee_id)
+    view, problem = _read_employee(writer, employee_id, name)
     if view is None:
-        return "FAILED", dict(name=name, clover_id=employee_id, reason=_t("Clover could not be read", "Clover non risponde"))
+        return problem
     before = sorted(r["name"] for r in view.roles)
     if not registry and not trainee:
         return _missing(name, employee_id, before)          # nothing is written
@@ -272,9 +298,9 @@ def _plan_person(db, card_id, site, writer, links, renames=None):
     registry = registry_roles(db, card_id, site.company_id)
     trainee = is_trainee(db, card_id, site)
     employee_id = links[0].external_employee_id
-    view = writer.get_employee(employee_id)
+    view, problem = _read_employee(writer, employee_id, name)
     if view is None:
-        return "FAILED", dict(name=name, clover_id=employee_id, reason=_t("Clover could not be read", "Clover non risponde"))
+        return problem
     now = sorted((renames or {}).get(r["id"], r["name"]) for r in view.roles)
     if not registry and not trainee:
         return _missing(name, employee_id, now)
