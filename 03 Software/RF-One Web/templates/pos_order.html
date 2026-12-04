@@ -20,6 +20,14 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 .item .pr{font-size:14px;color:var(--pos-mute)}
 .item .cnt{align-self:flex-start;font-size:12px;background:var(--pos-olive-l);color:var(--pos-olive);border-radius:999px;padding:1px 8px;font-weight:700}
 .item:disabled{opacity:.45}
+.seatbar{display:flex;align-items:center;gap:8px;padding:6px 16px;background:#fff;border-top:1px solid var(--pos-line);overflow-x:auto}
+.seatbar b{white-space:nowrap}
+.seatbar button{flex:none;min-width:52px;height:52px;padding:0 12px;border-radius:12px;border:1px solid var(--pos-line);background:#fff;font-weight:800;font-size:18px}
+.seatbar button.ask{font-size:14px;font-weight:600}
+.seatbar button.on{background:var(--pos-olive);color:#fff;border-color:var(--pos-olive)}
+.find{flex:1;min-width:0;max-width:300px;font:inherit;padding:10px 12px;border:1px solid var(--pos-line);border-radius:12px}
+.toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:94vw;background:var(--pos-ink);color:#fff;border-radius:14px;padding:8px 8px 8px 16px;z-index:40;font-weight:600}
+.toast button{border:0;border-radius:10px;background:#fff;color:var(--pos-ink);min-height:44px;padding:0 14px;font-weight:700}
 .state{padding:24px;color:var(--pos-mute)}
 .bar{display:flex;gap:10px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--pos-line)}
 .bar .pos-btn{flex:1;font-size:17px}
@@ -47,7 +55,7 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
 .st.ok{color:var(--pos-green)}.st.warn{color:var(--pos-amber)}.st.bad{color:var(--pos-red)}
 .res .row p{margin:6px 0 0;font-size:14px}
 .res .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-.sent{margin:12px 16px;padding:14px;border-radius:12px;background:#fff;border:1px solid var(--pos-line)}
+.sent{overflow:auto;margin:12px 16px;padding:14px;border-radius:12px;background:#fff;border:1px solid var(--pos-line)}
 </style>
 </head>
 <body>
@@ -56,29 +64,31 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
   <nav class="pos-crumbs" aria-label="Breadcrumb"><a href="/">RF-One</a><span class="sep">›</span><a href="/restaurant/pos">{{ t.title }}</a><span class="sep">›</span><b>{{ t.table }} {{ table_label }}</b></nav>
   <div class="pos-user">{{ user_name }}</div>
 </header>
-<div class="pos-sub"><span class="tbl">{{ t.table }} {{ table_label }} · {{ t.guests_n|replace('{n}', guests|string) }}</span><div class="pos-help">{% include "_how_works.html" %}</div></div>
+<div class="pos-sub"><span class="tbl">{{ t.table }} {{ table_label }} · {{ t.guests_n|replace('{n}', guests|string) }}</span><input class="find" id="find" type="search" autocomplete="off" placeholder="{{ t.search }}" aria-label="{{ t.search }}"><div class="pos-help">{% include "_how_works.html" %}</div></div>
 {% if not clover_ready %}<div class="pos-banner" role="status">{{ t.clover_off }}</div>{% endif %}
 
+{% if guests > 1 %}<div class="seatbar" id="seatbar" role="group" aria-label="{{ t.pivot }}"><b>{{ t.pivot }}</b></div>{% endif %}
 <div class="menu" id="menu">
   <nav class="cats" id="cats" aria-label="{{ t.categories }}"></nav>
   <section class="items" id="items" aria-live="polite"><p class="state">{{ t.loading }}</p></section>
 </div>
 <div class="sent" id="sent" hidden></div>
 <div class="bar" id="bar">
-  <button class="pos-btn" type="button" id="btn-view">{{ t.view_order }} (<span id="count">0</span>)</button>
-  <button class="pos-btn primary" type="button" id="btn-send">{{ t.send }}</button>
+  <button class="pos-btn" type="button" id="btn-release" style="flex:0 0 auto">{{ t.release }}</button>
+  <button class="pos-btn primary" type="button" id="btn-view">{{ t.view_order }} (<span id="count">0</span>)</button>
 </div>
+<div class="toast" id="toast" role="status" hidden><span></span><button type="button" id="toast-edit">{{ t.edit }}</button><button type="button" id="toast-undo">{{ t.remove }}</button></div>
 
 <!-- Item -->
 <div class="pos-modal" id="m-item" role="dialog" aria-modal="true" aria-labelledby="mi-title">
   <div class="pos-sheet">
     <div class="pos-sheet-head"><div style="flex:1"><h2 id="mi-title"></h2><div class="pos-mute" id="mi-price"></div></div><button class="pos-x" type="button" aria-label="{{ t.close }}" data-close>×</button></div>
     <div class="pos-sheet-body">
+      <span class="lbl" style="margin-top:0">{{ t.pivot }}</span>
+      <div class="pivots" id="mi-pivots" style="margin-bottom:14px"></div>
       <div id="mi-groups"></div>
       <label class="lbl" for="mi-note">{{ t.note }}</label>
       <textarea id="mi-note" maxlength="200" placeholder="{{ t.note_ph }}"></textarea>
-      <span class="lbl">{{ t.pivot }}</span>
-      <div class="pivots" id="mi-pivots"></div>
       <p class="pos-msg" id="mi-msg" role="alert"></p>
     </div>
     <div class="pos-sheet-foot"><button class="pos-btn" type="button" data-close>{{ t.cancel }}</button><button class="pos-btn primary" type="button" id="mi-ok">{{ t.add }}</button></div>
@@ -114,6 +124,7 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
   const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
   const money = c => '$' + (c / 100).toFixed(2);
   let CAT = null, curCat = null, editUid = null, curItem = null, sel = new Set(), pivot = null;
+  let seat = GUESTS === 1 ? 1 : null;            // the pivot being taken now; null = ask on every item
   let draft = load();
 
   function load(){
@@ -128,7 +139,7 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
   function close(m){ $(m).classList.remove('open'); }
   document.querySelectorAll('.pos-modal').forEach(m => {
     m.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => close(m.id)));
-    m.addEventListener('click', e => { if (e.target === m) close(m.id); });
+    m.addEventListener('click', e => { if (e.target === m && m.id !== 'm-item') close(m.id); });   // a stray tap must not lose an item half chosen
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.pos-modal.open').forEach(m => close(m.id)); });
 
@@ -160,6 +171,7 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
     curCat = id;
     document.querySelectorAll('.cat').forEach(b => b.classList.toggle('on', b.dataset.id === id));
     const box = $('items'); box.innerHTML = ''; box.scrollTop = 0;
+    $('find').value = '';
     const c = CAT.categories.find(x => x.id === id);
     (c ? c.items : []).forEach(iid => box.appendChild(itemTile(CAT.items[iid])));
   }
@@ -170,7 +182,7 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
     const p = document.createElement('span'); p.className = 'pr'; p.textContent = it.available ? money(it.price) : T.unavailable;
     b.append(n, p);
     const k = countFor(it.id); if (k) { const s = document.createElement('span'); s.className = 'cnt'; s.textContent = '× ' + k; b.appendChild(s); }
-    b.onclick = () => openItem(it.id, null);
+    b.onclick = () => tapItem(it);
     return b;
   }
   function refreshTile(itemId){
@@ -178,13 +190,54 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
     if (old && CAT.items[itemId]) old.replaceWith(itemTile(CAT.items[itemId]));
   }
 
+  // ---------- find ----------
+  const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  $('find').addEventListener('input', () => {
+    if (!CAT) return;
+    const words = plain($('find').value).split(/\s+/).filter(Boolean);
+    if (!words.length) { if (curCat) showCat(curCat); return; }
+    document.querySelectorAll('.cat').forEach(b => b.classList.remove('on'));
+    const box = $('items'); box.innerHTML = ''; box.scrollTop = 0;
+    const found = Object.values(CAT.items).filter(it => words.every(w => plain(it.name).includes(w)));
+    found.slice(0, 60).forEach(it => box.appendChild(itemTile(it)));
+    if (!found.length) { const p = document.createElement('p'); p.className = 'state'; p.textContent = T.no_match; box.appendChild(p); }
+  });
+
+  // ---------- pivot being taken ----------
+  const bar = $('seatbar');
+  if (bar) {
+    const mk = (label, value, cls) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.className = cls; b.onclick = () => { seat = value; paintSeats(); }; b.dataset.s = value === null ? '' : value; bar.appendChild(b); };
+    for (let i = 1; i <= GUESTS; i++) mk(i, i, '');
+    mk(T.ask_each, null, 'ask');
+    paintSeats();
+  }
+  function paintSeats(){
+    bar.querySelectorAll('button').forEach(b => { const on = b.dataset.s === (seat === null ? '' : String(seat)); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  }
+  // With a pivot chosen, an item that has nothing to choose is added with one tap; the toast undoes or edits it.
+  let toastTimer = null, toastUid = null;
+  function tapItem(it){
+    if (seat === null || it.groups.some(gid => CAT.groups[gid].modifiers.length || CAT.groups[gid].min)) { openItem(it.id, null); return; }
+    const uid = newUid();
+    draft.lines.push({uid, item_id: it.id, modifier_ids: [], note: '', pivot: seat});
+    save(); refreshTile(it.id); toast(it, uid, seat);
+  }
+  function newUid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function toast(it, uid, p){
+    toastUid = uid; $('toast').querySelector('span').textContent = fmt(T.added, {item: it.name, p: fmt(T.pivot_n, {n: p})});
+    $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 5000);
+  }
+  function hideToast(){ clearTimeout(toastTimer); $('toast').hidden = true; toastUid = null; }
+  $('toast-undo').onclick = () => { const l = draft.lines.find(x => x.uid === toastUid); if (l) { draft.lines = draft.lines.filter(x => x !== l); save(); refreshTile(l.item_id); } hideToast(); };
+  $('toast-edit').onclick = () => { const l = draft.lines.find(x => x.uid === toastUid); hideToast(); if (l) openItem(l.item_id, l.uid); };
+
   // ---------- item modal ----------
   function openItem(itemId, uid){
     const it = CAT.items[itemId]; if (!it) return;
     curItem = it; editUid = uid; $('mi-msg').textContent = '';
     const line = uid ? draft.lines.find(l => l.uid === uid) : null;
     sel = new Set(line ? line.modifier_ids : []);
-    pivot = line ? line.pivot : (GUESTS === 1 ? 1 : null);
+    pivot = line ? line.pivot : seat;
     $('mi-title').textContent = it.name; $('mi-price').textContent = money(it.price);
     $('mi-note').value = line ? line.note : '';
     $('mi-ok').textContent = uid ? T.save : T.add;
@@ -210,7 +263,7 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
       const b = document.createElement('button'); b.type = 'button'; b.textContent = i; b.dataset.p = i;
       b.onclick = () => { pivot = i; paint(); }; pv.appendChild(b);
     }
-    paint(); open('m-item');
+    paint(); hideToast(); open('m-item'); document.querySelector('#m-item .pos-sheet-body').scrollTop = 0;
   }
   function toggle(g, mid){
     const inGroup = g.modifiers.map(m => m.id);
@@ -238,11 +291,11 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
       if (g.max && n > g.max) errs.push(fmt(T.group_max, {g: g.name, n: g.max}));
     });
     if (!pivot) errs.push(T.choose_pivot);
-    if (errs.length) { $('mi-msg').textContent = errs.join(' '); return; }
+    if (errs.length) { $('mi-msg').textContent = errs.join(' '); $('mi-msg').scrollIntoView({block: 'nearest'}); return; }
     const ordered = it.groups.flatMap(gid => CAT.groups[gid].modifiers.map(m => m.id)).filter(id => sel.has(id));
     const data = {item_id: it.id, modifier_ids: ordered, note: $('mi-note').value.trim().slice(0, 200), pivot};
     if (editUid) Object.assign(draft.lines.find(l => l.uid === editUid), data);
-    else draft.lines.push(Object.assign({uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 6)}, data));
+    else draft.lines.push(Object.assign({uid: newUid()}, data));
     save(); close('m-item'); refreshTile(it.id);
     if (editUid) renderOrder();
   };
@@ -271,7 +324,7 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
       body.appendChild(sec);
     }
   }
-  $('btn-view').onclick = () => { if (!CAT) return; renderOrder(); open('m-order'); };
+  $('btn-view').onclick = () => { if (!CAT) return; hideToast(); renderOrder(); open('m-order'); };
 
   // ---------- send ----------
   let sending = false;
@@ -301,8 +354,18 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
       try { const r = await fetch('/restaurant/pos/api/assignments/' + AID + '/order', {credentials: 'same-origin'}); const j = await r.json(); if (j.ok && j.order) { applyOrder(j.order); if (j.order.order_state !== 'SUBMITTING') return; } } catch (e) {}
     }
   }
-  function setBusy(b){ ['btn-send', 'mo-send'].forEach(id => $(id).disabled = b); document.querySelectorAll('#mr-body button').forEach(x => x.disabled = b); }
-  $('btn-send').onclick = send; $('mo-send').onclick = send;
+  function setBusy(b){ $('mo-send').disabled = b; $('btn-release').disabled = b; document.querySelectorAll('#mr-body button').forEach(x => x.disabled = b); }
+  $('mo-send').onclick = send;
+  $('btn-release').onclick = async () => {
+    if (sending || !confirm(fmt(T.release_q, {table: {{ table_label|tojson }}}))) return;
+    sending = true; setBusy(true);
+    try {
+      const j = await post('/restaurant/pos/api/assignments/' + AID + '/release');
+      if (j.ok) { try { localStorage.removeItem(KEY); } catch (e) {} location.href = '/restaurant/pos'; return; }
+      alert(T[j.error] || j.error);
+    } catch (e) { alert(T.network); }
+    sending = false; setBusy(false);
+  };
 
   async function action(path){
     if (sending) return; sending = true; setBusy(true); $('mr-msg').textContent = '';
@@ -358,12 +421,27 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
   }
   function lockIfSent(){
     const sent = ORDER && ['CREATED', 'UNCERTAIN', 'SUBMITTING'].includes(ORDER.order_state);
-    $('menu').hidden = !!sent; $('bar').hidden = !!sent;
+    $('menu').hidden = !!sent; $('bar').hidden = !!sent; $('find').hidden = !!sent; if (bar) bar.hidden = !!sent;
+    $('btn-release').hidden = !!ORDER; if (sent) hideToast();
     const box = $('sent'); box.hidden = !sent;
     if (sent) {
       box.innerHTML = '<p style="margin:0 0 10px;font-weight:700"></p><button class="pos-btn primary" type="button"></button>';
       box.querySelector('p').textContent = ORDER.order_state === 'CREATED' ? T.sent_locked : T.uncertain_help;
       const btn = box.querySelector('button'); btn.textContent = T.result_title; btn.onclick = () => { showResult(ORDER); open('m-res'); };
+      // What was sent stays readable, pivot by pivot.
+      const ls = ORDER.lines || [];
+      for (let p = 1; p <= GUESTS; p++) {
+        const mine = ls.filter(l => l.pivot === p); if (!mine.length) continue;
+        const sec = document.createElement('section'); sec.className = 'pv';
+        const h = document.createElement('h3'); h.textContent = fmt(T.pivot_n, {n: p}); sec.appendChild(h);
+        mine.forEach(l => {
+          const row = document.createElement('div'); row.className = 'line'; const d = document.createElement('div'); d.className = 'd';
+          const nm = document.createElement('strong'); nm.textContent = l.name; d.appendChild(nm);
+          [(l.modifier_names || []).join(', '), l.note ? '“' + l.note + '”' : ''].filter(Boolean).forEach(x => { const s = document.createElement('small'); s.textContent = x; d.appendChild(s); });
+          row.appendChild(d); sec.appendChild(row);
+        });
+        box.appendChild(sec);
+      }
     }
   }
 

@@ -10,6 +10,7 @@ JSON calls (same gate, CSRF token as a form field like every POST of this app):
   * GET  /restaurant/pos/api/catalog
   * GET  /restaurant/pos/api/assignments/<id>/order
   * POST /restaurant/pos/api/assignments/<id>/submit         payload (JSON draft), submission_key
+  * POST /restaurant/pos/api/assignments/<id>/release        give back a table, only before any send
   * POST /restaurant/pos/api/assignments/<id>/print          retry the print only
   * POST /restaurant/pos/api/assignments/<id>/print-status   read the print request back
 
@@ -37,7 +38,7 @@ TEXT = {
         "no_tables_body": "RF-One has no tables configured for Mount Dora (Physical Tables of the location are empty) and Clover does not publish its table layout through its API. The tables used in recent Clover orders are not a complete list, so none is shown. Once the complete numbering is configured, the tables appear here.",
         "taken": "Table already assigned to {holder}.", "guests_bad": "Enter a number of guests between 1 and 40.",
         "network": "No connection. Nothing was lost: try again.",
-        "categories": "Categories", "view_order": "View order", "send": "Send to Clover",
+        "categories": "Categories", "view_order": "Review order", "send": "Send to Clover",
         "note": "Note", "note_ph": "Note for the kitchen", "pivot": "Pivot", "add": "Add to order",
         "save": "Save", "required_n": "Required: choose at least {n}", "max_n": "Up to {n}",
         "choose_pivot": "Choose the pivot.", "group_min": "{g}: choose at least {n}.", "group_max": "{g}: at most {n}.",
@@ -57,6 +58,10 @@ TEXT = {
         "employee_AMBIGUOUS": "More than one Mount Dora Clover employee is linked to you: the waiter is written in the order title only.",
         "employee_FAILED": "Clover did not accept the waiter on the order: it is written in the order title.",
         "clover_off": "Clover is not configured on this server: orders cannot be sent.",
+        "ask_each": "Ask each time", "added": "Added: {item} · {p}", "search": "Find an item",
+        "no_match": "No item found.", "release": "Give table back",
+        "release_q": "Give back table {table}? Nothing has been sent. The draft on this tablet is erased.",
+        "order_exists": "This table has an order: it cannot be given back.", "more": "More than 12",
         "back_tables": "Tables", "order_id": "Clover order", "line_s": "lines",
     },
     "it": {
@@ -87,6 +92,10 @@ TEXT = {
         "employee_AMBIGUOUS": "Al tuo nome sono collegati più dipendenti Clover di Mount Dora: il cameriere è scritto solo nel titolo dell'ordine.",
         "employee_FAILED": "Clover non ha accettato il cameriere sull'ordine: è scritto nel titolo.",
         "clover_off": "Clover non è configurato su questo server: non si possono inviare ordini.",
+        "ask_each": "Chiedi ogni volta", "added": "Aggiunto: {item} · {p}", "search": "Cerca un articolo",
+        "no_match": "Nessun articolo trovato.", "release": "Libera il tavolo",
+        "release_q": "Liberare il tavolo {table}? Non è stato inviato niente. La bozza su questo tablet viene cancellata.",
+        "order_exists": "Questo tavolo ha un ordine: non si può liberare.", "more": "Più di 12",
         "back_tables": "Tavoli", "order_id": "Ordine Clover", "line_s": "righe",
     },
 }
@@ -205,6 +214,20 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
             account, _ = account_and_location(db)
             a = owned(db, assignment_id, account)
             return jsonify({"ok": True, "order": service.order_view(service.order_for_assignment(db, a.id))})
+
+    @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/release", methods=["POST"])
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_release(assignment_id: int):
+        require_csrf()
+        with SessionFactory() as db:
+            account, _ = account_and_location(db)
+            a = owned(db, assignment_id, account, lock=True)     # serializes with a send on this table
+            try:
+                service.release_table(db, assignment=a)
+            except PosError as e:
+                db.rollback()
+                return error(str(e), 409)
+            return jsonify({"ok": True})
 
     @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/submit", methods=["POST"])
     @require_domain_access(DOMAIN_CODE)
