@@ -1,14 +1,14 @@
 {
   "purpose": "Alembic revision currently applied to the shared AWS database. Every service build must contain it (check_migration_chain.py). Update it in the same commit that records a migration applied on AWS. See MIGRATIONS.md.",
   "database": "rfone-dev / rfone (RDS, us-east-1, account 418674484214)",
-  "revision": "r5a120261129",
-  "previous_revision": "w4d120261128",
-  "verified_utc": "2026-11-30T03:14:34.853995+00:00",
-  "applied_by": "REGISTRY_ROLE_AREA_001 (Registry Roles & Areas per company)",
+  "revision": "p1o120261203",
+  "previous_revision": "h1f120261203",
+  "verified_utc": "2026-12-03T23:20:00+00:00",
+  "applied_by": "POS_MD_PROTOTYPE_001 (POS Mount Dora prototype); h1f120261203 applied before it by HIRE_FLOW_001 on 2026-12-03",
   "evidence": {
-    "deployed_build_label": "91b962d",
-    "migration_task_definition": "rfone-registry-role-area-migration:1",
-    "deployed_source": "s3://rfone-tips-deploy-418674484214/releases/registry-role-area-20261129-91b962d-web/source.zip",
-    "verification": "The read-only AWS snapshot recorded revision r5a120261129 and the registry_company_role_areas table."
+    "deployed_build_label": "dcd4552",
+    "migration_task_definition": "rfone-pos-md-release:1 (task eef0b4fc4064456091f0b6b93f792c9a)",
+    "deployed_source": "s3://rfone-tips-deploy-418674484214/releases/pos-md-20261203/pos-md-20261203-dcd4552-full.zip",
+    "verification": "alembic current before: h1f120261203; after: p1o120261203 (head). Snapshot rfone-dev-pre-pos-md-20261203t221043z."
   }
 }
