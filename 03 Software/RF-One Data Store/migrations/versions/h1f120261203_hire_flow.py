@@ -18,10 +18,17 @@ branch_labels = None
 depends_on = None
 
 
+def _has_table(name):
+    # A brand-new database built by this chain alone (SQLite tests) has no Selection workspace tables: they are
+    # created by the Selection service. On AWS the table exists and this revision is already applied unchanged.
+    return sa.inspect(op.get_bind()).has_table(name)
+
+
 def upgrade():
-    with op.batch_alter_table('selection_workspace_positions') as batch:
-        batch.add_column(sa.Column('restaurant_id', sa.Integer(), sa.ForeignKey('restaurants.id', name='fk_sel_ws_position_restaurant'), nullable=True))
-        batch.add_column(sa.Column('planned_role_id', sa.Integer(), sa.ForeignKey('restaurant_roles.id', name='fk_sel_ws_position_planned_role'), nullable=True))
+    if _has_table('selection_workspace_positions'):
+        with op.batch_alter_table('selection_workspace_positions') as batch:
+            batch.add_column(sa.Column('restaurant_id', sa.Integer(), sa.ForeignKey('restaurants.id', name='fk_sel_ws_position_restaurant'), nullable=True))
+            batch.add_column(sa.Column('planned_role_id', sa.Integer(), sa.ForeignKey('restaurant_roles.id', name='fk_sel_ws_position_planned_role'), nullable=True))
     op.create_table(
         'hire_flow_entries',
         sa.Column('id', sa.Integer(), primary_key=True),
@@ -57,6 +64,7 @@ def downgrade():
     op.drop_index('ix_hire_flow_entries_employee_id', table_name='hire_flow_entries')
     op.drop_index('ix_hire_flow_entries_person_id', table_name='hire_flow_entries')
     op.drop_table('hire_flow_entries')
-    with op.batch_alter_table('selection_workspace_positions') as batch:
-        batch.drop_column('planned_role_id')
-        batch.drop_column('restaurant_id')
+    if _has_table('selection_workspace_positions'):
+        with op.batch_alter_table('selection_workspace_positions') as batch:
+            batch.drop_column('planned_role_id')
+            batch.drop_column('restaurant_id')
