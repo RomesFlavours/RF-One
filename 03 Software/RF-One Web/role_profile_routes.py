@@ -130,6 +130,11 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                         linked=profiles.ensure_profile_account(db,person,account.id)
                         db.commit()
                         return redirect(url_for('admin_account_edit',account_id=linked.id,from_person=person,_anchor='reset-password')) if action=='person_password' else redirect(url_for('admin_account_access',account_id=linked.id,from_person=person))
+                    elif action=='person_training':
+                        # Registry > Send to Training: New student prefilled from this card, linked to it on save.
+                        kind,_,card_id=person.partition(':')
+                        if kind!='employee' or not card_id.isdigit():raise ValueError('Save the person first, then send them to Training.')
+                        return redirect('/training/manage/students?from_card='+card_id)
                     elif action=='person_create':
                         record=profiles.create_profile_person(db,name=request.form.get('name'),company_ids=request.form.getlist('company_ids'),assignments=json.loads(request.form.get('person_roles','[]')),actor=account.id,**{key:request.form[key] for key in ('email','phone') if key in request.form})
                         person=f'employee:{record.id}';anchor='people-table'
