@@ -39,11 +39,11 @@ TEXT = {
         "taken": "Table already assigned to {holder}.", "guests_bad": "Enter a number of guests between 1 and 40.",
         "network": "No connection. Nothing was lost: try again.",
         "categories": "Categories", "view_order": "Review order", "send": "Send to Clover",
-        "note": "Note", "note_ph": "Note for the kitchen", "pivot": "Pivot", "add": "Add to order",
+        "note": "Note", "note_ph": "Note for the kitchen", "pivot": "Guest nbr", "add": "Add to order",
         "save": "Save", "required_n": "Required: choose at least {n}", "max_n": "Up to {n}",
-        "choose_pivot": "Choose the pivot.", "group_min": "{g}: choose at least {n}.", "group_max": "{g}: at most {n}.",
+        "choose_pivot": "Choose the guest number.", "group_min": "{g}: choose at least {n}.", "group_max": "{g}: at most {n}.",
         "empty_order": "The order is empty.", "edit": "Edit", "remove": "Remove", "order_title": "Order",
-        "pivot_n": "Pivot {n}", "unavailable": "Not available", "loading": "Loading the Clover menu…",
+        "pivot_n": "Guest {n}", "unavailable": "Not available", "loading": "Loading the Clover menu…",
         "catalog_error": "The Clover menu could not be loaded.", "retry": "Try again",
         "result_title": "Clover result", "insert": "Insertion in Clover", "print": "Kitchen print",
         "st_SUBMITTING": "Sending…", "st_CREATED": "Order created", "st_UNCERTAIN": "Not confirmed yet",
@@ -73,11 +73,11 @@ TEXT = {
         "taken": "Tavolo già assegnato a {holder}.", "guests_bad": "Indica un numero di clienti tra 1 e 40.",
         "network": "Connessione assente. Non hai perso nulla: riprova.",
         "categories": "Categorie", "view_order": "Vedi comanda", "send": "Inserisci in Clover",
-        "note": "Note", "note_ph": "Nota per la cucina", "pivot": "Pivot", "add": "Aggiungi alla comanda",
+        "note": "Note", "note_ph": "Nota per la cucina", "pivot": "Ospite n.", "add": "Aggiungi alla comanda",
         "save": "Salva", "required_n": "Obbligatorio: almeno {n}", "max_n": "Fino a {n}",
-        "choose_pivot": "Scegli il pivot.", "group_min": "{g}: scegli almeno {n}.", "group_max": "{g}: al massimo {n}.",
+        "choose_pivot": "Scegli il numero dell'ospite.", "group_min": "{g}: scegli almeno {n}.", "group_max": "{g}: al massimo {n}.",
         "empty_order": "La comanda è vuota.", "edit": "Modifica", "remove": "Togli", "order_title": "Comanda",
-        "pivot_n": "Pivot {n}", "unavailable": "Non disponibile", "loading": "Carico il menu Clover…",
+        "pivot_n": "Ospite {n}", "unavailable": "Non disponibile", "loading": "Carico il menu Clover…",
         "catalog_error": "Non riesco a caricare il menu Clover.", "retry": "Riprova",
         "result_title": "Esito Clover", "insert": "Inserimento in Clover", "print": "Stampa in cucina",
         "st_SUBMITTING": "Invio in corso…", "st_CREATED": "Ordine creato", "st_UNCERTAIN": "Non ancora confermato",
@@ -141,6 +141,10 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
         with SessionFactory() as db:
             account, location = account_and_location(db)
             tables = service.list_tables(db, location.id, account.id)
+            try:
+                clover_pos.warm(clover())   # the menu starts loading now, so it is ready when a table opens
+            except clover_pos.CloverNotConfigured:
+                pass
             return render_template("pos_tables.html", t=texts(), lang=_lang(), tables=tables,
                                    user_name=account.display_name or account.username, ui=ui,
                                    location_name=location.name, clover_ready=clover_ready())

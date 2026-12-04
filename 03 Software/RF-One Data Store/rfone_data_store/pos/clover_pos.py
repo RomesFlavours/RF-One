@@ -15,7 +15,7 @@ limits and transient errors.
 
 Catalog: categories in Clover order, the items of each category in Clover order, item modifier groups and
 their limits (minRequired / maxAllowed), read live because RF-One's Clover download does not keep the
-item -> modifier group links, the limits or the ordering. Cached in memory for a few minutes.
+item -> modifier group links, the limits or the ordering. Kept in memory and refreshed in the background.
 """
 from __future__ import annotations
 
@@ -36,7 +36,9 @@ TOKEN_PREFIX = "RFONE_POS_CLOVER_TOKEN__"
 BASE_URL = "https://api.clover.com"
 TIMEOUT_SECONDS = 25
 READ_RETRY_DELAYS = (0.5, 1.0, 2.0, 4.0)
-CATALOG_TTL_SECONDS = 600
+CATALOG_TTL_SECONDS = 300        # after this the kept copy is still served at once and refreshed behind it
+CATALOG_MAX_AGE_SECONDS = 6 * 3600   # older than this (refresh failing for hours) the copy is not served
+CATEGORY_READERS = 4             # parallel category reads, well below Clover's per-token limit
 PAGE = 1000
 
 
@@ -153,13 +155,21 @@ class HttpCloverPos:
             offset += PAGE
 
     def fetch_catalog(self) -> dict:
-        categories = self._get_all("/categories")
-        category_items = {}
-        for c in categories:
-            category_items[c["id"]] = [i["id"] for i in self._get_all(f"/categories/{c['id']}/items")]
-            time.sleep(0.07)   # stay well below Clover's per-token rate limit
-        items = self._get_all("/items?expand=modifierGroups")
-        groups = self._get_all("/modifier_groups?expand=modifiers")
+        """Categories, items and modifier groups read at the same time; the items of each category (the
+        only per-category call, needed for Clover's order inside the category) a few at a time. Before
+        4 Dec 2026 every category was read one after the other, which made the first load of the menu slow."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        def category_items_of(category_id):
+            return category_id, [i["id"] for i in self._get_all(f"/categories/{category_id}/items")]
+
+        with ThreadPoolExecutor(max_workers=CATEGORY_READERS + 2) as pool:
+            items_f = pool.submit(self._get_all, "/items?expand=modifierGroups")
+            groups_f = pool.submit(self._get_all, "/modifier_groups?expand=modifiers")
+            categories = self._get_all("/categories")
+            with ThreadPoolExecutor(max_workers=CATEGORY_READERS) as readers:
+                category_items = dict(readers.map(category_items_of, [c["id"] for c in categories if not c.get("deleted")]))
+            items, groups = items_f.result(), groups_f.result()
         return build_catalog(categories, category_items, items, groups)
 
     def create_order(self, order_cart: dict) -> CallResult:
@@ -327,24 +337,68 @@ def client_for(merchant_id: str, *, database_url: str = ""):
     return HttpCloverPos(merchant_id, token)
 
 
+_REFRESHING: set[str] = set()
+
+
+def _refresh_in_background(client, key: str) -> None:
+    """One background refresh per merchant at a time; a failure keeps the copy already kept."""
+    with _CATALOG_LOCK:
+        if key in _REFRESHING:
+            return
+        _REFRESHING.add(key)
+
+    def run():
+        try:
+            fresh = client.fetch_catalog()
+            with _CATALOG_LOCK:
+                _CATALOG[key] = (time.time(), fresh)
+        except Exception:
+            pass
+        finally:
+            with _CATALOG_LOCK:
+                _REFRESHING.discard(key)
+
+    threading.Thread(target=run, name=f"pos-catalog-{key}", daemon=True).start()
+
+
 def catalog(client, *, refresh: bool = False) -> dict:
-    """The catalog of the client's merchant, cached CATALOG_TTL_SECONDS. A failed refresh keeps serving the
-    last good copy; with no copy at all the error goes to the caller."""
+    """The catalog of the client's merchant. A copy younger than CATALOG_TTL_SECONDS is served as it is; an
+    older one (up to CATALOG_MAX_AGE_SECONDS) is served at once and refreshed in the background, so a server
+    never waits for Clover once the menu has been read. `refresh` (Try again)
+    reads Clover now; if that fails the last good copy is served. With no copy at all the error goes to
+    the caller."""
     key = f"{client.mode}:{client.merchant_id}"
     with _CATALOG_LOCK:
         hit = _CATALOG.get(key)
-        if hit and not refresh and time.time() - hit[0] < CATALOG_TTL_SECONDS:
+    age = time.time() - hit[0] if hit else None
+    if hit and not refresh:
+        if age < CATALOG_TTL_SECONDS:
             return hit[1]
-        try:
-            fresh = client.fetch_catalog()
-        except Exception:
-            if hit:
-                return hit[1]
-            raise
+        if age < CATALOG_MAX_AGE_SECONDS:
+            _refresh_in_background(client, key)
+            return hit[1]
+    try:
+        fresh = client.fetch_catalog()
+    except Exception:
+        if hit:
+            return hit[1]
+        raise
+    with _CATALOG_LOCK:
         _CATALOG[key] = (time.time(), fresh)
-        return fresh
+    return fresh
+
+
+def warm(client) -> None:
+    """Start reading the menu if no copy is kept yet (opening the tables page), so it is ready by the time a
+    table is opened. Never waits and never raises."""
+    key = f"{client.mode}:{client.merchant_id}"
+    with _CATALOG_LOCK:
+        hit = _CATALOG.get(key)
+    if hit is None or time.time() - hit[0] >= CATALOG_TTL_SECONDS:
+        _refresh_in_background(client, key)
 
 
 def reset_for_tests() -> None:
     _SIMULATORS.clear()
     _CATALOG.clear()
+    _REFRESHING.clear()
