@@ -746,7 +746,9 @@
     },
     {
      "title": "The ritual of the bottle",
-     "text": "Give the guest time to see the label and taste the wine. Keep the presentation simple and handle the bottle gently throughout."
+     "text": "Give the guest time to see the label and taste the wine. Keep the presentation simple and handle the bottle gently throughout.",
+     "photo": "wine-wall",
+     "caption": "Our wine wall"
     },
     {
      "title": "1. Present the bottle",
@@ -787,13 +789,15 @@
     {
      "title": "6. Offer the tasting pour",
      "text": "Hold the tasting glass by the stem. Pour until the wine is one inch deep in the glass. Set it in front of the person who ordered and wait for their approval.",
-     "note": "If they say something is wrong with the wine, listen, don’t argue, and call the lead on shift."
+     "note": "If they say something is wrong with the wine, listen, don’t argue, and call the lead on shift.",
+     "photo": "wine-taste",
+     "caption": "A small tasting pour for the person who ordered"
     },
     {
      "title": "7. Serve the table",
      "text": "After approval, serve the women first and then the men, oldest to youngest within each group. Approach each guest from the right when possible and pour with your right hand. Keep the label visible and the bottle clear of the glass.",
      "photo": "wine-pour",
-     "caption": "Pouring with the bottle clear of the glass"
+     "caption": "The table served and ready to enjoy"
     },
     {
      "title": "8. Finish each pour cleanly",
