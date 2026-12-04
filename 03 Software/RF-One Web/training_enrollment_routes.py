@@ -105,6 +105,9 @@ def complete(db, invitation, form):
     if account is None: profile.must_change_password = False
     invitation.person_id = person.id; invitation.account_id = rf.id; invitation.consumed_at = enroll.now()
     db.flush()
+    # HIRE_FLOW_001: the new account belongs to the Registry card chosen at Send to Training.
+    from rfone_data_store import hire_flow
+    hire_flow.on_activation(db, invitation, rf.id)
     return rf, None
 
 

@@ -13,6 +13,18 @@ from rfone_data_store import student_registry as registry
 from training_account_routes import invite, pending_link_activation
 
 
+def open_entries(db):
+    """People sent to Training from Selection whose Training account does not exist yet, or whose steps
+    are not complete (HIRE_FLOW_001): shown above the students so nobody is lost before activation."""
+    from rfone_data_store import hire_flow as hf
+    from training_hire_confirm import entry_summary
+    rows=[]
+    for entry in db.scalars(select(hf.HireFlowEntry).order_by(hf.HireFlowEntry.id.desc())):
+        done=entry.status==hf.S_EMPLOYEE and entry.clover_hire_state==hf.DONE
+        if not done:rows.append(dict(entry_summary(db,entry),name=entry.name))
+    return rows
+
+
 def install(app, *, SessionFactory, auth):
     from training_account_routes import install as install_account_routes
     install_account_routes(app, SessionFactory=SessionFactory, auth=auth)
@@ -45,6 +57,8 @@ def install(app, *, SessionFactory, auth):
     install_server_course(app,SessionFactory=SessionFactory,auth=auth)
     from training_hire_confirm import install as install_hire_confirm, hire_rows
     install_hire_confirm(app,SessionFactory=SessionFactory,auth=auth,trainer=trainer)
+    from training_hire_flow_routes import install as install_hire_flow, may_choose_identity
+    install_hire_flow(app,SessionFactory=SessionFactory,auth=auth,trainer=trainer)
 
     def render(page,**context):
         return render_template('training_workspace/'+page+'.html',active_tab=page,
@@ -137,6 +151,7 @@ def install(app, *, SessionFactory, auth):
             current=auth.load_current_account(db)
             return render('students',students=rows,archived=archived,q=request.args.get('q',''),error=error,
                           hires=hire_rows(db,app.secret_key,current,rows),is_owner=bool(current and current.is_owner),
+                          entries=open_entries(db),may_link_card=may_choose_identity(db,current),
                           draft=request.form if error and request.form.get('action')=='save' else None,
                           matches=matches,pills=service.list_all_pills(db),submission=session['tw_submission']),status
 
