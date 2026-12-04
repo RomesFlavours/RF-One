@@ -101,4 +101,18 @@ class RegistryCloverTest(unittest.TestCase):
         self.assertEqual(response.status_code,302,response.data[:400])
         self.assertIn(f'person=employee:{self.person}',response.headers['Location'])
         with self.factory() as db:self.assertEqual(db.get(m.Employee,self.person).display_name,'Renamed person')
+    def test_dismissed_people_are_not_offered_for_a_clover_identity(self):
+        # Pino, 4 Dec 2026: the "Choose a person" list must not show dismissed people.
+        with self.factory() as db:
+            gone=m.Employee(display_name='Dismissed Dora',location_id=self.loc,active=False)
+            blank=m.Employee(location_id=self.loc)
+            db.add_all([gone,blank]);db.commit();gone_id,blank_id=gone.id,blank.id
+        page=self.client.get('/admin/roles?tab=people').get_data(as_text=True)
+        select=page[page.index('name="employee_id"'):]
+        select=select[:select.index('</select>')]
+        self.assertIn(f'value="{self.person}"',select)
+        self.assertNotIn(f'value="{gone_id}"',select)
+        self.assertIn('Dismissed Dora',page)                       # still in the dismissed list
+        self.assertIn(f'<option value="{blank_id}">Name to complete',select)
+        self.assertNotIn('>None',select)
 if __name__=='__main__':unittest.main()

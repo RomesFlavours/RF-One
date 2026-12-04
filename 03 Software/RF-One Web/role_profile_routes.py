@@ -269,7 +269,8 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
         from registry_clover import pending_identities
         clover_pending = pending_identities(db) if tab == 'people' else []
         return render_template('role_profiles.html',clover_pending=clover_pending,
-            clover_people=clover_people,
+            # A Clover identity is linked only to someone still working: dismissed people stay in their own list.
+            clover_people=[option for option in clover_people if option.is_active],
             registry_it=os.environ.get('RFONE_UI_LANGUAGE') == 'it',people_rows=people_rows,dismissed_rows=dismissed_rows,tab=tab,person=person,roles=roles,areas=areas,companies=companies,
             pairs=dict(pairs),selected_company=selected_company,role_area_view=role_area_view,role_area_conflicts=role_area_conflicts,
             grants=dict(grants),domains=domains,choices=choices,members=members,assignments=assignments,
