@@ -12,7 +12,7 @@
 <input type="hidden" name="action" value="clover_confirm"><input type="hidden" name="tab" value="people"><input type="hidden" name="link_id" value="{{ item.link.id }}">
 <label>{{ 'Persona RF-One' if registry_it else 'RF-One person' }} <select name="employee_id"><option value="">{{ 'Scegli una persona' if registry_it else 'Choose a person' }}</option>{% for employee in clover_people %}<option value="{{ employee.id }}">{{ employee.display_name or ('Nome da completare' if registry_it else 'Name to complete') }}{% if employee.location_names %} · {{ employee.location_names|join(', ') }}{% endif %}</option>{% endfor %}</select></label>
 <button type="submit">{{ 'Collega alla persona' if registry_it else 'Link to person' }}</button>
-<button type="submit" name="create_new" value="yes">{{ 'Conferma che è una persona nuova' if registry_it else 'Confirm this is a new person' }}</button>
+<p class="muted">{{ 'Non è nella lista? Aggiungi prima la persona (Registry > Nuova persona, o Training > Nuovo studente), poi collegala qui. Una persona non nasce mai da Clover.' if registry_it else 'Not in the list? Add the person first (Registry > New person, or Training > New student), then link them here. A person is never created from Clover.' }}</p>
 </form></article>
 {% else %}<p>{{ 'Nessuna identità Clover in attesa.' if registry_it else 'No Clover identities awaiting confirmation.' }}</p>{% endfor %}
 </section>

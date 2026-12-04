@@ -123,7 +123,7 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                     if action == 'clover_confirm':
                         directory.attach_link(db, link_id=int(request.form.get('link_id', '')),
                             employee_id=int(request.form['employee_id']) if request.form.get('employee_id') else None,
-                            create_new=request.form.get('create_new') == 'yes', account_id=account.id)
+                            create_new=False, account_id=account.id)   # Registry to Clover one-way: never a person from Clover
                         anchor='clover-identities'
                         flash('Identità confermata e dati di lavoro attribuiti. Ricalcola le mance prima di finalizzarle.' if os.environ.get('RFONE_UI_LANGUAGE') == 'it' else 'Identity confirmed and held work attributed. Recalculate tips before finalizing.', 'info')
                     elif action in ('person_access','person_password'):

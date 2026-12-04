@@ -61,7 +61,7 @@
     <input type="hidden" name="q" value="{{ query }}">
     <label>Persona RF-One <select name="employee_id"><option value="">Scegli una persona</option>{% for employee in employees %}<option value="{{ employee.id }}">{{ employee.display_name or 'Nome da completare' }} · RF1 {{ employee.id }}{% if employee.location_names %} · {{ employee.location_names|join(", ") }}{% endif %}{% if not employee.is_active %} · Non attivo{% endif %}</option>{% endfor %}</select></label>
     <button type="submit">Collega alla persona</button>
-    <button type="submit" name="create_new" value="yes">Conferma che è una persona nuova</button>
+    <p class="muted">Non è nella lista? Aggiungi prima la persona in Registry o in Training, poi collegala qui. Una persona non nasce mai da Clover.</p>
   </form>{% else %}<p>Il collegamento richiede un amministratore dell’anagrafica.</p>{% endif %}
 </section>
 {% else %}<p>Nessun collegamento in attesa.</p>{% endfor %}

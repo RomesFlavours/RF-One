@@ -80,11 +80,17 @@ class RegistryCloverTest(unittest.TestCase):
         self.assertEqual(self.post(employee_id='999999').status_code,422)
         with self.factory() as db:
             self.assertIsNone(db.get(m.EmployeeCloverLink,self.link).employee_id); self.assertEqual(self.held(db),7)
-    def test_explicit_new_person(self):
-        self.assertEqual(self.post(create_new='yes',employee_id='').status_code,302)
+    def test_no_person_is_created_from_clover(self):
+        # Pino, 4 Dec 2026: "Confirm this is a new person" removed (it made the second Brooke). A forged
+        # create_new is refused: nothing linked, nobody created, the held shifts stay held.
+        page=self.client.get('/admin/roles?tab=people').get_data(as_text=True)
+        self.assertNotIn('Confirm this is a new person',page)
+        self.assertIn('A person is never created from Clover',page)
+        with self.factory() as db: before=db.query(m.Employee).count()
+        self.assertEqual(self.post(create_new='yes',employee_id='').status_code,422)
         with self.factory() as db:
-            linked=db.get(m.EmployeeCloverLink,self.link).employee_id
-            self.assertNotEqual(linked,self.person); self.assertEqual(self.held(db),0)
+            self.assertIsNone(db.get(m.EmployeeCloverLink,self.link).employee_id)
+            self.assertEqual(db.query(m.Employee).count(),before); self.assertEqual(self.held(db),7)
     def test_csrf_and_access(self):
         self.assertEqual(self.post(csrf_token='bad').status_code,400)
         self.actor=None
