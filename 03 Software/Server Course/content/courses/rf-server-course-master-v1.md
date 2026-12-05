@@ -198,6 +198,7 @@ Teach these behaviors before any practical activity:
 - do not touch drinking rims, glass interiors, the working ends of utensils or food-contact surfaces;
 - do not carry a load we cannot control; ask for help before losing control;
 - report breakages, spills and hazards immediately, protecting the area according to procedure;
+- if a guest can’t breathe, is choking or has a severe reaction, call 911 right away while someone else calls the manager;
 - in an emergency, activate the required assistance immediately rather than waiting for an administrative conversation or asking the AI for a diagnosis;
 - do not grant modifications, compensation or exceptions beyond the authority actually assigned.
 
@@ -289,7 +290,7 @@ We do not adopt a mechanical two-minute check-back or five identical visits from
 
 Examples of specific attention: “May I refill the water?” or “We could offer an espresso with dessert.” Pricing, recording and refill rules are those currently in force; making an offer does not make it complimentary.
 
-Clear with respect for anyone still eating. Present dessert and coffee through a specific suggestion, without imposing a sequence on someone who has expressed a preference. Prepare an accurate check and present it when requested. Continue attending to guests after payment. The table becomes available only after they actually leave, and it has been cleaned and reset.
+Clear with respect for anyone still eating. Present dessert and coffee through a specific suggestion, without imposing a sequence on someone who has expressed a preference. Prepare an accurate check and normally present it when requested. One exception: if the table urgently needs to be freed, clear the finished dessert dishes, leave the check and say “No rush.” Continue attending to guests after payment. The table becomes available only after they actually leave, and it has been cleaned and reset.
 
 **Check:** one guest wants to speak; another is telling the group a story. Present two separate situations and ask how to remain accessible without interrupting. Do not reward a standard phrase used without observation.
 
@@ -333,13 +334,13 @@ For plated service, the right side is preferred when it offers safe, natural acc
 
 Before entering the necessary space, announce briefly: “Excuse me, I’ll place the plate here.” If safe access is unavailable, stop and ask for support. Do not move occupied tables or improvise booth maneuvers. The actual way to reach inside positions must be demonstrated for each table type.
 
-Check the pass and route first. Carry a stable load that allows us to see where we are going. Use the designated dry protection for hot plates and warn the guest about the heat. More work does not automatically increase the number of plates we can carry.
+Check the pass and route first. Normally carry two plates; in a rush, up to three if you can keep them steady. Carry a stable load that allows us to see where we are going. Use the designated dry protection for hot plates and warn the guest about the heat. Never more than three.
 
 Use Pivot positions to deliver the correct choice without routinely auctioning dishes. If reliable identification is missing, check before placing: do not guess. Coordinate deliveries to the same table and ask for help when the load requires it.
 
 **RF clearing:** normally wait until everyone has finished the course, unless a guest requests otherwise or a need has been agreed. If unclear, ask permission with reference to the specific plate. Do not take away a plate while the person is still eating.
 
-The non-dominant hand acts as a support on which to build a controlled load; the dominant hand collects. The maximum number is what has been demonstrated safe, not one number for everyone. Do not build stacks on the table or use the table as a station for rearranging the load. If we cannot control more material, make another trip or ask for help. The practical demonstration must distinguish clean from dirty surfaces and prevent drips or falling utensils.
+The non-dominant hand acts as a support on which to build a controlled load; the dominant hand collects. Keep stacks to a maximum of three, and only what has been demonstrated safe. Do not build stacks on the table or use the table as a station for rearranging the load. If we cannot control more material, make another trip or ask for help. The practical demonstration must distinguish clean from dirty surfaces and prevent drips or falling utensils.
 
 Remove what is finished or unnecessary for the next stage. Retain water and wine still in use; check before taking an unfinished beverage away. Prepare utensils and space for the next course without invading the guests’ space.
 
@@ -362,9 +363,9 @@ For the chosen bottle:
 5. after acceptance, serve guests using safe access and the table’s arrangements;
 6. properly maintain the bottle, temperature and subsequent service.
 
-Corkscrew and opening technique must be demonstrated physically. Do not use the cork’s smell as the sole test of wine quality. If a guest reports a defect, listen and involve the competent person; do not contradict them with an invented rule.
+Corkscrew and opening technique must be demonstrated physically. Smell the end of the cork that was inside the bottle: if it has a distinct vinegar odor, excuse yourself and replace the bottle, before the taste. If a guest reports a defect, listen and involve the competent person; do not contradict them with an invented rule.
 
-Serving order is not based on rigid classifications such as “always all women first.” Use the RF operating criterion, guest requests and accessibility, as demonstrated locally. Current procedures govern quantities, storage, wine by the glass and alcohol sales, including required checks and refusal of service when prescribed. The AI must not invent thresholds or acceptable documents.
+After approval, serve the women first and then the men, oldest to youngest within each group, with safe access. Current procedures govern quantities, storage, wine by the glass and alcohol sales, including required checks and refusal of service when prescribed. The AI must not invent thresholds or acceptable documents.
 
 **Practice:** the guest says, “I’d like a fruity red, but not a sweet one.” The person must understand the request, connect it to the food and verify a real option on the list without saying the two characteristics are mutually exclusive.
 
@@ -623,7 +624,7 @@ Also integrated are decisions expressed by Pino in this conversation, Shelbi’s
 | Historical course organized by days and hours | Competency progression; capsules of no more than twenty minutes, total duration to be observed. |
 | Taking the entire order in one visit | Two visits for appetizers and main courses, as decided by Pino. |
 | Generic rules on serving sides | Access preference compatible with safety and booths; no impractical rigidity. |
-| Fixed plate count or more plates during the rush | Maximum load demonstrated safe; support and additional trips. |
+| Fixed plate count or more plates during the rush | Two plates, up to three in a rush if steady; support and additional trips. |
 | Repetitive American check-back | Visible presence, signals and specific interventions. |
 | Modifications and substitutions in old FAQs | No free modifications; only approved dish variations. |
 | Printed pasta additions without clear pairing | Pino’s clarification: the three additions apply to Alfredo. |

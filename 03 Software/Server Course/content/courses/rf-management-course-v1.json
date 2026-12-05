@@ -26,7 +26,7 @@
    "objective": "Reason about need, full cost and alternatives before spending, and fix what's already been bought without blame.",
    "evidence": "Starts from need and full cost, checks alternatives, knows the approval.",
    "prerequisites": [],
-   "banner": "m7",
+   "banner": "w1",
    "sources": [
     "legacy"
    ],
@@ -69,7 +69,7 @@
    "prerequisites": [
     "W1"
    ],
-   "banner": "m5",
+   "banner": "w2",
    "sources": [
     "legacy"
    ],
@@ -113,7 +113,7 @@
    "prerequisites": [
     "W2"
    ],
-   "banner": "m6",
+   "banner": "w3",
    "sources": [
     "legacy"
    ],
@@ -157,7 +157,7 @@
    "prerequisites": [
     "W3"
    ],
-   "banner": "m9",
+   "banner": "w4",
    "sources": [
     "legacy"
    ],
@@ -201,7 +201,7 @@
    "prerequisites": [
     "W4"
    ],
-   "banner": "m1",
+   "banner": "w5",
    "sources": [
     "legacy"
    ],
