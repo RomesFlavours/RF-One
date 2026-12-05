@@ -79,7 +79,7 @@ Giovanna's wine course for Mount Dora (December 2026): every wine on the Mount D
 - Grapes: Moscato Bianco
 - Say: "An aromatic Sicilian white wine with notes of jasmine, citrus, and fresh flowers. Smooth and fragrant, with a refreshing finish. Perfect for guests who enjoy floral, aromatic white wines."
 - Profile: acidity medium, tannins none, alcohol medium, sweetness dry
-- To confirm: sweetness
+- Note: A dry Moscato (Moscato di Sicilia DOC). Most Moscato is sweet, so tell the guest: aromatic, but dry. Source: the producer, Casa Grazia.
 
 ### Full-bodied
 
@@ -117,10 +117,10 @@ Giovanna's wine course for Mount Dora (December 2026): every wine on the Mount D
 
 - Producer: Monzio Compagnoni
 - Region: Lombardy
-- Grapes: Franciacorta blend, typically Chardonnay and/or Pinot Nero and Pinot Bianco
+- Grapes: Chardonnay (90%) and Pinot Nero (10%)
 - Say: "An elegant Italian sparkling wine made using the traditional method, just like Champagne. It offers fine bubbles, fresh citrus, and delicate toasted bread notes. Crisp, refined, and perfect for guests looking for a premium sparkling wine."
-- Profile: acidity high, tannins none, alcohol medium, sweetness dry
-- To confirm: grapes; sweetness
+- Profile: acidity high, tannins none, alcohol medium, sweetness Brut (dry)
+- Note: Source: the producer, Monzio Compagnoni (Cuvée alla Moda Brut).
 
 ## Red wines
 
@@ -212,9 +212,10 @@ Giovanna's wine course for Mount Dora (December 2026): every wine on the Mount D
 
 - Producer: Casa Grazia
 - Region: Sicily
-- Grapes: Blend of native Italian and international red grapes (exact varieties not specified)
+- Grapes: Nero d'Avola (50%), Syrah (45%), Cabernet Sauvignon (5%)
 - Say: "A smooth Sicilian red blend with notes of ripe red fruits and gentle spices. Medium-bodied, soft, and elegant, with balanced tannins. A great choice for guests who enjoy approachable red blends."
 - Profile: acidity medium, tannins medium, alcohol medium-high, sweetness dry
+- Note: Grapes for the 2023 vintage, from the US importer's sheet.
 
 #### Rute Rosso, Bolgheri
 
@@ -270,20 +271,19 @@ Giovanna's wine course for Mount Dora (December 2026): every wine on the Mount D
 
 - Producer: Podere Sapaio
 - Region: Tuscany
-- Grapes: Bordeaux-style blend including Cabernet Sauvignon, Cabernet Franc, Petit Verdot, and potentially Merlot
+- Grapes: Cabernet Sauvignon (70%), Petit Verdot (20%), Cabernet Franc (10%)
 - Say: "A powerful, elegant Tuscan red wine made in a Bordeaux-inspired style. It offers intense notes of blackberries, dark cherries, tobacco, and oak spices. Full-bodied, with structured tannins and a long, complex finish."
 - Profile: acidity medium, tannins high, alcohol high, sweetness dry
 - Note: A Super Tuscan, and the most expensive wine on our list.
-- To confirm: grapes
 
-#### 1952 Brindisi Riserva
+#### Since 1952, Brindisi Riserva
 
-- Producer: Brindisi
+- Producer: Cantina Sampietrana (the wine is called "Since 1952")
 - Region: Puglia
-- Grapes: Negroamaro-dominant blend, potentially with Malvasia Nera
+- Grapes: Mainly Negroamaro (about 80%), with Montepulciano
 - Say: "A rich southern Italian red wine with notes of ripe plums, dark cherries, and warm spices. Full-bodied, smooth, and flavorful, with a pleasant, lingering finish."
 - Profile: acidity medium, tannins medium-high, alcohol medium-high, sweetness dry
-- To confirm: producer; grapes
+- To confirm: exact blend for our 2020 vintage (the 80/20 figure is from the 2022 sheet)
 
 #### Nero d'Avola, Gradiva
 
@@ -328,12 +328,11 @@ Giovanna's wine course for Mount Dora (December 2026): every wine on the Mount D
 
 #### Syrah, Pacificus
 
-- Producer: Pacificus
-- Region: Sicily
+- Producer: Montedidio
+- Region: Sicily (Terre Siciliane IGT)
 - Grapes: Syrah
 - Say: "A rich Italian Syrah with notes of dark berries, plums, black pepper, and spices. Medium to full-bodied, with smooth tannins and a flavorful finish. A great choice for guests who enjoy bold, spicy red wines."
 - Profile: acidity medium, tannins medium-high, alcohol medium-high, sweetness dry
-- To confirm: producer; region
 
 #### Valpolicella Classico Superiore, San Michele della Chiesa
 
