@@ -50,7 +50,8 @@
     <div class="pos-sheet-body">
       <p style="margin:0 0 6px;font-weight:600">{{ t.guests_q }}</p>
       <div class="keys" id="guest-keys"></div>
-      <input id="guests-input" type="number" inputmode="numeric" min="1" max="40" aria-label="{{ t.guests_q }}">
+      <button class="pos-btn" type="button" id="guests-more">{{ t.more }}</button>
+      <input id="guests-input" hidden type="number" inputmode="numeric" min="1" max="40" aria-label="{{ t.guests_q }}">
       <p class="pos-msg" id="guests-msg" role="alert"></p>
     </div>
     <div class="pos-sheet-foot"><button class="pos-btn" type="button" data-close>{{ t.cancel }}</button><button class="pos-btn primary" type="button" id="guests-ok">{{ t.confirm }}</button></div>
@@ -96,16 +97,19 @@
     const t = tables.find(x => String(x.id) === b.dataset.id); if (!t) return;
     if (t.state === 'mine') { location.href = '/restaurant/pos/table/' + t.assignment_id; return; }
     if (t.state === 'other') return;
-    current = t; msg.textContent = ''; input.value = '';
+    current = t; msg.textContent = ''; input.value = ''; input.hidden = true; more.hidden = false;
     document.getElementById('guests-title').textContent = T.table + ' ' + t.label;
     keys.querySelectorAll('button').forEach(k => k.classList.remove('on'));
-    modal.classList.add('open'); input.focus({preventScroll:true});
+    modal.classList.add('open');
   });
 
+  // The number keys cover almost every table: the tablet keyboard opens only for a larger party.
+  const more = document.getElementById('guests-more');
+  more.addEventListener('click', () => { more.hidden = true; input.hidden = false; input.value = ''; keys.querySelectorAll('button').forEach(x => x.classList.remove('on')); input.focus(); });
   const keys = document.getElementById('guest-keys');
   for (let i = 1; i <= 12; i++) {
     const k = document.createElement('button'); k.type = 'button'; k.textContent = i;
-    k.addEventListener('click', () => { input.value = i; keys.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === k)); });
+    k.addEventListener('click', () => { input.value = i; input.hidden = true; more.hidden = false; keys.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === k)); });
     keys.appendChild(k);
   }
   function close(){ modal.classList.remove('open'); current = null; }

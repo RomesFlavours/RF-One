@@ -26,7 +26,7 @@ from sqlalchemy.exc import IntegrityError
 
 from .. import models as m
 from ..display_format import employee_short_name
-from .models import (ASSIGNMENT_OPEN, ORDER_CREATED, ORDER_FAILED, ORDER_SUBMITTING, ORDER_UNCERTAIN,
+from .models import (ASSIGNMENT_CLOSED, ASSIGNMENT_OPEN, ORDER_CREATED, ORDER_FAILED, ORDER_SUBMITTING, ORDER_UNCERTAIN,
                      PRINT_FAILED, PRINT_NONE, PRINT_PRINTED, PRINT_REQUESTED, PRINT_UNCERTAIN,
                      PosOrder, PosTableAssignment)
 
@@ -159,6 +159,22 @@ def assignment_for(db, assignment_id: int, account, *, lock: bool = False) -> Po
     if a.account_id != account.id:
         raise PermissionError(assignment_id)
     return a
+
+
+def release_table(db, *, assignment: PosTableAssignment) -> None:
+    """Gives back a table opened by mistake. `assignment` must have been loaded with lock=True. Refused as
+    soon as a send was ever attempted (an order row exists). Nothing is deleted: the assignment and its
+    Table Service are closed, and the guest count is cleared because no guests were served."""
+    if order_for_assignment(db, assignment.id) is not None:
+        raise PosError("order_exists")
+    now = _now()
+    assignment.status, assignment.closed_at = ASSIGNMENT_CLOSED, now
+    ts = db.get(m.TableService, assignment.table_service_id) if assignment.table_service_id else None
+    if ts is not None:
+        ts.closed_at = now
+        ts.declared_guest_count = None
+        ts.declared_guest_count_source = None
+    db.commit()
 
 
 # ---------------------------------------------------------------------------
