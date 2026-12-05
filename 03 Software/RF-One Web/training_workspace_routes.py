@@ -25,6 +25,41 @@ def open_entries(db):
     return rows
 
 
+class CardChoiceRequired(ValueError):
+    """The new student may already have a Registry card: the trainer must choose it or say this is a new person."""
+    def __init__(self,cards):
+        super().__init__('This person may already be in Registry. Choose their Registry card, or confirm they are a new person.')
+        self.cards=cards
+
+
+def card_matches(db,name,email,phone):
+    """Registry cards with the same name, email or phone that have no RF-One login yet: a Training account
+    created for one of them must join that card, never start a second person (Brooke, 4 Dec 2026)."""
+    from rfone_data_store import hire_flow as hf
+    out=[]
+    for card in hf.card_candidates(db,name=name,email=email,phone=phone):
+        if db.scalar(select(m.EmployeeContextLink.id).where(m.EmployeeContextLink.employee_id==card['id'],
+                                                           m.EmployeeContextLink.rfone_account_id.is_not(None))):
+            continue
+        clover=', '.join(f"{c['location']} {c['employee_id']}" for c in card['clover'])
+        sites=', '.join(x['company'] for x in card['memberships'])
+        detail=' · '.join(v for v in (sites,('Clover: '+clover) if clover else '') if v)
+        out.append(dict(key=f"card:{card['id']}",name=card['name'],detail=detail,reasons=card['reasons']))
+    return out
+
+
+def card_draft(db,card_id):
+    """Prefill for New student from a Registry card (Registry > Send to Training)."""
+    from rfone_data_store import hire_flow as hf, employee_directory as directory
+    card=db.get(m.Employee,directory.resolve_employee_id(db,card_id))
+    if card is None:
+        return None,[]
+    first,_,last=(card.display_name or '').strip().partition(' ')
+    draft=dict(first_name=first,last_name=last,email=card.email or '',phone=card.phone or '',card=f'card:{card.id}')
+    cards=[c for c in card_matches(db,card.display_name or '',card.email or '',card.phone or '') if c['key']==f'card:{card.id}']
+    return draft,cards
+
+
 def install(app, *, SessionFactory, auth):
     from training_account_routes import install as install_account_routes
     install_account_routes(app, SessionFactory=SessionFactory, auth=auth)
@@ -87,7 +122,7 @@ def install(app, *, SessionFactory, auth):
     @app.route('/training/manage/students',methods=['GET','POST'])
     @trainer
     def tw_students():
-        error=None; status=200; matches=[]
+        error=None; status=200; matches=[]; card_options=[]; draft=None
         session.setdefault('tw_submission',secrets.token_urlsafe(32))
         if request.method=='POST':
             auth.require_csrf()
@@ -111,6 +146,14 @@ def install(app, *, SessionFactory, auth):
                             if len(request.form.get('phone','').strip())>80:raise ValueError('Phone troppo lungo (massimo 80 caratteri).')
                             first,last=request.form.get('first_name','').strip(),request.form.get('last_name','').strip()
                             if not first or not last:raise ValueError('Enter first name and surname.')
+                            current=auth.load_current_account(db)
+                            card_choice=request.form.get('card','')
+                            cards=card_matches(db,f'{first} {last}',request.form.get('email',''),request.form.get('phone',''))
+                            if cards and not may_choose_identity(db,current):
+                                raise ValueError('This person may already be in Registry ('+', '.join(c['name'] for c in cards)+
+                                                 '). Ask an administrator to add them, so they are not created twice.')
+                            if cards and card_choice not in {c['key'] for c in cards}|{'new'}:
+                                raise CardChoiceRequired(cards)
                             username=integration.generate_username(db,first,last)
                             initial=integration.generate_initial_password()
                             rf_account,account=integration.create_student_via_rf_one(db,
@@ -120,6 +163,9 @@ def install(app, *, SessionFactory, auth):
                             # A confirmed existing login keeps its username and credentials.
                             created=rf_account.username==username.lower()
                             key=account.id
+                            if card_choice.startswith('card:'):
+                                from rfone_data_store import hire_flow as hf
+                                hf.link_account_to_card(db,account_id=rf_account.id,employee_id=int(card_choice.split(':',1)[1]),actor_id=current.id)
                             p=ws.profile(db,key)
                             p.phone=request.form.get('phone','').strip()
                             db.commit()
@@ -140,6 +186,14 @@ def install(app, *, SessionFactory, auth):
                 except (ValueError,IntegrityError) as exc:
                     db.rollback();error=localized_error(exc);status=400
                     if isinstance(exc,registry.ConfirmationRequired):matches=exc.candidates
+                    if isinstance(exc,CardChoiceRequired):
+                        card_options=exc.cards
+                        # Show the Selection/login matches in the same step, so one save settles both.
+                        matches=registry.candidates(db,f"{request.form.get('first_name','').strip()} {request.form.get('last_name','').strip()}",
+                                                    request.form.get('email',''),'')
+                    elif request.form.get('card'):
+                        card_options=card_matches(db,f"{request.form.get('first_name','').strip()} {request.form.get('last_name','').strip()}",
+                                                  request.form.get('email',''),request.form.get('phone',''))
                 else:
                     if action not in ('created','invite'):flash('Student archived. History is preserved.' if action=='archive' else
                           'Student restored.' if action=='restore' else 'Student details saved.','info')
@@ -149,10 +203,16 @@ def install(app, *, SessionFactory, auth):
             rows=[r for r in ws.roster(db) if r['archived']==archived
                   and (not q or q in (r['name']+' '+r['username']+' '+(r['email'] or '')).lower())]
             current=auth.load_current_account(db)
+            if request.method=='GET' and request.args.get('from_card','').isdigit():
+                draft,card_options=card_draft(db,int(request.args['from_card']))
+                if draft and not card_options:
+                    flash('This Registry card already has an RF-One login. Find the person in the list below.','info');draft=None
+            elif error and request.form.get('action')=='save':
+                draft=request.form
             return render('students',students=rows,archived=archived,q=request.args.get('q',''),error=error,
                           hires=hire_rows(db,app.secret_key,current,rows),is_owner=bool(current and current.is_owner),
                           entries=open_entries(db),may_link_card=may_choose_identity(db,current),
-                          draft=request.form if error and request.form.get('action')=='save' else None,
+                          draft=draft,card_options=card_options,
                           matches=matches,pills=service.list_all_pills(db),submission=session['tw_submission']),status
 
     @app.route('/training/manage/content')
