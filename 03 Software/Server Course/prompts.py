@@ -20,6 +20,30 @@ def _read(name: str) -> str:
     return (CONTENT / name).read_text(encoding="utf-8")
 
 
+def _wine_list_for_trainer(text: str) -> str:
+    """Giovanna's list as the Trainer reads it: an index by type and body first, and on every
+    wine a line naming its type and body group. In a long list the model loses track of which
+    heading a wine sits under (tested 5 Dec 2026: medium-bodied reds offered as full-bodied)."""
+    kind = body = ""
+    index: dict[tuple[str, str], list[str]] = {}
+    out = []
+    for line in text.splitlines():
+        if line.startswith("## "):
+            kind, body = line[3:].strip(), ""
+        elif line.startswith("### "):
+            body = line[4:].strip()
+        elif line.startswith("#### "):
+            name = line[5:].strip()
+            index.setdefault((kind, body), []).append(name)
+            out.append(line)
+            out.append(f"- Type and body (Giovanna's group): {kind}, {body}")
+            continue
+        out.append(line)
+    lines = ["Index of the Mount Dora list by type and body (pick from the group that matches the guest):"]
+    lines += [f"- {k} / {b}: " + "; ".join(names) for (k, b), names in index.items()]
+    return "\n".join(lines) + "\n\n" + "\n".join(out)
+
+
 _MANUAL = "# REFERENCE: the Rome's Flavours Server AI Trainer manual (v0.2)\n\n" + _read("trainer_manual.md")
 _MD_MENU = "# REFERENCE: Mount Dora menu\n\n" + _read("mount_dora_menu.md")
 # Draft Mount Dora dish cards (from the menu's ingredients, allergens to confirm), used
@@ -28,17 +52,19 @@ _MD_CARDS = ("# REFERENCE: Mount Dora dish cards (DRAFT: built from the menu, ev
              " with the kitchen)\n\n" + _read("mount_dora_dish_cards.md")
              + "\n\n# REFERENCE: Mount Dora wine list (Giovanna's wine course; Mount Dora only)\n"
              "How to recommend from this list: match what the guest asked for to the list itself. If they ask for a"
-             " full-bodied red, pick from the reds under a Full-bodied heading (or whose Say line says full-bodied);"
+             " full-bodied red, pick only from the red wines whose \"Type and body\" line says Full-bodied (see the index);"
              " never offer a wine the list calls light- or medium-bodied as full-bodied, and the same for dry, sweet,"
              " acidity and tannin. Use the wine's Say line without changing its words about body or sweetness. This"
              " list has no prices: never call a wine cheap, affordable, good value or expensive. When the guest also"
-             " mentions a budget, still suggest one or two wines that match the style they asked for, and add that"
+             " mentions a budget, still suggest one or two wines that match the style they asked for (a lighter body does"
+             " not mean a lower price, so never steer to another style because of the budget: every wine you name must"
+             " be of the style the guest asked for), and add that"
              " the server shows them the prices on the wine list. If no wine matches"
              " exactly, say so and offer the closest one, saying how it differs. A wine with a \"To confirm\" line:"
              " every detail named there (for example sweetness, alcohol, producer, blend) is NOT confirmed. Never state"
              " it as fact, not even from the Profile line or the heading it sits under: say it isn't confirmed yet and"
              " that the server checks the bottle or asks the lead before telling the guest.\n\n"
-             + _read("mount_dora_wines.md"))
+             + _wine_list_for_trainer(_read("mount_dora_wines.md")))
 # Each course gets only the sources it names in content/modules.py: leaving
 # the 54 dish cards and Pino's courses out elsewhere keeps every turn fast.
 _SOURCES = {
