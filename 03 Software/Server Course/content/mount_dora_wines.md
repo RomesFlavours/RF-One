@@ -280,7 +280,7 @@ Giovanna's wine course for Mount Dora (December 2026): every wine on the Mount D
 
 - Producer: Cantina Sampietrana (the wine is called "Since 1952")
 - Region: Puglia
-- Grapes: Mainly Negroamaro (about 80%), with Montepulciano
+- Grapes: Mainly Negroamaro, with Montepulciano
 - Say: "A rich southern Italian red wine with notes of ripe plums, dark cherries, and warm spices. Full-bodied, smooth, and flavorful, with a pleasant, lingering finish."
 - Profile: acidity medium, tannins medium-high, alcohol medium-high, sweetness dry
 - To confirm: exact blend for our 2020 vintage (the 80/20 figure is from the 2022 sheet)
@@ -352,7 +352,7 @@ Giovanna's wine course for Mount Dora (December 2026): every wine on the Mount D
 - Region: Piedmont
 - Grapes: Brachetto
 - Say: "An aromatic Italian red wine with notes of fresh strawberries, raspberries, and roses. Light-bodied, delicate, and fruity. A great choice for guests looking for a lighter, aromatic red wine."
-- Profile: acidity medium-high, tannins low, alcohol low-medium, sweetness sweet (it is in the sweet wines)
+- Profile: acidity medium-high, tannins low, alcohol to confirm, sweetness to confirm (Giovanna listed it with the sweet wines)
 - To confirm: sweetness; alcohol
 
 #### Sangue di Giuda, Oltrepò Pavese

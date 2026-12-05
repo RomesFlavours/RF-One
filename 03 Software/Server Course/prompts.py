@@ -26,7 +26,18 @@ _MD_MENU = "# REFERENCE: Mount Dora menu\n\n" + _read("mount_dora_menu.md")
 # instead of the Winter Park cards for a Mount Dora hire.
 _MD_CARDS = ("# REFERENCE: Mount Dora dish cards (DRAFT: built from the menu, every allergen note to confirm"
              " with the kitchen)\n\n" + _read("mount_dora_dish_cards.md")
-             + "\n\n# REFERENCE: Mount Dora wine list (Giovanna's wine course; Mount Dora only)\n\n"
+             + "\n\n# REFERENCE: Mount Dora wine list (Giovanna's wine course; Mount Dora only)\n"
+             "How to recommend from this list: match what the guest asked for to the list itself. If they ask for a"
+             " full-bodied red, pick from the reds under a Full-bodied heading (or whose Say line says full-bodied);"
+             " never offer a wine the list calls light- or medium-bodied as full-bodied, and the same for dry, sweet,"
+             " acidity and tannin. Use the wine's Say line without changing its words about body or sweetness. This"
+             " list has no prices: never call a wine cheap, affordable, good value or expensive. When the guest also"
+             " mentions a budget, still suggest one or two wines that match the style they asked for, and add that"
+             " the server shows them the prices on the wine list. If no wine matches"
+             " exactly, say so and offer the closest one, saying how it differs. A wine with a \"To confirm\" line:"
+             " every detail named there (for example sweetness, alcohol, producer, blend) is NOT confirmed. Never state"
+             " it as fact, not even from the Profile line or the heading it sits under: say it isn't confirmed yet and"
+             " that the server checks the bottle or asks the lead before telling the guest.\n\n"
              + _read("mount_dora_wines.md"))
 # Each course gets only the sources it names in content/modules.py: leaving
 # the 54 dish cards and Pino's courses out elsewhere keeps every turn fast.
