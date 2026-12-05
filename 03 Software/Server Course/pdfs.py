@@ -434,7 +434,67 @@ def wine_list() -> bytes:
     story += [Spacer(1, 8), Paragraph(
         "How to suggest: red or white? For red, dry or fruity, and light, medium or full-bodied? For white, sweeter "
         "or more acidic? Then suggest two or three wines.", _S["body"])]
+    _wine_basics(story)
     return _build(story, "Our wine list", "Our wine list")
+
+
+WINE_BASICS = BASE / "content" / "wine_basics.md"
+MD_WINES = BASE / "content" / "mount_dora_wines.md"
+
+
+def _wine_basics(story) -> None:
+    """Giovanna's words to describe a wine (both restaurants), at the end of each wine list."""
+    story.append(Paragraph("Words to describe a wine", _S["h2"]))
+    _markdown(story, WINE_BASICS.read_text(encoding="utf-8"), skip_intro=True)
+
+
+def mount_dora_wines() -> list[dict]:
+    """Giovanna's Mount Dora wine list: kind (## ), body (### ), wine (#### ) and its '- Key: value' lines."""
+    out, kind, body = [], "", ""
+    for line in MD_WINES.read_text(encoding="utf-8").splitlines():
+        if line.startswith("#### "):
+            out.append({"kind": kind, "body": body, "name": line[5:].strip()})
+        elif line.startswith("### "):
+            body = line[4:].strip()
+        elif line.startswith("## "):
+            kind = line[3:].strip()
+        elif out and (m := re.match(r"- (\w[\w ]*?): (.*)", line)):
+            out[-1][m.group(1).lower()] = m.group(2).strip()
+    return out
+
+
+_BODY_LABEL = ParagraphStyle("bodylabel", fontName="Helvetica-Bold", fontSize=8, leading=11, textColor=OLIVE,
+                             spaceBefore=10, spaceAfter=2)
+
+
+@lru_cache(maxsize=1)
+def mount_dora_wine_list() -> bytes:
+    story = _header("Support document", "Mount Dora wine list",
+                    "Every wine on the Mount Dora list, by type and body, with what to tell the guest. From Giovanna's "
+                    "wine course. Simple sales descriptions: check the bottle or the technical sheet before stating an "
+                    "exact figure, and the list in the restaurant for what's open.")
+    kind = body = None
+    for w in mount_dora_wines():
+        if w["kind"] != kind:
+            kind, body = w["kind"], None
+            story.append(Paragraph(_esc(kind), _S["h2"]))
+        if w["body"] != body:
+            body = w["body"]
+            story.append(Paragraph(_esc(body.upper()), _BODY_LABEL))
+        head = _esc(w["name"]) + f' <font color="#5b655b" size="9">· {_esc(w.get("producer", ""))} · {_esc(w.get("region", ""))}</font>'
+        block = [Paragraph(head, _S["h3"]), Paragraph("<b>Grapes:</b> " + _esc(w.get("grapes", "")), _S["small"]),
+                 Paragraph(_esc(w.get("say", "")), _S["body"]),
+                 Paragraph(_esc(w.get("profile", "")[:1].upper() + w.get("profile", "")[1:]) + ".", _S["small"])]
+        if w.get("note"):
+            block.append(Paragraph(_esc(w["note"]), _S["small"]))
+        if w.get("to confirm"):
+            block.append(Paragraph("Still to confirm: " + _esc(w["to confirm"]) + ". Don't state it as certain.", _S["warn"]))
+        story.append(KeepTogether(block))
+    story += [Spacer(1, 8), Paragraph(
+        "How to suggest: red or white? For red, dry or fruity, and light, medium or full-bodied? For white, sweeter "
+        "or more acidic? Then suggest two or three wines.", _S["body"])]
+    _wine_basics(story)
+    return _build(story, "Mount Dora wine list", "Mount Dora wine list")
 
 
 MD_DISH_CARDS = BASE / "content" / "mount_dora_dish_cards.md"
@@ -468,19 +528,23 @@ def mount_dora_menu_guide() -> bytes:
             if d["allergens"]:
                 block.append(Paragraph("<b>Allergen notes, to confirm:</b> " + _esc(d["allergens"]), _S["small"]))
             story.append(KeepTogether(block))
-    story += [Spacer(1, 8), Paragraph("Desserts and wines for Mount Dora aren't on the menu yet.", _S["small"])]
+    story += [Spacer(1, 8), Paragraph("Desserts for Mount Dora aren't on the menu yet. The wines are in the Mount Dora wine list.", _S["small"])]
     return _build(story, "Mount Dora menu guide", "Mount Dora menu guide")
 
 
 def extra_guide(key: str, location: str = "") -> bytes:
     if key == "menu" and location == "Mount Dora":
         return mount_dora_menu_guide()
+    if key == "wines" and location == "Mount Dora":
+        return mount_dora_wine_list()
     return {"menu": menu_guide, "wines": wine_list, "safety": safety_card, "service-card": service_card}[key]()
 
 
 def extra_title(key: str, location: str = "") -> str:
     if key == "menu" and location == "Mount Dora":
         return "Mount Dora menu guide"
+    if key == "wines" and location == "Mount Dora":
+        return "Mount Dora wine list"
     return EXTRA_TITLES[key]
 
 

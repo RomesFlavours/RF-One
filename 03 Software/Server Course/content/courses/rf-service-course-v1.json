@@ -185,7 +185,8 @@
     "answers"
    ],
    "extra": [
-    "service-card"
+    "service-card",
+    "wines"
    ],
    "practical": [
     {
@@ -221,6 +222,37 @@
      "text": "Take the same approach with wine. Explain the characteristics that help the guest decide. A few clear words about the wine’s flavor and how it goes with their dish are enough."
     },
     {
+     "title": "Words to describe a wine",
+     "text": "Guests choose a wine by how it feels and tastes. Five words cover most of it: body, acidity, tannin, sweetness and fruit. Use them in plain language, never technically."
+    },
+    {
+     "title": "Body",
+     "text": "How heavy or light the wine feels in the mouth. Alcohol adds to the weight and the warmth.",
+     "after": "Think of skim milk, whole milk and cream."
+    },
+    {
+     "title": "Acidity and tannin",
+     "text": "Acidity is the lively, refreshing quality that makes your mouth water, like lemon. Tannin is the drying, grippy feeling, like strong black tea, and it's mostly in red wines."
+    },
+    {
+     "title": "Sweetness is not fruit",
+     "text": "Sweetness comes from the sugar left in the wine: dry, off-dry or sweet. Fruitiness is the fruit you smell and taste. A wine with cherry notes can be completely dry.",
+     "note": "Sparkling wine: Extra Dry is generally sweeter than Brut."
+    },
+    {
+     "title": "Grape or place",
+     "text": "A wine is named after its grape (Pinot Grigio, Sangiovese) or after the place it comes from, where local rules set the grapes. Chianti is mainly Sangiovese, Barolo is Nebbiolo, Amarone is mainly Corvina."
+    },
+    {
+     "title": "Vintage and Riserva",
+     "text": "The vintage is the year the grapes were harvested, not the year of bottling, and each year's weather changes the wine. Riserva means a longer minimum aging before release, set by the rules of each place. Longer aging doesn't automatically mean better."
+    },
+    {
+     "title": "Your restaurant's wine list",
+     "text": "Winter Park and Mount Dora have different wines. Your wine list, in the guides of this unit, gives every wine with what to tell the guest and its body, acidity, tannin and sweetness.",
+     "note": "Something on the list says \"to confirm\"? Don't state it as certain: check the bottle or ask the lead."
+    },
+    {
      "title": "House rule: allergies",
      "text": "Check with the kitchen lead every time, even for a dish you know well. If you aren’t sure, the answer is no and the guest chooses another dish. We never change a recipe to remove an allergen: taking an ingredient off doesn’t remove its traces.",
      "house": true
@@ -235,6 +267,15 @@
       "Suggest the one you like best"
      ],
      "why": "The sauce they enjoy gives you a reason to describe one dish."
+    },
+    {
+     "q": "A guest wants a dry red and you describe one with ripe cherry notes. They ask: so it's sweet?",
+     "options": [
+      "No: fruity isn't sweet, it's a dry wine",
+      "Yes, cherry notes mean it's sweet",
+      "Suggest a white instead"
+     ],
+     "why": "Fruit is what you smell and taste; sweetness is the sugar left in the wine. A wine can be fruity and dry."
     }
    ],
    "modules": [
@@ -328,9 +369,59 @@
      "why": "House rule: check with the kitchen lead every time; if it isn't sure, the answer is no and they choose another dish.",
      "id": "S2.q7",
      "always": true
+    },
+    {
+     "q": "What does tannin feel like?",
+     "options": [
+      "A drying, grippy feeling, like strong black tea",
+      "A sweet taste on the tongue",
+      "The bubbles in a sparkling wine"
+     ],
+     "why": "Tannin dries the mouth, like strong black tea. It's mostly in red wines.",
+     "id": "S2.q8"
+    },
+    {
+     "q": "A wine has cherry notes. Is it sweet?",
+     "options": [
+      "Not necessarily: fruity isn't sweet",
+      "Yes: fruit means sugar",
+      "Only if it's a red"
+     ],
+     "why": "Sweetness is the sugar left in the wine. Fruit aromas don't mean sugar.",
+     "id": "S2.q9"
+    },
+    {
+     "q": "What does the year on the label, the vintage, tell you?",
+     "options": [
+      "The year the grapes were harvested",
+      "The year the wine was bottled",
+      "How many years it aged"
+     ],
+     "why": "The vintage is the harvest year, and each year's weather changes the wine.",
+     "id": "S2.q10"
+    },
+    {
+     "q": "Which sparkling wine is generally sweeter?",
+     "options": [
+      "Extra Dry",
+      "Brut",
+      "They're the same"
+     ],
+     "why": "Extra Dry is generally sweeter than Brut.",
+     "id": "S2.q11"
+    },
+    {
+     "q": "How do you describe body to a guest?",
+     "options": [
+      "How heavy or light the wine feels, like skim milk to cream",
+      "How old the wine is",
+      "How much the bottle costs"
+     ],
+     "why": "Body is weight in the mouth: skim milk, whole milk, cream.",
+     "id": "S2.q12"
     }
    ],
-   "draw": 5
+   "draw": 6
   },
   {
    "id": "S3",

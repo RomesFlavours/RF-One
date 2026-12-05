@@ -38,6 +38,17 @@ Introduce yourself by offering help. “I’m John. What kind of dish are you in
 
 Take the same approach with wine. Explain the characteristics that help the guest decide. A few clear words about the wine’s flavor and how it goes with their dish are enough.
 
+#### Words to describe a wine (Giovanna's wine course, December 2026)
+
+- Body: how heavy or light the wine feels in the mouth, like skim milk, whole milk and cream. Alcohol adds weight and warmth.
+- Acidity: the lively, refreshing quality that makes the mouth water, like lemon.
+- Tannin: the drying, grippy feeling, like strong black tea; mostly in red wines.
+- Sweetness: dry, off-dry or sweet, from the sugar left in the wine. Fruitiness is the fruit you smell and taste: a fruity wine can be dry. Extra Dry sparkling wine is generally sweeter than Brut.
+- Structure is how all of these feel together; balance is when they match.
+- A wine is named after its grape (Pinot Grigio, Sangiovese) or its place, where local rules set the grapes: Chianti is mainly Sangiovese, Barolo is Nebbiolo, Amarone is mainly Corvina, Corvinone and Rondinella.
+- Vintage is the harvest year, not the bottling year; the weather changes each vintage. Riserva means a longer minimum aging before release, set by each place's rules (Chianti Classico Riserva at least 24 months, Barolo Riserva at least 5 years); longer aging doesn't automatically mean better.
+- Each restaurant has its own wine list (Winter Park and Mount Dora have different wines). Suggest only wines from the trainee's restaurant list, with what it says to tell the guest. A detail marked "to confirm" is never stated as certain.
+
 #### House rule that still applies (company answers, 5 November 2026)
 
 - Allergy or dietary limit: check with the kitchen lead every time, even for a dish you know well. If you aren't sure, the answer is no and the guest chooses another dish. A recipe is never changed to remove an allergen: taking an ingredient off doesn’t remove its traces.

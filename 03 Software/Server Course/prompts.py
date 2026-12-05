@@ -25,7 +25,9 @@ _MD_MENU = "# REFERENCE: Mount Dora menu\n\n" + _read("mount_dora_menu.md")
 # Draft Mount Dora dish cards (from the menu's ingredients, allergens to confirm), used
 # instead of the Winter Park cards for a Mount Dora hire.
 _MD_CARDS = ("# REFERENCE: Mount Dora dish cards (DRAFT: built from the menu, every allergen note to confirm"
-             " with the kitchen)\n\n" + _read("mount_dora_dish_cards.md"))
+             " with the kitchen)\n\n" + _read("mount_dora_dish_cards.md")
+             + "\n\n# REFERENCE: Mount Dora wine list (Giovanna's wine course; Mount Dora only)\n\n"
+             + _read("mount_dora_wines.md"))
 # Each course gets only the sources it names in content/modules.py: leaving
 # the 54 dish cards and Pino's courses out elsewhere keeps every turn fast.
 _SOURCES = {

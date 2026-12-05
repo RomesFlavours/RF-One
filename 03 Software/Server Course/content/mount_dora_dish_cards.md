@@ -1,6 +1,6 @@
 # Mount Dora dish cards (draft)
 
-44 dishes from the Mount Dora menu received 27 October 2026. DRAFT: built only from the ingredients the menu lists, with notes where Winter Park has a related card. No prices yet; desserts and wines aren't on the menu yet. Every allergen note and dietary line is to confirm with the kitchen: never present them as confirmed. A star (*) marks a Rome's Flavours signature dish. To be replaced by the kitchen's approved recipes.
+44 dishes from the Mount Dora menu received 27 October 2026. DRAFT: built only from the ingredients the menu lists, with notes where Winter Park has a related card. No prices yet; desserts aren't on the menu yet. The wines are in the Mount Dora wine list (mount_dora_wines.md). Every allergen note and dietary line is to confirm with the kitchen: never present them as confirmed. A star (*) marks a Rome's Flavours signature dish. To be replaced by the kitchen's approved recipes.
 
 
 ## Antipasti
@@ -15,7 +15,7 @@
 
 **Phrases:** "Our focaccia comes out warm, with extra-virgin olive oil and sea salt: perfect to share while you look at the menu."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Wheat: focaccia
 
@@ -34,7 +34,7 @@
 
 **Phrases:** "Parma prosciutto with ripe melon and a touch of aged balsamic: sweet, salty and light."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** none listed on the menu, still confirm
 
@@ -53,7 +53,7 @@
 
 **Phrases:** "Our meatballs are made in-house with beef and pork, in tomato sauce with Parmigiano and grilled bread."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: Parmigiano; Wheat: bread
 
@@ -72,7 +72,7 @@
 
 **Phrases:** "Arancini are crisp risotto croquettes with mozzarella inside, served with a basil tomato sauce."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: mozzarella; Wheat and possibly eggs: croquette coating
 
@@ -91,7 +91,7 @@
 
 **Phrases:** "Our calamari are grilled, not fried, with lemon, garlic, parsley and a little chili."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Molluscs: calamari
 
@@ -110,7 +110,7 @@
 
 **Phrases:** "The Antipasto Italiano is a selection of Italian cured meats and cheeses with olives, roasted vegetables and focaccia: made for sharing."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: cheeses; Wheat: focaccia
 
@@ -129,7 +129,7 @@
 
 **Phrases:** "The Bruschetta Trio gives you three: tomato and basil, whipped ricotta with roasted peppers, and goat cheese with caramelized onion."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: ricotta; Milk: goat cheese; Wheat: bread
 
@@ -150,7 +150,7 @@
 
 **Phrases:** "Our Crema di Pomodoro is a creamy tomato and basil soup, served with bread."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: cream; Wheat: bread
 
@@ -169,7 +169,7 @@
 
 **Phrases:** "Today's soup is ... (ask the kitchen at the start of the shift)."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** none listed on the menu, still confirm
 
@@ -188,7 +188,7 @@
 
 **Phrases:** "The Insalata Verde is mixed greens with cucumber and fennel in a lemon vinaigrette: light and fresh."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** none listed on the menu, still confirm
 
@@ -207,7 +207,7 @@
 
 **Phrases:** "Our Vegetable Garden Salad has mixed greens, tomatoes, olives, roasted peppers, artichokes and red onion, with a red wine vinaigrette."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** none listed on the menu, still confirm
 
@@ -226,7 +226,7 @@
 
 **Phrases:** "The Burrata Salad has creamy burrata with arugula, tomatoes, basil and olive oil."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: burrata
 
@@ -249,7 +249,7 @@ All pasta is made fresh in-house daily: fresh pasta usually contains eggs and wh
 
 **Phrases:** "Our Carbonara is a signature: fresh tagliolini with guanciale, egg yolk, Pecorino Romano and black pepper."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: Pecorino; Eggs: egg yolk; Wheat and eggs: fresh pasta
 
@@ -268,7 +268,7 @@ All pasta is made fresh in-house daily: fresh pasta usually contains eggs and wh
 
 **Phrases:** "Our Bolognese is a signature: fresh fettuccine with a slow-cooked beef and pork ragu."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Wheat and eggs: fresh pasta
 
@@ -287,7 +287,7 @@ All pasta is made fresh in-house daily: fresh pasta usually contains eggs and wh
 
 **Phrases:** "Cacio e Pepe is a Roman classic: fresh tagliolini with Pecorino Romano and black pepper, nothing else."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: Pecorino; Wheat and eggs: fresh pasta
 
@@ -306,7 +306,7 @@ All pasta is made fresh in-house daily: fresh pasta usually contains eggs and wh
 
 **Phrases:** "Our Shrimp and Pistachio fettuccine is a signature, with garlic, parsley and a touch of white wine."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Tree nuts: pistachio; Crustaceans: shrimp; Wheat and eggs: fresh pasta
 
@@ -325,7 +325,7 @@ All pasta is made fresh in-house daily: fresh pasta usually contains eggs and wh
 
 **Phrases:** "Our gnocchi are house-made, Sorrento-style, with tomato sauce, melted mozzarella and basil."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: mozzarella; Wheat: gnocchi usually contain flour
 
@@ -344,7 +344,7 @@ All pasta is made fresh in-house daily: fresh pasta usually contains eggs and wh
 
 **Phrases:** "House-made gnocchi with basil pesto and Parmigiano."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: Parmigiano; Tree nuts: pesto usually has pine nuts; Wheat: gnocchi usually contain flour
 
@@ -363,7 +363,7 @@ All pasta is made fresh in-house daily: fresh pasta usually contains eggs and wh
 
 **Phrases:** "Fresh tagliolini with Italian plum tomato sauce, garlic, basil and olive oil."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Wheat and eggs: fresh pasta
 
@@ -382,7 +382,7 @@ All pasta is made fresh in-house daily: fresh pasta usually contains eggs and wh
 
 **Phrases:** "Linguine with clams, garlic, white wine, parsley and a little chili."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Molluscs: clams; Wheat: linguine; Wheat and eggs: fresh pasta
 
@@ -401,7 +401,7 @@ All pasta is made fresh in-house daily: fresh pasta usually contains eggs and wh
 
 **Phrases:** "Fresh fettuccine in a Parmigiano cream sauce."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: Parmigiano; Milk: cream; Wheat and eggs: fresh pasta
 
@@ -424,7 +424,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "The Via Napoli is our Margherita: tomato, mozzarella and basil."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: mozzarella; Wheat: pizza dough
 
@@ -443,7 +443,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "Mercati Traianei has Amatriciana sauce, mozzarella, red onion, guanciale and Grana Padano."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: mozzarella; Milk: Grana Padano; Wheat: pizza dough
 
@@ -462,7 +462,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "The Testaccio is a spicy one: tomato, mozzarella, Calabrian chili and spicy oil."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: mozzarella; Wheat: pizza dough
 
@@ -481,7 +481,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "Piazza di Spagna has tomato, mozzarella, red peppers and black olives."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: mozzarella; Wheat: pizza dough
 
@@ -500,7 +500,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "Trinità dei Monti is a vegetable pizza: zucchini, eggplant and red peppers with tomato, mozzarella and basil."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: mozzarella; Wheat: pizza dough
 
@@ -519,7 +519,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "Our signature pizza, the Rome's Flavours: tomato, mozzarella, Italian sausage, broccoli and Grana Padano."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: mozzarella; Milk: Grana Padano; Wheat: pizza dough
 
@@ -538,7 +538,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "The Sicilia has tomato, mozzarella, eggplant and ricotta salata."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: mozzarella; Milk: ricotta; Wheat: pizza dough
 
@@ -557,7 +557,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "Villa Borghese has tomato, mozzarella, sausage, mushrooms and white truffle oil."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: mozzarella; Wheat: pizza dough
 
@@ -576,7 +576,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "The Colosseo has tomato, mozzarella, spicy salami, gorgonzola and red peppers."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: mozzarella; Milk: gorgonzola; Wheat: pizza dough
 
@@ -595,7 +595,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "Prosciutto e Rucola has tomato and mozzarella, topped with Parma prosciutto, arugula and shaved Parmigiano."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: mozzarella; Milk: Parmigiano; Wheat: pizza dough
 
@@ -614,7 +614,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "The White Dolomiti is a white pizza with mozzarella, porcini mushrooms, speck and white truffle oil."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: mozzarella; Wheat: pizza dough
 
@@ -635,7 +635,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "Our Branzino al Forno is a signature: a whole roasted branzino with lemon, garlic and fresh herbs."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Fish: branzino
 
@@ -654,7 +654,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "Roasted salmon with seasonal vegetables and a lemon herb sauce."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Fish: salmon
 
@@ -673,7 +673,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "Chicken breast alla Puttanesca, with taggiasche olives, capers and cherry tomatoes."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** none listed on the menu, still confirm
 
@@ -692,7 +692,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "The Tagliata is sliced grilled steak on arugula with cherry tomatoes, Parmigiano and balsamic."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: Parmigiano
 
@@ -711,7 +711,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "The Brasato is short rib braised in red wine, served on creamy polenta."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: cream
 
@@ -730,7 +730,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "Herb-seared lamb chops with roasted potatoes."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** none listed on the menu, still confirm
 
@@ -749,7 +749,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "Melanzane alla Parmigiana: baked eggplant layered with tomato sauce, mozzarella and basil."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: mozzarella
 
@@ -770,7 +770,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "Roasted potatoes with rosemary."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** none listed on the menu, still confirm
 
@@ -789,7 +789,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "Broccolini with garlic and olive oil."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** none listed on the menu, still confirm
 
@@ -808,7 +808,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "Sautéed spinach."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** none listed on the menu, still confirm
 
@@ -827,7 +827,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "Today's roasted vegetables are ... (ask the kitchen)."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** none listed on the menu, still confirm
 
@@ -846,7 +846,7 @@ Naturally leavened dough with imported Italian flour: wheat.
 
 **Phrases:** "Creamy polenta with Parmigiano."
 
-**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.
+**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.
 
 **Allergen notes (to confirm with the kitchen):** Milk: Parmigiano
 
