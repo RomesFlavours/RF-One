@@ -78,7 +78,7 @@
   var people = new Map(data.people.map(function(p){return [p.key,p];}));
   var editor = form('person-dialog'), roleRows = document.getElementById('person-role-rows');
   function selectedCompanies(){return Array.from(editor.querySelectorAll('[name=company_ids]:checked')).map(function(c){return c.value;});}
-  function syncPersonRoles(){editor.elements.person_roles.value=JSON.stringify(Array.from(roleRows.querySelectorAll('.person-role-row')).map(function(row){return {company_id:row.dataset.companyId,role_id:row.querySelector('[data-role]').value};}));}
+  function syncPersonRoles(){editor.elements.person_roles.value=JSON.stringify(Array.from(roleRows.querySelectorAll('.person-role-row')).map(function(row){return {company_id:row.dataset.companyId,role_id:row.querySelector('[data-role]').value,effective_from:row.querySelector('[data-effective]').value};}));}
   function systemAuthorizations(person){
     var link=document.getElementById('person-system-authorizations'),help=document.getElementById('person-authorizations-help');
     link.hidden=!person;document.getElementById('person-reset-password').hidden=!person;field(document.getElementById('person-password-form'),'person',person?person.key:'');
@@ -115,6 +115,14 @@
     var keptRole=String(value.role_id||''),keptArea=value.area_id||null;
     function showArea(){area.textContent=roleAreaLabel(value.company_id,role.value,role.value&&role.value===keptRole?keptArea:null);}
     showArea();role.addEventListener('change',showArea);
+    // REGISTRY_EFFECTIVE_DATE_001: the day the role took effect, separate from the day it was entered.
+    var effWrap=document.createElement('label');effWrap.textContent='Effective from';
+    var eff=document.createElement('input');eff.type='date';eff.setAttribute('data-effective','');
+    var today=new Date();eff.max=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
+    eff.value=value.effective_from||'';effWrap.append(eff);
+    if(value.entered_on&&value.entered_on!==value.effective_from){var entered=document.createElement('small');entered.className='person-role-entered';entered.textContent='Entered on '+value.entered_on;effWrap.append(entered);}
+    else if(!value.effective_from){var hint=document.createElement('small');hint.className='person-role-entered';hint.textContent='Leave empty for today';effWrap.append(hint);}
+    row.append(effWrap);
     var remove=document.createElement('button');remove.type='button';remove.className='link-button';remove.textContent='Remove';remove.addEventListener('click',function(){row.remove();});row.append(remove);var group=Array.from(roleRows.children).find(function(g){return g.dataset.companyId===String(value.company_id);});if(group)group.querySelector('.company-role-rows').append(row);
   }
   function editPerson(p,b){

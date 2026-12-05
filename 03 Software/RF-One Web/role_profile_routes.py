@@ -138,11 +138,13 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                     elif action=='person_create':
                         record=profiles.create_profile_person(db,name=request.form.get('name'),company_ids=request.form.getlist('company_ids'),assignments=json.loads(request.form.get('person_roles','[]')),actor=account.id,**{key:request.form[key] for key in ('email','phone') if key in request.form})
                         person=f'employee:{record.id}';anchor='people-table'
+                        for notice in getattr(record,'registry_notices',None) or []:flash(notice,'info')
                     elif action=='person_dismiss':
                         profiles.dismiss_profile_person(db,person,dismissal_date=request.form.get('dismissal_date'),actor=account.id)
                         anchor='dismissed-people'
                     elif action=='person_save':
-                        profiles.save_person_profile(db,person,name=request.form.get('name'),company_ids=request.form.getlist('company_ids'),assignments=json.loads(request.form.get('person_roles','[]')),actor=account.id,**{key:request.form[key] for key in ('email','phone') if key in request.form})
+                        notices=profiles.save_person_profile(db,person,name=request.form.get('name'),company_ids=request.form.getlist('company_ids'),assignments=json.loads(request.form.get('person_roles','[]')),actor=account.id,**{key:request.form[key] for key in ('email','phone') if key in request.form})
+                        for notice in notices or []:flash(notice,'info')
                         anchor='people-table'
                     elif action=='area_save':
                         profiles.save_area(db,name=request.form.get('area_name',request.form.get('name')),area_id=identity or None,actor=account.id)
@@ -160,7 +162,7 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                         profiles.save_permissions(db,identity,values,domains,account.id)
                     elif action=='membership':
                         record=profiles.membership(db,person,int(request.form.get('company_id','')),account.id);anchor=f'membership-{record.id}'
-                    elif action=='assignment':profiles.assign_role(db,membership_id=int(request.form.get('membership_id','')),role_id=int(request.form.get('role_id','')),area_id=int(request.form['area_id']) if request.form.get('area_id') else None,actor=account.id)
+                    elif action=='assignment':profiles.assign_role(db,membership_id=int(request.form.get('membership_id','')),role_id=int(request.form.get('role_id','')),area_id=int(request.form['area_id']) if request.form.get('area_id') else None,actor=account.id,effective_from=request.form.get('effective_from') or None)
                     elif action in ('withdraw_membership','withdraw_assignment'):profiles.withdraw(db,action.removeprefix('withdraw_'),identity,account.id)
                     else:raise ValueError('Unknown action.')
                     db.commit()
@@ -171,6 +173,15 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                     return render_page(db,tab,person,dialog=request.form.to_dict(flat=False),error=error,company=company),422
                 return redirect(url_for('role_profiles_home',tab=tab,person=person or None,company=(company or None) if tab=='roles' else None,_anchor=anchor))
             return render_page(db,tab,person,company=company)
+
+    def role_row(db,company_id,assignment):
+        # REGISTRY_EFFECTIVE_DATE_001: the role's effective start (first row of an
+        # unbroken run of the same role) and the day it was entered.
+        first=profiles.role_chain(db,assignment)[0]
+        entered=first.recorded_at or first.valid_from
+        return {'company_id':company_id,'role_id':assignment.role_id,'area_id':assignment.area_id,
+                'effective_from':profiles.local_day(first.valid_from).isoformat(),
+                'entered_on':profiles.local_day(entered).isoformat()}
 
     def render_page(db,tab,person,dialog=None,error=None,company=''):
         roles=list(db.scalars(select(m.RestaurantRole).order_by(m.RestaurantRole.name,m.RestaurantRole.id)))
@@ -252,7 +263,7 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
             linked_account=account_by_id[account_ids[0]] if len(account_ids)==1 else None
             account_label=f'{linked_account.username} · {linked_account.status}' if linked_account else 'No unique RF1 account linked'
             people_rows.append({'key':key,'account_label':account_label,'email':target.email if kind=='employee' else target.contact_email,'phone':target.phone if kind=='employee' else target.contact_phone,'access_url':access_url,'name':target.display_name or 'Name to complete','companies':sorted({v.company_id for v in current}),
-                'assignments':[{'company_id':company_map[a.membership_id],'role_id':a.role_id,'area_id':a.area_id} for a in current_roles]})
+                'assignments':[role_row(db,company_map[a.membership_id],a) for a in current_roles]})
         if load_people:
             add_registry_status(db, people_rows)
         dismissed_rows=[]

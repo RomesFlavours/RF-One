@@ -38,8 +38,11 @@ class CompanyMembership(m.Base):
     employee_id=Column(ForeignKey('employees.id'),index=True)
     account_id=Column(ForeignKey('rfone_accounts.id'),index=True)
     company_id=Column(ForeignKey('rfone_company_contexts.id'),nullable=False,index=True)
+    # REGISTRY_EFFECTIVE_DATE_001: valid_from is the EFFECTIVE start (can be set in
+    # the past and corrected); recorded_at is when it was entered, never changed.
     valid_from=Column(DateTime(timezone=True),nullable=False,default=lambda:datetime.now(timezone.utc))
     valid_to=Column(DateTime(timezone=True))
+    recorded_at=Column(DateTime(timezone=True),nullable=False,default=lambda:datetime.now(timezone.utc),server_default=func.now())
 
 
 class RoleProfileAssignment(m.Base):
@@ -49,8 +52,10 @@ class RoleProfileAssignment(m.Base):
     membership_id=Column(ForeignKey('rfone_person_company_memberships.id'),nullable=False,index=True)
     role_id=Column(ForeignKey('restaurant_roles.id'),nullable=False,index=True)
     area_id=Column(ForeignKey('operational_areas.id'),nullable=False)
+    # REGISTRY_EFFECTIVE_DATE_001: effective start vs entered on (see CompanyMembership).
     valid_from=Column(DateTime(timezone=True),nullable=False,default=lambda:datetime.now(timezone.utc))
     valid_to=Column(DateTime(timezone=True))
+    recorded_at=Column(DateTime(timezone=True),nullable=False,default=lambda:datetime.now(timezone.utc),server_default=func.now())
 
 
 class RolePermission(m.Base):
@@ -397,8 +402,135 @@ def membership_target_condition(db,employee_id=None,account_id=None):
     return (CompanyMembership.employee_id==employee_id) | CompanyMembership.account_id.in_(related)
 
 
-def assign_role(db,*,membership_id,role_id,area_id=None,actor=None):
-    """`area_id` omitted: the area of the role in the membership's company (REGISTRY_ROLE_AREA_001)."""
+# -- REGISTRY_EFFECTIVE_DATE_001 ------------------------------------------------
+# A role (and the company membership under it) has an EFFECTIVE start that a manager
+# sets and can correct, separate from the day it was entered (`recorded_at`). The
+# date a person picks is a local civil day at the restaurants (America/New_York),
+# stored as that day's 00:00 local in UTC. Every correction is a ProfileEvent with
+# the old and new day. Finalized Tips periods keep the results they were finalized
+# with; a date reaching into one only produces a notice.
+REGISTRY_TZ='America/New_York'
+
+
+def _zone():
+    from zoneinfo import ZoneInfo
+    return ZoneInfo(REGISTRY_TZ)
+
+
+def local_day(instant):
+    """The local civil day of a stored instant, or None."""
+    if instant is None:return None
+    if instant.tzinfo is None:instant=instant.replace(tzinfo=timezone.utc)
+    return instant.astimezone(_zone()).date()
+
+
+def effective_start(value):
+    """A `YYYY-MM-DD` effective-from value as a UTC instant; None when empty (= now)."""
+    from datetime import date
+    if value in (None,''):return None
+    if isinstance(value,datetime):return value
+    try:day=value if isinstance(value,date) else date.fromisoformat(str(value).strip())
+    except ValueError:raise ValueError('Enter a valid effective date.')
+    if day>datetime.now(_zone()).date():raise ValueError('The effective date cannot be in the future.')
+    return datetime.combine(day,datetime.min.time(),tzinfo=_zone()).astimezone(timezone.utc)
+
+
+def _same_person_memberships(db,member):
+    if member.employee_id is not None:
+        condition=membership_target_condition(db,member.employee_id,None)
+    else:
+        condition=CompanyMembership.account_id==member.account_id
+    return select(CompanyMembership).where(condition,CompanyMembership.company_id==member.company_id)
+
+
+def role_chain(db,row):
+    """The same role held without a break in the same membership: when only the area
+    moved (REGISTRY_ROLE_AREA_001), the old row ends at the instant the new one starts.
+    Returns [first, ..., row]; the first row carries the role's effective start."""
+    chain=[row]
+    while True:
+        previous=db.scalar(select(RoleProfileAssignment).where(RoleProfileAssignment.membership_id==chain[0].membership_id,
+            RoleProfileAssignment.role_id==chain[0].role_id,RoleProfileAssignment.valid_to==chain[0].valid_from,
+            RoleProfileAssignment.id!=chain[0].id))
+        if previous is None or previous in chain:return chain
+        chain.insert(0,previous)
+
+
+def _check_no_overlap(db,member,role_id,when,exclude_id=None):
+    """An effective date cannot reach back into an earlier, already ended period of
+    the same role for the same person in the same company."""
+    ids=[v.id for v in db.scalars(_same_person_memberships(db,member))]
+    query=select(RoleProfileAssignment).where(RoleProfileAssignment.membership_id.in_(ids),
+        RoleProfileAssignment.role_id==role_id,RoleProfileAssignment.valid_to.is_not(None),RoleProfileAssignment.valid_to>when)
+    excluded=set(exclude_id) if isinstance(exclude_id,(set,list,tuple)) else {exclude_id}
+    for ended in db.scalars(query):
+        if ended.id in excluded:continue
+        role=db.get(m.RestaurantRole,role_id)
+        raise ValueError(f'{role.name if role else "This role"} already has an earlier period that ended on {local_day(ended.valid_to).isoformat()}. Choose a date on or after that day.')
+
+
+def _backdate_membership(db,member,when,actor=None):
+    """A role cannot start before the person is in the company: move the membership back."""
+    if member.valid_from is None or _aware(member.valid_from)<=when:return
+    for ended in db.scalars(_same_person_memberships(db,member).where(CompanyMembership.valid_to.is_not(None),CompanyMembership.valid_to>when)):
+        if ended.id==member.id:continue
+        company=db.get(CompanyContext,member.company_id)
+        raise ValueError(f'This person already had an earlier period in {company.name} that ended on {local_day(ended.valid_to).isoformat()}. Choose a date on or after that day.')
+    before=local_day(member.valid_from);member.valid_from=when
+    event(db,'MEMBERSHIP_EFFECTIVE_CHANGE',actor,membership_id=member.id,company_id=member.company_id,before=before.isoformat(),after=local_day(when).isoformat())
+
+
+def _aware(instant):
+    return instant if instant is None or instant.tzinfo is not None else instant.replace(tzinfo=timezone.utc)
+
+
+def set_role_effective(db,assignment_id,effective_from,actor=None):
+    """Correct when a role took effect. Logged with old and new day; the entered-on date never moves."""
+    when=effective_start(effective_from)
+    if when is None:raise ValueError('Enter the effective date.')
+    row=db.scalar(select(RoleProfileAssignment).where(RoleProfileAssignment.id==assignment_id).with_for_update())
+    if row is None:raise ValueError('Assignment not found.')
+    chain=role_chain(db,row);row=chain[0]
+    if local_day(row.valid_from)==local_day(when):return row
+    if row.valid_to is not None and _aware(row.valid_to)<=when:raise ValueError(f'The effective date must be before {local_day(row.valid_to).isoformat()}, when this role ended or changed area.')
+    member=db.get(CompanyMembership,row.membership_id)
+    _check_no_overlap(db,member,row.role_id,when,exclude_id={v.id for v in chain})
+    _backdate_membership(db,member,when,actor)
+    before=local_day(row.valid_from);row.valid_from=when
+    event(db,'ROLE_EFFECTIVE_CHANGE',actor,id=row.id,membership_id=row.membership_id,role_id=row.role_id,
+          before=before.isoformat(),after=local_day(when).isoformat(),entered_on=local_day(row.recorded_at).isoformat() if row.recorded_at else None)
+    db.flush()
+    return row
+
+
+def closed_tip_periods(db,company_id,when):
+    """Finalized Tips periods of the company's restaurants that end after `when`.
+    Their results stay as finalized; this is only for the notice to the manager."""
+    company=db.get(CompanyContext,company_id)
+    if company is None or company.legal_entity_id is None:return []
+    from sqlalchemy import inspect as _inspect
+    if not _inspect(db.get_bind()).has_table('tip_distribution_calculation_runs'):return []
+    restaurants=[r.id for r in db.scalars(select(m.Restaurant).where(m.Restaurant.legal_entity_id==company.legal_entity_id))]
+    if not restaurants:return []
+    run=m.TipDistributionCalculationRun
+    return list(db.scalars(select(run).where(run.restaurant_id.in_(restaurants),run.state==m.TIPS_RUN_STATE_FINAL,run.period_end>when).order_by(run.period_start)))
+
+
+def closed_period_notice(db,company_id,when):
+    runs=closed_tip_periods(db,company_id,when)
+    if not runs:return None
+    company=db.get(CompanyContext,company_id)
+    def label(r):
+        first=r.first_business_date or local_day(r.period_start);last=r.last_business_date or local_day(r.period_end)
+        return f'{first.strftime("%b %d").replace(" 0"," ")} to {last.strftime("%b %d").replace(" 0"," ")}'
+    periods=', '.join(label(r) for r in runs)
+    return f'{company.name}: the date reaches into closed Tips periods ({periods}). Those stay as they were finalized; the new date counts from the next open period.'
+
+
+def assign_role(db,*,membership_id,role_id,area_id=None,actor=None,effective_from=None):
+    """`area_id` omitted: the area of the role in the membership's company (REGISTRY_ROLE_AREA_001).
+    `effective_from` (REGISTRY_EFFECTIVE_DATE_001): the day the role took effect; omitted = now."""
+    when=effective_start(effective_from)
     role = _lock_roles(db, {role_id}).get(role_id)
     member=db.scalar(select(CompanyMembership).where(CompanyMembership.id==membership_id).with_for_update())
     if member is None or member.valid_to is not None or not active(db.get(CompanyContext,member.company_id)):raise ValueError('Choose a current company membership.')
@@ -413,9 +545,16 @@ def assign_role(db,*,membership_id,role_id,area_id=None,actor=None):
     if not active(role) or not active(area) or pair is None:raise ValueError('Choose an active role and one of its configured areas.')
     row=db.scalar(select(RoleProfileAssignment).where(RoleProfileAssignment.membership_id==member.id,
         RoleProfileAssignment.role_id==role_id,RoleProfileAssignment.area_id==area_id,RoleProfileAssignment.valid_to.is_(None)))
-    if row:return row
+    if row:
+        if when is not None:set_role_effective(db,row.id,when,actor)
+        return row
+    if when is not None:
+        _check_no_overlap(db,member,role_id,when)
+        _backdate_membership(db,member,when,actor)
     row=RoleProfileAssignment(membership_id=member.id,role_id=role_id,area_id=area_id)
-    db.add(row);db.flush();event(db,'ROLE_ASSIGN',actor,id=row.id,membership_id=member.id,role_id=role_id,area_id=area_id)
+    if when is not None:row.valid_from=when
+    db.add(row);db.flush();event(db,'ROLE_ASSIGN',actor,id=row.id,membership_id=member.id,role_id=role_id,area_id=area_id,
+        effective_from=local_day(row.valid_from).isoformat() if when is not None else None)
     return row
 
 
@@ -540,12 +679,16 @@ def save_person_profile(db,target,*,name,company_ids,assignments,actor=None,emai
     # role in that company. On save every kept assignment takes the role's
     # current area in its own company (old row closed, new row opened); when the
     # role has no usable area there, the assignment keeps the area it has.
-    desired=set()
+    desired=set();effective={}
     for row in assignments:
         if not isinstance(row,dict):raise ValueError('Invalid role assignment.')
         key=(int(row['company_id']),int(row['role_id']))
         if key[0] not in company_ids:raise ValueError('Each role must belong to a selected company.')
         desired.add(key)
+        # REGISTRY_EFFECTIVE_DATE_001: optional "Effective from" day per role row.
+        when=effective_start(row.get('effective_from'))
+        if when is not None:effective[key]=when
+    notices=[]
     roles = _lock_roles(db, {role_id for _, role_id in desired})
     condition=membership_target_condition(db,employee,account)
     current=list(db.scalars(select(CompanyMembership).where(condition,CompanyMembership.valid_to.is_(None))
@@ -562,14 +705,21 @@ def save_person_profile(db,target,*,name,company_ids,assignments,actor=None,emai
         existing_keys={(company_id,v.role_id) for v in existing}
         for row in existing:
             if (company_id,row.role_id) not in desired:withdraw(db,'assignment',row.id,actor);continue
+            when=effective.get((company_id,row.role_id))
+            if when is not None and local_day(role_chain(db,row)[0].valid_from)!=local_day(when):
+                set_role_effective(db,row.id,when,actor);notices.append((company_id,when))
             if not active(roles.get(row.role_id)):
                 continue
             area_id=company_role_area(db,company_id,row.role_id)
             if area_id is not None and area_id!=row.area_id and active(db.get(m.OperationalArea,area_id)):
                 withdraw(db,'assignment',row.id,actor)
-                assign_role(db,membership_id=member.id,role_id=row.role_id,area_id=area_id,actor=actor)
+                # Same role, new area: the new row starts at the exact instant the old one
+                # ended, so the role keeps one effective start (role_chain).
+                assign_role(db,membership_id=member.id,role_id=row.role_id,area_id=area_id,actor=actor,effective_from=_aware(row.valid_to))
         for key in sorted(desired-existing_keys):
-            if key[0]==company_id:assign_role(db,membership_id=member.id,role_id=key[1],actor=actor)
+            if key[0]==company_id:
+                assign_role(db,membership_id=member.id,role_id=key[1],actor=actor,effective_from=effective.get(key))
+                if key in effective:notices.append((company_id,effective[key]))
     record=db.get(m.Employee,employee) if employee is not None else db.get(m.RFOneAccount,account)
     if employee is not None:
         directory.update_management(db,record,display_name=name,custom_id=record.custom_id,active=record.active,account_id=actor,
@@ -583,6 +733,10 @@ def save_person_profile(db,target,*,name,company_ids,assignments,actor=None,emai
         event(db,'ACCOUNT_NAME_UPDATE',actor,account_id=account,before=before,name=name)
     event(db,'PERSON_PROFILE_SAVE',actor,target=target,company_ids=sorted(company_ids))
     db.flush()
+    # One notice per company, from the earliest date set there.
+    earliest={}
+    for company_id,when in notices:earliest[company_id]=min(when,earliest.get(company_id,when))
+    return [text_ for text_ in (closed_period_notice(db,c,w) for c,w in sorted(earliest.items())) if text_]
 
 
 def create_profile_person(db,*,name,company_ids,assignments,actor=None,email=_CONTACT_UNSET,phone=_CONTACT_UNSET):
@@ -594,7 +748,7 @@ def create_profile_person(db,*,name,company_ids,assignments,actor=None,email=_CO
         account=m.RFOneAccount(username='employee-'+uuid4().hex,display_name=person.display_name,password_hash='!',status='INACTIVE',is_admin=False,is_owner=False,session_version=1)
         db.add(account);db.flush()
         db.add(m.EmployeeContextLink(employee_id=person.id,rfone_account_id=account.id));db.flush()
-    save_person_profile(db,f'employee:{person.id}',name=name,company_ids=company_ids,assignments=assignments,actor=actor,email=email,phone=phone)
+    person.registry_notices=save_person_profile(db,f'employee:{person.id}',name=name,company_ids=company_ids,assignments=assignments,actor=actor,email=email,phone=phone)
     return person
 
 
