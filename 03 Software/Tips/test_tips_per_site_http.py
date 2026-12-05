@@ -104,12 +104,14 @@ def main() -> int:
             "calculation_base": "VOLUNTARY_TIP", "rate": "5.0000", "effective_from": "2026-01-01",
         })
         check("a Mount Dora rule is saved while Mount Dora is selected", resp.status_code in (302, 303))
-        resp = client.post("/distribution-rules/new", data={
-            "source_role_id": str(wp_roles["Server"]), "recipient_role_id": str(wp_roles["Host"]),
-            "calculation_base": "VOLUNTARY_TIP", "rate": "10.0000", "effective_from": "2026-01-01",
-        }, follow_redirects=True)
-        check("a Winter Park role cannot be used for a Mount Dora rule",
-              resp.status_code in (200, 400) and "does not belong to this Restaurant" in resp.get_data(as_text=True))
+        # TIPS_FROM_REGISTRY_001 (5 Dec 2026): roles come from the one Registry list and
+        # can be used at any site; what stays per site is the rule and its percentage
+        # (checked below). The old "a Winter Park role cannot be used for a Mount Dora
+        # rule" check described the per-site role lists that Registry replaced.
+        with tips_app.SessionFactory() as s:
+            catalog = {r.id for r in role_svc.registry_roles(s)}
+        check("every site's roles are in the one Registry list a rule can name",
+              set(wp_roles.values()) <= catalog and set(md_roles.values()) <= catalog)
 
         client.get(f"/configuration?site={wp}")
         resp = client.post("/distribution-rules/new", data={
