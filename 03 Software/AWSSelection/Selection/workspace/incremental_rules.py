@@ -13,7 +13,7 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-ANSWERS_HEADING = "Candidate's answers to the application questions (the candidate's own words):"
+ANSWERS_HEADING = conversation.ANSWERS_HEADING
 
 
 def application_answers(db, pc):
@@ -94,7 +94,7 @@ def combine(rules, details, role):
     if not rules:
         return conversation.evaluate([], '', role)
     ordered = [deepcopy(details[str(r['id'])]) for r in rules]
-    preferences = [d.get('ai_outcome', 'DA_CHIARIRE') for d in ordered if d['section'] == 'priorities']
+    preferences = [d.get('ai_outcome', 'DA_CHIARIRE') for d in ordered if d['section'] == 'priorities' and not d.get('awaiting_answers')]
     if preferences:
         reply = rule_ai.generate('''Aggiorna soltanto la motivazione e la priorità complessiva del candidato
 dai seguenti esiti già validati. Non rileggere CV, non rivalutare regole e non cambiare
@@ -116,7 +116,7 @@ HIGH richiede almeno un esito ALTA. Se tutte le preferenze sono DA_CHIARIRE, usa
         priority = 'UNCLEAR'
         reason = ' '.join(f"{d['title']}: {d['reason']}" for d in ordered)[:450]
     unfit = any(d['section'] == 'requirements' and d.get('ai_outcome') == 'NON_IN_LINEA' for d in ordered)
-    unknown = any(d.get('ai_outcome', 'DA_CHIARIRE') == 'DA_CHIARIRE' for d in ordered)
+    unknown = any(d.get('ai_outcome', 'DA_CHIARIRE') == 'DA_CHIARIRE' and not d.get('awaiting_answers') for d in ordered)
     return {'active': True, 'unfit': unfit, 'unknown': unknown,
         'status': 'UnFit' if unfit else 'Da chiarire' if unknown else 'In linea',
         'priority': conversation.PRIORITIES[priority],

@@ -16,6 +16,15 @@ RETRY_NOTE="""
 quotes_not_found_in_CV elenca citazioni della risposta precedente che NON compaiono nel CV.
 Rivaluta solo queste regole: copia citazioni esatte dal CV oppure usa DA_CHIARIRE.
 """
+NOT_ASKED_NOTE='Not asked yet: the candidate has not answered the application questions.'
+ANSWERS_HEADING="Candidate's answers to the application questions (the candidate's own words):"
+
+def has_answers(text):return ANSWERS_HEADING in (text or '')
+
+def waiting(details):
+    """Rules waiting for the candidate's answers: shown, but not counted as To clarify."""
+    return [d for d in details if d.get('awaiting_answers')]
+
 UNVERIFIED_NOTE='(To verify: the evidence the AI quoted was not found in the CV, so this is not a conclusion.)'
 
 AUTO_RETRIES=1
@@ -115,9 +124,12 @@ che cosa resta da chiarire. Non ricopiare date, durate, nomi di aziende o elench
 di dati del CV nella motivazione complessiva; le evidenze restano nelle quotes.
 Indica l'informazione da chiedere quando manca evidenza.
 """+QUOTE_RULES+"""
+awaiting_answer: true SOLO se l'esito è DA_CHIARIRE unicamente perché la regola
+richiede la risposta del candidato a una domanda della candidatura (per esempio il
+tempo di percorrenza dichiarato) e il testo non contiene quella risposta; altrimenti false.
 Rispondi JSON {"priority":"HIGH|MEDIUM|LOW|UNCLEAR","reason":"massimo 450 caratteri",
 "rules":[{"id":ID,"outcome":"esito","reason":"motivazione breve",
-"quotes":["citazione letterale del CV"]}]}.
+"quotes":["citazione letterale del CV"],"awaiting_answer":false}]}.
 Non prendere decisioni di assunzione, non inviare comunicazioni."""
     def ask(subset,feedback=None):
         payload={'PDL':role,'rules':[dict(r,allowed_outcomes=['IN_LINEA','NON_IN_LINEA','DA_CHIARIRE'] if r['section']=='requirements' else ['ALTA','MEDIA','BASSA','DA_CHIARIRE']) for r in subset],'CV':text}
@@ -134,7 +146,7 @@ Non prendere decisioni di assunzione, non inviare comunicazioni."""
             if outcome not in allowed or not isinstance(reason,str) or not reason.strip() or not isinstance(quotes,list):raise ValueError('Esito AI non valido.')
             kept,dropped=evidence.split(quotes[:12],text)
             if dropped:missing[rule['id']]=dropped
-            details[rule['id']]={'rule':rule,'outcome':outcome,'reason':shorten(reason,1200),'quotes':kept,'dropped':dropped}
+            details[rule['id']]={'rule':rule,'outcome':outcome,'reason':shorten(reason,1200),'quotes':kept,'dropped':dropped,'awaiting':answer.get('awaiting_answer') is True}
         return result,details,missing
     result,details,missing=ask(rules)
     retry=[r for r in rules if r['id'] in missing and details[r['id']]['outcome']!='DA_CHIARIRE' and not details[r['id']]['quotes']]
@@ -154,12 +166,17 @@ Non prendere decisioni di assunzione, non inviare comunicazioni."""
             outcome='DA_CHIARIRE';downgraded=True
             reason=shorten(reason+' '+UNVERIFIED_NOTE,1200)
         legacy_outcome=None if outcome=='DA_CHIARIRE' else outcome=='NON_IN_LINEA' if rule['section']=='requirements' else outcome=='ALTA'
-        out.append({'id':rule['id'],'title':rule['title'],'section':rule['section'],'condition':rule['instruction'],'outcome':legacy_outcome,'ai_outcome':outcome,'reason':reason,'quotes':d['quotes']})
+        item={'id':rule['id'],'title':rule['title'],'section':rule['section'],'condition':rule['instruction'],'outcome':legacy_outcome,'ai_outcome':outcome,'reason':reason,'quotes':d['quotes']}
+        # The candidate was never asked (no application answers at all): the rule waits for
+        # the answer instead of putting the whole candidate on To clarify.
+        if outcome=='DA_CHIARIRE' and d.get('awaiting') and not has_answers(text):
+            item['awaiting_answers']=True;item['reason']=shorten(NOT_ASKED_NOTE+' '+reason,1200)
+        out.append(item)
     details=out
     unfit=any(d['section']=='requirements' and d['ai_outcome']=='NON_IN_LINEA' for d in details)
-    unknown=any(d['ai_outcome']=='DA_CHIARIRE' for d in details)
+    unknown=any(d['ai_outcome']=='DA_CHIARIRE' and not d.get('awaiting_answers') for d in details)
     priority=result['priority'] if any(r['section']=='priorities' for r in rules) else 'UNCLEAR'
-    preferences=[d['ai_outcome'] for d in details if d['section']=='priorities']
+    preferences=[d['ai_outcome'] for d in details if d['section']=='priorities' and not d.get('awaiting_answers')]
     if preferences and all(o=='DA_CHIARIRE' for o in preferences):priority='UNCLEAR'
     if priority=='HIGH' and 'ALTA' not in preferences:
         if not downgraded:raise ValueError('Priorità alta priva di una regola con evidenza alta.')

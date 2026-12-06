@@ -487,6 +487,124 @@ def candidate_interview(token):
 
 
 # ---------------------------------------------------------------------------
+# Short questions for candidates uploaded by staff (Indeed, walk-ins, email).
+# They never saw the online application, so their emails carry a private link
+# to the same questions. No account: like the interview-time link below, the
+# unguessable link sent to the candidate's own address is the key, and it only
+# opens that one candidate's questions.
+# ---------------------------------------------------------------------------
+
+def questions_application(db, position, pc) -> ps.CandidateApplication:
+    application = engine.candidate_application(db, pc.id)
+    if application is None:
+        application = ps.CandidateApplication(position_candidate_id=pc.id,
+                                               questions_json=json.dumps(interview_questions(position)))
+        db.add(application)
+        db.flush()
+    return application
+
+
+def _link_signer():
+    from itsdangerous import URLSafeSerializer
+    return URLSafeSerializer(current_app.secret_key, salt="selection-short-questions")
+
+
+def questions_link(position, pc) -> str:
+    """A signed link for this one candidate. Nothing is written until the candidate opens it,
+    so a résumé uploaded by mistake can still be deleted before that."""
+    return external_url("careers.answer_questions", token=_link_signer().dumps(pc.id))
+
+
+def _pc_from_link(db, token):
+    from itsdangerous import BadSignature
+    try:
+        pc_id = _link_signer().loads(token)
+    except BadSignature:
+        return None
+    return db.get(ps.PositionCandidate, pc_id) if isinstance(pc_id, int) else None
+
+
+def rescreen_after_answers(db, position_id):
+    """The answers change what the screening reads: read this candidate again now, reusing
+    every other candidate's saved results. Only when the rules are the ones last applied;
+    otherwise staff see "CV or rules updated: press Apply" as for any change."""
+    try:
+        from types import SimpleNamespace
+        from . import incremental_rules, conversational_rules as conversation
+        position = db.scalar(select(ps.Position).where(ps.Position.id == position_id).with_for_update())
+        saved = position_settings.context(position).get('pdl_filter_run', {})
+        if saved.get('mode') != 'natural_language' or saved.get('incremental_version') != 1:
+            db.rollback()
+            return False
+        rules = conversation.snapshot(conversation.active(db, position.role_code))
+        if incremental_rules.digest(rules) != saved.get('signature') or saved.get('role_code') != position.role_code:
+            db.rollback()
+            return False
+        run = incremental_rules.prepare(db, position, SimpleNamespace(name='Candidate answers'))
+        db.commit()
+        if run['state'] == 'RUNNING':
+            conversation.dispatch(_cfg.SessionFactory, position.id, run['run_id'])
+        return True
+    except Exception:
+        db.rollback()
+        log.exception("Selection: screening not restarted after candidate answers (position %s)", position_id)
+        return False
+
+
+@bp.route("/questions/<token>", methods=["GET", "POST"])
+def answer_questions(token):
+    with _cfg.SessionFactory() as db:
+        pc = _pc_from_link(db, token)
+        if pc is None or pc.candidate_account_id is not None:
+            abort(404)   # online applicants answer in their signed-in application
+        position = db.get(ps.Position, pc.position_id)
+        application = engine.candidate_application(db, pc.id)
+        if position.status != ps.OPEN and (application is None or application.status != ps.A_SUBMITTED):
+            return render_template("careers/message.html", position=position, candidate=None, title="This position is closed",
+                                   text="Thank you for your interest. This position is no longer open.")
+        if application is None:
+            application = questions_application(db, position, pc)
+            ps.log_event(db, position_id=position.id, position_candidate_id=pc.id, kind="APPLICATION",
+                         actor_id=None, actor_name=CANDIDATE_ACTOR, detail="Short questions opened from the email link")
+            db.commit()
+        questions = application.questions
+        given = {a.question_index: a for a in db.scalars(select(ps.Answer).where(
+            ps.Answer.candidate_application_id == application.id)).all()}
+        if request.method == "POST" and application.status != ps.A_SUBMITTED:
+            if request.form.get("action") == "submit":
+                application.status, application.submitted_at = ps.A_SUBMITTED, ps.utcnow()
+                ps.log_event(db, position_id=position.id, position_candidate_id=pc.id, kind="APPLICATION",
+                             actor_id=None, actor_name=CANDIDATE_ACTOR,
+                             detail=f"Short questions answered from the email link ({len(given)} answers out of {len(questions)})")
+                db.commit()
+                rescreen_after_answers(db, position.id)
+                return redirect(url_for(".answer_questions", token=token))
+            index = request.form.get("index", type=int)
+            text = (request.form.get("answer") or "").strip()
+            if index is not None and 0 <= index < len(questions) and text:
+                answer = given.get(index) or ps.Answer(candidate_application_id=application.id, question_index=index,
+                                                       question_text=questions[index]["text"],
+                                                       question_source=questions[index]["source"], answer_text="")
+                answer.answer_text = text[:4000]
+                answer.input_mode = "VOICE" if request.form.get("input_mode") == "VOICE" else "TEXT"
+                answer.answered_at = ps.utcnow()
+                db.add(answer)
+                db.commit()
+            if request.form.get("action") == "later":
+                return render_template("careers/message.html", position=position, candidate=None, title="Saved",
+                                       text="Your answers are saved. To continue, open the link in our email again:",
+                                       link=external_url("careers.answer_questions", token=token))
+            edit = request.form.get("edit", type=int)
+            return redirect(url_for(".answer_questions", token=token, q=edit) if edit is not None
+                            else url_for(".answer_questions", token=token))
+        current = request.args.get("q", type=int)
+        if current is None or not (0 <= current < len(questions)):
+            current = next((i for i in range(len(questions)) if i not in given), None)
+        return render_template("careers/candidate_interview.html", position=position, application=application,
+                               questions=questions, given=given, current=current, candidate=None, link_mode=True)
+
+
+# ---------------------------------------------------------------------------
 # Interview time choice (link sent by the manager in an approved message)
 # ---------------------------------------------------------------------------
 

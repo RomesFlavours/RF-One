@@ -64,7 +64,11 @@ def _name(db, pc):
     return first.capitalize() if first.isupper() or first.islower() else first
 
 
-def body(first_name, title, location):
+QUESTIONS_STEP = ("One more step, please: answer a few short questions about your availability and your drive to "
+                  "the restaurant. It takes about 2 minutes and you don't need to create an account:\n{link}\n\n")
+
+
+def body(first_name, title, location, questions_link=None):
     where = "Rome’s Flavours" + (f" {location}" if location else '')
     greeting = f"Hi {first_name}," if first_name else "Hello,"
     return (f"{greeting}\n\n"
@@ -73,10 +77,24 @@ def body(first_name, title, location):
             "We've received your résumé, and our team will be taking a look at your experience and qualifications. "
             "If it looks like you could be a great fit for our team, we'll be in touch to discuss the next steps. "
             "If we need any additional information, we'll reach out as well.\n\n"
+            + (QUESTIONS_STEP.format(link=questions_link) if questions_link else '') +
             "We appreciate your interest in being part of Rome’s Flavours and look forward to the possibility "
             "of welcoming you to our team!\n\n"
             "Warm regards,\n"
             "The Rome’s Flavours Team")
+
+
+def _questions_link(db, position, pc):
+    """Candidates uploaded by staff never saw the online questions: their email carries the link.
+    Never blocks the email: without a link it goes out as before."""
+    if pc.candidate_account_id is not None or position.status != ps.OPEN:
+        return None
+    try:
+        from .careers import questions_link
+        return questions_link(position, pc)
+    except Exception:
+        log.exception('cv_received: no questions link for position_candidate %s', pc.id)
+        return None
 
 
 def source_key(position_id, email):
@@ -95,7 +113,8 @@ def queue(db, pc_id, delay=None):
         # Once per person per Job across both paths: an email already queued or sent by either never repeats.
         if db.query(mail_delivery.EmailOutbox.id).filter_by(source_key=key).first():
             return False
-        text = body(_name(db, pc), (position.title or 'open').strip(), (position.location_label or '').strip())
+        text = body(_name(db, pc), (position.title or 'open').strip(), (position.location_label or '').strip(),
+                    _questions_link(db, position, pc))
         if central_enabled():
             if _central_sent(db, position.id, email):
                 return False
@@ -205,3 +224,125 @@ def cv_received_catch_up(db, actor):
         flash(f'{sent} emails queued. They go out over the next {max(1, (sent * 30) // 60)} minutes.')
         return redirect(url_for('positions.cv_received_catch_up'))
     return render_template_string(_PAGE, actor=actor, rows=catch_up_list(db), section='selection')
+
+
+# ---------------------------------------------------------------------------
+# Short questions for candidates already uploaded (before the email had the
+# link). Same rule as the catch-up: the page lists who would get it, and
+# nothing is sent until someone who manages the Job presses Send.
+# ---------------------------------------------------------------------------
+INVITE_SUBJECT = "Rome's Flavours: a few quick questions about your application"
+INVITE_PREFIX = 'questions-invite:'
+INVITE_EVENT = 'selection.questions_invite:'
+
+
+def invite_body(first_name, title, location, link):
+    where = "Rome’s Flavours" + (f" {location}" if location else '')
+    greeting = f"Hi {first_name}," if first_name else "Hello,"
+    return (f"{greeting}\n\n"
+            f"Thank you again for applying for our {title} position at {where}.\n\n"
+            "To help us review your application, please answer a few short questions about your availability "
+            "and your drive to the restaurant. It takes about 2 minutes and you don't need to create an account:\n"
+            f"{link}\n\n"
+            "Warm regards,\n"
+            "The Rome’s Flavours Team")
+
+
+def _invited(db, position_id, pc_id):
+    if db.query(mail_delivery.EmailOutbox.id).filter_by(source_key=f"{INVITE_PREFIX}{pc_id}").first():
+        return True
+    if central_enabled():
+        from rfone_data_store import email_service as es
+        return db.scalar(select(es.EmailRequest.id).where(es.EmailRequest.domain == CENTRAL_DOMAIN,
+            es.EmailRequest.event == f"{INVITE_EVENT}{position_id}:{pc_id}").limit(1)) is not None
+    return False
+
+
+def invite_list(db, position):
+    """Candidates uploaded by staff, with an email, who have not sent their answers and were not invited yet."""
+    from . import engine
+    rows = []
+    if position.status != ps.OPEN:
+        return rows
+    for pc in db.scalars(select(ps.PositionCandidate).where(ps.PositionCandidate.position_id == position.id,
+                                                           ps.PositionCandidate.candidate_account_id.is_(None))
+                         .order_by(ps.PositionCandidate.id)).all():
+        application = engine.candidate_application(db, pc.id)
+        if application is not None and application.status == ps.A_SUBMITTED:
+            continue
+        email = mail_delivery.email_for(db, pc)
+        if not email or _invited(db, position.id, pc.id):
+            continue
+        rows.append({'pc': pc, 'email': email, 'name': _name(db, pc) or '(no name)'})
+    return rows
+
+
+def send_invite(db, position, pc, email, delay=None):
+    from .careers import questions_link
+    link = questions_link(position, pc)
+    text = invite_body(_name(db, pc), (position.title or 'open').strip(), (position.location_label or '').strip(), link)
+    if central_enabled():
+        from rfone_data_store import email_service as es
+        from sqlalchemy import update as _update
+        request_row = es.enqueue(db, domain=CENTRAL_DOMAIN, recipient=email, subject=INVITE_SUBJECT, body=text,
+                                 event=f"{INVITE_EVENT}{position.id}:{pc.id}", dedup_key=f"questions_invite:{pc.id}:v1")
+        if delay:
+            db.execute(_update(es.EmailRequest).where(es.EmailRequest.id == request_row.id,
+                es.EmailRequest.status == 'QUEUED', es.EmailRequest.attempts == 0)
+                .values(available_at=_dt.now(_tz.utc) + delay))
+        return True
+    row = mail_delivery.enqueue(db, pc=pc, source_key=f"{INVITE_PREFIX}{pc.id}", subject=INVITE_SUBJECT, body=text)
+    if delay:
+        row.next_attempt_at = ps.utcnow() + delay
+    return True
+
+
+_INVITE_PAGE = """{% extends 'workspace/base.html' %}
+{% block title %}Send the short questions{% endblock %}
+{% block content %}
+<h1>Send the short questions: {{ position.title }}{% if position.location_label %}, {{ position.location_label }}{% endif %}</h1>
+<p>Candidates you uploaded (from Indeed, email or in person) never saw the application questions, so rules such as
+drive time cannot be decided for them. This email gives each of them a private link to answer the same short
+questions, without creating an account. When someone answers, the AI reads their résumé again together with the answers.
+New uploads get the link automatically in the "we received your résumé" email.</p>
+{% if rows %}
+<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<p><strong>{{ rows|length }}</strong> candidates will get the email.
+<button type="submit" class="btn">Send to these {{ rows|length }}</button></p></form>
+<details><summary>Preview of the email</summary><pre style="white-space:pre-wrap">{{ preview }}</pre></details>
+<table><thead><tr><th>Name</th><th>Email</th><th>Added</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ r.name }}</td><td>{{ r.email }}</td><td>{{ r.pc.added_at.strftime('%d %b') }}</td></tr>{% endfor %}</tbody></table>
+{% else %}<p>Nobody is waiting: every uploaded candidate of this Job has answered or was already sent the questions.</p>{% endif %}
+<p><a href="{{ url_for('positions.position_detail', position_id=position.id, tab='candidature') }}">Back to the candidates</a></p>
+{% endblock %}"""
+
+
+@bp.route('/posizioni/<int:position_id>/domande-brevi', methods=['GET', 'POST'])
+@access_required
+def questions_invite(db, actor, position_id):
+    position = db.get(ps.Position, position_id)
+    if position is None:
+        abort(404)
+    if not actor.can_edit(position):
+        abort(403)
+    if request.method == 'POST':
+        rows = invite_list(db, position)   # recomputed now: never trusts the page that was shown
+        sent = 0
+        for i, r in enumerate(rows):
+            try:
+                with db.begin_nested():
+                    send_invite(db, position, r['pc'], r['email'], delay=CATCH_UP_SPACING * i)
+                sent += 1
+            except Exception:
+                log.exception('questions invite not queued for position_candidate %s', r['pc'].id)
+        if sent:
+            ps.log_event(db, position_id=position.id, kind='QUESTIONS_INVITE', actor_id=actor.id, actor_name=actor.name,
+                         detail=f'Short questions emailed to {sent} uploaded candidates')
+        db.commit()
+        flash(f'{sent} emails queued. They go out over the next {max(1, (sent * 30) // 60)} minutes.')
+        return redirect(url_for('positions.questions_invite', position_id=position.id))
+    rows = invite_list(db, position)
+    preview = invite_body('Alex', (position.title or 'open').strip(), (position.location_label or '').strip(),
+                          '(private link for each candidate)')
+    return render_template_string(_INVITE_PAGE, actor=actor, position=position, rows=rows, preview=preview,
+                                  section='selection')

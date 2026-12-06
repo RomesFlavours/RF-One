@@ -4585,5 +4585,7 @@
   "Compatibile": "Compatible",
   "Da valutare": "To be assessed",
   "Da valutare con AI": "To be assessed with AI",
-  "La precedente modifica locale sarà conservata disattivata.": "The previous local override will be kept disabled."
+  "La precedente modifica locale sarà conservata disattivata.": "The previous local override will be kept disabled.",
+  "Invia le domande brevi ai candidati caricati": "Send the short questions to uploaded candidates",
+  "Non ancora chiesto al candidato: ": "Not asked yet (waiting for the candidate's answers): "
 }

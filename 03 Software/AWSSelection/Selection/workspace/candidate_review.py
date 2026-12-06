@@ -42,7 +42,11 @@ def conclusions(result):
     elif any(d.get('section') == 'requirements' and d.get('ai_outcome') == 'IN_LINEA' for d in result.get('details', [])):
         sentences.append(ui('I requisiti valutabili risultano in linea.'))
     pending = [d['title'] for d in result.get('details', []) if d.get('outcome') is None
+        and d.get('review_resolution') not in ('ANSWER', 'IGNORE') and not d.get('awaiting_answers')]
+    awaiting = [d['title'] for d in result.get('details', []) if d.get('awaiting_answers')
         and d.get('review_resolution') not in ('ANSWER', 'IGNORE')]
+    if awaiting:
+        sentences.append(ui('Non ancora chiesto al candidato: ') + '; '.join(awaiting) + '.')
     if pending:
         sentences.append(ui('Prima di completare la valutazione occorre chiarire: ') + '; '.join(pending) + '.')
     elif result.get('reviewed'):
@@ -91,7 +95,8 @@ def effective(db, position, pc, result):
             value['qualitative_priority'] = PRIORITIES[saved['priority']]
             value['manual_priority'] = True
         value['accepted'] = saved.get('accepted', False)
-    value['unknown'] = any(d.get('outcome') is None and d.get('review_resolution') not in ('ANSWER', 'IGNORE') for d in value.get('details', []))
+    value['unknown'] = any(d.get('outcome') is None and d.get('review_resolution') not in ('ANSWER', 'IGNORE')
+        and not d.get('awaiting_answers') for d in value.get('details', []))
     value['reviewed'] = any(d.get('review_resolution') in ('ANSWER', 'IGNORE') for d in value.get('details', []))
     value['status'] = 'UnFit' if value.get('unfit') else 'Da chiarire' if value['unknown'] else 'Revisionata' if value['reviewed'] else value.get('status', 'In linea')
     value['reason'] = conclusions(value)
