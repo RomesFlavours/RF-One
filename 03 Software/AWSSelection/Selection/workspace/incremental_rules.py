@@ -13,10 +13,32 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
+ANSWERS_HEADING = "Candidate's answers to the application questions (the candidate's own words):"
+
+
+def application_answers(db, pc):
+    """The candidate's answers in the online application, in question order."""
+    if pc is None:
+        return []
+    application = db.scalar(select(ps.CandidateApplication).where(ps.CandidateApplication.position_candidate_id == pc.id))
+    if application is None:
+        return []
+    rows = db.scalars(select(ps.Answer).where(ps.Answer.candidate_application_id == application.id)
+        .order_by(ps.Answer.question_index))
+    return [(a.question_text, a.answer_text) for a in rows if (a.answer_text or '').strip()]
+
+
 def cv_input(db, pc):
+    """What the screening reads: the résumé, then the application answers if any.
+    Rules such as drive time depend on the answers, so they are read with the CV
+    (and quotes from them are checked like quotes from the CV)."""
     candidate = db.get(m.Candidate, pc.candidate_id) if pc else None
     raw = db.get(m.RawResume, candidate.raw_resume_id) if candidate and candidate.raw_resume_id else None
     text = (raw.raw_text or '') if raw else ''
+    answers = application_answers(db, pc)
+    if answers:
+        text = (text.rstrip() + '\n\n' + ANSWERS_HEADING + '\n'
+            + '\n'.join(f'Q: {q.strip()}\nA: {a.strip()}' for q, a in answers))
     return text, digest({'candidate_id': pc.candidate_id if pc else None, 'text': text})
 
 

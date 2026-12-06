@@ -187,8 +187,8 @@ def _worker(factory,position_id,run_id):
             if not incremental:
                 pc=db.get(ps.PositionCandidate,pc_id)
                 candidate=db.get(m.Candidate,pc.candidate_id) if pc else None
-                raw=db.get(m.RawResume,candidate.raw_resume_id) if candidate and candidate.raw_resume_id else None
-                text=raw.raw_text if raw else '';rules=run['rules'];role=run['role_code']
+                from .incremental_rules import cv_input
+                text=cv_input(db,pc)[0] if pc else '';rules=run['rules'];role=run['role_code']
         for attempt in range(1+AUTO_RETRIES):
             try:
                 if incremental:

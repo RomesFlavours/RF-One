@@ -162,8 +162,25 @@ def _own_position_candidate(db, position: ps.Position, account: ps.CandidateAcco
         ps.PositionCandidate.candidate_account_id == account.id).order_by(ps.PositionCandidate.id)).first()
 
 
-def _start_interview(db, position, pc) -> ps.CandidateApplication:
+DRIVE_WORDS = ("drive", "driving", "commute", "travel time", "minutes")
+
+
+def drive_time_question(position) -> str:
+    where = f"our {position.location_label} restaurant" if position.location_label else "our restaurant"
+    return f"About how many minutes is your drive, one way, from where you live to {where}?"
+
+
+def interview_questions(position) -> list[dict]:
+    """The approved questions, plus the drive-time question unless one already asks it.
+    The screening's drive-time rule needs the candidate's own answer to this."""
     questions = [{"text": q, "source": "STANDARD"} for q in position.approved_questions]
+    if not any(w in q["text"].lower() for q in questions for w in DRIVE_WORDS):
+        questions.append({"text": drive_time_question(position), "source": "STANDARD"})
+    return questions
+
+
+def _start_interview(db, position, pc) -> ps.CandidateApplication:
+    questions = interview_questions(position)
     position_settings.bind(position)
     if ai_adapter.current_policy().allows("cv_questions"):
         raw = _raw_resume(db, pc)
