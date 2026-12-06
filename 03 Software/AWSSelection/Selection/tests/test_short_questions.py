@@ -151,7 +151,8 @@ check(run['by'] == 'Candidate answers' and run['cv_hashes'][str(cara)] != before
 
 # --- 6. "not asked yet" ------------------------------------------------------------------------------------
 RULES = [{'id': 1, 'title': 'Experience', 'section': 'priorities', 'need': 'n', 'instruction': 'i', 'scope': 'general', 'overrides_rule_id': None},
-         {'id': 2, 'title': 'Drive time', 'section': 'priorities', 'need': 'n', 'instruction': 'i', 'scope': 'general', 'overrides_rule_id': None}]
+         {'id': 2, 'title': 'Drive time', 'section': 'priorities', 'need': 'n', 'scope': 'general', 'overrides_rule_id': None,
+          'instruction': 'Leggi il CV e le risposte del candidato. Applica questa priorità soltanto dopo aver ricevuto la risposta sul tempo. Prima della risposta, esprimi DA_CHIARIRE.'}]
 def ai(awaiting):
     return lambda prompt: {'priority': 'MEDIUM', 'reason': 'ok', 'rules': [
         {'id': 1, 'outcome': 'MEDIA', 'reason': 'r', 'quotes': ['Server, Trattoria Esempio']},
@@ -169,6 +170,17 @@ check(r['status'] == 'Da chiarire' and not r['details'][1].get('awaiting_answers
 rule_ai.generate = ai(False)
 r = cr.evaluate(RULES, CV, 'SERVER')
 check(r['status'] == 'Da chiarire', 'unclear for another reason: still To clarify')
+def ai_all_waiting(prompt):
+    return {'priority': 'UNCLEAR', 'reason': 'ok', 'rules': [
+        {'id': 1, 'outcome': 'DA_CHIARIRE', 'reason': 'No dates.', 'quotes': [], 'awaiting_answer': True},
+        {'id': 2, 'outcome': 'DA_CHIARIRE', 'reason': 'No drive time.', 'quotes': [], 'awaiting_answer': True}]}
+rule_ai.generate = ai_all_waiting
+r = cr.evaluate(RULES, CV, 'SERVER')
+check(r['status'] == 'Da chiarire' and not r['details'][0].get('awaiting_answers') and r['details'][1].get('awaiting_answers'),
+      'AI wrongly says "waiting" on an experience rule: only the rule that waits for an answer is Not asked yet')
+EXP3 = dict(RULES[0], id=3, instruction='Read the CV and any application answers and follow these steps.')
+check(not cr.waits_for_answer(EXP3) and cr.waits_for_answer(RULES[1]) and not cr.waits_for_answer(RULES[0]),
+      'rule text decides which rules can wait for an answer (his drive-time rule yes, experience rules no)')
 
 print(); print(f'FAILURES {fails}')
 raise SystemExit(1 if fails else 0)

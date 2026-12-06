@@ -21,6 +21,15 @@ ANSWERS_HEADING="Candidate's answers to the application questions (the candidate
 
 def has_answers(text):return ANSWERS_HEADING in (text or '')
 
+# Only a rule that itself says to wait for the candidate's answer can be "not asked yet"
+# (Pino's drive-time rule: "soltanto dopo aver ricevuto la risposta ... Prima della risposta,
+# esprimi DA_CHIARIRE"). A rule that merely may also read answers ("Read the CV and any
+# application answers") is judged on the CV as before.
+_WAITS_FOR_ANSWER=re.compile(r"(dopo|prima)\s+(aver\s+ricevuto\s+)?(la|della)\s+rispost|"
+    r"(after|before|until|once)\s+(receiving\s+)?(the\s+)?(candidate'?s\s+)?(answer|reply|response)",re.I)
+
+def waits_for_answer(rule):return bool(_WAITS_FOR_ANSWER.search(rule.get('instruction') or ''))
+
 def waiting(details):
     """Rules waiting for the candidate's answers: shown, but not counted as To clarify."""
     return [d for d in details if d.get('awaiting_answers')]
@@ -127,6 +136,7 @@ Indica l'informazione da chiedere quando manca evidenza.
 awaiting_answer: true SOLO se l'esito è DA_CHIARIRE unicamente perché la regola
 richiede la risposta del candidato a una domanda della candidatura (per esempio il
 tempo di percorrenza dichiarato) e il testo non contiene quella risposta; altrimenti false.
+La priorità complessiva si basa sulle altre regole: ignora quelle con awaiting_answer=true.
 Rispondi JSON {"priority":"HIGH|MEDIUM|LOW|UNCLEAR","reason":"massimo 450 caratteri",
 "rules":[{"id":ID,"outcome":"esito","reason":"motivazione breve",
 "quotes":["citazione letterale del CV"],"awaiting_answer":false}]}.
@@ -169,7 +179,7 @@ Non prendere decisioni di assunzione, non inviare comunicazioni."""
         item={'id':rule['id'],'title':rule['title'],'section':rule['section'],'condition':rule['instruction'],'outcome':legacy_outcome,'ai_outcome':outcome,'reason':reason,'quotes':d['quotes']}
         # The candidate was never asked (no application answers at all): the rule waits for
         # the answer instead of putting the whole candidate on To clarify.
-        if outcome=='DA_CHIARIRE' and d.get('awaiting') and not has_answers(text):
+        if outcome=='DA_CHIARIRE' and d.get('awaiting') and waits_for_answer(rule) and not has_answers(text):
             item['awaiting_answers']=True;item['reason']=shorten(NOT_ASKED_NOTE+' '+reason,1200)
         out.append(item)
     details=out
