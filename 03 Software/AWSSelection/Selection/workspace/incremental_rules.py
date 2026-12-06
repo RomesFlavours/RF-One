@@ -83,9 +83,9 @@ Rispondi JSON {"priority":"HIGH|MEDIUM|LOW|UNCLEAR","reason":"motivazione italia
 HIGH richiede almeno un esito ALTA. Se tutte le preferenze sono DA_CHIARIRE, usa UNCLEAR.
 ''' + json.dumps({'PDL': role, 'rules': rules, 'validated_results': ordered}, ensure_ascii=False))
         if (not isinstance(reply, dict) or reply.get('priority') not in conversation.PRIORITIES
-                or not isinstance(reply.get('reason'), str) or not 1 <= len(reply['reason'].strip()) <= 450):
+                or not isinstance(reply.get('reason'), str) or not reply['reason'].strip()):
             raise ValueError('Sintesi della graduatoria AI non valida. Gli esiti delle regole restano conservati; riprova.')
-        priority, reason = reply['priority'], reply['reason'].strip()
+        priority, reason = reply['priority'], conversation.shorten(reply['reason'], 450)
         if priority == 'HIGH' and 'ALTA' not in preferences:
             raise ValueError('Priorità alta senza una regola con esito Alta. Riprova la sintesi.')
         if all(p == 'DA_CHIARIRE' for p in preferences):

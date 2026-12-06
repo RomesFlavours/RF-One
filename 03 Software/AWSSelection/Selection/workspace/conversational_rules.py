@@ -4,11 +4,30 @@ from uuid import uuid4
 from sqlalchemy import select,update
 from rfone_data_store import models as m
 from rfone_data_store.selection import workspace_models as ps
-from . import rule_ai,position_settings
+from . import rule_ai,position_settings,evidence
 from .pdl_rule_store import PDLRule
 
 PRIORITIES={'HIGH':3,'MEDIUM':2,'LOW':1,'UNCLEAR':0}
 LABELS={'HIGH':'Alta','MEDIUM':'Media','LOW':'Bassa','UNCLEAR':'Da chiarire'}
+QUOTE_RULES="""Citazioni: copia ogni citazione dal CV carattere per carattere, nella lingua
+del CV, senza tradurla, correggerla, riassumerla o unire frasi diverse. Preferisci
+frammenti brevi (da 3 a 20 parole) presi da un solo punto del CV. Non usare "..."."""
+RETRY_NOTE="""
+quotes_not_found_in_CV elenca citazioni della risposta precedente che NON compaiono nel CV.
+Rivaluta solo queste regole: copia citazioni esatte dal CV oppure usa DA_CHIARIRE.
+"""
+UNVERIFIED_NOTE='(To verify: the evidence the AI quoted was not found in the CV, so this is not a conclusion.)'
+
+AUTO_RETRIES=1
+_FINAL=('Credenziale OpenAI','Accesso OpenAI','Limite OpenAI','Configura','Timeout AI non valido','è cambiato','non appartiene più','troppo lungo')
+
+def retryable(error):return bool(error) and not any(s in error for s in _FINAL)
+
+def shorten(text,limit):
+    text=text.strip()
+    if len(text)<=limit:return text
+    cut=text[:limit-1].rsplit(' ',1)[0].rstrip(' ,;:')
+    return cut+'…'
 _jobs={};_lock=threading.Lock()
 
 def natural(rule):return isinstance(rule.condition,dict) and rule.condition.get('op')=='natural_language'
@@ -74,7 +93,7 @@ def snapshot(rules):
 
 def signature(rules):return hashlib.sha256(json.dumps(snapshot(rules),sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 
-def normalize(text):return re.sub(r'\s+',' ',text).strip().casefold()
+def normalize(text):return evidence.canon(text)
 
 def evaluate(rules,text,role):
     if not rules:return {'active':False,'unfit':False,'unknown':False,'priority':0,'status':'Da valutare','details':[],'reason':'Nessuna regola conversazionale attiva per questa PDL.','natural_language':True,'qualitative_priority':''}
@@ -95,32 +114,59 @@ al selezionatore: scrivi conclusioni operative, aspetti favorevoli, criticità e
 che cosa resta da chiarire. Non ricopiare date, durate, nomi di aziende o elenchi
 di dati del CV nella motivazione complessiva; le evidenze restano nelle quotes.
 Indica l'informazione da chiedere quando manca evidenza.
+"""+QUOTE_RULES+"""
 Rispondi JSON {"priority":"HIGH|MEDIUM|LOW|UNCLEAR","reason":"massimo 450 caratteri",
 "rules":[{"id":ID,"outcome":"esito","reason":"motivazione breve",
 "quotes":["citazione letterale del CV"]}]}.
 Non prendere decisioni di assunzione, non inviare comunicazioni."""
-    result=rule_ai.generate(prompt+json.dumps({'PDL':role,'rules':[dict(r,allowed_outcomes=['IN_LINEA','NON_IN_LINEA','DA_CHIARIRE'] if r['section']=='requirements' else ['ALTA','MEDIA','BASSA','DA_CHIARIRE']) for r in rules],'CV':text},ensure_ascii=False))
-    if not isinstance(result,dict) or result.get('priority') not in PRIORITIES or not isinstance(result.get('reason'),str) or not result['reason'].strip() or len(result['reason'])>450:raise ValueError('Risposta di valutazione AI non valida; riprova.')
-    answers=result.get('rules');expected={r['id']:r for r in rules}
-    if not isinstance(answers,list) or len(answers)!=len(expected) or any(not isinstance(a,dict) or type(a.get('id')) is not int for a in answers) or {a['id'] for a in answers}!=set(expected):raise ValueError('L’AI non ha valutato tutte le regole corrette.')
-    details=[]
-    for answer in answers:
-        rule=expected[answer['id']];outcome=answer.get('outcome');reason=answer.get('reason');quotes=answer.get('quotes')
-        allowed=('IN_LINEA','NON_IN_LINEA','DA_CHIARIRE') if rule['section']=='requirements' else ('ALTA','MEDIA','BASSA','DA_CHIARIRE')
-        if outcome not in allowed or not isinstance(reason,str) or not reason.strip() or len(reason)>1200 or not isinstance(quotes,list) or len(quotes)>12:raise ValueError('Esito AI non valido.')
-        if any(not isinstance(q,str) or len(q.strip())<3 or normalize(q) not in normalize(text) for q in quotes):raise ValueError('Citazione AI non riscontrata nel CV. La valutazione non è stata salvata.')
-        if outcome!='DA_CHIARIRE' and not quotes:raise ValueError('Manca l’evidenza nel CV per un esito conclusivo.')
+    def ask(subset,feedback=None):
+        payload={'PDL':role,'rules':[dict(r,allowed_outcomes=['IN_LINEA','NON_IN_LINEA','DA_CHIARIRE'] if r['section']=='requirements' else ['ALTA','MEDIA','BASSA','DA_CHIARIRE']) for r in subset],'CV':text}
+        if feedback:payload['quotes_not_found_in_CV']=feedback
+        result=rule_ai.generate(prompt+(RETRY_NOTE if feedback else '')+json.dumps(payload,ensure_ascii=False))
+        if not isinstance(result,dict) or result.get('priority') not in PRIORITIES or not isinstance(result.get('reason'),str) or not result['reason'].strip():raise ValueError('Risposta di valutazione AI non valida; riprova.')
+        answers=result.get('rules');expected={r['id']:r for r in subset}
+        if not isinstance(answers,list) or len(answers)!=len(expected) or any(not isinstance(a,dict) or type(a.get('id')) is not int for a in answers) or {a['id'] for a in answers}!=set(expected):raise ValueError('L’AI non ha valutato tutte le regole corrette.')
+        details={};missing={}
+        for answer in answers:
+            rule=expected[answer['id']];outcome=answer.get('outcome');reason=answer.get('reason');quotes=answer.get('quotes')
+            allowed=('IN_LINEA','NON_IN_LINEA','DA_CHIARIRE') if rule['section']=='requirements' else ('ALTA','MEDIA','BASSA','DA_CHIARIRE')
+            if quotes is None:quotes=[]
+            if outcome not in allowed or not isinstance(reason,str) or not reason.strip() or not isinstance(quotes,list):raise ValueError('Esito AI non valido.')
+            kept,dropped=evidence.split(quotes[:12],text)
+            if dropped:missing[rule['id']]=dropped
+            details[rule['id']]={'rule':rule,'outcome':outcome,'reason':shorten(reason,1200),'quotes':kept,'dropped':dropped}
+        return result,details,missing
+    result,details,missing=ask(rules)
+    retry=[r for r in rules if r['id'] in missing and details[r['id']]['outcome']!='DA_CHIARIRE' and not details[r['id']]['quotes']]
+    if retry:
+        # One second chance, only for the rules whose evidence was not in the CV.
+        try:
+            _,again,_=ask(retry,{str(r['id']):missing[r['id']] for r in retry})
+            for rid,d in again.items():
+                if d['outcome']=='DA_CHIARIRE' or d['quotes']:details[rid]=d
+        except (ValueError,RuntimeError):pass
+    out=[];downgraded=False
+    for rule in rules:
+        d=details[rule['id']];outcome=d['outcome'];reason=d['reason']
+        if outcome!='DA_CHIARIRE' and not d['quotes']:
+            # A conclusion without evidence found in the CV is never saved as a
+            # conclusion: it becomes To clarify, and the recruiter sees why.
+            outcome='DA_CHIARIRE';downgraded=True
+            reason=shorten(reason+' '+UNVERIFIED_NOTE,1200)
         legacy_outcome=None if outcome=='DA_CHIARIRE' else outcome=='NON_IN_LINEA' if rule['section']=='requirements' else outcome=='ALTA'
-        details.append({'id':rule['id'],'title':rule['title'],'section':rule['section'],'condition':rule['instruction'],'outcome':legacy_outcome,'ai_outcome':outcome,'reason':reason,'quotes':quotes})
+        out.append({'id':rule['id'],'title':rule['title'],'section':rule['section'],'condition':rule['instruction'],'outcome':legacy_outcome,'ai_outcome':outcome,'reason':reason,'quotes':d['quotes']})
+    details=out
     unfit=any(d['section']=='requirements' and d['ai_outcome']=='NON_IN_LINEA' for d in details)
     unknown=any(d['ai_outcome']=='DA_CHIARIRE' for d in details)
     priority=result['priority'] if any(r['section']=='priorities' for r in rules) else 'UNCLEAR'
     preferences=[d['ai_outcome'] for d in details if d['section']=='priorities']
     if preferences and all(o=='DA_CHIARIRE' for o in preferences):priority='UNCLEAR'
-    if priority=='HIGH' and 'ALTA' not in preferences:raise ValueError('Priorità alta priva di una regola con evidenza alta.')
+    if priority=='HIGH' and 'ALTA' not in preferences:
+        if not downgraded:raise ValueError('Priorità alta priva di una regola con evidenza alta.')
+        priority='UNCLEAR'
     return {'active':True,'unfit':unfit,'unknown':unknown,'status':'UnFit' if unfit else 'Da chiarire' if unknown else 'In linea','priority':PRIORITIES[priority],
         'qualitative_priority':LABELS[priority] if any(r['section']=='priorities' for r in rules) else '',
-        'details':details,'reason':result['reason'],'natural_language':True,'provider':rule_ai.provider_label()}
+        'details':details,'reason':shorten(result['reason'],450),'natural_language':True,'provider':rule_ai.provider_label()}
 
 def _worker(factory,position_id,run_id):
     while True:
@@ -143,13 +189,18 @@ def _worker(factory,position_id,run_id):
                 candidate=db.get(m.Candidate,pc.candidate_id) if pc else None
                 raw=db.get(m.RawResume,candidate.raw_resume_id) if candidate and candidate.raw_resume_id else None
                 text=raw.raw_text if raw else '';rules=run['rules'];role=run['role_code']
-        try:
-            if incremental:
-                from .incremental_rules import evaluate_candidate
-                result=evaluate_candidate(factory,position_id,run_id,pc_id)
-            else:result=evaluate(rules,text,role)
-            error=None
-        except Exception as exc:result=None;error=str(exc)[:500] if isinstance(exc,(ValueError,RuntimeError)) else 'La lettura AI non è riuscita. Puoi riprovare.'
+        for attempt in range(1+AUTO_RETRIES):
+            try:
+                if incremental:
+                    from .incremental_rules import evaluate_candidate
+                    result=evaluate_candidate(factory,position_id,run_id,pc_id)
+                else:result=evaluate(rules,text,role)
+                error=None;break
+            except Exception as exc:
+                result=None;error=str(exc)[:500] if isinstance(exc,(ValueError,RuntimeError)) else 'La lettura AI non è riuscita. Puoi riprovare.'
+                # An AI answer that fails a check is often right on a second try.
+                # A wrong key, no access or a changed CV will not improve: stop.
+                if not retryable(error):break
         for _ in range(3):
             with factory() as db:
                 position=db.scalar(select(ps.Position).where(ps.Position.id==position_id).with_for_update());context=position_settings.context(position);run=context.get('pdl_filter_run',{})
