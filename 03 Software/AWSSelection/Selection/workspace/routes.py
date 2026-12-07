@@ -229,10 +229,36 @@ def external_url(endpoint: str, **values) -> str:
     return url_for(endpoint, _external=True, **values)
 
 
-def _to_utc(local_value: str, tz: str) -> datetime | None:
+def _parse_local(date_value: str | None, time_value: str | None = None) -> datetime | None:
+    """Reads a US date (12/07/26 or 12/07/2026) plus a 24-hour time from the
+    time list (14:00). Still accepts the old one-field form (2026-12-07T14:00)."""
+    date_value = (date_value or "").strip()
+    time_value = (time_value or "").strip()
+    if not date_value:
+        return None
+    if not time_value:
+        try:
+            return datetime.fromisoformat(date_value)
+        except ValueError:
+            return None
+    for fmt in ("%m/%d/%y", "%m/%d/%Y", "%Y-%m-%d"):
+        try:
+            day = datetime.strptime(date_value, fmt)
+            break
+        except ValueError:
+            continue
+    else:
+        return None
     try:
-        naive = datetime.fromisoformat(local_value)
-    except (TypeError, ValueError):
+        hour, minute = (int(x) for x in time_value.split(":"))
+        return day.replace(hour=hour, minute=minute)
+    except ValueError:
+        return None
+
+
+def _to_utc(local_value: str | None, tz: str, time_value: str | None = None) -> datetime | None:
+    naive = _parse_local(local_value, time_value)
+    if naive is None:
         return None
     return naive.replace(tzinfo=ZoneInfo(tz)).astimezone(UTC).replace(tzinfo=None)
 
@@ -1367,10 +1393,15 @@ def interview_book(db, actor, position_id, pc_id):
         flash("Choose a phone or in-person interview.")
         return redirect(back)
     if request.form.get("mode") == "offer":
-        slots = [_to_utc(v, position.timezone) for v in request.form.getlist("slot") if v]
-        slots = sorted({s for s in slots if s and s > ps.utcnow()})
+        if request.form.getlist("slot_date"):
+            pairs = zip(request.form.getlist("slot_date"), request.form.getlist("slot_time"))
+            raw = [(d, h) for d, h in pairs if (d or "").strip()]
+        else:
+            raw = [(v, None) for v in request.form.getlist("slot") if v]
+        parsed = [_to_utc(d, position.timezone, h) for d, h in raw]
+        slots = sorted({s for s in parsed if s and s > ps.utcnow()})
         if not slots:
-            flash("Enter at least one future time to propose.")
+            flash("Enter at least one future time to propose: date as MM/DD/YY (for example 12/07/26) and pick a time.")
             return redirect(back)
         offer = ps.SlotOffer(position_candidate_id=pc.id, kind=kind, duration_min=duration, place=place,
                              slots_json=json.dumps([s.isoformat(timespec="minutes") for s in slots]),
@@ -1383,9 +1414,12 @@ def interview_book(db, actor, position_id, pc_id):
                      actor_name=actor.name, detail=f"Proposed {len(slots)} times for a {ps.KIND_LABELS[kind].lower()}")
         flash("Times proposed. The message with the link is ready for approval below.")
     else:
-        starts_at = _to_utc(request.form.get("starts_at", ""), position.timezone)
+        if "starts_at_date" in request.form:
+            starts_at = _to_utc(request.form.get("starts_at_date"), position.timezone, request.form.get("starts_at_time"))
+        else:
+            starts_at = _to_utc(request.form.get("starts_at", ""), position.timezone)
         if starts_at is None:
-            flash("Enter the interview date and time.")
+            flash("Enter the interview date as MM/DD/YY (for example 12/07/26) and pick a time.")
             return redirect(back)
         clash = _conflicts(db, position, starts_at, duration)
         appointment = _book(db, position, pc, kind=kind, starts_at=starts_at, duration=duration, place=place,

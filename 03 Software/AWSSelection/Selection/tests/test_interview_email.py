@@ -184,5 +184,35 @@ check(msg is not None and len(outbox()) == 1 and outbox()[0].message_id == msg.i
 page = owner_c.get(cand).get_data(as_text=True)
 check(page.count('Delivery status') == 1 and 'Queued' in page, 'page shows the old-outbox delivery')
 
+# 7 US date format: 12/07/26 + time list, and bad dates are refused
+from zoneinfo import ZoneInfo
+with app.SessionFactory() as db:
+    tz = db.get(ws.Position, pid).timezone
+    count = db.query(ws.Appointment).count()
+day = datetime.now() + timedelta(days=9)
+page = owner_c.get(cand).get_data(as_text=True)
+check('placeholder="MM/DD/YY"' in page and '<option value="14:00">2:00 PM</option>' in page
+      and 'datetime-local' not in page, 'form asks MM/DD/YY and offers 2:00 PM')
+r = owner_c.post(f'{cand}/colloquio', data={'csrf_token': 'csrf-x', 'kind': 'PHONE', 'duration': '15', 'place': '',
+                                            'starts_at_date': day.strftime('%m/%d/%y'), 'starts_at_time': '14:00',
+                                            'mode': 'book'})
+with app.SessionFactory() as db:
+    a = db.scalars(select(ws.Appointment).order_by(ws.Appointment.id.desc())).first()
+    local = a.starts_at.replace(tzinfo=ZoneInfo('UTC')).astimezone(ZoneInfo(tz))
+    check(db.query(ws.Appointment).count() == count + 1 and local.strftime('%m/%d/%y %H:%M') == day.strftime('%m/%d/%y') + ' 14:00',
+          'MM/DD/YY + 2:00 PM booked as that day at 14:00 local')
+page = owner_c.get(cand).get_data(as_text=True)
+check(day.strftime('%m/%d/%y') + ' 02:00 PM' in page, 'booked time shown as MM/DD/YY 02:00 PM')
+r = owner_c.post(f'{cand}/colloquio', data={'csrf_token': 'csrf-x', 'kind': 'PHONE', 'duration': '15', 'place': '',
+                                            'starts_at_date': '13/25/26', 'starts_at_time': '14:00', 'mode': 'book'})
+with app.SessionFactory() as db:
+    check(db.query(ws.Appointment).count() == count + 1, 'impossible date 13/25/26 refused')
+r = owner_c.post(f'{cand}/colloquio', data={'csrf_token': 'csrf-x', 'kind': 'PHONE', 'duration': '15', 'place': '',
+                                            'slot_date': [day.strftime('%m/%d/%Y'), '', ''], 'slot_time': ['10:30', '', ''],
+                                            'mode': 'offer'})
+with app.SessionFactory() as db:
+    o = db.scalars(select(ws.SlotOffer).order_by(ws.SlotOffer.id.desc())).first()
+    check(o is not None and len(o.slots) == 1, 'offer with one MM/DD/YYYY time saved')
+
 print('\n%d failed' % fails)
 sys.exit(1 if fails else 0)

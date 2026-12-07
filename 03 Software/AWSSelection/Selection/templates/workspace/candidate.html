@@ -83,12 +83,17 @@
   <div class="card" id="colloquio">
     <h2 style="margin-top:0">Interview <a class="btn btn-secondary btn-small" href="{{ url_for('positions.interviews', position_id=position.id, pc=pc.id) }}">Interview sheet</a></h2>
     {% for a in appointments %}<div class="small" style="margin:.25rem 0;{{ 'opacity:.5;text-decoration:line-through' if a.status == 'CANCELLED' }}">
-      📅 <b>{{ a.starts_at|local(position.timezone, '%a %d/%m/%Y %H:%M') }}</b> · {{ KIND_LABELS[a.kind]|ui }} · {{ a.duration_min }} min
+      📅 <b>{{ a.starts_at|local(position.timezone, '%a %m/%d/%y %I:%M %p') }}</b> · {{ KIND_LABELS[a.kind]|ui }} · {{ a.duration_min }} min
       {% if a.place %}· {{ a.place }}{% endif %}{% if a.booked_by == 'CANDIDATE' %} <span class="badge info">chosen by the candidate</span>{% endif %}</div>{% endfor %}
     {% for o in offers if o.status == 'OPEN' %}<div class="small" style="margin:.25rem 0">⏳ Proposed times, awaiting a response:
-      {% for s in o.slots %}{{ s|local(position.timezone, '%a %d/%m %H:%M') }}{{ ', ' if not loop.last }}{% endfor %}
+      {% for s in o.slots %}{{ s|local(position.timezone, '%a %m/%d %I:%M %p') }}{{ ', ' if not loop.last }}{% endfor %}
       · link: <a href="{{ slot_url(o) }}" target="_blank">{{ slot_url(o) }}</a></div>{% endfor %}
     {% if can_edit %}
+    {% macro when_fields(date_name, time_name) %}<div style="display:flex;gap:.4rem">
+            <input type="text" name="{{ date_name }}" placeholder="MM/DD/YY" inputmode="numeric" autocomplete="off" style="flex:1">
+            <select name="{{ time_name }}" style="flex:1"><option value="">Time</option>
+              {% for m in range(6 * 60, 23 * 60 + 1, 15) %}<option value="{{ '%02d:%02d'|format(m // 60, m % 60) }}">{{ '%d:%02d %s'|format(((m // 60) - 1) % 12 + 1, m % 60, 'AM' if m < 720 else 'PM') }}</option>{% endfor %}
+            </select></div>{% endmacro %}
     <form method="post" action="{{ url_for('positions.interview_book', position_id=position.id, pc_id=pc.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="grid g3">
@@ -98,11 +103,11 @@
       </div>
       <div class="grid g2" style="margin-top:.4rem">
         <div class="col"><b class="small">Book directly</b>
-          <label>Date and time (location’s time zone)</label><input type="datetime-local" name="starts_at">
+          <label>Date and time (location’s time zone)</label>{{ when_fields("starts_at_date", "starts_at_time") }}
           <label>Note</label><input type="text" name="note">
           <button class="btn btn-small" style="margin-top:.5rem" name="mode" value="book">Book appointment</button></div>
         <div class="col"><b class="small">Offer times to the candidate</b>
-          {% for i in range(3) %}<label>Time {{ i + 1 }}</label><input type="datetime-local" name="slot">{% endfor %}
+          {% for i in range(3) %}<label>Time {{ i + 1 }}</label>{{ when_fields("slot_date", "slot_time") }}{% endfor %}
           <button class="btn btn-secondary btn-small" style="margin-top:.5rem" name="mode" value="offer">Create time-selection link</button></div>
       </div>
     </form>{% endif %}
