@@ -10,7 +10,9 @@ import hashlib
 import hmac
 import json
 import os
+import logging
 import secrets
+import threading
 import time
 from datetime import timedelta
 from urllib.parse import urlencode
@@ -29,6 +31,28 @@ from . import careers
 from .routes import _cfg
 
 VERSION = 'rmaed-selection-bridge-3'
+log = logging.getLogger(__name__)
+# Gmail files the rmaed.it code email as spam (test 7 Dec 2026: SPF/DKIM/DMARC pass, still Spam), so
+# candidates wait for a code that never shows up and give up. Selection also sends the same code from
+# rfone@romesflavours.com (the sender of every other RF-One email, which lands in the inbox).
+# Off with RFONE_SELECTION_CODE_EMAIL_COPY=0.
+CODE_COPY_SWITCH = 'RFONE_SELECTION_CODE_EMAIL_COPY'
+
+
+def code_copy_enabled():
+    return (os.environ.get(CODE_COPY_SWITCH) or '1').strip() != '0'
+
+
+def send_code_copy(to_address, full_name, code):
+    """Best effort, in the background so the Aruba request is never slowed or failed by it.
+    Never logs the code or the address."""
+    def run():
+        try:
+            careers.deliver_code(to_address=to_address, full_name=full_name, code=code)
+        except Exception as exc:  # the rmaed.it email still goes out as before
+            log.warning('Selection code email copy not sent (%s)', type(exc).__name__)
+    if code_copy_enabled():
+        threading.Thread(target=run, daemon=True).start()
 RETURN_URL = 'https://www.rmaed.it/index.php'
 
 
@@ -116,6 +140,7 @@ def install():
                         full_name=str(data.get('full_name', ''))[:255], email=str(data.get('email', ''))[:320],
                         secret_key=current_app.secret_key, request_ip=str(data.get('ip', ''))[:64])
                     db.commit()
+                    send_code_copy(target, account.full_name, code)
                     # This response goes only to the authenticated PHP server.
                     return jsonify(ok=True, delivery_code=code, email=target)
                 if action == 'withdraw':
