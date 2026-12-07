@@ -1181,7 +1181,7 @@ def candidate_detail(db, actor, position_id, pc_id):
         can_edit=actor.can_edit(position), full_analysis=view.role_config is not None,
         application=engine.candidate_application(db, pc.id), answers=engine.answers(db, pc.id),
         appointments=_appointments(db, [pc.id], include_cancelled=True), offers=offers, messages=messages,
-        mail_recipient=mail_delivery.email_for(db, pc), deliveries=mail_delivery.rows_for(db, pc.id),
+        mail_recipient=mail_delivery.email_for(db, pc), deliveries=_deliveries(db, pc),
         mail_status_labels=mail_delivery.STATUS_LABELS,
         slot_url=lambda o: external_url("careers.slot_page", token=o.token), now=ps.utcnow(),
         practical=practical_test.history(db, pc.id), practical_ok=practical_test.approved(db, pc.id),
@@ -1349,6 +1349,11 @@ def _book(db, position, pc, *, kind, starts_at, duration, place, note, booked_by
     return appointment
 
 
+def _deliveries(db, pc):
+    from . import interview_email
+    return interview_email.deliveries(db, pc)
+
+
 @bp.route("/posizioni/<int:position_id>/candidati/<int:pc_id>/colloquio", methods=["POST"])
 @access_required
 def interview_book(db, actor, position_id, pc_id):
@@ -1393,6 +1398,8 @@ def interview_book(db, actor, position_id, pc_id):
         if place:
             facts += f" ({place})"
         _draft_message(db, actor, position, pc, "INVITE", facts=facts)
+        from . import interview_email
+        interview_email.booking_copy(db, position, pc, appointment, booked_by=actor.name, also_account_id=actor.id)
         flash("Interview booked. The invitation is ready for approval below.")
     db.commit()
     return redirect(back)
@@ -1453,8 +1460,13 @@ def message_update(db, actor, position_id, message_id):
                      actor_name=actor.name, detail=f"Message approved: {ps.MESSAGE_KINDS[message.kind]}")
     if request.form.get('action') == 'send' and message.status == 'APPROVED':
         try:
-            queued = mail_delivery.enqueue_message(db, position, pc, message)
-            flash('Email queued for delivery through RMAED.it.' if queued.status == 'QUEUED' else
+            from . import interview_email
+            queued = interview_email.send_message(db, position, pc, message)
+            if not interview_email.central():
+                fresh, route = queued.status == 'QUEUED', 'through RMAED.it'
+            else:
+                fresh, route = queued.fresh, 'from rfone@romesflavours.com'
+            flash(f'Email queued for delivery {route}.' if fresh else
                   'A delivery is already recorded for this message: ' + mail_delivery.STATUS_LABELS[queued.status])
         except ValueError as exc:
             flash(str(exc))

@@ -16,7 +16,8 @@ from rfone_data_store.selection import persistence, workspace_models as ws
 
 STATUS_LABELS = {'QUEUED': 'Queued', 'LEASED': 'Preparing', 'SENDING': 'Sending',
                  'SENT': 'Accepted by mail server', 'FAILED': 'Delivery failed',
-                 'UNKNOWN': 'Outcome uncertain: check before retrying'}
+                 'UNKNOWN': 'Outcome uncertain: check before retrying',
+                 'CANCELLED': 'Cancelled'}
 EMAIL = re.compile(r'^[^\s@<>\r\n]+@[^\s@<>\r\n]+\.[^\s@<>\r\n]+$')
 
 

@@ -202,7 +202,7 @@
       <b>{{ mail_status_labels[delivery.status] }}</b> · {{ delivery.recipient }}<br>{{ delivery.subject }}
       {% if delivery.sent_at %}<br>{{ delivery.sent_at|local(position.timezone) }}{% endif %}
       {% if delivery.last_error %}<p>{{ delivery.last_error }}</p>{% endif %}
-      {% if can_edit and delivery.status in ['FAILED','UNKNOWN'] %}
+      {% if can_edit and not delivery.central and delivery.status in ['FAILED','UNKNOWN'] %}
       <form method="post" action="{{ url_for('positions.delivery_retry', position_id=position.id, pc_id=pc.id, delivery_id=delivery.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {% if delivery.status == 'UNKNOWN' %}<label><input type="checkbox" name="confirm_retry" value="1" required> I checked the previous outcome and want to send again.</label>{% endif %}

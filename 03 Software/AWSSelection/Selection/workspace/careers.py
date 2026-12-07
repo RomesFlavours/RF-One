@@ -628,16 +628,17 @@ def slot_page(token):
                                place=offer.place, note="Chosen by candidate using time-selection link", booked_by="CANDIDATE",
                                actor_id=None, actor_name="Candidate (time-selection link)")
                 offer.status, offer.appointment_id = "CHOSEN", chosen.id
-                from . import mail_delivery
+                from . import interview_email
                 try:
-                    mail_delivery.enqueue(db, pc=pc, source_key=f'appointment:{chosen.id}:confirmation',
-                        subject=f"Rome's Flavours — interview confirmation",
+                    interview_email.send_confirmation(db, position, pc, chosen,
                         body=f"Your interview for {position.title} is confirmed for "
                              f"{_local(chosen.starts_at, position.timezone, '%A, %B %d at %I:%M %p')} "
                              f"({position.timezone}).\n" + (f"Location / phone: {chosen.place}\n" if chosen.place else '') +
                              "\nPlease reply to this email if you need to contact us.\n\nRome's Flavours")
                 except ValueError:
                     flash('Your appointment is booked, but its email confirmation could not be queued. Please contact the manager.')
+                interview_email.booking_copy(db, position, pc, chosen, booked_by="the candidate, from the time-selection link",
+                                             also_account_id=offer.created_by_account_id)
                 db.commit()
         return render_template("careers/slot_page.html", position=position, offer=offer, available=available,
                                chosen=chosen)
