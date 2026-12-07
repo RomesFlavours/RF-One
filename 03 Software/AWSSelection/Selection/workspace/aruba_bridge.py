@@ -43,16 +43,28 @@ def code_copy_enabled():
     return (os.environ.get(CODE_COPY_SWITCH) or '1').strip() != '0'
 
 
+COPY_WAIT_SECONDS = 8
+
+
 def send_code_copy(to_address, full_name, code):
-    """Best effort, in the background so the Aruba request is never slowed or failed by it.
+    """Sends the code from rfone@romesflavours.com and returns True once the mail server accepted it.
+    Waits at most COPY_WAIT_SECONDS so the Aruba request is never held up; on False (switched off,
+    failed or still pending) the Aruba page sends its own rmaed.it email as before.
     Never logs the code or the address."""
+    if not code_copy_enabled():
+        return False
+    done = {}
+
     def run():
         try:
             careers.deliver_code(to_address=to_address, full_name=full_name, code=code)
-        except Exception as exc:  # the rmaed.it email still goes out as before
+            done['ok'] = True
+        except Exception as exc:
             log.warning('Selection code email copy not sent (%s)', type(exc).__name__)
-    if code_copy_enabled():
-        threading.Thread(target=run, daemon=True).start()
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    worker.join(COPY_WAIT_SECONDS)
+    return bool(done.get('ok'))
 RETURN_URL = 'https://www.rmaed.it/index.php'
 
 
@@ -140,9 +152,10 @@ def install():
                         full_name=str(data.get('full_name', ''))[:255], email=str(data.get('email', ''))[:320],
                         secret_key=current_app.secret_key, request_ip=str(data.get('ip', ''))[:64])
                     db.commit()
-                    send_code_copy(target, account.full_name, code)
-                    # This response goes only to the authenticated PHP server.
-                    return jsonify(ok=True, delivery_code=code, email=target)
+                    sent = send_code_copy(target, account.full_name, code)
+                    # This response goes only to the authenticated PHP server. email_sent=True: the code
+                    # already went out from rfone@romesflavours.com, so Aruba does not send its own copy.
+                    return jsonify(ok=True, delivery_code=code, email=target, email_sent=sent)
                 if action == 'withdraw':
                     account = identity.get_account_by_email(db, str(data.get('email', '')))
                     if account is not None:

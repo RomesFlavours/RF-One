@@ -49,6 +49,7 @@ check(r.status_code == 200 and data.get('ok') and len(data.get('delivery_code', 
 check(len(sent) == 1 and sent[0]['to_address'] == 'test.candidate@example.test' and sent[0]['code'] == data.get('delivery_code'),
       'the same code is also emailed to the candidate from the RF-One sender')
 check(sent and sent[0]['full_name'] == 'Test Candidate', 'the copy greets the candidate by name')
+check(data.get('email_sent') is True, 'Aruba is told the code already went out (so it can skip the rmaed.it email)')
 
 def boom(**k):
     sent.append('tried'); raise careers.DeliveryNotAvailable('smtp down')
@@ -56,6 +57,7 @@ careers.deliver_code = boom
 time.sleep(61)  # the 60-second resend cooldown
 r = relay({'action': 'code', 'full_name': 'Test Candidate', 'email': 'test.candidate@example.test', 'state': STATE, 'ip': '1.2.3.4'})
 wait_for(2)
+check((r.get_json() or {}).get('email_sent') is False, 'when the RF-One email fails, Aruba is told to send its own')
 check(r.status_code == 200 and (r.get_json() or {}).get('ok') and sent[-1] == 'tried',
       'if the RF-One email fails, the Aruba flow still works (candidate gets the rmaed.it email as before)')
 
@@ -65,7 +67,18 @@ before = len(sent)
 time.sleep(61)
 r = relay({'action': 'code', 'full_name': 'Test Candidate', 'email': 'test.candidate@example.test', 'state': STATE, 'ip': '1.2.3.4'})
 time.sleep(0.5)
-check(r.status_code == 200 and len(sent) == before, 'switch RFONE_SELECTION_CODE_EMAIL_COPY=0 turns the copy off')
+check(r.status_code == 200 and len(sent) == before and (r.get_json() or {}).get('email_sent') is False,
+      'switch RFONE_SELECTION_CODE_EMAIL_COPY=0 turns it off and Aruba sends as before')
+
+def slow(**k):
+    time.sleep(12); sent.append('late')
+careers.deliver_code = slow
+os.environ.pop('RFONE_SELECTION_CODE_EMAIL_COPY')
+time.sleep(61)
+t0 = time.time()
+r = relay({'action': 'code', 'full_name': 'Test Candidate', 'email': 'test.candidate@example.test', 'state': STATE, 'ip': '1.2.3.4'})
+check(time.time() - t0 < 11 and (r.get_json() or {}).get('email_sent') is False,
+      'a slow mail server never holds the candidate more than 8 seconds; Aruba then sends its own')
 
 print('ALL PASS' if not fails else f'FAILURES {fails}')
 sys.exit(1 if fails else 0)
