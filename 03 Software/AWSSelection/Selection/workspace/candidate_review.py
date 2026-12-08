@@ -30,23 +30,23 @@ def conclusions(result):
     if priority:
         sentences.append(ui('Priorità ' + priority.lower() + (' impostata dal selezionatore.' if result.get('manual_priority')
             else ' rispetto alle preferenze della ricerca.')))
-    favorable = [d['title'] for d in result.get('details', []) if d.get('ai_outcome') == 'ALTA']
-    less_favorable = [d['title'] for d in result.get('details', []) if d.get('ai_outcome') == 'BASSA']
+    favorable = [ui(d['title']) for d in result.get('details', []) if d.get('ai_outcome') == 'ALTA']
+    less_favorable = [ui(d['title']) for d in result.get('details', []) if d.get('ai_outcome') == 'BASSA']
     if favorable:
         sentences.append(ui('Aspetti favorevoli: ') + '; '.join(favorable) + '.')
     if less_favorable:
         sentences.append(ui('Aspetti meno favorevoli: ') + '; '.join(less_favorable) + '.')
-    blocked = [d['title'] for d in result.get('details', []) if d.get('ai_outcome') == 'NON_IN_LINEA']
+    blocked = [ui(d['title']) for d in result.get('details', []) if d.get('ai_outcome') == 'NON_IN_LINEA']
     if blocked:
         sentences.append(ui('Non in linea con i requisiti: ') + '; '.join(blocked) + '.')
     elif any(d.get('section') == 'requirements' and d.get('ai_outcome') == 'IN_LINEA' for d in result.get('details', [])):
         sentences.append(ui('I requisiti valutabili risultano in linea.'))
-    pending = [d['title'] for d in result.get('details', []) if d.get('outcome') is None
+    pending = [ui(d['title']) for d in result.get('details', []) if d.get('outcome') is None
         and d.get('review_resolution') not in ('ANSWER', 'IGNORE') and not d.get('awaiting_answers')]
-    awaiting = [d['title'] for d in result.get('details', []) if d.get('awaiting_answers')
+    awaiting = [ui(d['title']) for d in result.get('details', []) if d.get('awaiting_answers')
         and d.get('review_resolution') not in ('ANSWER', 'IGNORE')]
     if awaiting:
-        sentences.append(ui('Non ancora chiesto al candidato: ') + '; '.join(awaiting) + '.')
+        sentences.append(ui('Non ancora chiesto al candidato:') + ' ' + '; '.join(awaiting) + '.')
     if pending:
         sentences.append(ui('Prima di completare la valutazione occorre chiarire: ') + '; '.join(pending) + '.')
     elif result.get('reviewed'):

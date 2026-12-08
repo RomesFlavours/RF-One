@@ -67,7 +67,7 @@
   {% for day, items in days.items() %}
     <div style="margin:.6rem 0 .2rem;font-weight:600">{{ day }}</div>
     {% for a in items %}<div class="row small" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:.3rem 0;{{ 'opacity:.5;text-decoration:line-through' if a.status == 'CANCELLED' }}">
-      <span><b>{{ a.starts_at|local(position.timezone, '%H:%M') }}</b> · {{ a.duration_min }} min · {{ KIND_LABELS[a.kind]|ui }} ·
+      <span><b>{{ a.starts_at|local(position.timezone, '%I:%M %p') }}</b> · {{ a.duration_min }} min · {{ KIND_LABELS[a.kind]|ui }} ·
         <a href="{{ url_for('positions.candidate_detail', position_id=position.id, pc_id=a.position_candidate_id) }}">{{ names[a.position_candidate_id] }}</a>
         {% if a.place %}<span class="muted">· {{ a.place }}</span>{% endif %}
         {% if a.booked_by == 'CANDIDATE' %}<span class="badge info">chosen by the candidate</span>{% endif %}</span>

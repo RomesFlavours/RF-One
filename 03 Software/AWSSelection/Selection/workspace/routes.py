@@ -202,7 +202,7 @@ def _globals():
 
 
 @bp.app_template_filter("local")
-def _local(value, tz=None, fmt=display_format.DEFAULT_FORMAT):
+def _local(value, tz=None, fmt="%m/%d/%y %I:%M %p"):
     return display_format.local_datetime(value, tz or DEFAULT_TIMEZONE, fmt)
 
 
@@ -865,7 +865,7 @@ def position_detail(db, actor, position_id):
     names = {c["pc"].id: c["name"] for c in cards}
     days: dict[str, list] = {}
     for a in appointments:
-        days.setdefault(_local(a.starts_at, position.timezone, "%A %d %B %Y"), []).append(a)
+        days.setdefault(_local(a.starts_at, position.timezone, "%A, %B %d, %Y"), []).append(a)
     unapproved = position.approved_snapshot_id and (
         engine.requirements_changed_since_approval(db, position)
         or position.job_ad_en != (position.approved_job_ad_en or "")
@@ -1411,7 +1411,7 @@ def interview_book(db, actor, position_id, pc_id):
         link = external_url("careers.slot_page", token=offer.token)
         _draft_message(db, actor, position, pc, "SLOTS", facts=link)
         ps.log_event(db, position_id=position.id, position_candidate_id=pc.id, kind="INTERVIEW", actor_id=actor.id,
-                     actor_name=actor.name, detail=f"Proposed {len(slots)} times for a {ps.KIND_LABELS[kind].lower()}")
+                     actor_name=actor.name, detail=f"Proposed {len(slots)} times for " + {ps.K_PHONE: "a phone", ps.K_IN_PERSON: "an in-person"}[kind] + " interview")
         flash("Times proposed. The message with the link is ready for approval below.")
     else:
         if "starts_at_date" in request.form:
@@ -1427,7 +1427,7 @@ def interview_book(db, actor, position_id, pc_id):
                             actor_id=actor.id, actor_name=actor.name)
         if clash:
             flash(f"Warning: overlaps with {len(clash)} scheduled interview(s).")
-        facts = {ps.K_PHONE: "phone", ps.K_IN_PERSON: "in-person"}[kind] + " interview"
+        facts = {ps.K_PHONE: "a phone", ps.K_IN_PERSON: "an in-person"}[kind] + " interview"
         facts += f" on {_local(appointment.starts_at, position.timezone, '%A, %B %d at %I:%M %p')}"
         if place:
             facts += f" ({place})"

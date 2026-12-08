@@ -127,7 +127,7 @@ def import_cv(session, *, documents, restaurant_id: int, position: ps.Position, 
     session.flush()
     candidate = persistence.get_candidate(session, application.candidate_id)
     ps.log_event(session, position_id=position.id, position_candidate_id=pc.id, kind="CANDIDATE_ADDED",
-                 detail=f"Aggiunto {candidate.full_name or filename} ({filename})", actor_id=actor_id,
+                 detail=f"Added {candidate.full_name or filename} ({filename})", actor_id=actor_id,
                  actor_name=actor_name)
     session.commit()
     if analyze_after and position.approved_snapshot_id:
@@ -362,7 +362,7 @@ STANDARD_MESSAGES = {
     "CANCEL": ("Hi [Candidate first name],\n\nYour appointment for {title} {facts} has been cancelled. "
                "Please reply if you have any questions.\n\nBest regards,\n[Manager name]"),
     "INVITE": ("Hi [Candidate first name],\n\nThank you for applying for the {title} position at {location}. "
-               "We would like to meet you for a {facts}.\nPlease reply to confirm.\n\nBest regards,\n[Manager name]"),
+               "We would like to meet you for {facts}.\nPlease reply to confirm.\n\nBest regards,\n[Manager name]"),
     "SLOTS": ("Hi [Candidate first name],\n\nThank you for applying for the {title} position at {location}. "
               "We would like to schedule an interview. Please choose the time that works best for you here: {facts}\n\n"
               "Best regards,\n[Manager name]"),

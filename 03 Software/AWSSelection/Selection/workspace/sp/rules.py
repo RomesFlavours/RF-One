@@ -40,7 +40,7 @@ def catalogue(role_code: str) -> list[dict]:
         {"id": "absence", "switchable": False, "name": "Missing information",
          "detail": "Something the CV does not mention is never a red flag: it is listed under To verify."},
         {"id": "sensitive", "switchable": False, "name": "Excluded information",
-         "detail": "Residence, commute, age and personal characteristics are never used."},
+         "detail": "Where a candidate lives, age and personal characteristics are never used. Travel counts only through the drive time the candidate tells us, as a preference, never to turn anyone down."},
     ]
     return rules
 

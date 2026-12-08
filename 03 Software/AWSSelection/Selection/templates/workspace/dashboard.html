@@ -24,8 +24,8 @@
     <td>{{ r.total }}</td>
     <td><div class="selection-table-actions">
       {% if actor.can_edit(p) %}
-      <a id="upload-{{ p.id }}" class="btn btn-small" href="{{ url_for('positions.sp_upload', position_id=p.id) }}" data-job-modal="Carica Resume · {{ ROLE_LABEL.get(p.role_code) }} · {{ p.location_label }}">Carica Resume</a>
-      <a id="edit-{{ p.id }}" class="btn btn-secondary btn-small" href="{{ url_for('positions.job_edit', position_id=p.id) }}" data-job-modal="Modifica · {{ ROLE_LABEL.get(p.role_code) }} · {{ p.location_label }}">Modifica</a>
+      <a id="upload-{{ p.id }}" class="btn btn-small" href="{{ url_for('positions.sp_upload', position_id=p.id) }}" data-job-modal="{{ 'Carica Resume'|ui }} · {{ ROLE_LABEL.get(p.role_code) }} · {{ p.location_label }}">Carica Resume</a>
+      <a id="edit-{{ p.id }}" class="btn btn-secondary btn-small" href="{{ url_for('positions.job_edit', position_id=p.id) }}" data-job-modal="{{ 'Modifica'|ui }} · {{ ROLE_LABEL.get(p.role_code) }} · {{ p.location_label }}">Modifica</a>
       {% endif %}
       <a id="select-{{ p.id }}" class="btn btn-secondary btn-small" href="{{ applications_url(p) }}">Select and set the Job Position</a>
     </div></td>
