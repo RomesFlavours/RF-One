@@ -157,8 +157,21 @@ def main() -> int:
         service._open_assignment = original
 
     page = ca.get(f"/restaurant/pos/table/{asg1}").data.decode()
-    check("order page renders with buttons, table and guests", all(x in page for x in ("View order", "Send to Clover", "Table In 01", "3 guests")))
+    check("order page renders with buttons, table and guests", all(x in page for x in ("Review order", "Send to Clover", "Table In 01", "3 guests")))
     check("order page has its own contextual help", 'id="pos-order"' in page and "data-how-works" in page)
+
+    # A table opened by mistake is given back; never once a send was attempted, never by someone else.
+    r = ca.post(f"/restaurant/pos/api/tables/{tid['Back 01']}/assign", data={"csrf_token": csrf_a, "guests": "4"})
+    wrong = r.json["assignment_id"]
+    check("another waiter cannot give back this table", cb.post(f"/restaurant/pos/api/assignments/{wrong}/release", data={"csrf_token": csrf_b}).status_code == 403)
+    check("release without CSRF is refused", ca.post(f"/restaurant/pos/api/assignments/{wrong}/release", data={"csrf_token": "bad"}).status_code == 400)
+    check("a table with nothing sent is given back", ca.post(f"/restaurant/pos/api/assignments/{wrong}/release", data={"csrf_token": csrf_a}).json.get("ok"))
+    back = {t["label"]: t for t in cb.get("/restaurant/pos/api/tables").json["tables"]}["Back 01"]
+    check("the table given back is free for everyone", back["state"] == "free")
+    check("its order page is closed", ca.get(f"/restaurant/pos/table/{wrong}").status_code == 404)
+    with SessionFactory() as s:
+        ts = s.get(m.TableService, s.get(PosTableAssignment, wrong).table_service_id)
+        check("its Table Service is closed with no guests counted", ts.closed_at is not None and ts.declared_guest_count is None)
 
     cat = ca.get("/restaurant/pos/api/catalog").json["catalog"]
     check("catalog: Clover categories in Clover order", [c["name"] for c in cat["categories"]] == ["Appetizers", "Pasta", "Beverages"])
@@ -210,6 +223,8 @@ def main() -> int:
         row = s.scalars(select(PosOrder).where(PosOrder.assignment_id == asg1)).one()
         check("RF-One keeps the Clover order reference", row.clover_order_id == o["clover_order_id"])
 
+    r = ca.post(f"/restaurant/pos/api/assignments/{asg1}/release", data={"csrf_token": csrf_a})
+    check("a table with an order is never given back", r.status_code == 409 and r.json["error"] == "order_exists")
     n = atomic()
     for _ in range(3):
         r = submit(ca, csrf_a, asg1, good, key="other-key")

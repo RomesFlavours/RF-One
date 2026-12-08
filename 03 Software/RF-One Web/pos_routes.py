@@ -10,6 +10,7 @@ JSON calls (same gate, CSRF token as a form field like every POST of this app):
   * GET  /restaurant/pos/api/catalog
   * GET  /restaurant/pos/api/assignments/<id>/order
   * POST /restaurant/pos/api/assignments/<id>/submit         payload (JSON draft), submission_key
+  * POST /restaurant/pos/api/assignments/<id>/release        give back a table, only before any send
   * POST /restaurant/pos/api/assignments/<id>/print          retry the print only
   * POST /restaurant/pos/api/assignments/<id>/print-status   read the print request back
 
@@ -37,12 +38,12 @@ TEXT = {
         "no_tables_body": "RF-One has no tables configured for Mount Dora (Physical Tables of the location are empty) and Clover does not publish its table layout through its API. The tables used in recent Clover orders are not a complete list, so none is shown. Once the complete numbering is configured, the tables appear here.",
         "taken": "Table already assigned to {holder}.", "guests_bad": "Enter a number of guests between 1 and 40.",
         "network": "No connection. Nothing was lost: try again.",
-        "categories": "Categories", "view_order": "View order", "send": "Send to Clover",
-        "note": "Note", "note_ph": "Note for the kitchen", "pivot": "Pivot", "add": "Add to order",
+        "categories": "Categories", "view_order": "Review order", "send": "Send to Clover",
+        "note": "Note", "note_ph": "Note for the kitchen", "pivot": "Guest nbr", "add": "Add to order",
         "save": "Save", "required_n": "Required: choose at least {n}", "max_n": "Up to {n}",
-        "choose_pivot": "Choose the pivot.", "group_min": "{g}: choose at least {n}.", "group_max": "{g}: at most {n}.",
+        "choose_pivot": "Choose the guest number.", "group_min": "{g}: choose at least {n}.", "group_max": "{g}: at most {n}.",
         "empty_order": "The order is empty.", "edit": "Edit", "remove": "Remove", "order_title": "Order",
-        "pivot_n": "Pivot {n}", "unavailable": "Not available", "loading": "Loading the Clover menu…",
+        "pivot_n": "Guest {n}", "unavailable": "Not available", "loading": "Loading the Clover menu…",
         "catalog_error": "The Clover menu could not be loaded.", "retry": "Try again",
         "result_title": "Clover result", "insert": "Insertion in Clover", "print": "Kitchen print",
         "st_SUBMITTING": "Sending…", "st_CREATED": "Order created", "st_UNCERTAIN": "Not confirmed yet",
@@ -57,6 +58,10 @@ TEXT = {
         "employee_AMBIGUOUS": "More than one Mount Dora Clover employee is linked to you: the waiter is written in the order title only.",
         "employee_FAILED": "Clover did not accept the waiter on the order: it is written in the order title.",
         "clover_off": "Clover is not configured on this server: orders cannot be sent.",
+        "ask_each": "Ask each time", "added": "Added: {item} · {p}", "search": "Find an item",
+        "no_match": "No item found.", "release": "Give table back",
+        "release_q": "Give back table {table}? Nothing has been sent. The draft on this tablet is erased.",
+        "order_exists": "This table has an order: it cannot be given back.", "more": "More than 12",
         "back_tables": "Tables", "order_id": "Clover order", "line_s": "lines",
     },
     "it": {
@@ -68,11 +73,11 @@ TEXT = {
         "taken": "Tavolo già assegnato a {holder}.", "guests_bad": "Indica un numero di clienti tra 1 e 40.",
         "network": "Connessione assente. Non hai perso nulla: riprova.",
         "categories": "Categorie", "view_order": "Vedi comanda", "send": "Inserisci in Clover",
-        "note": "Note", "note_ph": "Nota per la cucina", "pivot": "Pivot", "add": "Aggiungi alla comanda",
+        "note": "Note", "note_ph": "Nota per la cucina", "pivot": "Ospite n.", "add": "Aggiungi alla comanda",
         "save": "Salva", "required_n": "Obbligatorio: almeno {n}", "max_n": "Fino a {n}",
-        "choose_pivot": "Scegli il pivot.", "group_min": "{g}: scegli almeno {n}.", "group_max": "{g}: al massimo {n}.",
+        "choose_pivot": "Scegli il numero dell'ospite.", "group_min": "{g}: scegli almeno {n}.", "group_max": "{g}: al massimo {n}.",
         "empty_order": "La comanda è vuota.", "edit": "Modifica", "remove": "Togli", "order_title": "Comanda",
-        "pivot_n": "Pivot {n}", "unavailable": "Non disponibile", "loading": "Carico il menu Clover…",
+        "pivot_n": "Ospite {n}", "unavailable": "Non disponibile", "loading": "Carico il menu Clover…",
         "catalog_error": "Non riesco a caricare il menu Clover.", "retry": "Riprova",
         "result_title": "Esito Clover", "insert": "Inserimento in Clover", "print": "Stampa in cucina",
         "st_SUBMITTING": "Invio in corso…", "st_CREATED": "Ordine creato", "st_UNCERTAIN": "Non ancora confermato",
@@ -87,6 +92,10 @@ TEXT = {
         "employee_AMBIGUOUS": "Al tuo nome sono collegati più dipendenti Clover di Mount Dora: il cameriere è scritto solo nel titolo dell'ordine.",
         "employee_FAILED": "Clover non ha accettato il cameriere sull'ordine: è scritto nel titolo.",
         "clover_off": "Clover non è configurato su questo server: non si possono inviare ordini.",
+        "ask_each": "Chiedi ogni volta", "added": "Aggiunto: {item} · {p}", "search": "Cerca un articolo",
+        "no_match": "Nessun articolo trovato.", "release": "Libera il tavolo",
+        "release_q": "Liberare il tavolo {table}? Non è stato inviato niente. La bozza su questo tablet viene cancellata.",
+        "order_exists": "Questo tavolo ha un ordine: non si può liberare.", "more": "Più di 12",
         "back_tables": "Tavoli", "order_id": "Ordine Clover", "line_s": "righe",
     },
 }
@@ -132,6 +141,10 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
         with SessionFactory() as db:
             account, location = account_and_location(db)
             tables = service.list_tables(db, location.id, account.id)
+            try:
+                clover_pos.warm(clover())   # the menu starts loading now, so it is ready when a table opens
+            except clover_pos.CloverNotConfigured:
+                pass
             return render_template("pos_tables.html", t=texts(), lang=_lang(), tables=tables,
                                    user_name=account.display_name or account.username, ui=ui,
                                    location_name=location.name, clover_ready=clover_ready())
@@ -205,6 +218,20 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
             account, _ = account_and_location(db)
             a = owned(db, assignment_id, account)
             return jsonify({"ok": True, "order": service.order_view(service.order_for_assignment(db, a.id))})
+
+    @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/release", methods=["POST"])
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_release(assignment_id: int):
+        require_csrf()
+        with SessionFactory() as db:
+            account, _ = account_and_location(db)
+            a = owned(db, assignment_id, account, lock=True)     # serializes with a send on this table
+            try:
+                service.release_table(db, assignment=a)
+            except PosError as e:
+                db.rollback()
+                return error(str(e), 409)
+            return jsonify({"ok": True})
 
     @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/submit", methods=["POST"])
     @require_domain_access(DOMAIN_CODE)
