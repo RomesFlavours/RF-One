@@ -172,7 +172,7 @@
   <div class="card" id="comunicazioni">
     <h2 style="margin-top:0">Communications</h2>
     <p class="small muted">English messages drafted {% if ai_policy.allows("message_drafting") %}by AI (without sharing candidate data){% else %}from standard templates (AI disabled){% endif %}.
-      Review the message, then approve and send it. Emails are sent from RomesFlavoursCareers@RMAED.it.</p>
+      Review the message, then approve and send it. Emails are sent from rfone@romesflavours.com.</p>
     <p class="small">Recipient: <b>{{ mail_recipient or 'Missing or invalid email address' }}</b></p>
     {% if can_edit %}
     <form method="post" action="{{ url_for('positions.message_new', position_id=position.id, pc_id=pc.id) }}" class="row">
