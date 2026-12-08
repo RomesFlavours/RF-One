@@ -65,7 +65,7 @@
 <fieldset><legend>Company · select one or more</legend><div class="profile-area-list">{% for company in companies %}<label><input type="checkbox" name="company_ids" value="{{ company.id }}" data-company-active="{{ 'true' if company.active else 'false' }}"> {{ company.name }}{% if not company.active %} · archived{% endif %}</label>{% endfor %}</div></fieldset>
 <fieldset><legend>Roles by company · area inherited from the role</legend><div id="person-role-rows"></div><p class="muted">Select companies above, then add their roles here.</p></fieldset>
 <input type="hidden" name="person_roles" value="[]">
-<div class="person-extra"><button type="submit" id="person-system-authorizations" form="person-access-form" hidden>Other system authorizations</button><button type="submit" id="person-reset-password" form="person-password-form" hidden>Reset password</button><p id="person-authorizations-help" class="muted">Save the person first to manage their system authorizations.</p></div>
+<div class="person-extra"><button type="submit" id="person-system-authorizations" form="person-access-form" hidden>Other system authorizations</button><button type="submit" id="person-reset-password" form="person-password-form" hidden>Reset password</button><button type="submit" id="person-send-training" form="person-training-form" hidden>Send to Training</button><p id="person-authorizations-help" class="muted">Save the person first to manage their system authorizations.</p></div>
 <section class="person-dismissal" id="person-dismissal"><div><h3>Dismiss person</h3><p>Keep their history and remove them from active selections.</p></div><label>Dismissal date <input type="date" name="dismissal_date" id="person-dismissal-date"></label><button type="submit" id="person-dismiss-button" disabled formnovalidate>Dismiss person</button></section>
 <div class="btn-row"><button>Save changes</button><button type="button" class="link-button" data-modal-close>Cancel</button></div></form>{% endcall %}
 {% call profile_modal('roles-manager','Manage roles') %}
@@ -100,6 +100,7 @@
 
 <form id="person-password-form" method="post" target="_blank" rel="noopener">{{ hidden('person_password') }}</form>
 <form id="person-access-form" method="post" target="_blank" rel="noopener">{{ hidden('person_access') }}</form>
+<form id="person-training-form" method="post">{{ hidden('person_training') }}</form>
 <script id="profile-data" type="application/json">{{ {'people':people_rows,'companies':companies|map(attribute='id')|list,'roles':role_payload,'areas':area_payload,'companyRoleArea':company_role_area,'memberCompany':member_company,'reopen':dialog,'error':error,'returnPerson':person}|tojson }}</script>
 <script defer src="{{ url_for('static',filename='js/rf-one-row-return.js') }}"></script>
 <script defer src="{{ url_for('static',filename='js/role-profiles.js') }}?v=rolearea2"></script>
