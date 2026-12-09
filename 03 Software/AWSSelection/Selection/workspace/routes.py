@@ -440,6 +440,21 @@ def how_it_works(db, actor):
                            crumbs=[("How Selection works", None)])
 
 
+@bp.route("/videos")
+@access_required
+def help_videos_page(db, actor):
+    from . import help_videos
+    return render_template("workspace/help_videos.html", actor=actor, videos=help_videos.items(),
+                           crumbs=[("Hiring videos", None)])
+
+
+@bp.route("/videos/<number>.mp4")
+@access_required
+def help_video_file(db, actor, number):
+    from . import help_videos
+    return help_videos.serve(_cfg.documents, number)
+
+
 @bp.route("/")
 @access_required
 def dashboard(db, actor):
