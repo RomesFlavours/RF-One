@@ -87,7 +87,7 @@ def board_rows(db, position):
             'email':(candidate.email if candidate else None) or pc.declared_email,
             'phone':(candidate.phone if candidate else None) or pc.declared_phone,
             'result':result,'reason':ui(evaluation_error) if evaluation_error else (ui('Lettura AI in corso…') if pending else ui('CV o regole aggiornati: premi Applica Filtri e Regole.') if row_stale else summary(result)),'stale':row_stale,
-            'unknown':[d['title'] for d in result['details'] if d['outcome'] is None] if result else [],
+            'unknown':[d['title'] for d in result['details'] if d['outcome'] is None and not d.get('awaiting_answers')] if result else [],
             'completed':done,'selected':selected,'action_states':states,
             'decision':ps.DECISION_LABELS.get(latest.decision) if latest else None,
             'deletable':not delete_blocked[pc.id]})

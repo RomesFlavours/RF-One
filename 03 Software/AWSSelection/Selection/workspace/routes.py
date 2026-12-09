@@ -202,7 +202,7 @@ def _globals():
 
 
 @bp.app_template_filter("local")
-def _local(value, tz=None, fmt=display_format.DEFAULT_FORMAT):
+def _local(value, tz=None, fmt="%m/%d/%y %I:%M %p"):
     return display_format.local_datetime(value, tz or DEFAULT_TIMEZONE, fmt)
 
 
@@ -229,10 +229,36 @@ def external_url(endpoint: str, **values) -> str:
     return url_for(endpoint, _external=True, **values)
 
 
-def _to_utc(local_value: str, tz: str) -> datetime | None:
+def _parse_local(date_value: str | None, time_value: str | None = None) -> datetime | None:
+    """Reads a US date (12/07/26 or 12/07/2026) plus a 24-hour time from the
+    time list (14:00). Still accepts the old one-field form (2026-12-07T14:00)."""
+    date_value = (date_value or "").strip()
+    time_value = (time_value or "").strip()
+    if not date_value:
+        return None
+    if not time_value:
+        try:
+            return datetime.fromisoformat(date_value)
+        except ValueError:
+            return None
+    for fmt in ("%m/%d/%y", "%m/%d/%Y", "%Y-%m-%d"):
+        try:
+            day = datetime.strptime(date_value, fmt)
+            break
+        except ValueError:
+            continue
+    else:
+        return None
     try:
-        naive = datetime.fromisoformat(local_value)
-    except (TypeError, ValueError):
+        hour, minute = (int(x) for x in time_value.split(":"))
+        return day.replace(hour=hour, minute=minute)
+    except ValueError:
+        return None
+
+
+def _to_utc(local_value: str | None, tz: str, time_value: str | None = None) -> datetime | None:
+    naive = _parse_local(local_value, time_value)
+    if naive is None:
         return None
     return naive.replace(tzinfo=ZoneInfo(tz)).astimezone(UTC).replace(tzinfo=None)
 
@@ -412,6 +438,21 @@ def _draft_message(db, actor, position, pc, kind: str, facts: str = "") -> ps.Me
 def how_it_works(db, actor):
     return render_template("workspace/how_it_works.html", actor=actor,
                            crumbs=[("How Selection works", None)])
+
+
+@bp.route("/videos")
+@access_required
+def help_videos_page(db, actor):
+    from . import help_videos
+    return render_template("workspace/help_videos.html", actor=actor, videos=help_videos.items(),
+                           crumbs=[("Hiring videos", None)])
+
+
+@bp.route("/videos/<number>.mp4")
+@access_required
+def help_video_file(db, actor, number):
+    from . import help_videos
+    return help_videos.serve(_cfg.documents, number)
 
 
 @bp.route("/")
@@ -839,7 +880,7 @@ def position_detail(db, actor, position_id):
     names = {c["pc"].id: c["name"] for c in cards}
     days: dict[str, list] = {}
     for a in appointments:
-        days.setdefault(_local(a.starts_at, position.timezone, "%A %d %B %Y"), []).append(a)
+        days.setdefault(_local(a.starts_at, position.timezone, "%A, %B %d, %Y"), []).append(a)
     unapproved = position.approved_snapshot_id and (
         engine.requirements_changed_since_approval(db, position)
         or position.job_ad_en != (position.approved_job_ad_en or "")
@@ -1181,7 +1222,7 @@ def candidate_detail(db, actor, position_id, pc_id):
         can_edit=actor.can_edit(position), full_analysis=view.role_config is not None,
         application=engine.candidate_application(db, pc.id), answers=engine.answers(db, pc.id),
         appointments=_appointments(db, [pc.id], include_cancelled=True), offers=offers, messages=messages,
-        mail_recipient=mail_delivery.email_for(db, pc), deliveries=mail_delivery.rows_for(db, pc.id),
+        mail_recipient=mail_delivery.email_for(db, pc), deliveries=_deliveries(db, pc),
         mail_status_labels=mail_delivery.STATUS_LABELS,
         slot_url=lambda o: external_url("careers.slot_page", token=o.token), now=ps.utcnow(),
         practical=practical_test.history(db, pc.id), practical_ok=practical_test.approved(db, pc.id),
@@ -1349,6 +1390,11 @@ def _book(db, position, pc, *, kind, starts_at, duration, place, note, booked_by
     return appointment
 
 
+def _deliveries(db, pc):
+    from . import interview_email
+    return interview_email.deliveries(db, pc)
+
+
 @bp.route("/posizioni/<int:position_id>/candidati/<int:pc_id>/colloquio", methods=["POST"])
 @access_required
 def interview_book(db, actor, position_id, pc_id):
@@ -1362,10 +1408,15 @@ def interview_book(db, actor, position_id, pc_id):
         flash("Choose a phone or in-person interview.")
         return redirect(back)
     if request.form.get("mode") == "offer":
-        slots = [_to_utc(v, position.timezone) for v in request.form.getlist("slot") if v]
-        slots = sorted({s for s in slots if s and s > ps.utcnow()})
+        if request.form.getlist("slot_date"):
+            pairs = zip(request.form.getlist("slot_date"), request.form.getlist("slot_time"))
+            raw = [(d, h) for d, h in pairs if (d or "").strip()]
+        else:
+            raw = [(v, None) for v in request.form.getlist("slot") if v]
+        parsed = [_to_utc(d, position.timezone, h) for d, h in raw]
+        slots = sorted({s for s in parsed if s and s > ps.utcnow()})
         if not slots:
-            flash("Enter at least one future time to propose.")
+            flash("Enter at least one future time to propose: date as MM/DD/YY (for example 12/07/26) and pick a time.")
             return redirect(back)
         offer = ps.SlotOffer(position_candidate_id=pc.id, kind=kind, duration_min=duration, place=place,
                              slots_json=json.dumps([s.isoformat(timespec="minutes") for s in slots]),
@@ -1375,12 +1426,15 @@ def interview_book(db, actor, position_id, pc_id):
         link = external_url("careers.slot_page", token=offer.token)
         _draft_message(db, actor, position, pc, "SLOTS", facts=link)
         ps.log_event(db, position_id=position.id, position_candidate_id=pc.id, kind="INTERVIEW", actor_id=actor.id,
-                     actor_name=actor.name, detail=f"Proposed {len(slots)} times for a {ps.KIND_LABELS[kind].lower()}")
+                     actor_name=actor.name, detail=f"Proposed {len(slots)} times for " + {ps.K_PHONE: "a phone", ps.K_IN_PERSON: "an in-person"}[kind] + " interview")
         flash("Times proposed. The message with the link is ready for approval below.")
     else:
-        starts_at = _to_utc(request.form.get("starts_at", ""), position.timezone)
+        if "starts_at_date" in request.form:
+            starts_at = _to_utc(request.form.get("starts_at_date"), position.timezone, request.form.get("starts_at_time"))
+        else:
+            starts_at = _to_utc(request.form.get("starts_at", ""), position.timezone)
         if starts_at is None:
-            flash("Enter the interview date and time.")
+            flash("Enter the interview date as MM/DD/YY (for example 12/07/26) and pick a time.")
             return redirect(back)
         clash = _conflicts(db, position, starts_at, duration)
         appointment = _book(db, position, pc, kind=kind, starts_at=starts_at, duration=duration, place=place,
@@ -1388,11 +1442,13 @@ def interview_book(db, actor, position_id, pc_id):
                             actor_id=actor.id, actor_name=actor.name)
         if clash:
             flash(f"Warning: overlaps with {len(clash)} scheduled interview(s).")
-        facts = {ps.K_PHONE: "phone", ps.K_IN_PERSON: "in-person"}[kind] + " interview"
+        facts = {ps.K_PHONE: "a phone", ps.K_IN_PERSON: "an in-person"}[kind] + " interview"
         facts += f" on {_local(appointment.starts_at, position.timezone, '%A, %B %d at %I:%M %p')}"
         if place:
             facts += f" ({place})"
         _draft_message(db, actor, position, pc, "INVITE", facts=facts)
+        from . import interview_email
+        interview_email.booking_copy(db, position, pc, appointment, booked_by=actor.name, also_account_id=actor.id)
         flash("Interview booked. The invitation is ready for approval below.")
     db.commit()
     return redirect(back)
@@ -1453,8 +1509,13 @@ def message_update(db, actor, position_id, message_id):
                      actor_name=actor.name, detail=f"Message approved: {ps.MESSAGE_KINDS[message.kind]}")
     if request.form.get('action') == 'send' and message.status == 'APPROVED':
         try:
-            queued = mail_delivery.enqueue_message(db, position, pc, message)
-            flash('Email queued for delivery through RMAED.it.' if queued.status == 'QUEUED' else
+            from . import interview_email
+            queued = interview_email.send_message(db, position, pc, message)
+            if not interview_email.central():
+                fresh, route = queued.status == 'QUEUED', 'through RMAED.it'
+            else:
+                fresh, route = queued.fresh, 'from rfone@romesflavours.com'
+            flash(f'Email queued for delivery {route}.' if fresh else
                   'A delivery is already recorded for this message: ' + mail_delivery.STATUS_LABELS[queued.status])
         except ValueError as exc:
             flash(str(exc))

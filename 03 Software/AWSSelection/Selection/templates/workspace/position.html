@@ -18,7 +18,7 @@
   {% with result=c.pdl_result %}{% include 'workspace/_pdl_rule_result.html' %}{% endwith %}
   {% if c.decision %}<div class="small"><span class="badge ok">{{ DECISION_LABELS[c.decision.decision]|ui }}</span>
      <span class="muted">{{ c.decision.actor_name }}, {{ c.decision.created_at|local(position.timezone) }}</span></div>{% endif %}
-  {% if c.next_appointment %}<div class="small">📅 {{ KIND_LABELS[c.next_appointment.kind]|ui }} {{ c.next_appointment.starts_at|local(position.timezone, '%a %d/%m %H:%M') }}</div>{% endif %}
+  {% if c.next_appointment %}<div class="small">📅 {{ KIND_LABELS[c.next_appointment.kind]|ui }} {{ c.next_appointment.starts_at|local(position.timezone, '%a %m/%d %I:%M %p') }}</div>{% endif %}
   {% if c.duplicates %}<div class="small" style="color:var(--warn)">⚠ {{ c.duplicates|join(' ') }}</div>{% endif %}
   {% if can_edit and quick and not c.decision %}
   <div class="acts">
@@ -67,7 +67,7 @@
   {% for day, items in days.items() %}
     <div style="margin:.6rem 0 .2rem;font-weight:600">{{ day }}</div>
     {% for a in items %}<div class="row small" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:.3rem 0;{{ 'opacity:.5;text-decoration:line-through' if a.status == 'CANCELLED' }}">
-      <span><b>{{ a.starts_at|local(position.timezone, '%H:%M') }}</b> · {{ a.duration_min }} min · {{ KIND_LABELS[a.kind]|ui }} ·
+      <span><b>{{ a.starts_at|local(position.timezone, '%I:%M %p') }}</b> · {{ a.duration_min }} min · {{ KIND_LABELS[a.kind]|ui }} ·
         <a href="{{ url_for('positions.candidate_detail', position_id=position.id, pc_id=a.position_candidate_id) }}">{{ names[a.position_candidate_id] }}</a>
         {% if a.place %}<span class="muted">· {{ a.place }}</span>{% endif %}
         {% if a.booked_by == 'CANDIDATE' %}<span class="badge info">chosen by the candidate</span>{% endif %}</span>
@@ -78,7 +78,7 @@
   {% else %}<p class="small muted">No scheduled interviews.</p>{% endfor %}
   {% if offers %}<h3>Proposed times awaiting a response</h3>
     {% for o in offers %}<div class="small">{{ names[o.position_candidate_id] }} · {{ KIND_LABELS[o.kind]|ui }} ·
-      {% for s in o.slots %}{{ s|local(position.timezone, '%a %d/%m %H:%M') }}{{ ', ' if not loop.last }}{% endfor %}</div>{% endfor %}{% endif %}
+      {% for s in o.slots %}{{ s|local(position.timezone, '%a %m/%d %I:%M %p') }}{{ ', ' if not loop.last }}{% endfor %}</div>{% endfor %}{% endif %}
 </div>
 <div class="card">
   <h3>To schedule</h3>

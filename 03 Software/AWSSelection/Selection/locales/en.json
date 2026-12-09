@@ -3271,7 +3271,7 @@
   "Moderata: una certa esperienza pertinente negli ultimi due anni.": "Moderate — some relevant experience within the last couple of years.",
   "Hai bisogno di un tempo diverso? Scegli una slot disponibile qui sotto per riprogrammare.": "Need a different time? Choose an available slot below to reschedule.",
   "Inserisci il tuo numero di cellulare per ricevere il codice tramite messaggio di testo.": "Please enter your mobile number to receive the code by text message.",
-  "Residence, pendolari, età e caratteristiche personali non vengono mai utilizzati.": "Residence, commute, age and personal characteristics are never used.",
+  "Residence, pendolari, età e caratteristiche personali non vengono mai utilizzati.": "Where a candidate lives, age and personal characteristics are never used. Travel counts only through the drive time the candidate tells us, as a preference, never to turn anyone down.",
   "Stazioni elencate solo in una sezione di competenze: rivendicata, non dimostrata.": "Stations listed only in a skills section: claimed, not demonstrated.",
   "Questo account è già verificato. Si prega di accedere con la password.": "This account is already verified. Please sign in with your password.",
   "Questa email è già registrata. Si prega di accedere con la password.": "This email is already registered. Please sign in with your password.",
@@ -3573,7 +3573,7 @@
   "Solo test sintetico. Lavorato come server per tre anni. Ha preso ordini, servito tabelle e addestrato due nuovi server.": "Synthetic test only. Worked as a server for three years. Took orders, served tables and trained two new servers.",
   "Ci sono alcune cose che non possiamo determinare dalla vostra domanda.": "There are a few things we could not determine from your application. Could you please answer the questions below?",
   "Il ruolo è stato modificato in un’altra pagina. I dati inseriti sono conservatori; chiudi e riapri per confrontirli.": "The role was modified on another page. Entered data is preserved; close and reopen to compare them.",
-  "I must-have definiscono i gruppi di classifica; i candidati all'ordine dei pesi all'interno di un gruppo.": "Must-haves define the ranking groups; weights order candidates inside a group. Residence and commute are not used.",
+  "I must-have definiscono i gruppi di classifica; i candidati all'ordine dei pesi all'interno di un gruppo.": "Must-haves define the ranking groups; weights order candidates inside a group. Where a candidate lives is never used; travel counts only through the drive time the candidate tells us, as a preference, never to turn anyone down.",
   "Registrare un risultato non crea un dipendente o trasferisce la persona in Gestione, Formazione o Organizzazione.": "Recording an outcome does not create an employee or transfer the person into Management, Training or Organization.",
   "Il ruolo di destinazione per questa Applicazione (ad esempio LINE_COOK, SERVER — può differire da una domanda precedente da parte della stessa persona)": "Target role for THIS Application (e.g. LINE_COOK, SERVER — may differ from a prior Application by the same person)",
   "\"Per essere chiarito\" non è mai zero; \"non documentato\" significa che il CV non lo menziona.": "and compare them side by side. \"To be clarified\" is never zero; \"not documented\" means the CV does not mention it.",
@@ -4585,5 +4585,10 @@
   "Compatibile": "Compatible",
   "Da valutare": "To be assessed",
   "Da valutare con AI": "To be assessed with AI",
-  "La precedente modifica locale sarà conservata disattivata.": "The previous local override will be kept disabled."
+  "La precedente modifica locale sarà conservata disattivata.": "The previous local override will be kept disabled.",
+  "Invia le domande brevi ai candidati caricati": "Send the short questions to uploaded candidates",
+  "Il luogo di residenza, l'età e le caratteristiche personali non vengono mai utilizzati. Il tragitto conta solo tramite il tempo di guida dichiarato dal candidato, come preferenza, mai per escludere qualcuno.": "Where a candidate lives, age and personal characteristics are never used. Travel counts only through the drive time the candidate tells us, as a preference, never to turn anyone down.",
+  "I must-have definiscono i gruppi di classifica; i pesi ordinano i candidati all'interno di un gruppo. Il luogo di residenza non viene mai utilizzato; il tragitto conta solo tramite il tempo di guida dichiarato dal candidato, come preferenza, mai per escludere qualcuno.": "Must-haves define the ranking groups; weights order candidates inside a group. Where a candidate lives is never used; travel counts only through the drive time the candidate tells us, as a preference, never to turn anyone down.",
+  "Non ancora chiesto al candidato:": "Not asked yet (waiting for the candidate's answers):",
+  "Priorità per tempo di percorrenza dichiarato": "Priority for declared drive time"
 }

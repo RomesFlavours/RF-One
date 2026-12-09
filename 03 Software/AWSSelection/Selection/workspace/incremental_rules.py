@@ -13,10 +13,32 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
+ANSWERS_HEADING = conversation.ANSWERS_HEADING
+
+
+def application_answers(db, pc):
+    """The candidate's answers in the online application, in question order."""
+    if pc is None:
+        return []
+    application = db.scalar(select(ps.CandidateApplication).where(ps.CandidateApplication.position_candidate_id == pc.id))
+    if application is None:
+        return []
+    rows = db.scalars(select(ps.Answer).where(ps.Answer.candidate_application_id == application.id)
+        .order_by(ps.Answer.question_index))
+    return [(a.question_text, a.answer_text) for a in rows if (a.answer_text or '').strip()]
+
+
 def cv_input(db, pc):
+    """What the screening reads: the résumé, then the application answers if any.
+    Rules such as drive time depend on the answers, so they are read with the CV
+    (and quotes from them are checked like quotes from the CV)."""
     candidate = db.get(m.Candidate, pc.candidate_id) if pc else None
     raw = db.get(m.RawResume, candidate.raw_resume_id) if candidate and candidate.raw_resume_id else None
     text = (raw.raw_text or '') if raw else ''
+    answers = application_answers(db, pc)
+    if answers:
+        text = (text.rstrip() + '\n\n' + ANSWERS_HEADING + '\n'
+            + '\n'.join(f'Q: {q.strip()}\nA: {a.strip()}' for q, a in answers))
     return text, digest({'candidate_id': pc.candidate_id if pc else None, 'text': text})
 
 
@@ -72,7 +94,7 @@ def combine(rules, details, role):
     if not rules:
         return conversation.evaluate([], '', role)
     ordered = [deepcopy(details[str(r['id'])]) for r in rules]
-    preferences = [d.get('ai_outcome', 'DA_CHIARIRE') for d in ordered if d['section'] == 'priorities']
+    preferences = [d.get('ai_outcome', 'DA_CHIARIRE') for d in ordered if d['section'] == 'priorities' and not d.get('awaiting_answers')]
     if preferences:
         reply = rule_ai.generate('''Aggiorna soltanto la motivazione e la priorità complessiva del candidato
 dai seguenti esiti già validati. Non rileggere CV, non rivalutare regole e non cambiare
@@ -83,9 +105,9 @@ Rispondi JSON {"priority":"HIGH|MEDIUM|LOW|UNCLEAR","reason":"motivazione italia
 HIGH richiede almeno un esito ALTA. Se tutte le preferenze sono DA_CHIARIRE, usa UNCLEAR.
 ''' + json.dumps({'PDL': role, 'rules': rules, 'validated_results': ordered}, ensure_ascii=False))
         if (not isinstance(reply, dict) or reply.get('priority') not in conversation.PRIORITIES
-                or not isinstance(reply.get('reason'), str) or not 1 <= len(reply['reason'].strip()) <= 450):
+                or not isinstance(reply.get('reason'), str) or not reply['reason'].strip()):
             raise ValueError('Sintesi della graduatoria AI non valida. Gli esiti delle regole restano conservati; riprova.')
-        priority, reason = reply['priority'], reply['reason'].strip()
+        priority, reason = reply['priority'], conversation.shorten(reply['reason'], 450)
         if priority == 'HIGH' and 'ALTA' not in preferences:
             raise ValueError('Priorità alta senza una regola con esito Alta. Riprova la sintesi.')
         if all(p == 'DA_CHIARIRE' for p in preferences):
@@ -94,7 +116,7 @@ HIGH richiede almeno un esito ALTA. Se tutte le preferenze sono DA_CHIARIRE, usa
         priority = 'UNCLEAR'
         reason = ' '.join(f"{d['title']}: {d['reason']}" for d in ordered)[:450]
     unfit = any(d['section'] == 'requirements' and d.get('ai_outcome') == 'NON_IN_LINEA' for d in ordered)
-    unknown = any(d.get('ai_outcome', 'DA_CHIARIRE') == 'DA_CHIARIRE' for d in ordered)
+    unknown = any(d.get('ai_outcome', 'DA_CHIARIRE') == 'DA_CHIARIRE' and not d.get('awaiting_answers') for d in ordered)
     return {'active': True, 'unfit': unfit, 'unknown': unknown,
         'status': 'UnFit' if unfit else 'Da chiarire' if unknown else 'In linea',
         'priority': conversation.PRIORITIES[priority],

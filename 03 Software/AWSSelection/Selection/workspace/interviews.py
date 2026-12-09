@@ -182,6 +182,10 @@ def configuration(db, position, pc, data: dict) -> dict:
     points, suggested = points_to_clarify(db, position, pc)
     seen = {_key(q["text"]) for q in std["questions"]}
     questions = std["questions"] + [q for q in suggested if _key(q["text"]) not in seen]
+    from .careers import DRIVE_WORDS, drive_time_question
+    if not any(w in q["text"].lower() for q in questions for w in DRIVE_WORDS):
+        questions.append({"id": "drive", "text": drive_time_question(position), "source": "Drive time (Job priority)",
+                          "active": True})
     from .observation_templates import find
     model = find(db, position.role_code, position.location_label)
     config = {"questions": questions, "scenarios": std["scenarios"], "clarify": points}
