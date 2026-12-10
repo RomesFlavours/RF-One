@@ -218,9 +218,9 @@ def main() -> int:
     lis = sent["lineItems"]["elements"]
     check("lines sorted by pivot with real item ids", [li["item"]["id"] for li in lis] == ["ITBRU", "ITCARB", "ITSODA", "ITGUEST"])
     check("pivot and note in the line note", [li["note"] for li in lis] == ["P1", "P2 · well done", "P3 · no ice", "P3"])
-    check("real modifier ids on the line", [x["modifier"]["id"] for x in lis[1]["modifications"]] == ["MOFET", "MOPAN"])
+    check("real modifier ids on the line", [x["modifier"]["id"] for x in lis[1]["modifications"]["elements"]] == ["MOFET", "MOPAN"])
     check("each modification also carries its name and amount, like the Clover station",
-          [(x["name"], x["amount"]) for x in lis[1]["modifications"]] == [("Fettuccine", 0), ("Pancetta", 400)], lis[1]["modifications"])
+          [(x["name"], x["amount"]) for x in lis[1]["modifications"]["elements"]] == [("Fettuccine", 0), ("Pancetta", 400)], lis[1]["modifications"])
     check("# Guest goes with the table's guests as its quantity (3 guests = 3000)", lis[3].get("unitQty") == 3000, lis[3])
     check("fixed-price lines carry no quantity", all("unitQty" not in li for li in lis[:3]))
     check("order note carries the recovery marker", sent["note"].startswith("RF1-POS-"))

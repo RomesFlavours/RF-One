@@ -13,6 +13,9 @@ JSON calls (same gate, CSRF token as a form field like every POST of this app):
   * POST /restaurant/pos/api/assignments/<id>/release        give back a table, only before any send
   * POST /restaurant/pos/api/assignments/<id>/print          retry the print only
   * POST /restaurant/pos/api/assignments/<id>/print-status   read the print request back
+  * POST /restaurant/pos/api/assignments/<id>/add            Add to order: a later round onto the same Clover order
+  * POST /restaurant/pos/api/assignments/<id>/round-print    retry the print of one round
+  * POST /restaurant/pos/api/assignments/<id>/close          Close table, once Clover reports the order paid
 
 Business rules are in `rfone_data_store.pos.service`; Clover calls in `rfone_data_store.pos.clover_pos`.
 Interface language: English on the shared/AWS service, Italian when the local launcher sets
@@ -63,6 +66,18 @@ TEXT = {
         "release_q": "Give back table {table}? Nothing has been sent. The draft on this tablet is erased.",
         "order_exists": "This table has an order: it cannot be given back.", "more": "More than 12",
         "back_tables": "Tables", "order_id": "Clover order", "line_s": "lines",
+        "send_more": "Send additions", "already_sent": "Already on Clover", "new_items": "New items",
+        "round_n": "Addition {n}", "first_send": "First send", "round_CREATED": "Added to the Clover order", "close_table": "Close table",
+        "close_q": "Close table {table}? Do it only after the guests have paid on the Clover station.",
+        "not_paid": "Clover does not show this order as paid yet. Take the payment on the Clover station, then close the table.",
+        "round_pending": "The last send for this table is not finished. Open «Clover result» and finish it first.",
+        "order_pending": "The order of this table is not confirmed on Clover yet.",
+        "order_paid": "This order is already paid on Clover: nothing can be added. Ring new items on the Clover station.",
+        "clover_read": "Clover could not be read. Nothing was sent: try again.",
+        "drop_rest": "Keep only what reached Clover", "dropped": "Not sent: {items}",
+        "total_FAILED": "The order total on Clover will be updated by the Clover station when it opens the order.",
+        "sent_more_help": "You can keep adding items. «Send additions» sends only the new ones to the same Clover order.",
+        "closed_missing": "The order is no longer on Clover. The table is closed.",
     },
     "it": {
         "title": "POS Mount Dora", "prototype": "Prototipo", "tables": "Tavoli", "help_home": "Come funziona il POS",
@@ -97,6 +112,18 @@ TEXT = {
         "release_q": "Liberare il tavolo {table}? Non è stato inviato niente. La bozza su questo tablet viene cancellata.",
         "order_exists": "Questo tavolo ha un ordine: non si può liberare.", "more": "Più di 12",
         "back_tables": "Tavoli", "order_id": "Ordine Clover", "line_s": "righe",
+        "send_more": "Invia aggiunte", "already_sent": "Già su Clover", "new_items": "Nuovi articoli",
+        "round_n": "Aggiunta {n}", "first_send": "Primo invio", "round_CREATED": "Aggiunto all'ordine Clover", "close_table": "Chiudi tavolo",
+        "close_q": "Chiudere il tavolo {table}? Fallo solo dopo che i clienti hanno pagato alla cassa Clover.",
+        "not_paid": "Su Clover l'ordine non risulta ancora pagato. Incassa alla cassa Clover, poi chiudi il tavolo.",
+        "round_pending": "L'ultimo invio di questo tavolo non è concluso. Apri «Esito Clover» e completalo prima.",
+        "order_pending": "L'ordine di questo tavolo non è ancora confermato su Clover.",
+        "order_paid": "Questo ordine è già pagato su Clover: non si può aggiungere niente. Batti i nuovi articoli alla cassa Clover.",
+        "clover_read": "Non riesco a leggere Clover. Non è stato inviato niente: riprova.",
+        "drop_rest": "Tieni solo quello arrivato su Clover", "dropped": "Non inviati: {items}",
+        "total_FAILED": "Il totale dell'ordine su Clover sarà aggiornato dalla cassa Clover quando apre l'ordine.",
+        "sent_more_help": "Puoi continuare ad aggiungere articoli. «Invia aggiunte» manda solo quelli nuovi allo stesso ordine Clover.",
+        "closed_missing": "L'ordine non è più su Clover. Il tavolo è chiuso.",
     },
 }
 
@@ -299,3 +326,84 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
             if order is None:
                 return error("no_order", 409)
             return jsonify({"ok": True, "order": service.order_view(service.refresh_print(db, client, order))})
+
+    @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/add", methods=["POST"])
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_add(assignment_id: int):
+        require_csrf()
+        try:
+            client = clover()
+        except clover_pos.CloverNotConfigured:
+            return error("clover_off", 503)
+        try:
+            draft = json.loads(request.form.get("payload") or "[]")
+        except ValueError:
+            return error("bad_payload")
+        key = request.form.get("submission_key", "")
+        with SessionFactory() as db:
+            account, _ = account_and_location(db)
+            a = owned(db, assignment_id, account, lock=True)     # one send per table at a time
+            order = service.order_for_assignment(db, a.id)
+            if order is None or order.order_state != service.ORDER_CREATED:
+                db.rollback()
+                return error("no_order", 409)
+            started = service.round_for_key(order, key)
+            if started is not None and (started["state"] != service.ORDER_FAILED or any(started["line_ids"]) or not draft):
+                lines = started["lines"]           # a retry re-sends what was started, never a changed draft
+            else:
+                try:
+                    lines = service.validate_lines(clover_pos.catalog(client), draft, a.guest_count)
+                except PosError as e:
+                    db.rollback()
+                    return error("invalid_draft", detail=str(e))
+                except Exception as e:
+                    db.rollback()
+                    app.logger.warning("POS catalog read failed: %s", e)
+                    return error("catalog_error", 502)
+            try:
+                order = service.add_round(db, client, assignment=a, lines=lines, submission_key=key,
+                                          drop_rest=request.form.get("drop_rest") == "1")
+            except PosError as e:
+                db.rollback()
+                return error(str(e), 409)
+            return jsonify({"ok": True, "order": service.order_view(order)})
+
+    @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/round-print", methods=["POST"])
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_round_print(assignment_id: int):
+        require_csrf()
+        try:
+            client = clover()
+        except clover_pos.CloverNotConfigured:
+            return error("clover_off", 503)
+        with SessionFactory() as db:
+            account, _ = account_and_location(db)
+            a = owned(db, assignment_id, account, lock=True)
+            order = service.order_for_assignment(db, a.id)
+            try:
+                n = int(request.form.get("n") or 0)
+                order = service.request_round_print(db, client, order, n, retry=True) if order else None
+            except (PosError, ValueError):
+                order = None
+            if order is None:
+                db.rollback()
+                return error("no_round", 409)
+            return jsonify({"ok": True, "order": service.order_view(order)})
+
+    @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/close", methods=["POST"])
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_close(assignment_id: int):
+        require_csrf()
+        try:
+            client = clover()
+        except clover_pos.CloverNotConfigured:
+            return error("clover_off", 503)
+        with SessionFactory() as db:
+            account, _ = account_and_location(db)
+            a = owned(db, assignment_id, account, lock=True)     # serializes with a send on this table
+            try:
+                result = service.close_table(db, client, assignment=a)
+            except PosError as e:
+                db.rollback()
+                return error(str(e), 409)
+            return jsonify({"ok": True, **result})

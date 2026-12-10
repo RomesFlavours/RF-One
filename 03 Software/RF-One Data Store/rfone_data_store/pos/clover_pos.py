@@ -188,7 +188,19 @@ class HttpCloverPos:
         return CallResult(True, r.status, found[0] if found else None)
 
     def get_order(self, order_id: str) -> CallResult:
-        return self._get(f"/orders/{order_id}?expand=lineItems")
+        return self._get(f"/orders/{order_id}?expand=lineItems,lineItems.modifications")
+
+    # Additions to an order already on Clover (Add to order). One line per call: an inventory line built by
+    # Clover from the item's current price and taxes, then each modifier applied to that line.
+    def add_line_item(self, order_id: str, line: dict) -> CallResult:
+        return self._request("POST", f"/orders/{order_id}/line_items", line)
+
+    def add_modification(self, order_id: str, line_item_id: str, modification: dict) -> CallResult:
+        return self._request("POST", f"/orders/{order_id}/line_items/{line_item_id}/modifications", modification)
+
+    def checkout_total(self, order_cart: dict) -> CallResult:
+        """Clover's own calculation (items, modifiers, taxes) of a cart, without creating anything."""
+        return self._request("POST", "/atomic_order/checkouts", {"orderCart": order_cart})
 
     def print_order(self, order_id: str) -> CallResult:
         return self._request("POST", "/print_event", {"orderRef": {"id": order_id}})
@@ -274,8 +286,9 @@ class SimulatedCloverPos:
                 return CallResult(False, 0, None, uncertain=True, message="TimeoutError: simulated")
             oid = self._id()
             order = {"id": oid, "title": order_cart.get("title"), "note": order_cart.get("note"),
-                     "state": "open", "createdTime": int(time.time() * 1000),
-                     "lineItems": {"elements": [dict(li, id=self._id(), printed=False) for li in order_cart.get("lineItems", [])]}}
+                     "state": "open", "paymentState": "OPEN", "createdTime": int(time.time() * 1000),
+                     "total": self._total(order_cart.get("lineItems", [])),
+                     "lineItems": {"elements": [self._line(li) for li in order_cart.get("lineItems", [])]}}
             self.orders[oid] = order
             if mode == "timeout_after":
                 return CallResult(False, 0, None, uncertain=True, message="TimeoutError: simulated")
@@ -296,8 +309,76 @@ class SimulatedCloverPos:
         return CallResult(True, 200, None)
 
     def get_order(self, order_id: str) -> CallResult:
+        self.calls.append(("GET", "order"))
+        if self.fail.pop("read", None) == "error":
+            return CallResult(False, 503, "unavailable", message="Service Unavailable")
         o = self.orders.get(order_id)
         return CallResult(True, 200, copy.deepcopy(o)) if o else CallResult(False, 404, message="Not Found")
+
+    def _line(self, li: dict) -> dict:
+        mods = [dict(mo, id=self._id()) for mo in li.get("modifications") or []]
+        out = {k: v for k, v in li.items() if k != "modifications"}
+        return dict(out, id=self._id(), printed=False, modifications={"elements": mods})
+
+    def _total(self, lines: list[dict]) -> int:
+        prices = {it["id"]: int(it.get("price") or 0) for it in self.raw["items"]}
+        total = 0
+        for li in lines:
+            mods = li.get("modifications") or []
+            if isinstance(mods, dict):
+                mods = mods.get("elements", [])
+            total += prices.get(li["item"]["id"], 0) + sum(int(mo.get("amount") or 0) for mo in mods)
+        return total
+
+    def _write(self, key: str):
+        """Injected outcome of the next write of this kind: None, "refuse", "timeout_before", "timeout_after"."""
+        return self.fail.pop(key, None)
+
+    def add_line_item(self, order_id: str, line: dict) -> CallResult:
+        with self._lock:
+            self.calls.append(("POST", "line_item"))
+            mode = self._write("line")
+            o = self.orders.get(order_id)
+            if o is None:
+                return CallResult(False, 404, "not found", message="Not Found")
+            if mode == "refuse":
+                return CallResult(False, 400, "bad request", message="Bad Request")
+            if mode == "timeout_before":
+                return CallResult(False, 0, None, uncertain=True, message="TimeoutError: simulated")
+            li = self._line(dict(line, modifications=[]))
+            o["lineItems"]["elements"].append(li)
+            if mode == "timeout_after":
+                return CallResult(False, 0, None, uncertain=True, message="TimeoutError: simulated")
+            return CallResult(True, 200, copy.deepcopy(li))
+
+    def add_modification(self, order_id: str, line_item_id: str, modification: dict) -> CallResult:
+        with self._lock:
+            self.calls.append(("POST", "modification"))
+            mode = self._write("mod")
+            o = self.orders.get(order_id)
+            li = next((x for x in (o or {}).get("lineItems", {}).get("elements", []) if x["id"] == line_item_id), None)
+            if li is None:
+                return CallResult(False, 404, "not found", message="Not Found")
+            if mode == "refuse":
+                return CallResult(False, 400, "bad request", message="Bad Request")
+            if mode == "timeout_before":
+                return CallResult(False, 0, None, uncertain=True, message="TimeoutError: simulated")
+            mo = dict(modification, id=self._id())
+            li["modifications"]["elements"].append(mo)
+            if mode == "timeout_after":
+                return CallResult(False, 0, None, uncertain=True, message="TimeoutError: simulated")
+            return CallResult(True, 200, copy.deepcopy(mo))
+
+    def checkout_total(self, order_cart: dict) -> CallResult:
+        self.calls.append(("POST", "checkout"))
+        if self._write("checkout") == "refuse":
+            return CallResult(False, 400, "bad request", message="Bad Request")
+        return CallResult(True, 200, {"total": self._total(order_cart.get("lineItems", []))})
+
+    def pay(self, order_id: str) -> None:
+        """Test helper: the guests paid on the Clover station."""
+        self.orders[order_id]["paymentState"] = "PAID"
+        self.orders[order_id]["state"] = "locked"
 
     def print_order(self, order_id: str) -> CallResult:
         self.calls.append(("POST", "print_event"))
