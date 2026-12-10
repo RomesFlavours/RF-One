@@ -205,8 +205,9 @@ class HttpCloverPos:
 SAMPLE_RAW = {
     "categories": [{"id": "CATAPP", "name": "Appetizers", "sortOrder": 0},
                    {"id": "CATPASTA", "name": "Pasta", "sortOrder": 1},
-                   {"id": "CATBEV", "name": "Beverages", "sortOrder": 2}],
-    "category_items": {"CATAPP": ["ITBRU", "ITCAL"], "CATPASTA": ["ITCARB", "ITBOL", "ITHID"], "CATBEV": ["ITSODA"]},
+                   {"id": "CATBEV", "name": "Beverages", "sortOrder": 2},
+                   {"id": "CATOTHER", "name": "Other", "sortOrder": 3}],
+    "category_items": {"CATAPP": ["ITBRU", "ITCAL"], "CATPASTA": ["ITCARB", "ITBOL", "ITHID"], "CATBEV": ["ITSODA"], "CATOTHER": ["ITGUEST", "ITPASTALB"]},
     "items": [
         {"id": "ITBRU", "name": "Bruschetta", "price": 1100, "modifierGroups": {"elements": [{"id": "MGREM"}]}},
         {"id": "ITCAL", "name": "Calamari", "price": 1600},
@@ -215,6 +216,8 @@ SAMPLE_RAW = {
         {"id": "ITBOL", "name": "Bolognese", "price": 1900, "modifierGroups": {"elements": [{"id": "MGTYPE"}]}},
         {"id": "ITHID", "name": "Hidden dish", "price": 100, "hidden": True},
         {"id": "ITSODA", "name": "US-Soda Can", "price": 350},
+        {"id": "ITGUEST", "name": "# Guest", "price": 0, "priceType": "PER_UNIT"},
+        {"id": "ITPASTALB", "name": "Fresh Pasta - By the Pound", "price": 1200, "priceType": "PER_UNIT"},
     ],
     "groups": [
         {"id": "MGTYPE", "name": "Pasta Type", "minRequired": 1, "maxAllowed": 1,
@@ -260,6 +263,13 @@ class SimulatedCloverPos:
             mode = self.fail.pop("create", None)
             if mode == "refuse":
                 return CallResult(False, 400, "bad request", message="Bad Request")
+            # The two refusals the real Clover gave on 4 Dec 2026, so tests catch them.
+            items = {it["id"]: it for it in self.raw["items"]}
+            for li in order_cart.get("lineItems", []):
+                if (items.get(li["item"]["id"]) or {}).get("priceType") == "PER_UNIT" and not li.get("unitQty"):
+                    return CallResult(False, 400, "No unit qty specified", message="No unit qty specified")
+                if any("name" not in mo or "amount" not in mo for mo in li.get("modifications") or []):
+                    return CallResult(False, 400, "validation", message="The operation could not be completed due to a data validation error.")
             if mode == "timeout_before":
                 return CallResult(False, 0, None, uncertain=True, message="TimeoutError: simulated")
             oid = self._id()

@@ -235,6 +235,14 @@ def validate_lines(catalog: dict, lines, guests: int) -> list[dict]:
             continue
         if not item["available"]:
             problems.append(f"line {n}: {item['name']} is not available")
+        # Clover refuses a per-unit item without a quantity ("No unit qty specified", 4 Dec 2026). The one
+        # per-unit item servers ring on every table is "# Guest": its quantity is the table's guests, as on
+        # the Clover station. Others (by the pound, grams, variable price) are rung on Clover for now.
+        unit_qty = None
+        if item.get("price_type") == "PER_UNIT" and is_guest_item(item):
+            unit_qty = guests * 1000
+        elif item.get("price_type") in ("PER_UNIT", "VARIABLE"):
+            problems.append(f"line {n}: {item['name']}: ring it on the Clover station (quantity or price needed)")
         try:
             pivot = int(line.get("pivot"))
         except (TypeError, ValueError):
@@ -258,12 +266,19 @@ def validate_lines(catalog: dict, lines, guests: int) -> list[dict]:
         note = " ".join(str(line.get("note") or "").split())
         if len(note) > MAX_NOTE:
             problems.append(f"line {n}: note longer than {MAX_NOTE} characters")
+        chosen_mods = {mo["id"]: mo for gid in item["groups"] for mo in groups[gid]["modifiers"] if mo["id"] in mods}
         out.append({"item_id": item["id"], "name": item["name"], "modifier_ids": mods,
                     "modifier_names": [mo["name"] for gid in item["groups"] for mo in groups[gid]["modifiers"] if mo["id"] in mods],
-                    "note": note, "pivot": pivot})
+                    "modifiers": [{"id": mid, "name": chosen_mods[mid]["name"], "price": chosen_mods[mid]["price"]}
+                                  for mid in mods if mid in chosen_mods],
+                    "unit_qty": unit_qty, "note": note, "pivot": pivot})
     if problems:
         raise PosError("; ".join(problems))
     return out
+
+
+def is_guest_item(item: dict) -> bool:
+    return " ".join((item.get("name") or "").lower().split()) in ("# guest", "#guest", "# guests")
 
 
 def ticket_title(table: str, waiter: str, guests: int) -> str:
@@ -278,10 +293,22 @@ def build_cart(lines: list[dict], *, title: str, note: str) -> dict:
     """The atomic order for Clover: real item and modifier ids; lines grouped by pivot (P1 first), the
     pivot and the waiter's note in the line note, table / waiter / guests in the order title."""
     ordered = sorted(enumerate(lines), key=lambda p: (p[1]["pivot"], p[0]))
-    return {"title": title, "note": note, "lineItems": [
-        {"item": {"id": ln["item_id"]}, "note": line_note(ln),
-         "modifications": [{"modifier": {"id": mid}} for mid in ln["modifier_ids"]]}
-        for _, ln in ordered]}
+    return {"title": title, "note": note, "lineItems": [_cart_line(ln) for _, ln in ordered]}
+
+
+def _cart_line(ln: dict) -> dict:
+    """One Clover line. Each modification carries its name and amount as well as the modifier id, the way
+    the Clover station writes them: with the id alone Clover accepts the checkout but refused to create the
+    order ("data validation error", 4 Dec 2026). A per-unit item carries its quantity in thousandths."""
+    mods = ln.get("modifiers")
+    if mods is None:   # lines saved before 9 Dec 2026 hold only the ids
+        mods = [{"id": mid} for mid in ln["modifier_ids"]]
+    out = {"item": {"id": ln["item_id"]}, "note": line_note(ln),
+           "modifications": [{"modifier": {"id": mo["id"]}, **({"name": mo["name"], "amount": int(mo["price"])}
+                                                               if "name" in mo else {})} for mo in mods]}
+    if ln.get("unit_qty"):
+        out["unitQty"] = int(ln["unit_qty"])
+    return out
 
 
 # ---------------------------------------------------------------------------
