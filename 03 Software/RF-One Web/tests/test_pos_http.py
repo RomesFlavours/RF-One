@@ -174,7 +174,7 @@ def main() -> int:
         check("its Table Service is closed with no guests counted", ts.closed_at is not None and ts.declared_guest_count is None)
 
     cat = ca.get("/restaurant/pos/api/catalog").json["catalog"]
-    check("catalog: Clover categories in Clover order", [c["name"] for c in cat["categories"]] == ["Appetizers", "Pasta", "Beverages"])
+    check("catalog: Clover categories in Clover order", [c["name"] for c in cat["categories"]] == ["Appetizers", "Pasta", "Beverages", "Other"])
     check("catalog: hidden items are excluded", "ITHID" not in cat["items"] and "ITHID" not in cat["categories"][1]["items"])
     check("catalog: item -> modifier groups and limits from Clover", cat["items"]["ITCARB"]["groups"] == ["MGTYPE", "MGADD"]
           and cat["groups"]["MGTYPE"]["min"] == 1 and cat["groups"]["MGADD"]["max"] == 2)
@@ -193,6 +193,7 @@ def main() -> int:
         ([{"item_id": "ITCARB", "modifier_ids": ["MOFET", "MOPAN", "MOPEC", "MOEGG"], "note": "", "pivot": 1}], "at most 2"),
         ([{"item_id": "ITCARB", "modifier_ids": ["MOFET", "MOGF"], "note": "", "pivot": 1}], "at most 1"),
         ([{"item_id": "ITHID", "modifier_ids": [], "note": "", "pivot": 1}], "not in the Clover catalog"),
+        ([{"item_id": "ITPASTALB", "modifier_ids": [], "note": "", "pivot": 1}], "ring it on the Clover station"),
         ([], "empty"),
     ]
     for lines, expect in bad_cases:
@@ -206,6 +207,7 @@ def main() -> int:
         {"item_id": "ITCARB", "modifier_ids": ["MOFET", "MOPAN"], "note": "well done", "pivot": 2},
         {"item_id": "ITBRU", "modifier_ids": ["MOGAR"], "note": "", "pivot": 1},
         {"item_id": "ITSODA", "modifier_ids": [], "note": "no ice", "pivot": 3},
+        {"item_id": "ITGUEST", "modifier_ids": [], "note": "", "pivot": 3},
     ]
     r = submit(ca, csrf_a, asg1, good)
     o = r.json["order"]
@@ -214,9 +216,13 @@ def main() -> int:
     sent = sim.orders[o["clover_order_id"]]
     check("ticket title: table, waiter, guests", sent["title"] == "Table In 01 · Rossi M. · 3 guests", sent["title"])
     lis = sent["lineItems"]["elements"]
-    check("lines sorted by pivot with real item ids", [li["item"]["id"] for li in lis] == ["ITBRU", "ITCARB", "ITSODA"])
-    check("pivot and note in the line note", [li["note"] for li in lis] == ["P1", "P2 · well done", "P3 · no ice"])
+    check("lines sorted by pivot with real item ids", [li["item"]["id"] for li in lis] == ["ITBRU", "ITCARB", "ITSODA", "ITGUEST"])
+    check("pivot and note in the line note", [li["note"] for li in lis] == ["P1", "P2 · well done", "P3 · no ice", "P3"])
     check("real modifier ids on the line", [x["modifier"]["id"] for x in lis[1]["modifications"]] == ["MOFET", "MOPAN"])
+    check("each modification also carries its name and amount, like the Clover station",
+          [(x["name"], x["amount"]) for x in lis[1]["modifications"]] == [("Fettuccine", 0), ("Pancetta", 400)], lis[1]["modifications"])
+    check("# Guest goes with the table's guests as its quantity (3 guests = 3000)", lis[3].get("unitQty") == 3000, lis[3])
+    check("fixed-price lines carry no quantity", all("unitQty" not in li for li in lis[:3]))
     check("order note carries the recovery marker", sent["note"].startswith("RF1-POS-"))
     check("waiter without a certain Clover link: not set on Clover", o["employee_state"] == "NOT_LINKED")
     with SessionFactory() as s:
