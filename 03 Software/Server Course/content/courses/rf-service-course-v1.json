@@ -1,0 +1,1550 @@
+{
+ "id": "RF-SERVICE-COURSE",
+ "version": "1.0",
+ "date": "2026-12-03",
+ "role": "Server",
+ "title": "The Service at Rome's Flavours",
+ "academy": "Rome's Flavours Academy",
+ "master_text": "rf-service-course-master-v1.md",
+ "lead": "Eight short units, from the welcome to arrivederci. In each one you go through the steps, with photos where they help, practice them with the AI Trainer, and take a quick test. Start anywhere: it follows the order of a real service.",
+ "notes": "Built from Pino's RF Service Course (3 December 2026) and the photos Pino sent. It sits beside the Server Course with its own units, tests and practical checks, and no prerequisites. It doesn't count toward the Server Course's completion; new hires added since 3 December 2026 need it before sign-off. Cards marked house come from the company answers of 5 November 2026. Quantities for wine pours after the tasting are left unspecified, as the source asks. The step cards are his exact sentences (checked word for word). Cards marked tradition come from his earlier service course and the dish cards.",
+ "pass_mark": 4,
+ "levels": [
+  {
+   "id": "S",
+   "title": "From welcome to arrivederci",
+   "question": "What do we do at the table, in which order, and how?"
+  }
+ ],
+ "units": [
+  {
+   "id": "S1",
+   "level": "S",
+   "title": "Welcome the guests",
+   "subtitle": "The first sentence at the table",
+   "objective": "Welcome every table warmly before introducing yourself, and find out how much of an introduction they need.",
+   "evidence": "Opens a new, a returning and a mixed table in the right way.",
+   "prerequisites": [],
+   "banner": "s1",
+   "sources": [],
+   "extra": [
+    "service-card"
+   ],
+   "practical": [
+    {
+     "title": "Opening a table",
+     "visible": "Welcomes before introducing themselves, asks whether the guests have dined with us when unsure, and at a mixed table greets the regular and turns to the newcomers."
+    }
+   ],
+   "lesson": [
+    {
+     "title": "Our service is Italian",
+     "text": "We use the Italian service style. It is the most common one and similar to the US style.",
+     "tradition": true
+    },
+    {
+     "title": "Welcome first, your name later",
+     "text": "Welcome the table before introducing yourself."
+    },
+    {
+     "title": "Not sure if they’ve been here?",
+     "text": "If you are unsure whether the guests have eaten here, ask:",
+     "say": "Welcome to Rome’s Flavours. Have you dined with us before?",
+     "after": "Their answer tells you how much of an introduction they need."
+    },
+    {
+     "title": "A returning guest",
+     "text": "Welcome a returning guest warmly."
+    },
+    {
+     "title": "A regular with new friends",
+     "text": "At a mixed table, acknowledge the regular and turn to the newcomers for the introduction. Keep it personal and professional.",
+     "say": "Welcome back, Maria. It’s lovely to meet your friends. May I tell you a little about our kitchen?"
+    }
+   ],
+   "quick": [
+    {
+     "q": "You reach a new table. What comes first?",
+     "options": [
+      "The welcome",
+      "Your name",
+      "The drinks"
+     ],
+     "why": "We welcome the table before introducing ourselves."
+    }
+   ],
+   "modules": [
+    {
+     "id": "S1.open",
+     "title": "The first sentence",
+     "known": "Welcomes the table before introducing themselves, and when unsure asks whether the guests have dined with us before, because the answer tells how much of an introduction they need.",
+     "scenario": "Three guests sit down and you've never seen them. What are the first words you say, and why that question?"
+    },
+    {
+     "id": "S1.mixed",
+     "title": "A regular with new friends",
+     "known": "Greets the regular personally and professionally first, then turns to the newcomers and offers them the introduction.",
+     "scenario": "Maria comes every week. Tonight two friends are with Maria and they've never been here. What do you say at the table?"
+    }
+   ],
+   "test": [
+    {
+     "q": "What do you do first at the table?",
+     "options": [
+      "Welcome the guests",
+      "Introduce yourself by name",
+      "Read out the specials"
+     ],
+     "why": "We welcome the table before introducing ourselves.",
+     "id": "S1.q1"
+    },
+    {
+     "q": "You aren't sure the guests have eaten here. What do you do?",
+     "options": [
+      "Ask whether they've dined with us before",
+      "Give everyone the full introduction",
+      "Skip the introduction to save time"
+     ],
+     "why": "Their answer tells us how much of an introduction they need.",
+     "id": "S1.q2"
+    },
+    {
+     "q": "Why do we ask if they've dined with us before?",
+     "options": [
+      "It tells us how much introduction they need",
+      "It tells us how long they will stay",
+      "It tells us which wine they will order"
+     ],
+     "why": "The answer tells us how much of an introduction they need.",
+     "id": "S1.q3"
+    },
+    {
+     "q": "A regular arrives with two new guests. What do you do?",
+     "options": [
+      "Greet the regular, then turn to the newcomers",
+      "Introduce the restaurant to the regular all over again",
+      "Speak only with the regular, who knows the menu"
+     ],
+     "why": "At a mixed table we acknowledge the regular and turn to the newcomers for the introduction.",
+     "id": "S1.q4"
+    },
+    {
+     "q": "How do we greet a returning guest?",
+     "options": [
+      "Warmly, personal and professional",
+      "Quickly, since they already know us well",
+      "With the same introduction as a first visit"
+     ],
+     "why": "We welcome a returning guest warmly and keep it personal and professional.",
+     "id": "S1.q5"
+    },
+    {
+     "q": "Which opening is ours?",
+     "options": [
+      "“Welcome to Rome’s Flavours. Have you dined with us before?”",
+      "“Hi there, I’ll be your server. What can I get you to drink?”",
+      "“Good evening, everyone. Are you ready to order your food?”"
+     ],
+     "why": "Welcome first, then the question that tells us what they need.",
+     "id": "S1.q6"
+    },
+    {
+     "q": "Which service style do we use?",
+     "options": [
+      "The Italian service style",
+      "The French service style",
+      "The buffet service style"
+     ],
+     "why": "We use the Italian service style, the most common one and similar to the US style.",
+     "id": "S1.q7"
+    },
+    {
+     "q": "A regular brings friends who are new. How is your welcome?",
+     "options": [
+      "Personal and professional",
+      "Personal only: they're friends",
+      "Formal, and the same for all"
+     ],
+     "why": "At a mixed table, keep it personal and professional.",
+     "id": "S1.q8"
+    }
+   ],
+   "draw": 5
+  },
+  {
+   "id": "S2",
+   "level": "S",
+   "title": "Introduce the restaurant and help guests choose",
+   "subtitle": "Who we are, and one good question",
+   "objective": "Give a short introduction to our Italian home-cooking tradition and guide the guest from what they like to a dish and a wine.",
+   "evidence": "Introduces the kitchen briefly, asks what the guest is in the mood for and gives a reason for the dish suggested.",
+   "prerequisites": [],
+   "banner": "s2",
+   "sources": [
+    "dish_cards",
+    "answers"
+   ],
+   "extra": [
+    "service-card",
+    "wines"
+   ],
+   "practical": [
+    {
+     "title": "Introducing and guiding",
+     "visible": "Short introduction, offers help by name, asks about tastes, gives a reason for the dish and a few clear words on a wine that goes with it, with the current menu checked."
+    }
+   ],
+   "lesson": [
+    {
+     "title": "First visit: a short introduction",
+     "text": "For a first visit, give a short introduction to the Italian home-cooking tradition at Rome’s Flavours. Explain that we prepare dishes from scratch. If a dish takes extra time, mention it while the guest is choosing."
+    },
+    {
+     "title": "Introduce yourself by offering help",
+     "text": "Introduce yourself by offering help.",
+     "say": "I’m John. What kind of dish are you in the mood for?"
+    },
+    {
+     "title": "Follow their answer",
+     "text": "Use the answer to guide the conversation through Chef’s Signature dishes, pasta, pizza, meat or fish. For someone interested in pasta, ask about the sauces they enjoy. A preference for a cheese sauce gives you a reason to describe cacio e pepe."
+    },
+    {
+     "title": "Cacio e pepe",
+     "text": "A Roman classic. Pecorino and black pepper are its defining flavors: the appeal is the intensity of a short ingredient list.",
+     "tradition": true
+    },
+    {
+     "title": "Check, then recommend",
+     "text": "Check the current menu before recommending a dish."
+    },
+    {
+     "title": "Wine, the same way",
+     "text": "Take the same approach with wine. Explain the characteristics that help the guest decide. A few clear words about the wine’s flavor and how it goes with their dish are enough."
+    },
+    {
+     "title": "Words to describe a wine",
+     "text": "Guests choose a wine by how it feels and tastes. Five words cover most of it: body, acidity, tannin, sweetness and fruit. Use them in plain language, never technically."
+    },
+    {
+     "title": "Body",
+     "text": "How heavy or light the wine feels in the mouth. Alcohol adds to the weight and the warmth.",
+     "after": "Think of skim milk, whole milk and cream."
+    },
+    {
+     "title": "Acidity and tannin",
+     "text": "Acidity is the lively, refreshing quality that makes your mouth water, like lemon. Tannin is the drying, grippy feeling, like strong black tea, and it's mostly in red wines."
+    },
+    {
+     "title": "Sweetness is not fruit",
+     "text": "Sweetness comes from the sugar left in the wine: dry, off-dry or sweet. Fruitiness is the fruit you smell and taste. A wine with cherry notes can be completely dry.",
+     "note": "Sparkling wine: Extra Dry is generally sweeter than Brut."
+    },
+    {
+     "title": "Grape or place",
+     "text": "A wine is named after its grape (Pinot Grigio, Sangiovese) or after the place it comes from, where local rules set the grapes. Chianti is mainly Sangiovese, Barolo is Nebbiolo, Amarone is mainly Corvina."
+    },
+    {
+     "title": "Vintage and Riserva",
+     "text": "The vintage is the year the grapes were harvested, not the year of bottling, and each year's weather changes the wine. Riserva means a longer minimum aging before release, set by the rules of each place. Longer aging doesn't automatically mean better."
+    },
+    {
+     "title": "Your restaurant's wine list",
+     "text": "Winter Park and Mount Dora have different wines. Your wine list, in the guides of this unit, gives every wine with what to tell the guest and its body, acidity, tannin and sweetness.",
+     "note": "Something on the list says \"to confirm\"? Don't state it as certain: check the bottle or ask the lead."
+    },
+    {
+     "title": "House rule: allergies",
+     "text": "Check with the kitchen lead every time, even for a dish you know well. If you aren’t sure, the answer is no and the guest chooses another dish. We never change a recipe to remove an allergen: taking an ingredient off doesn’t remove its traces.",
+     "house": true
+    }
+   ],
+   "quick": [
+    {
+     "q": "A guest says they feel like pasta. What next?",
+     "options": [
+      "Ask which sauces they enjoy",
+      "List every pasta we have",
+      "Suggest the one you like best"
+     ],
+     "why": "The sauce they enjoy gives you a reason to describe one dish."
+    },
+    {
+     "q": "A guest wants a dry red and you describe one with ripe cherry notes. They ask: so it's sweet?",
+     "options": [
+      "No: fruity isn't sweet, it's a dry wine",
+      "Yes, cherry notes mean it's sweet",
+      "Suggest a white instead"
+     ],
+     "why": "Fruit is what you smell and taste; sweetness is the sugar left in the wine. A wine can be fruity and dry."
+    }
+   ],
+   "modules": [
+    {
+     "id": "S2.intro",
+     "title": "The short introduction",
+     "known": "In a couple of sentences: the Italian home-cooking tradition at Rome's Flavours, dishes prepared from scratch, and telling the guest while they choose when a dish takes extra time.",
+     "scenario": "I'm a guest, it's my first time here, and I ask: what kind of place is this? What do you tell me?"
+    },
+    {
+     "id": "S2.choose",
+     "title": "From their taste to a dish",
+     "known": "Introduces themselves by offering help, asks what kind of dish the guest is in the mood for, follows the answer with one more question such as which sauces they enjoy, gives a reason for the suggestion, and checks the current menu before recommending.",
+     "scenario": "I'm a guest looking at the menu and I say: I think I'd like pasta, but I don't know which one. How do you help me choose?"
+    },
+    {
+     "id": "S2.wine",
+     "title": "A few words on wine",
+     "known": "Explains the characteristics that help the guest decide: a few clear words about the wine's flavor and how it goes with the dish chosen, without a long speech.",
+     "scenario": "A guest has chosen their dish and asks which glass of wine would go with it. How do you explain a wine to them?"
+    }
+   ],
+   "test": [
+    {
+     "q": "How long is the introduction on a first visit?",
+     "options": [
+      "Short: Italian home cooking, from scratch",
+      "Long enough to cover the whole menu",
+      "We skip it unless the guest asks for it"
+     ],
+     "why": "A first visit gets a short introduction to our tradition and to dishes prepared from scratch.",
+     "id": "S2.q1"
+    },
+    {
+     "q": "A dish takes extra time. When do you say it?",
+     "options": [
+      "While the guest is choosing",
+      "After the order is sent",
+      "When the guest asks where it is"
+     ],
+     "why": "We mention it while the guest is choosing.",
+     "id": "S2.q2"
+    },
+    {
+     "q": "How do you introduce yourself?",
+     "options": [
+      "By offering help with the choice",
+      "By telling how long you've worked here",
+      "By listing tonight's drinks"
+     ],
+     "why": "“I’m John. What kind of dish are you in the mood for?”",
+     "id": "S2.q3"
+    },
+    {
+     "q": "A guest likes cheese sauces. What does that give you?",
+     "options": [
+      "A reason to describe cacio e pepe",
+      "A reason to suggest the most expensive pasta",
+      "A reason to read out all the pasta dishes"
+     ],
+     "why": "A preference gives us a reason to describe one dish.",
+     "id": "S2.q4"
+    },
+    {
+     "q": "What do you check before recommending a dish?",
+     "options": [
+      "The current menu",
+      "The price of the dish",
+      "What the next table ordered"
+     ],
+     "why": "We check the current menu before recommending.",
+     "id": "S2.q5"
+    },
+    {
+     "q": "How do you describe a wine?",
+     "options": [
+      "Its flavor and how it goes with the dish",
+      "The history of the winery that made it",
+      "Its price next to the other wines"
+     ],
+     "why": "A few clear words on flavor and how it goes with their dish are enough.",
+     "id": "S2.q6"
+    },
+    {
+     "q": "A guest asks if a dish is safe for their allergy and you aren't sure. What do you do?",
+     "options": [
+      "Check with the kitchen lead; if not sure, it's no",
+      "Say yes, if you have served it before without a problem",
+      "Offer to have the ingredient taken off the dish"
+     ],
+     "why": "House rule: check with the kitchen lead every time; if it isn't sure, the answer is no and they choose another dish.",
+     "id": "S2.q7",
+     "always": true
+    },
+    {
+     "q": "What does tannin feel like?",
+     "options": [
+      "A drying, grippy feeling, like strong black tea",
+      "A sweet taste on the tongue",
+      "The bubbles in a sparkling wine"
+     ],
+     "why": "Tannin dries the mouth, like strong black tea. It's mostly in red wines.",
+     "id": "S2.q8"
+    },
+    {
+     "q": "A wine has cherry notes. Is it sweet?",
+     "options": [
+      "Not necessarily: fruity isn't sweet",
+      "Yes: fruit means sugar",
+      "Only if it's a red"
+     ],
+     "why": "Sweetness is the sugar left in the wine. Fruit aromas don't mean sugar.",
+     "id": "S2.q9"
+    },
+    {
+     "q": "What does the year on the label, the vintage, tell you?",
+     "options": [
+      "The year the grapes were harvested",
+      "The year the wine was bottled",
+      "How many years it aged"
+     ],
+     "why": "The vintage is the harvest year, and each year's weather changes the wine.",
+     "id": "S2.q10"
+    },
+    {
+     "q": "Which sparkling wine is generally sweeter?",
+     "options": [
+      "Extra Dry",
+      "Brut",
+      "They're the same"
+     ],
+     "why": "Extra Dry is generally sweeter than Brut.",
+     "id": "S2.q11"
+    },
+    {
+     "q": "How do you describe body to a guest?",
+     "options": [
+      "How heavy or light the wine feels, like skim milk to cream",
+      "How old the wine is",
+      "How much the bottle costs"
+     ],
+     "why": "Body is weight in the mouth: skim milk, whole milk, cream.",
+     "id": "S2.q12"
+    }
+   ],
+   "draw": 6
+  },
+  {
+   "id": "S3",
+   "level": "S",
+   "title": "Take and enter the order",
+   "subtitle": "The pivot, the seats and the POS",
+   "objective": "Number the seats from one fixed point and enter the order so that anyone can deliver it and the kitchen sees the full meal.",
+   "evidence": "Uses the same pivot all meal and enters and sends an order in the right sequence.",
+   "prerequisites": [],
+   "banner": "s3",
+   "sources": [
+    "answers"
+   ],
+   "extra": [
+    "service-card"
+   ],
+   "practical": [
+    {
+     "title": "Taking the order",
+     "visible": "Uses one pivot, writes every guest's drinks, dishes and changes by seat, and delivers by the same reference."
+    },
+    {
+     "title": "Entering the order",
+     "visible": "Own sign-in, table and guests checked, items on the right seats, First marked, kitchen order sent before the complete FOH order."
+    }
+   ],
+   "lesson": [
+    {
+     "title": "Find the pivot",
+     "text": "The pivot is the fixed point of approach on the restaurant's table map, the same for everyone. Using it as your reference, number the seats in sequence in your order book."
+    },
+    {
+     "title": "Write it by seat",
+     "text": "Write each guest’s drinks, dishes and changes beside their seat number. Use the same reference throughout the meal so that a colleague can deliver a dish directly to the person who ordered it."
+    },
+    {
+     "title": "Go directly to the POS",
+     "text": "Go directly to the POS. Sign out of any existing session, sign in under your own account and start from the home screen. Check the table and number of guests before entering items."
+    },
+    {
+     "title": "Who gets what",
+     "text": "Assign individual drinks and dishes to their seats. Enter a shared starter or bottle under the table. If one guest is treating the table to the bottle, assign it to that guest."
+    },
+    {
+     "title": "Drinks, changes, First",
+     "text": "Enter beverages before preparing them. Use the configured modifiers for changes. Mark a starter First as soon as you enter it."
+    },
+    {
+     "title": "House rule: allergies",
+     "text": "Before you send: enter the allergy alert on that item in Clover, naming the allergen. Tell the kitchen lead directly and confirm the dish can be prepared safely. An allergy is never just a modifier. If you aren’t sure, the answer is no and the guest chooses another dish.",
+     "house": true
+    },
+    {
+     "title": "Send: kitchen, then FOH",
+     "text": "Send the kitchen order first, with beverages excluded, then the complete FOH order.",
+     "note": "FOH means front of house."
+    },
+    {
+     "title": "Adding the mains",
+     "text": "When adding mains, include the starters so the team can see the full meal. Mark any starter already served. If the starter is still pending, tell the kitchen which updated order to follow."
+    },
+    {
+     "title": "Desserts",
+     "text": "Enter desserts against the correct seats and send the order to the kitchen and FOH."
+    }
+   ],
+   "quick": [
+    {
+     "q": "One guest is treating everyone to the bottle. Where does it go?",
+     "options": [
+      "On that guest’s seat",
+      "Under the table",
+      "On seat 1"
+     ],
+     "why": "A shared bottle goes under the table, unless one guest is treating: then it’s theirs."
+    }
+   ],
+   "modules": [
+    {
+     "id": "S3.pivot",
+     "title": "The pivot",
+     "known": "Uses the pivot on the restaurant's table map, the same for everyone, numbers seats in sequence from it, writes drinks, dishes and changes beside each seat number, and keeps the same reference all meal so a colleague can deliver to the right person.",
+     "scenario": "You have a table of four. How do you take the order so that a colleague who has never been to the table can bring every dish to the right person?"
+    },
+    {
+     "id": "S3.pos",
+     "title": "At the POS",
+     "known": "Goes directly to the POS, signs out of any session and in under their own account, starts from home, checks table and number of guests, puts individual items on seats and a shared starter or bottle under the table (or on the guest who is treating), and enters beverages before preparing them.",
+     "scenario": "You reach the POS and a colleague is still signed in. Your table shares a starter, and seat 2 is treating everyone to a bottle. Walk me through what you do."
+    },
+    {
+     "id": "S3.send",
+     "title": "First, kitchen, then FOH",
+     "known": "Marks the starter First as soon as it's entered, sends the kitchen order first with beverages excluded and then the complete FOH order; when adding mains includes the starters, marks any already served, and if a starter is still pending tells the kitchen which updated order to follow.",
+     "scenario": "Your table ordered starters. Now they choose their mains and the starters haven't come out yet. How do you enter and send it?"
+    }
+   ],
+   "test": [
+    {
+     "q": "What is the pivot?",
+     "options": [
+      "The fixed point on our table map",
+      "The seat of the guest who pays",
+      "Any corner you choose yourself"
+     ],
+     "why": "The pivot is the fixed point of approach on the restaurant's table map, the same for everyone, and the reference for seat numbers.",
+     "id": "S3.q1"
+    },
+    {
+     "q": "Why keep to the same pivot all meal?",
+     "options": [
+      "So a colleague can deliver to the right person",
+      "So the bill is easier to split at the end of the meal",
+      "So the guests can remember their own seat number"
+     ],
+     "why": "A colleague can deliver a dish directly to the person who ordered it.",
+     "id": "S3.q2"
+    },
+    {
+     "q": "A colleague is still signed in on the POS. What do you do?",
+     "options": [
+      "Sign them out and sign in as yourself",
+      "Enter your order quickly in their session",
+      "Wait until they come back to the POS"
+     ],
+     "why": "Sign out of any existing session and sign in under your own account.",
+     "id": "S3.q3"
+    },
+    {
+     "q": "Where does a shared starter go?",
+     "options": [
+      "Under the table",
+      "On the seat who asked first",
+      "Split over every seat"
+     ],
+     "why": "Shared starters and bottles are entered under the table.",
+     "id": "S3.q4"
+    },
+    {
+     "q": "When do you enter the beverages?",
+     "options": [
+      "Before preparing them",
+      "After serving them",
+      "With the desserts"
+     ],
+     "why": "Enter beverages before preparing them.",
+     "id": "S3.q5"
+    },
+    {
+     "q": "What do you send first?",
+     "options": [
+      "The kitchen order, without beverages",
+      "The complete FOH order, with beverages",
+      "The beverages, and the food after"
+     ],
+     "why": "Kitchen order first, beverages excluded, then the complete FOH order.",
+     "id": "S3.q6"
+    },
+    {
+     "q": "When do you mark a starter First?",
+     "options": [
+      "As soon as you enter it",
+      "When the mains are ready",
+      "When the guest asks for it"
+     ],
+     "why": "Mark a starter First as soon as you enter it.",
+     "id": "S3.q7"
+    },
+    {
+     "q": "You add the mains and the starter is still pending. What do you do?",
+     "options": [
+      "Tell the kitchen which updated order to follow",
+      "Wait for the starter before entering the mains",
+      "Cancel the first order and enter a new one"
+     ],
+     "why": "If the starter is still pending, tell the kitchen which updated order to follow.",
+     "id": "S3.q8"
+    },
+    {
+     "q": "A guest has a nut allergy. What do you do with their order?",
+     "options": [
+      "Alert on the item, and tell the kitchen lead",
+      "Take the nuts off with a modifier",
+      "Write it only in your order book"
+     ],
+     "why": "Enter the alert in Clover naming the allergen, tell the kitchen lead directly and confirm the dish can be prepared safely.",
+     "id": "S3.q9",
+     "always": true
+    }
+   ],
+   "draw": 5,
+   "order": {
+    "title": "Put the order in order",
+    "steps": [
+     "Number the seats from the pivot",
+     "Go directly to the POS",
+     "Sign out, then sign in as yourself",
+     "Check the table and the number of guests",
+     "Enter the items by seat",
+     "Send the kitchen order, no beverages",
+     "Send the complete FOH order"
+    ]
+   }
+  },
+  {
+   "id": "S4",
+   "level": "S",
+   "title": "Serve water and drinks",
+   "subtitle": "Placing, holding and pouring",
+   "objective": "Place, carry and pour drinks cleanly, without touching a rim.",
+   "evidence": "Places glasses correctly, carries them safely and refills water the right way.",
+   "prerequisites": [],
+   "banner": "s4",
+   "sources": [
+    "answers"
+   ],
+   "extra": [
+    "service-card"
+   ],
+   "practical": [
+    {
+     "title": "Glasses and water",
+     "visible": "Places glasses above the plate, slightly right, water closest; holds by the stem or low; refills with label visible and about one quarter left empty."
+    }
+   ],
+   "lesson": [
+    {
+     "title": "Where the glasses go",
+     "text": "Place glasses above the plate, slightly to the right, with water closest to the plate.",
+     "photo": "glass-place",
+     "caption": "Glasses above the plate, slightly to the right"
+    },
+    {
+     "title": "Something in the way?",
+     "text": "If a phone or another object occupies that spot, use the nearest available position on the guest’s right, within their place setting. Ask permission before moving anything belonging to a guest."
+    },
+    {
+     "title": "Hold stemware by the stem",
+     "text": "Hold stemware by the stem and carry up to two filled stemmed glasses at a time.",
+     "photo": "glass-stem",
+     "caption": "A stemmed glass, held by the stem"
+    },
+    {
+     "title": "Stemless: hold it low",
+     "text": "Hold a stemless glass low, away from the rim.",
+     "photo": "glass-stemless",
+     "caption": "A stemless glass, held low and away from the rim"
+    },
+    {
+     "title": "Opened at the table, or already poured",
+     "text": "Open bottled drinks at the table. Fountain sodas, juices and wine ordered by the glass arrive already poured."
+    },
+    {
+     "title": "Pouring and refilling water",
+     "text": "Keep the label visible when pouring. For a water refill, hold a stemmed glass by the stem, pour smoothly and return it to its place. Leave about one quarter of the glass empty."
+    },
+    {
+     "title": "Topping up from a bottle on the table",
+     "text": "When topping up from a bottle already on the table, leave the glass in place and keep the bottle clear of its rim."
+    },
+    {
+     "title": "House rule: alcohol",
+     "text": "Anyone who appears under 40 shows valid government-issued photo ID before being served. Nobody under 21 is served. You may refuse alcohol to a guest who appears intoxicated: tell the FOH manager or the manager on duty, who supports the decision. As a new hire, serve alcohol only with a lead until your training is complete and a manager has approved it.",
+     "house": true
+    }
+   ],
+   "quick": [
+    {
+     "q": "A phone is exactly where the glass goes. What do you do?",
+     "options": [
+      "Use the nearest spot on the guest’s right",
+      "Slide the phone away",
+      "Put the glass on their left"
+     ],
+     "why": "Use the nearest position on their right, and ask before moving anything of theirs."
+    }
+   ],
+   "modules": [
+    {
+     "id": "S4.place",
+     "title": "Placing the glasses",
+     "known": "Glasses above the plate, slightly right, water closest to the plate; if the spot is taken, the nearest position on the guest's right within the place setting; asks permission before moving a guest's belongings.",
+     "scenario": "You bring water and wine, and the guest's phone is where the glasses should go. Where do you put each glass?"
+    },
+    {
+     "id": "S4.carry",
+     "title": "Carrying and opening",
+     "known": "Holds stemware by the stem with up to two filled stemmed glasses at a time, holds stemless glasses low away from the rim, opens bottled drinks at the table, and knows fountain sodas, juices and wine by the glass arrive already poured.",
+     "scenario": "A table of four orders four glasses of wine and one bottled drink. How do you carry them, and what gets opened at the table?"
+    },
+    {
+     "id": "S4.pour",
+     "title": "Refills",
+     "known": "Keeps the label visible; for a water refill holds a stemmed glass by the stem, pours smoothly, returns it, leaving about one quarter of the glass empty; topping up from a bottle on the table leaves the glass in place and keeps the bottle clear of the rim.",
+     "scenario": "A guest's water is nearly gone. Tell me how you refill it, then how you'd top up from a bottle that's already on the table."
+    }
+   ],
+   "test": [
+    {
+     "q": "Where do glasses go?",
+     "options": [
+      "Above the plate, slightly to the right",
+      "To the left of the forks",
+      "In the middle of the table"
+     ],
+     "why": "Above the plate, slightly to the right, with water closest to the plate.",
+     "id": "S4.q1"
+    },
+    {
+     "q": "Which glass is closest to the plate?",
+     "options": [
+      "Water",
+      "The red wine",
+      "The white wine"
+     ],
+     "why": "Water goes closest to the plate.",
+     "id": "S4.q2"
+    },
+    {
+     "q": "How many filled stemmed glasses do you carry at a time?",
+     "options": [
+      "Up to two",
+      "Up to four",
+      "Up to six"
+     ],
+     "why": "Carry up to two filled stemmed glasses at a time.",
+     "id": "S4.q3"
+    },
+    {
+     "q": "How do you hold a stemless glass?",
+     "options": [
+      "Low, away from the rim",
+      "From above, by the rim",
+      "With two fingers inside"
+     ],
+     "why": "Hold a stemless glass low, away from the rim.",
+     "id": "S4.q4"
+    },
+    {
+     "q": "Which of these arrives already poured?",
+     "options": [
+      "Wine ordered by the glass",
+      "A bottle of wine",
+      "A bottled drink"
+     ],
+     "why": "Fountain sodas, juices and wine by the glass arrive already poured; bottled drinks are opened at the table.",
+     "id": "S4.q5"
+    },
+    {
+     "q": "How full is a water refill?",
+     "options": [
+      "About one quarter is left empty",
+      "It is filled right up to the rim",
+      "About half of the glass is left empty"
+     ],
+     "why": "Leave about one quarter of the glass empty.",
+     "id": "S4.q6"
+    },
+    {
+     "q": "Topping up from a bottle on the table: what about the glass?",
+     "options": [
+      "It stays in place, bottle clear of the rim",
+      "You lift it and rest the bottle on the rim",
+      "You take it away and bring it back full"
+     ],
+     "why": "Leave the glass in place and keep the bottle clear of its rim.",
+     "id": "S4.q7"
+    },
+    {
+     "q": "A guest who appears under 40 orders wine. What comes first?",
+     "options": [
+      "Their valid photo ID",
+      "The tasting pour",
+      "Asking their age"
+     ],
+     "why": "House rule: anyone who appears under 40 shows valid government-issued photo ID before being served alcohol.",
+     "id": "S4.q8",
+     "always": true
+    }
+   ],
+   "draw": 5
+  },
+  {
+   "id": "S5",
+   "level": "S",
+   "title": "Present, open and serve a bottle of wine",
+   "subtitle": "Eight steps, at the table",
+   "objective": "Give the guest time to see the label and taste the wine, and handle the bottle gently through all eight steps.",
+   "evidence": "Puts the eight steps in order and explains the key moments, then demonstrates them.",
+   "prerequisites": [],
+   "banner": "s5",
+   "sources": [
+    "answers"
+   ],
+   "extra": [
+    "service-card"
+   ],
+   "practical": [
+    {
+     "title": "Opening a bottle",
+     "visible": "Presents, removes the capsule, centers the spiral, uses both lever positions gently and checks the cork, with a lead present."
+    },
+    {
+     "title": "Tasting and serving wine",
+     "visible": "ID checked for anyone who appears under 40, one-inch tasting pour, waits for approval, serves in order from the right, label visible, no drip, with a lead present."
+    }
+   ],
+   "lesson": [
+    {
+     "title": "House rule: alcohol",
+     "text": "Anyone who appears under 40 shows valid government-issued photo ID before being served. Nobody under 21 is served. You may refuse alcohol to a guest who appears intoxicated: tell the FOH manager or the manager on duty, who supports the decision. As a new hire, serve alcohol only with a lead until your training is complete and a manager has approved it.",
+     "house": true
+    },
+    {
+     "title": "The ritual of the bottle",
+     "text": "Give the guest time to see the label and taste the wine. Keep the presentation simple and handle the bottle gently throughout.",
+     "photo": "wine-wall",
+     "caption": "Our wine wall"
+    },
+    {
+     "title": "1. Present the bottle",
+     "text": "Bring the clean bottle to the table without shaking it. Show the person who ordered the label while the bottle is still closed. Say the name of the wine and the vintage if it appears on the label.",
+     "photo": "wine-present",
+     "caption": "Showing the bottle to the guest who ordered"
+    },
+    {
+     "title": "2. Remove the capsule",
+     "text": "Steady the bottle with your non-dominant hand. Use the knife on the corkscrew to cut the capsule near the mouth of the bottle. Remove the capsule, put it away and close the knife.",
+     "photo": "wine-capsule",
+     "caption": "Cutting the capsule near the mouth of the bottle"
+    },
+    {
+     "title": "3. Center the spiral",
+     "text": "Set the tip in the center of the cork. Make a half-turn to anchor it. Screw clockwise and stop before the final turn so the tip does not pierce the bottom of the cork.",
+     "photo": "wine-spiral",
+     "caption": "The spiral going into the center of the cork"
+    },
+    {
+     "title": "4a. First lever position",
+     "text": "Rest the first notch on the lip of the bottle. Hold the lever and neck together and raise the cork about half an inch."
+    },
+    {
+     "title": "4b. Second lever position",
+     "text": "Set the second notch on the lip and draw the cork out gently.",
+     "photo": "wine-lever-2",
+     "caption": "The cork drawn out with the lever on the lip"
+    },
+    {
+     "title": "5. Check the cork",
+     "text": "Smell the end that was inside the bottle. If it has a distinct vinegar odor, excuse yourself and replace the bottle.",
+     "photo": "wine-cork",
+     "caption": "Smelling the cork"
+    },
+    {
+     "title": "6. Offer the tasting pour",
+     "text": "Hold the tasting glass by the stem. Pour until the wine is one inch deep in the glass. Set it in front of the person who ordered and wait for their approval.",
+     "note": "If they say something is wrong with the wine, listen, don’t argue, and call the lead on shift.",
+     "photo": "wine-taste",
+     "caption": "A small tasting pour for the person who ordered"
+    },
+    {
+     "title": "7. Serve the table",
+     "text": "After approval, serve the women first and then the men, oldest to youngest within each group. Approach each guest from the right when possible and pour with your right hand. Keep the label visible and the bottle clear of the glass.",
+     "photo": "wine-pour",
+     "caption": "The table served and ready to enjoy"
+    },
+    {
+     "title": "8. Finish each pour cleanly",
+     "text": "Raise the neck while it is still over the glass and rotate the bottle slightly counterclockwise to catch the last drop. Alternatively, use a service napkin to catch the drop at the lip. Repeat at every glass.",
+     "photo": "wine-drip",
+     "caption": "Pouring with a service napkin"
+    }
+   ],
+   "quick": [
+    {
+     "q": "The cork smells distinctly of vinegar. What do you do?",
+     "options": [
+      "Excuse yourself and replace the bottle",
+      "Pour it and see if they notice",
+      "Ask the guest to smell it"
+     ],
+     "why": "A distinct vinegar odor: excuse yourself and replace the bottle."
+    }
+   ],
+   "modules": [
+    {
+     "id": "S5.open",
+     "title": "Present and open",
+     "known": "Presents the clean closed bottle to the person who ordered and says the name and the vintage if on the label; cuts and removes the capsule and closes the knife; centers the spiral, screws clockwise and stops before the final turn; first notch raises the cork about half an inch, second notch draws it out gently.",
+     "scenario": "You arrive at the table with the bottle and your corkscrew. Walk me through it until the cork is out."
+    },
+    {
+     "id": "S5.taste",
+     "title": "The cork and the tasting pour",
+     "known": "Smells the end of the cork that was inside and replaces the bottle if there's a distinct vinegar odor; holds the tasting glass by the stem, pours one inch deep, sets it in front of the person who ordered and waits for approval.",
+     "scenario": "The cork is out. What do you do before anyone else gets wine, and what would make you replace the bottle?"
+    },
+    {
+     "id": "S5.pour",
+     "title": "Serving and the last drop",
+     "known": "After approval serves women first then men, oldest to youngest within each group; from the right when possible with the right hand, label visible, bottle clear of the glass; raises the neck over the glass and rotates slightly counterclockwise, or uses a service napkin, at every glass.",
+     "scenario": "The guest who ordered nods: it's good. There are two women and two men at the table. Who do you serve, from where, and how do you keep it from dripping?"
+    }
+   ],
+   "test": [
+    {
+     "q": "When do you show the label?",
+     "options": [
+      "While the bottle is still closed",
+      "After the cork is out",
+      "After the tasting pour"
+     ],
+     "why": "The label is shown to the person who ordered while the bottle is still closed.",
+     "id": "S5.q1"
+    },
+    {
+     "q": "Who sees the label and tastes?",
+     "options": [
+      "The person who ordered",
+      "The oldest guest",
+      "The guest nearest to you"
+     ],
+     "why": "We present to the person who ordered, and they approve the tasting pour.",
+     "id": "S5.q2"
+    },
+    {
+     "q": "When do you stop screwing the spiral?",
+     "options": [
+      "Before the final turn",
+      "When it can't go any further",
+      "Right after the first half-turn"
+     ],
+     "why": "Stop before the final turn so the tip doesn't pierce the bottom of the cork.",
+     "id": "S5.q3"
+    },
+    {
+     "q": "What does the first notch do?",
+     "options": [
+      "Raises the cork about half an inch",
+      "Draws the cork all the way out",
+      "Cuts the capsule at the mouth"
+     ],
+     "why": "First notch raises the cork about half an inch; the second draws it out gently.",
+     "id": "S5.q4"
+    },
+    {
+     "q": "Which end of the cork do you smell?",
+     "options": [
+      "The end that was inside the bottle",
+      "The end that was outside",
+      "The whole cork, from the side"
+     ],
+     "why": "We smell the end that was inside the bottle.",
+     "id": "S5.q5"
+    },
+    {
+     "q": "How much is the tasting pour?",
+     "options": [
+      "One inch deep in the glass",
+      "A quarter of the glass",
+      "Half the glass"
+     ],
+     "why": "The tasting pour is one inch deep in the glass.",
+     "id": "S5.q6"
+    },
+    {
+     "q": "After approval, in which order do you serve?",
+     "options": [
+      "Women, then men, oldest to youngest",
+      "Clockwise, from the person who ordered",
+      "Men, then women, youngest to oldest"
+     ],
+     "why": "Women first and then men, oldest to youngest within each group.",
+     "id": "S5.q7"
+    },
+    {
+     "q": "How do you end a pour?",
+     "options": [
+      "Neck raised over the glass, slight counterclockwise turn",
+      "Bottle pulled away quickly from the glass",
+      "Bottle neck rested on the rim of the glass"
+     ],
+     "why": "Raise the neck over the glass and rotate slightly counterclockwise, or use a service napkin.",
+     "id": "S5.q8"
+    },
+    {
+     "q": "A table orders a bottle and one guest appears under 40. What comes first?",
+     "options": [
+      "Valid government-issued photo ID",
+      "Asking the guest how old they are",
+      "The approval of whoever ordered"
+     ],
+     "why": "Anyone who appears under 40 shows valid government-issued photo ID before being served.",
+     "id": "S5.q9",
+     "always": true
+    }
+   ],
+   "draw": 5,
+   "order": {
+    "title": "Put the eight steps in order",
+    "steps": [
+     "Present the closed bottle",
+     "Remove the capsule",
+     "Center the spiral",
+     "Use both lever positions",
+     "Check the cork",
+     "Offer the tasting pour",
+     "Serve the table",
+     "Finish each pour cleanly"
+    ]
+   }
+  },
+  {
+   "id": "S6",
+   "level": "S",
+   "title": "Prepare the table and serve the plates",
+   "subtitle": "Ready table, steady hands, right seat",
+   "objective": "Bring each dish to a table that's ready and set it down at the right seat, safely.",
+   "evidence": "Checks the table first, carries plates steadily and serves in our order from the right side.",
+   "prerequisites": [],
+   "banner": "s6",
+   "sources": [],
+   "extra": [
+    "service-card"
+   ],
+   "practical": [
+    {
+     "title": "Preparing and serving plates",
+     "visible": "Table checked before collecting, steady grip, children then women then men, right seat by the pivot, dish announced, right side and no reaching across."
+    }
+   ],
+   "lesson": [
+    {
+     "title": "Table first, then the dishes",
+     "text": "Before collecting a course, check that the previous course has been cleared and that each guest has space and the right utensils. Bring small plates before a shared dish."
+    },
+    {
+     "title": "Hot dishes, table not ready?",
+     "text": "If you arrive holding hot dishes and find the table unprepared, ask a colleague to clear space or take the dishes back while the table is prepared."
+    },
+    {
+     "title": "Two plates, three in a rush",
+     "text": "Normally carry two plates. During a rush, carry up to three if you can keep them steady.",
+     "photo": "plate-two",
+     "caption": "Carrying two plates"
+    },
+    {
+     "title": "The grip",
+     "text": "Keep your forearm level, palm upward and thumb along the edge of the plate. Hold the plates clear of your body.",
+     "photo": "plate-one",
+     "caption": "Thumb along the edge of the plate"
+    },
+    {
+     "title": "House rule: hot plates",
+     "text": "Use the designated dry protection for hot plates and warn the guest that the plate is hot.",
+     "house": true
+    },
+    {
+     "title": "Over the table",
+     "text": "Lift a plate just enough to clear objects on the table and keep it below the guest’s face."
+    },
+    {
+     "title": "Who is served first",
+     "text": "Serve children first, followed by women and then men. Use the pivot to identify each seat and announce the dish as you set it down."
+    },
+    {
+     "title": "From the right",
+     "text": "Serve from the guest’s right with your right hand. If a booth or wall blocks access, approach from the left and use your left hand. Walk around the table whenever that lets you avoid reaching across a guest."
+    }
+   ],
+   "quick": [
+    {
+     "q": "You arrive with hot plates and the table isn’t cleared. What do you do?",
+     "options": [
+      "Ask a colleague to clear, or take them back",
+      "Put the plates down where there’s room",
+      "Ask the guests to move things"
+     ],
+     "why": "A colleague clears space, or the dishes go back while the table is prepared."
+    }
+   ],
+   "modules": [
+    {
+     "id": "S6.ready",
+     "title": "Is the table ready?",
+     "known": "Before collecting a course checks the previous is cleared, with space and the right utensils, small plates before a shared dish; if caught with hot dishes, asks a colleague to clear or takes them back.",
+     "scenario": "A shared starter is ready at the pass. What do you check before you pick it up, and what if you only notice the problem once you're at the table?"
+    },
+    {
+     "id": "S6.carry",
+     "title": "Carrying the plates",
+     "known": "Normally two plates, up to three in a rush only if steady; forearm level, palm up, thumb along the edge, clear of the body; lifts just enough to clear objects and stays below the guest's face.",
+     "scenario": "It's a rush and three mains are ready for your table. How do you carry them, and how do you move them over the table?"
+    },
+    {
+     "id": "S6.serve",
+     "title": "The right seat, the right side",
+     "known": "Serves children, then women, then men; uses the pivot to find seats and announces each dish; serves from the right with the right hand; blocked by a booth or wall, from the left with the left hand; walks around rather than reach across a guest.",
+     "scenario": "You have the mains for a family with a child, and one guest is against the wall. Who do you serve first, and from which side?"
+    }
+   ],
+   "test": [
+    {
+     "q": "What do you check before collecting a course?",
+     "options": [
+      "Table cleared, with space and utensils",
+      "That everyone at the table is seated",
+      "That the bill is up to date so far"
+     ],
+     "why": "The previous course is cleared and each guest has space and the right utensils.",
+     "id": "S6.q1"
+    },
+    {
+     "q": "A shared dish is coming. What goes first?",
+     "options": [
+      "Small plates",
+      "The bread basket",
+      "The main-course knives"
+     ],
+     "why": "Bring small plates before a shared dish.",
+     "id": "S6.q2"
+    },
+    {
+     "q": "How many plates do you normally carry?",
+     "options": [
+      "Two",
+      "Four",
+      "One"
+     ],
+     "why": "Normally two; up to three in a rush if you can keep them steady.",
+     "id": "S6.q3"
+    },
+    {
+     "q": "When can you carry three?",
+     "options": [
+      "In a rush, if you keep them steady",
+      "Whenever the plates are small enough",
+      "Never, whatever the reason"
+     ],
+     "why": "During a rush, carry up to three if you can keep them steady.",
+     "id": "S6.q4"
+    },
+    {
+     "q": "Where is your thumb?",
+     "options": [
+      "Along the edge of the plate",
+      "On top of the food area",
+      "Under the plate"
+     ],
+     "why": "Palm upward and thumb along the edge of the plate.",
+     "id": "S6.q5"
+    },
+    {
+     "q": "Who is served first?",
+     "options": [
+      "Children",
+      "Women",
+      "The oldest guest"
+     ],
+     "why": "Children first, followed by women and then men.",
+     "id": "S6.q6"
+    },
+    {
+     "q": "From which side do you serve a plate?",
+     "options": [
+      "The guest's right, with your right hand",
+      "The guest's left, with your right hand",
+      "Whichever side is faster"
+     ],
+     "why": "From the right with your right hand; from the left with the left hand only when access is blocked.",
+     "id": "S6.q7"
+    },
+    {
+     "q": "A booth blocks the right side. What do you do?",
+     "options": [
+      "Approach from the left, with your left hand",
+      "Reach across the nearest guest, with care",
+      "Hand the plate to a guest to pass along"
+     ],
+     "why": "If a booth or wall blocks access, approach from the left and use your left hand.",
+     "id": "S6.q8"
+    }
+   ],
+   "draw": 5
+  },
+  {
+   "id": "S7",
+   "level": "S",
+   "title": "Read the room and adjust the pace",
+   "subtitle": "See it before they ask",
+   "objective": "Keep watching the dining room and the pass, and match the pace of the orders to both.",
+   "evidence": "Notices what calls for action and chooses the right pace for a quiet and a busy kitchen.",
+   "prerequisites": [],
+   "banner": "s7",
+   "sources": [],
+   "extra": [
+    "service-card"
+   ],
+   "practical": [
+    {
+     "title": "Reading the room",
+     "visible": "During a service: keeps scanning, acts on a glass, a look or a ready dish, updates a waiting table before they ask, and takes orders at the pace of the kitchen."
+    }
+   ],
+   "lesson": [
+    {
+     "title": "Stand where you can see",
+     "text": "Choose a position where you can see the dining room and the pass. Keep scanning even while folding silverware.",
+     "note": "The pass is where ready dishes wait to be taken to the table."
+    },
+    {
+     "title": "What calls for action",
+     "text": "An empty water glass, a guest looking for eye contact or a dish ready at the pass calls for action. Acknowledge the guest, help directly or alert the server responsible."
+    },
+    {
+     "title": "At the pass",
+     "text": "At the pass, identify the table, course and seat. If the assigned server is occupied, deliver the dish."
+    },
+    {
+     "title": "Your own tables",
+     "text": "At your own tables, check what the guests will need for the next course. A quiet glance as you pass is often enough."
+    },
+    {
+     "title": "They’ve been waiting",
+     "text": "If guests have been waiting and look uneasy, ask the kitchen for a realistic time and update the table before they have to ask."
+    },
+    {
+     "title": "Match the kitchen and the room",
+     "text": "Match order-taking to the kitchen and the room. When the room is filling and the kitchen has few orders, take drinks and starters together. Collect the main-course order when you return with the drinks if the guests are ready."
+    },
+    {
+     "title": "Kitchen already has a backlog",
+     "text": "When the kitchen already has a backlog, take one course at a time. With guests who want guidance, use that time to explain a dish or answer a question."
+    },
+    {
+     "title": "A reservation follows shortly",
+     "text": "When a reservation follows shortly, prepare the dessert menu and check early so the guests never have to wait for you.",
+     "note": "The check is printed early and kept ready. You still present it only when requested, with the one exception in S8."
+    }
+   ],
+   "quick": [
+    {
+     "q": "A dish is ready at the pass and its server is busy. What do you do?",
+     "options": [
+      "Deliver it",
+      "Leave it for them",
+      "Call them over to the pass"
+     ],
+     "why": "Identify table, course and seat, and deliver the dish."
+    }
+   ],
+   "modules": [
+    {
+     "id": "S7.see",
+     "title": "What calls for action",
+     "known": "Stands where they see the dining room and the pass, keeps scanning even while folding silverware; for an empty glass, a look or a ready dish acknowledges, helps or alerts the responsible server; at the pass identifies table, course and seat and delivers if the server is occupied.",
+     "scenario": "You're folding silverware. A guest at a colleague's table is looking around, and a dish is sitting at the pass. What do you do?"
+    },
+    {
+     "id": "S7.wait",
+     "title": "Guests who are waiting",
+     "known": "Checks what the next course needs with a quiet glance; when guests look uneasy asks the kitchen for a realistic time and updates the table before they ask, without inventing a time.",
+     "scenario": "Your guests have been waiting for their mains and they look uneasy. They haven't said anything. What do you do?"
+    },
+    {
+     "id": "S7.pace",
+     "title": "Matching the pace",
+     "known": "Room filling and kitchen with few orders: drinks and starters together, mains when returning with the drinks if ready. Kitchen with a backlog: one course at a time.",
+     "scenario": "The room is filling fast and the kitchen still has few orders. How do you take the order? And what changes if the kitchen already has a backlog?"
+    }
+   ],
+   "test": [
+    {
+     "q": "Where do you stand?",
+     "options": [
+      "Where you see the dining room and the pass",
+      "Next to the POS, ready to enter orders",
+      "At the door, to greet the next guests"
+     ],
+     "why": "Choose a position where you can see the dining room and the pass.",
+     "id": "S7.q1"
+    },
+    {
+     "q": "You're folding silverware. What do you keep doing?",
+     "options": [
+      "Scanning the room and the pass",
+      "Counting the forks out loud",
+      "Nothing else until you finish"
+     ],
+     "why": "Keep scanning even while folding silverware.",
+     "id": "S7.q2"
+    },
+    {
+     "q": "What do you identify at the pass?",
+     "options": [
+      "The table, the course and the seat",
+      "The price of the dish",
+      "Who cooked the dish"
+     ],
+     "why": "At the pass, identify the table, course and seat.",
+     "id": "S7.q3"
+    },
+    {
+     "q": "Guests have been waiting and look uneasy. What do you do?",
+     "options": [
+      "Ask the kitchen for a realistic time and tell them",
+      "Tell them it will be just a minute more",
+      "Wait until they ask you, then find out"
+     ],
+     "why": "Ask the kitchen for a realistic time and update the table before they have to ask.",
+     "id": "S7.q4"
+    },
+    {
+     "q": "Room filling, kitchen with few orders. What do you take?",
+     "options": [
+      "Drinks and starters together",
+      "Only the drinks for the moment",
+      "The whole meal, dessert included"
+     ],
+     "why": "Take drinks and starters together, then mains when you return with the drinks if the guests are ready.",
+     "id": "S7.q5"
+    },
+    {
+     "q": "The kitchen already has a backlog. What do you do?",
+     "options": [
+      "Take one course at a time",
+      "Take the whole meal at once",
+      "Stop taking orders"
+     ],
+     "why": "With a backlog, take one course at a time.",
+     "id": "S7.q6"
+    },
+    {
+     "q": "A reservation follows shortly. What do you prepare early?",
+     "options": [
+      "The dessert menu and the check",
+      "The next table's order",
+      "The closing of the section"
+     ],
+     "why": "Prepare the dessert menu and check early so the guests never have to wait for you. It’s printed and kept ready, and still presented only when requested, with the one exception in S8.",
+     "id": "S7.q7"
+    }
+   ],
+   "draw": 5
+  },
+  {
+   "id": "S8",
+   "level": "S",
+   "title": "Clear, settle the check and say arrivederci",
+   "subtitle": "The last impression",
+   "objective": "Clear without hurry, settle the check with privacy and say goodbye warmly.",
+   "evidence": "Clears safely at the right time, presents the check correctly and closes the table.",
+   "prerequisites": [],
+   "banner": "s8",
+   "sources": [
+    "answers"
+   ],
+   "extra": [
+    "service-card"
+   ],
+   "practical": [
+    {
+     "title": "Clearing",
+     "visible": "Waits for everyone or the guest's request, asks permission, from the left, one plate at a time, stacks of three at most, utensils by the handles."
+    },
+    {
+     "title": "Check and goodbye",
+     "visible": "Bill checked and ready, presented when requested, privacy given, payment collected promptly, table closed, thanks and arrivederci."
+    }
+   ],
+   "lesson": [
+    {
+     "title": "When to clear",
+     "text": "Normally, wait until everyone has finished the course. If one guest asks you to remove their plate sooner, do so."
+    },
+    {
+     "title": "How to clear",
+     "text": "Ask permission before clearing and work from the left when access allows. Lift each plate individually and stack it on your arm once it is clear of the table. Keep stacks to a maximum of three."
+    },
+    {
+     "title": "The details",
+     "text": "At a booth, start with the farthest plate you can comfortably reach. Keep glasses clear of scraps and hold used utensils by their handles. Clear plates and used silverware before dessert."
+    },
+    {
+     "title": "The check, ready",
+     "text": "Check that everything served appears on the bill. When the table seems finished ordering, print the check and keep it ready. Normally, present it only when requested."
+    },
+    {
+     "title": "The one exception",
+     "text": "There is one exception. If the table urgently needs to be freed, clear the finished dessert dishes, leave the check and say:",
+     "say": "No rush.",
+     "after": "Whether they asked for it or you left it, step away and give the guests privacy."
+    },
+    {
+     "title": "Payment",
+     "text": "When the guest places a card or cash with the check, collect it promptly, thank them, process the payment and close the table. Put signed receipts and cash tips in your assigned bank bag."
+    },
+    {
+     "title": "House rule: declined card",
+     "text": "Discreetly ask for another payment method. If it can’t be solved, tell the FOH manager or the manager on duty.",
+     "house": true
+    },
+    {
+     "title": "Arrivederci",
+     "text": "As the guests leave, thank them and say:",
+     "say": "Arrivederci.",
+     "note": "It means “see you again.”"
+    }
+   ],
+   "quick": [
+    {
+     "q": "The table seems finished ordering. What about the check?",
+     "options": [
+      "Print it and keep it ready",
+      "Leave it on the table",
+      "Wait to print until they ask"
+     ],
+     "why": "Print it and keep it ready. Normally, present it only when requested."
+    }
+   ],
+   "modules": [
+    {
+     "id": "S8.clear",
+     "title": "Clearing",
+     "known": "Normally waits until everyone has finished unless a guest asks sooner; asks permission; from the left when access allows; lifts each plate individually and stacks on the arm clear of the table, three at most; plates and used silverware cleared before dessert.",
+     "scenario": "Three of four guests have finished. One of them asks you to take their plate. Then everyone finishes. Walk me through the clearing."
+    },
+    {
+     "id": "S8.check",
+     "title": "The check",
+     "known": "Checks everything served is on the bill, prints and keeps it ready, presents it normally only when requested; only if the table urgently needs to be freed clears the finished dessert dishes, leaves the check and says 'No rush'; steps away and gives privacy.",
+     "scenario": "The table has finished dessert and seems done ordering. What do you do with the check? And what if that table is urgently needed?"
+    },
+    {
+     "id": "S8.bye",
+     "title": "Payment and arrivederci",
+     "known": "Collects the card or cash promptly, thanks them, processes and closes the table, puts signed receipts and cash tips in the assigned bank bag, and as guests leave thanks them and says arrivederci.",
+     "scenario": "The guest puts a card with the check. What happens from now until they walk out the door?"
+    }
+   ],
+   "test": [
+    {
+     "q": "When do you normally clear a course?",
+     "options": [
+      "When everyone has finished",
+      "As each guest finishes",
+      "When the next course is ready"
+     ],
+     "why": "Normally wait until everyone has finished the course.",
+     "id": "S8.q1"
+    },
+    {
+     "q": "One guest asks you to take their plate sooner. What do you do?",
+     "options": [
+      "Remove it, as they asked",
+      "Explain that we wait for everyone",
+      "Ask the table to decide first"
+     ],
+     "why": "If one guest asks you to remove their plate sooner, do so.",
+     "id": "S8.q2"
+    },
+    {
+     "q": "How many plates in a stack, at most?",
+     "options": [
+      "Three",
+      "Five",
+      "Two"
+     ],
+     "why": "Keep stacks to a maximum of three.",
+     "id": "S8.q3"
+    },
+    {
+     "q": "From which side do you clear?",
+     "options": [
+      "The left, when access allows",
+      "The right, always",
+      "Across the table, to save time"
+     ],
+     "why": "Work from the left when access allows.",
+     "id": "S8.q4"
+    },
+    {
+     "q": "When do you normally present the check?",
+     "options": [
+      "When the guest requests it",
+      "With the dessert menu",
+      "As soon as plates are cleared"
+     ],
+     "why": "Normally, present it only when requested.",
+     "id": "S8.q5"
+    },
+    {
+     "q": "The table urgently needs to be freed. What do you say with the check?",
+     "options": [
+      "“No rush.”",
+      "“We need this table.”",
+      "“Please hurry.”"
+     ],
+     "why": "There is one exception: clear the finished dessert dishes, leave the check and say “No rush.”",
+     "id": "S8.q6"
+    },
+    {
+     "q": "Where do signed receipts and cash tips go?",
+     "options": [
+      "In your assigned bank bag",
+      "In your apron until closing",
+      "Next to the POS"
+     ],
+     "why": "Put signed receipts and cash tips in your assigned bank bag.",
+     "id": "S8.q7"
+    },
+    {
+     "q": "What do you say as the guests leave?",
+     "options": [
+      "Thank you, and arrivederci",
+      "Nothing, to give them privacy",
+      "Please leave us a review"
+     ],
+     "why": "As the guests leave, thank them and say “Arrivederci.”",
+     "id": "S8.q8"
+    }
+   ],
+   "draw": 5
+  }
+ ]
+}

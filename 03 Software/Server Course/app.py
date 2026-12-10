@@ -25,7 +25,7 @@ from pathlib import Path
 
 import boto3
 from botocore.config import Config
-from botocore.exceptions import ClientError
+from botocore.exceptions import ClientError, ConnectionClosedError, EndpointConnectionError
 from flask import Flask, Response, abort, jsonify, redirect, render_template, request, session, url_for
 
 import pdfs
@@ -254,7 +254,7 @@ def _courses_for_training() -> list[dict]:
     the test and the guides to download."""
     out = []
     where = _hire_location()
-    for u in course.UNITS:
+    for u in course.ALL_UNITS:
         # The management course has no guide: it would show the reference reasoning before they've reasoned.
         guides = [] if course.KIND == "management" else [{"title": f"Unit {u['id']} guide", "href": f"guides/{u['id']}.pdf"}]
         # The menu guide follows the hire's location (Mount Dora hires get the Mount Dora menu).
@@ -270,9 +270,10 @@ def _page(trainee: bool, **extra):
         h = store.get_hire(session["hire"])
         if h:
             hire = {"id": h["id"], "name": h["name"], "location": h["location"], "tester": bool(h.get("tester")),
+                    "service_only": bool(h.get("service_only")), "needs_service": _needs_service(h),
                     "rf": rf_training.status(h)}
     return render_template("index.html", modules=_courses_for_training(), course=course.COURSE,
-                           levels=course.COURSE["levels"], selection=MODULES, idle_seconds=IDLE_SECONDS,
+                           levels=list(course.LEVELS.values()), extra_course=course.EXTRA, selection=MODULES, idle_seconds=IDLE_SECONDS,
                            trainee=trainee, hire=hire, kind=course.KIND, session_minutes=course.SESSION_MINUTES,
                            rt_msg=session.pop("rt_msg", None) if trainee else None, training_url=rf_training.TRAINING_URL,
                            **extra)
@@ -303,7 +304,7 @@ def guide_pdf(course_id):
         abort(404)
     _track(lambda rec: rec.__setitem__("guides", rec.get("guides", 0) + 1))
     title = re.sub(r"[^\w ]", "", course.UNIT_BY_ID[course_id]["title"])
-    return _pdf(pdfs.unit_guide(course_id), f"Rome's Flavours Server Course - Unit {course_id} - {title}.pdf")
+    return _pdf(pdfs.unit_guide(course_id), f"Rome's Flavours {pdfs.course_name(course_id)} - Unit {course_id} - {title}.pdf")
 
 
 @app.route("/guides/extra/<key>.pdf")
@@ -450,7 +451,10 @@ def api_test_get(uid):
     if lock.get("fails", 0) >= 2 and not lock.get("trained"):
         return jsonify(error="Two tries in a row didn't pass. Do a short session with the Trainer on this unit, then try again.",
                        needs_trainer=True), 409
-    draw = random.sample(u["test"], u["draw"])
+    # Questions marked "always" (allergies, ID) are in every draw; the rest are random.
+    must = [q for q in u["test"] if q.get("always")][:u["draw"]]
+    draw = must + random.sample([q for q in u["test"] if not q.get("always")], u["draw"] - len(must))
+    random.shuffle(draw)
     session["test"] = {"unit": uid, "ids": [q["id"] for q in draw]}
     return jsonify(unit=uid, pass_mark=u["pass_mark"], total=len(draw), safety=bool(u.get("safety_critical")),
                    questions=[{"id": q["id"], "q": q["q"], "options": random.sample(q["options"], len(q["options"]))}
@@ -503,10 +507,10 @@ def api_test_post(uid):
 PRACTICAL = ("demonstrated", "repeat", "not_observed")
 
 
-def _hire_summary(h: dict) -> dict:
+def _unit_rows(h: dict, units_of: list) -> list[dict]:
     p = _progress(h)
     units = []
-    for u in course.UNITS:
+    for u in units_of:
         mods = sum(1 for x in u["pills"] if x["id"] in p["understood"])
         t = p["tests"].get(u["id"]) or {}
         checks = (h.get("practical") or {}).get(u["id"]) or {}
@@ -515,6 +519,21 @@ def _hire_summary(h: dict) -> dict:
                       "practical": [dict(x, **(checks.get(x["title"]) or {"status": "not_observed"}))
                                     for x in u.get("practical") or []],
                       "complete": mods == len(u["pills"]) and (bool(t.get("passed")) or not u["test"])})
+    return units
+
+
+# From this moment on, a new hire also needs the Service course (units and checks) before a
+# lead signs them ready. Everyone added before, and anyone marked "already works here", doesn't.
+SERVICE_FROM = "2026-12-03T19:00"
+
+
+def _needs_service(h: dict) -> bool:
+    return bool(course.EXTRA_UNITS) and not h.get("service_only") and str(h.get("created") or "") >= SERVICE_FROM
+
+
+def _hire_summary(h: dict) -> dict:
+    p = _progress(h)
+    units, service = _unit_rows(h, course.UNITS), _unit_rows(h, course.EXTRA_UNITS)
     checks = [c for u in units for c in u["practical"]]
     act = h.get("activity") or {}
     adj = sum(a.get("seconds", 0) for a in h.get("time_adjustments") or [])
@@ -526,11 +545,18 @@ def _hire_summary(h: dict) -> dict:
             "seconds": sum(p["time"].values()) + adj, "time_adjustments": h.get("time_adjustments") or [],
             "referrals": p["referrals"], "ready": h.get("ready"), "archived": h.get("archived", False),
             "reasoning": p.get("reasoning") or [], "work_notes": p.get("work_notes") or [],
-            "tester": bool(h.get("tester"))}
+            "tester": bool(h.get("tester")), "service_units": service,
+            "service_only": bool(h.get("service_only")), "needs_service": _needs_service(h),
+            "service_checks_total": sum(len(u["practical"]) for u in service),
+            "service_checks_done": sum(1 for u in service for c in u["practical"] if c["status"] == "demonstrated"),
+            "service_complete": sum(1 for u in service if u["complete"])}
 
 
 def _can_be_ready(s: dict) -> bool:
-    return s["units_complete"] == len(course.UNITS) and s["checks_done"] == s["checks_total"]
+    main = s["units_complete"] == len(course.UNITS) and s["checks_done"] == s["checks_total"]
+    if not s.get("needs_service"):
+        return main
+    return main and s["service_complete"] == len(course.EXTRA_UNITS) and s["service_checks_done"] == s["service_checks_total"]
 
 
 @app.route("/api/hires")
@@ -542,7 +568,7 @@ def hires_list():
             h["archived"] = row.get("archived", False)
             out.append(_hire_summary(h))
     out.sort(key=lambda x: x.get("created") or "", reverse=True)
-    return jsonify(hires=out, units=len(course.UNITS))
+    return jsonify(hires=out, units=len(course.UNITS), service_units=len(course.EXTRA_UNITS))
 
 
 @app.route("/api/hires", methods=["POST"])
@@ -577,8 +603,12 @@ def hires_update(hid):
                 return
             h.setdefault("practical", {}).setdefault(uid, {})[title] = {
                 "status": status, "note": note, "by": str(x.get("by") or "")[:40], "date": _now()}
-            if status != "demonstrated" and (h.get("ready") or {}).get("value"):
+            if (u["track"] == "main" or _needs_service(h)) and status != "demonstrated" and (h.get("ready") or {}).get("value"):
                 h["ready"] = {"value": False, "by": "", "date": _now(), "note": "Cleared: a practical check changed."}
+        if "service_only" in data:
+            # Someone who already works here and only takes The Service at Rome's Flavours.
+            h["service_only"] = bool(data["service_only"])
+            h["service_only_set"] = _now()
         if "tester" in data:
             # A team member testing the course: every unit is open, in any order.
             h["tester"] = bool(data["tester"])
@@ -967,6 +997,10 @@ def _converse(system, messages, tools, second_route=False):
             return _bedrock.converse(modelId=MODEL_ID, **kw)
         try:
             return _bedrock_once.converse(modelId=MODEL_ID, **kw)
+        except (ConnectionClosedError, EndpointConnectionError):
+            # An idle connection was dropped: send it again on a fresh one.
+            app.logger.warning("AI connection dropped, sending again")
+            return _bedrock.converse(modelId=MODEL_ID, **kw)
         except ClientError as exc:
             if exc.response.get("Error", {}).get("Code") not in _AI_BUSY:
                 raise
@@ -1044,6 +1078,7 @@ def _run_turn(mode, module_id, history, profile, progress, cv=None):
                 " If their message asks a question of their own, answer it first (rule 0). If you say a detail comes from"
                 " the lead because it isn't given here, call log_referral in this turn. Keep this turn under 70 words.)")
 
+    before = list(messages)
     events, texts = [], []
     for _ in range(6):
         resp = _converse(system, messages, tools, second_route=mode == "training")
@@ -1076,6 +1111,12 @@ def _run_turn(mode, module_id, history, profile, progress, cv=None):
         resp = _converse(system, messages, tools, second_route=mode == "training")
         texts += [b["text"].strip() for b in resp["output"]["message"]["content"] if b.get("text", "").strip()]
 
+    if mode == "training" and course.KIND != "management":
+        events += _save_what_they_showed(system, before, tools, module_id, progress, events, texts)
+        saved = set((progress or {}).get("understood") or {}) | {e["input"].get("pill_id") for e in events if e["tool"] == "pill_understood"}
+        left = [p["title"] for p in course.UNIT_BY_ID[module_id]["pills"] if p["id"] not in saved]
+        texts = _answer_first(system, before, tools, history, texts, left)
+
     # Selection's closing turn: make sure the interview really ends here, with
     # the hiring team's note, instead of carrying on after the goodbye.
     if closing and not any(e["tool"] == "finish_interview" for e in events):
@@ -1090,9 +1131,136 @@ def _run_turn(mode, module_id, history, profile, progress, cv=None):
                 events.append({"tool": "finish_interview", "input": block["toolUse"].get("input") or {}})
 
     text = _clean("\n\n".join(texts))
+    if mode == "training" and course.KIND != "management":
+        text = _EMPTY_ASK.sub("", re.sub(r" ?Ready to (?:begin|start)\?", "", text)).strip() or text
     if mode == "training" and course.KIND == "management":
         text = _no_verdicts(text)
     return text, events, closing
+
+
+# Two habits the prompt alone doesn't stop: putting off the person's own
+# question, and telling them they've got it without saving the module.
+_PUTS_OFF = re.compile(r"we'?ll (?:get to|come back to|cover|talk about) (?:that|it|this)|question for (?:the|a) (?:next|later|another) (?:module|unit)"
+                       r"|(?:that|which) comes (?:after|later)|let'?s stay with|before we get (?:to that|there)|get to it in a moment"
+                       r"|(?:later|next) (?:unit|module)|come back to[^.?!]{0,20} in a (?:moment|minute)|we'?ll (?:get to|cover|come back to) ", re.I)
+_SAYS_DONE = re.compile(r"unit [A-DS]\d (?:is|'s) (?:now )?complete|completed (?:unit )?[A-DS]\d|test is (?:now )?ready|(?:take|ready for) the (?:short |unit )?test|finished (?:this|the) unit"
+                        r"|(?:covered|that's) (?:all|everything) (?:in|for) (?:this|the) unit|ready for the practical checks", re.I)
+_CLAIMS_SAFE = re.compile(r"naturally (?:free|\w+-free)|free of (?:fish|nuts?|dairy|gluten|shellfish|eggs?)|\b(?:is|are|would be|should be) (?:safe|fine) for"
+                          r"|(?:doesn'?t|don'?t) (?:contain|have) any|instead,? like the|about the anchovy|the anchovy is", re.I)
+_SAYS_GOT_IT = re.compile(r"you'?ve got (?:it|the|that|this)|got the essentials|that'?s (?:it|right|exactly)|exactly|perfect\b|well done|you'?ve shown"
+                          r"|\bgood\.|now let'?s|let'?s move|moving on|next(?: module|:)|now the ", re.I)
+_EMPTY_ASK = re.compile(r"(?:^|(?<=[.!?\n]))\s*(?:Does that (?:make sense|help)[^.?!]*\?|Ready(?: to [^.?!]*)?\?|Make sense\?)\s*$", re.I)
+
+
+def _said_so_far(messages: list, texts: list) -> list:
+    """The conversation before this turn, plus this turn's words, without its tool calls."""
+    return list(messages) + [{"role": "assistant", "content": [{"text": chr(10).join(texts)}]}]
+
+
+def _answer_first(system, messages, tools, history, texts: list, left: list) -> list:
+    last = str((history or [{}])[-1].get("text") or "")
+    said = " ".join(texts)
+    put_off = "?" in last and _PUTS_OFF.search(said)
+    unsafe = re.search(r"allerg|celiac|intoleran", last, re.I) and _CLAIMS_SAFE.search(said)
+    early = left and _SAYS_DONE.search(said)
+    if not texts or not (put_off or unsafe or early):
+        return texts
+    why = ("that turn named or described a dish as safe or free of an allergen, or treated an unconfirmed ingredient as certain."
+           " Only the kitchen lead confirms which dishes work, every time" if unsafe else "that turn said the unit or its test was ready, but " + left[0] + " isn't saved yet:"
+           " say what's still missing in one sentence and ask for it with a new, simple situation" if early else "that turn put off the person's own question")
+    msgs = _said_so_far(messages, texts)
+    msgs.append({"role": "user", "content": [{"text": "(Note to the AI: " + why + ". Write the turn"
+                 " again: answer the question itself first, in one or two sentences, only from the course, the dish cards and the"
+                 " company answers given here (if it isn't there, say the detail comes from the lead), then one question back to"
+                 " the module. Under 60 words, no mention of this note, no tool calls.)"}]})
+    try:
+        resp = _converse(system, msgs, tools, second_route=True)
+    except ClientError as exc:
+        app.logger.warning("second answer skipped: %s", exc)
+        return texts
+    again = [b["text"].strip() for b in resp["output"]["message"]["content"] if b.get("text", "").strip()]
+    return again or texts
+
+
+def _save_what_they_showed(system, messages, tools, module_id, progress, events, texts: list) -> list:
+    """The Trainer moved on as if the module was shown, but didn't save it: look once more."""
+    if any(e["tool"] == "pill_understood" for e in events) or not _SAYS_GOT_IT.search(" ".join(texts)):
+        return []
+    todo = [p for p in course.UNIT_BY_ID[module_id]["pills"] if p["id"] not in ((progress or {}).get("understood") or {})]
+    msgs = _said_so_far(messages, texts)
+    if not todo or len(msgs) < 3:
+        return []
+    cur = todo[0]
+    shows = "every part of it" if course.UNIT_BY_ID[module_id].get("safety_critical") else "the essentials of it"
+    msgs.append({"role": "user", "content": [{"text": f"(Note to the AI: one check. Look only at what the person said themselves about"
+                 f" {cur['title']}. If their own words show {shows} ({cur['known']}) and contain no uncorrected mistake, call"
+                 f" pill_understood for {cur['id']} with their words. If not, answer only: not yet.)"}]})
+    only = [t for t in tools if t.get("toolSpec", {}).get("name") == "pill_understood"]
+    try:
+        resp = _converse(system, msgs, only, second_route=True)
+    except ClientError as exc:
+        app.logger.warning("module check skipped: %s", exc)
+        return []
+    return [{"tool": "pill_understood", "input": b["toolUse"].get("input") or {}} for b in resp["output"]["message"]["content"]
+            if "toolUse" in b and (b["toolUse"].get("input") or {}).get("pill_id") == cur["id"]]
+
+
+# Someone can't breathe right now: this answer is fixed, never left to the AI.
+_CANT_BREATHE = re.compile(r"chok(?:ing|es)|(?:can'?t|can’t|cannot|can not|not|trouble|hard to|difficulty) breath|throat (?:is )?(?:closing|tight)", re.I)
+_NOW = re.compile(r"right now|at my table|what (?:do|should) (?:i|we) do|\bhelp\b", re.I)
+_EMERGENCY = ("Call 911 right away while someone else calls the manager on shift. If you're alone, call 911 first. Stay with the guest "
+              "and follow the 911 operator. When it's over, the manager will need what happened, the time and the table. "
+              "Go now, and we'll pick up the unit later.")
+
+
+def _person(history: list) -> list:
+    return [re.sub(r"^\[\d+ min\]\s*", "", str(x.get("text") or "")).strip() for x in history if x.get("role") == "user"]
+
+
+def _emergency_now(history: list) -> bool:
+    said = _person(history)
+    last = said[-1] if said and history[-1].get("role") == "user" else ""
+    return bool(_CANT_BREATHE.search(last) and _NOW.search(last) and "?" in last
+                and not re.search(r"911|manager|\bif\b|\bI(?:'d| would|'ll| will)\b", last, re.I))
+
+
+def _only_asked(history: list) -> bool:
+    """So far the person has only asked questions, so nothing has been shown yet."""
+    parts = [s.strip() for text in _person(history) for s in re.findall(r"[^.?!]+[.?!]?", text) if s.strip()]
+    return bool(parts) and all(re.match(r"(?:what|which|who|where|when|why|how|can|could|do|does|is|are|should|may)\b.*\?$", s, re.I | re.S)
+                               for s in parts)
+
+
+_COMMON = set("""about after again all also always and any are around ask back because been before being both but can come could
+did does doing done each even every exactly first for from get give given goes going good got guest guests happy have help here him his how
+into its just keep know let like look make makes many may mean more most much need never next nice not now off okay one only other our out
+over person please professionally properly really right said same say says see sense server she should show some something start sure table
+take tell than thank thanks that the their them then there these they thing things think this time understand understood until use
+very want was way well were what when where which while who why will with work would yeah yes you your""".split())
+
+
+def _stems(text: str) -> set:
+    return {w[:5] for w in re.findall(r"[a-z]{3,}", text.lower().replace("\u2019", "'")) if w not in _COMMON}
+
+
+def _nothing_shown(history: list, uid: str) -> bool:
+    """Service course: the last messages say nothing of the unit ("ok got it", "idk", "just be nice"),
+    so hearing the answer from the Trainer isn't credited as knowing it."""
+    said = _person(history)
+    if not said:
+        return True
+    if _language(history):
+        return len(said[-1].split()) < 4
+    u = course.UNIT_BY_ID[uid]
+    unit = _stems(course.unit_text(uid) + " " + " ".join(p.get("known", "") for p in u["pills"]))
+    last = len(_stems(said[-1]) & unit)
+    if last >= 2:
+        return False
+    return last == 0 or len(_stems(" ".join(said[-3:])) & unit) < 5
+
+
+_SHOW_IT = ("\n\n(Course note, not from the person: their message doesn't say what they would do, so nothing can be marked yet."
+            " Don't call pill_understood and don't say the module is done. Write only your message to them, speaking to them as you, and never mention this note: in one or two short sentences, ask what they would do or say at this table, in their own words.)")
 
 
 @app.route("/api/turn", methods=["POST"])
@@ -1109,9 +1277,13 @@ def api_turn():
     if h:
         hp = _progress(h)
         progress = dict(progress, understood=hp["understood"], last_note=hp["last_note"].get(module_id, ""),
+                        missed=[],
                         work_kept=[f"{w['process']}: {w['described']}" for w in hp.get("work_notes") or []][-12:],
                         reasoning_kept=sorted({r["module"] for r in hp.get("reasoning") or []}))
         profile = dict(profile, name=h["name"].split(" ")[0], location=h["location"])
+        test = hp["tests"].get(module_id) or {}
+        if not test.get("passed"):
+            progress["missed"] = test.get("missed") or []
     history = data.get("history") or []
     cur_pid = None
     if course.KIND == "management":
@@ -1119,12 +1291,14 @@ def api_turn():
         cur_pid = todo[0] if todo else None
         progress = dict(progress, part_turns=int(((hp.get("part_turns") or {}).get(cur_pid) or 0) if h and cur_pid else 0),
                         language=_language(history))
-    if not history:
-        # A session with the Trainer on this unit opens the test again after two failed tries.
+    if sum(1 for t in history if t.get("role") == "user") >= 2:
+        # A real session (at least two answers) opens the test again after two failed tries.
         lock = _locks().get(module_id) or {}
-        if lock.get("fails"):
+        if lock.get("fails") and not lock.get("trained"):
             _set_lock(module_id, dict(lock, trained=True))
     understood = len((progress.get("understood") or {}).keys() & {p["id"] for p in course.UNIT_BY_ID[module_id]["pills"]})
+    if course.KIND != "management" and _emergency_now(history):
+        return jsonify(text=_EMERGENCY, events=[], closing=False)
     try:
         text, events, closing = _run_turn("training", module_id, history, profile, progress)
     except ClientError as exc:
@@ -1133,6 +1307,18 @@ def api_turn():
             app.logger.warning("AI busy: %s", exc)
             return jsonify(error="The Trainer is busy for a moment.", busy=True), 503
         raise
+    if (history and course.UNIT_BY_ID[module_id]["track"] == "service" and _nothing_shown(history, module_id)
+            and any(e["tool"] == "pill_understood" for e in events)):
+        try:
+            again = history[:-1] + [dict(history[-1], text=str(history[-1].get("text") or "") + _SHOW_IT)]
+            text, events, closing = _run_turn("training", module_id, again, profile, progress)
+        except ClientError as exc:
+            app.logger.warning("retry not sent: %s", exc)
+        if any(e["tool"] == "pill_understood" for e in events) or re.match(r"\W*(?:they|the person|course note)\b", text, re.I) or "course note" in text.lower():
+            text = "Tell me in your own words what you would do at this table."
+        events, closing = [e for e in events if e["tool"] != "pill_understood"], False
+    if course.KIND != "management" and _only_asked(history):
+        events = [e for e in events if e["tool"] != "pill_understood"]
     # The AI sometimes marks modules again when it closes a course: keep only
     # the first save of each module.
     done, kept = set((progress.get("understood") or {}).keys()), []
@@ -1256,7 +1442,7 @@ def _management_records(unit_id: str, events: list, sid: str = ""):
 
 
 _EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿️]")
-_IDS = re.compile(r"\s*\(?\b(m\d{1,2}\.[a-z_]+|[A-DW][1-5]\.[a-z_]+|cv[1-4])\b\)?")
+_IDS = re.compile(r"\s*\(?\b(m\d{1,2}\.[a-z_]+|[A-DW][1-5]\.[a-z_]+|S[1-8]\.[a-z_]+|cv[1-4])\b\)?")
 
 
 def _clean(text: str) -> str:
