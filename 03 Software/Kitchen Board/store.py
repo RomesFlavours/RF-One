@@ -57,6 +57,17 @@ KEPT_KEYS = ('changes', 'release_history', 'addition_to', 'addition', 'released_
 UNDO_MINUTES = 15
 
 
+def shown_title(payload, ticket_id):
+    """Clover gives no table name for bar orders, only its order number.
+    Those show as BAR and the first name of who rang it in."""
+    base = payload.get('addition_to') or payload.get('part_of') or ticket_id
+    title = payload.get('title') or base
+    if title not in (base, ticket_id):
+        return title
+    first = (payload.get('server') or '').split()
+    return f'BAR \u00b7 {first[0]}' if first else 'BAR'
+
+
 def _line_view(line):
     return (line.get('name'), line.get('quantity'), line.get('note'), tuple(line.get('modifiers') or ()))
 

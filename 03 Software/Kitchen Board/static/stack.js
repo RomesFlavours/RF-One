@@ -20,14 +20,19 @@ window.KitchenStack = class KitchenStack {
     if (className) node.className = className;
     return node;
   }
-  // The same table always gets the same colour, so an addition matches its table.
+  // Shelbi, 11 Dec: the colour is the room, so every table in a room looks the same.
+  // Clover names tables "In17 - Main Dining Room"; bar orders show as "BAR · Lonnie".
   color(title) {
-    const palette = ['#2f6f8f', '#8a4b2d', '#4f7a3a', '#6b4c8a', '#a0522d', '#2e7d6b',
-                     '#8b3a62', '#5a6b2e', '#3d5a99', '#9a6a1f', '#7a3b3b', '#2f7f86'];
-    const text = String(title || '');
-    let sum = 0; for (let i = 0; i < text.length; i++) sum = (sum * 31 + text.charCodeAt(i)) % 100003;
-    return palette[sum % palette.length];
+    const text = String(title || '').trim();
+    if (/^BAR\b/i.test(text)) return '#2f6f8f';
+    const room = (text.split(' - ').slice(1).join(' - ') || '').trim().toLowerCase();
+    const rooms = {'main dining room': '#3f7a35', 'inside': '#3f7a35',
+                   'patio': '#7a3f8f', 'outside': '#7a3f8f',
+                   'backyard': '#9a6a1f', 'bar': '#2f6f8f'};
+    return rooms[room] || '#4a5960';
   }
+  // "Remove Onions", "No cheese": what the cook must leave off stands out.
+  isRemove(text) { return /^\s*(remove|no|without|senza|hold)\b/i.test(String(text || '')); }
   minutes(iso) { return Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000)); }
   clock(iso) {
     const d = new Date(iso); if (isNaN(d)) return '';
@@ -52,8 +57,15 @@ window.KitchenStack = class KitchenStack {
     const p = this.el('p', null, 'st-dish');
     const qty = line.quantity != null ? `${line.quantity} × ` : row.count > 1 ? `${row.count} × ` : '';
     p.append(this.el('span', qty + line.name, 'st-name'));
-    const extra = [...(line.modifiers || []), ...(line.note ? [line.note] : [])];
-    if (extra.length) p.append(this.el('span', ' · ' + extra.join(' · '), 'st-mod'));
+    for (const mod of line.modifiers || []) {
+      p.append(this.el('span', ' · ', 'st-mod'));
+      p.append(this.el('span', mod, this.isRemove(mod) ? 'st-mod st-remove' : 'st-mod'));
+    }
+    // What the server typed is not a Clover option: it is labelled as their note.
+    if (line.note) {
+      p.append(this.el('span', ' · ', 'st-mod'));
+      p.append(this.el('span', this.T('Note: ', 'Nota: ') + line.note, this.isRemove(line.note) ? 'st-mod st-line-note st-remove' : 'st-mod st-line-note'));
+    }
     p.classList.toggle('allergy', Boolean(line.allergy));
     p.classList.toggle('changed', Boolean(line.changed));
     if (line.allergy) p.prepend(this.el('span', '⚠ ', 'st-warn'));

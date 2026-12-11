@@ -83,6 +83,8 @@ body:has(#board){margin:0;background:#fff}
 .st-dish{margin:.1em 0;overflow-wrap:anywhere}
 .st-name{font-weight:bold}
 .st-mod{color:#3b4a50}
+.st-remove{background:#ffe14d;color:#1d2427;font-weight:bold;padding:0 .2em;border-radius:.15em}
+.st-line-note{font-style:italic}
 .st-dish.allergy{color:#b3261e}.st-dish.allergy .st-mod{color:#b3261e}
 .st-dish.changed{background:#fff0ce;outline:2px solid #c98a00;padding:0 .2em}
 .st-tag,.st-warn{font-weight:bold}
@@ -140,3 +142,5 @@ body:has(#board){margin:0;background:#fff}
 .st-info{display:flex;flex-direction:column;gap:.2em;align-items:flex-end}
 .stack .board-send{margin-top:0;align-self:flex-start;min-width:6.5em}
 .st-ready .st-side{align-items:center}
+/* Shelbi, 11 Dec: a long label (Clear from screen) wraps inside its button instead of being cut off. */
+.stack .st-btn{white-space:normal;text-align:center;line-height:1.15;max-width:100%}

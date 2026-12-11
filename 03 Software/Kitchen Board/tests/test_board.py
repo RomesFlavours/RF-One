@@ -899,6 +899,19 @@ class PickupTest(unittest.TestCase):
         self.assertEqual((done['closed'], done['closed_by'], done['coming_by']), ('picked up', 'Pass', 'Marco'))
         self.assertIn(self.phones.calls[0]['ref'], self.phones.cancelled)
 
+    def test_order_without_a_table_shows_bar_and_who_rang_it(self):
+        """Shelbi, 11 Dec: bar orders have no table in Clover; show BAR \u00b7 Lonnie, not the order number."""
+        self.clover.orders[0]['title'] = None
+        self.clover.orders[0]['employee'] = {'name': 'Marco Rossi'}
+        BoardTest.sync(self)
+        self.assertEqual(self.client.get('/api/locations/1/orders', headers=self.api).json['orders'][0]['title'], 'BAR \u00b7 Marco')
+        self.assertEqual(self.send_out().status_code, 200)
+        self.assertEqual(self.phones.calls[0]['label'], 'BAR \u00b7 Marco')
+
+    def test_table_names_are_unchanged(self):
+        BoardTest.sync(self)
+        self.assertEqual(self.client.get('/api/locations/1/orders', headers=self.api).json['orders'][0]['title'], '#3 - OUTSIDE')
+
     def test_server_without_phone_calls_everyone_at_once(self):
         self.phones.phones = ['Sara']
         self.send_out()

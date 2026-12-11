@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
-from store import Ticket, now
+from store import Ticket, now, shown_title
 
 CALL_ALL_AFTER = timedelta(minutes=2)
 MANAGER_AFTER = timedelta(minutes=5)
@@ -120,7 +120,7 @@ def start(session, location_id, ticket_id, link):
     if ticket.payload.get('pickup') and not ticket.payload['pickup'].get('closed'):
         return ticket.payload['pickup']  # a retried release: already called
     stamp = now()
-    pickup = {'ready_at': stamp.isoformat(), 'title': ticket.payload.get('title') or ticket_id,
+    pickup = {'ready_at': stamp.isoformat(), 'title': shown_title(ticket.payload, ticket_id),
               'server': ticket.payload.get('server'), 'calls': [], 'coming_by': None, 'coming_at': None,
               'closed': None, 'closed_at': None, 'closed_by': None}
     reached = bool(pickup['server']) and _call(link, location_id, ticket, pickup, 'server', stamp)
