@@ -216,7 +216,8 @@ def main() -> int:
     entitlements = html[html.index('id="entitlements"'):html.index('id="consolidate"')]
     check("2. every employee's entitlement as the engine computes it",
           all(money(a) in entitlements for _, a in per_emp) and len(per_emp) == 3, str(per_emp))
-    check("2. employees as 'Surname I.'", "Ceban T." in entitlements and "Martini A." in entitlements)
+    check("2. employees with their full Registry name (TIPS_FULL_NAMES_001)",
+          "Tatiana Ceban" in entitlements and "Alessia Martini" in entitlements and "Ceban T." not in entitlements)
     check("2. Calculate wrote nothing", run_count() == runs_before)
 
     # ---- 3. Redundant tiles gone, control kept ------------------------------

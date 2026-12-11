@@ -214,6 +214,9 @@ def _central_training_entry():
 # "Surname I." — the same shared formatter RF-One Web registers.
 app.jinja_env.filters["local_dt"] = display_format.local_datetime
 app.jinja_env.filters["short_name"] = display_format.employee_short_name
+# TIPS_FULL_NAMES_001 (Product Owner, 2026-12-11): Tips shows people with the full
+# name kept in Registry, spelled as saved; "Surname I." stays for other modules.
+app.jinja_env.filters["full_name"] = display_format.employee_full_name
 app.jinja_env.globals["zone_label"] = display_format.zone_label
 app.jinja_env.globals["rfone_web_home_url"] = rfone_web_link.home_url
 app.jinja_env.globals["rfone_home_url"] = rfone_web_link.home_url
@@ -425,7 +428,7 @@ def _employee_names(session, employee_ids) -> dict:
     canonical = {i: resolve_employee_id(session, i) for i in ids}
     employees = {e.id: e for e in session.scalars(
         select(m.Employee).where(m.Employee.id.in_(set(canonical.values()))))}
-    return {original: display_format.employee_short_name(employees[target].display_name)
+    return {original: display_format.employee_full_name(employees[target].display_name)
             for original, target in canonical.items() if target in employees}
 
 
@@ -993,10 +996,10 @@ def calculate_tips_order_drilldown(order_id: int):
 
         # `get_order_drilldown` returns a dict (the template reads it with
         # Jinja's attribute syntax, which falls back to keys; Python does not).
-        # RF-One UI Rules §2: people as "Surname I.", never an id.
+        # TIPS_FULL_NAMES_001: people with their full Registry name, never an id.
         recipient_ids = {a.recipient_employee_id for a in drilldown["allocations"] if a.recipient_employee_id}
         recipient_names = {
-            e.id: display_format.employee_short_name(e.display_name)
+            e.id: display_format.employee_full_name(e.display_name)
             for e in (session.scalars(select(m.Employee).where(m.Employee.id.in_(recipient_ids))).all()
                       if recipient_ids else [])
         }
@@ -1831,14 +1834,14 @@ def host_audit_export_csv():
         writer = csv.DictWriter(buffer, fieldnames=audit_svc.CSV_FIELDNAMES)
         writer.writeheader()
         # RF-One UI Rules: the export mirrors the screen — local times,
-        # "Surname I." — in the Restaurant's Clover Location timezone.
+        # full names (TIPS_FULL_NAMES_001) — in the Restaurant's Clover Location timezone.
         location_id = _resolve_clover_location_id(session, restaurant.id)
         location = session.get(m.Location, location_id) if location_id else None
         for row in audit_svc.report_to_csv_rows(report, tz_name=location.timezone if location else None):
             writer.writerow(row)
 
         filename = (
-            f"host-tip-audit-{display_format.employee_short_name(report.host_employee_name)}-"
+            f"host-tip-audit-{display_format.employee_full_name(report.host_employee_name)}-"
             f"{request.args.get('start_at')}_{request.args.get('end_at')}.csv"
         ).replace(":", "")
         return Response(

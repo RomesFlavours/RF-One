@@ -108,7 +108,7 @@
     <tbody>
       {% for row in report.employee_rows %}
       <tr>
-        <td>{{ row.display_name|short_name }}</td>
+        <td>{{ row.display_name|full_name }}</td>
         <td>
           {% if row.result_type == 'HOST' %}<span class="badge">Host</span>
           {% elif row.result_type == 'BOTH' %}<span class="badge">Service Owner + Host</span>
@@ -175,7 +175,7 @@
         automatically, under {{ run.validation_mode or 'AUTOMATIC' }} mode. No person validated
         it, and none is named, because none did.
       {% elif run.validated_by_account %}
-        after validation by <strong>{{ (run.validated_by_account.display_name or run.validated_by_account.username)|short_name }}</strong>
+        after validation by <strong>{{ (run.validated_by_account.display_name or run.validated_by_account.username)|full_name }}</strong>
         on {{ run.validated_at|local_dt(run.timezone_name or tz, with_zone=True, empty='—') }}.
       {% else %}
         &mdash; but no validator is recorded, which should not be possible for a manually
