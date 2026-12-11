@@ -89,7 +89,7 @@
           {% elif run.finalized_automatically %}
             <span class="muted">automatically, no validator</span>
           {% elif run.validated_by_account %}
-            {{ (run.validated_by_account.display_name or run.validated_by_account.username)|short_name }}
+            {{ (run.validated_by_account.display_name or run.validated_by_account.username)|full_name }}
           {% else %}
             <span class="badge warn">unexplained</span>
           {% endif %}

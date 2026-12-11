@@ -96,6 +96,7 @@ Rule 5 is defined for every module. Lists outside Bank (Tips, Training, Compensa
 **Deliberately kept, with a reason:**
 
 - Full names stay on account administration, Profile, and Organization configuration: they manage identities, not operational reading.
+- **Registry and Tips show full names everywhere**, spelled exactly as saved in Registry ("Jonathan faust" stays "Jonathan faust"), by explicit Product Owner instruction (REGISTRY_FULL_NAMES_001 / TIPS_FULL_NAMES_001, 2026-12-11). Registry: People table and filters, person editor, employee list and search, person card, its history (the account that made a change) and selectors. Tips: Calculate Tips amounts table and order details, imported Clover data control, saved periods and their report, Host audit page and CSV. When the record holds only an initial, it is shown as recorded. Implementation: `display_format.employee_full_name`, Tips filter `|full_name`. The Clover Acquisition panel and every other module keep rule 2.
 - Full names stay on Tips Payment Control, to match payees.
 - Full names stay on the Bank card edit page, to assign the right cardholder.
 - A student's own full name stays on the trainer's student page heading.

@@ -15,7 +15,7 @@ Proves:
   4. a split Order's Gratuity is counted once, and equals what the Tips
      engine counts for that Order;
   5. local civil days (America/New_York) and local times, never UTC;
-  6. employees as "Surname I.", never a Clover id;
+  6. employees with their full Registry name, never a Clover id;
   7. a period with no data shows zeros, no error;
   8. read-only: nothing is written, and "/" accepts no POST.
 
@@ -202,7 +202,7 @@ def main() -> int:
     check("5. the 22:30 EDT Order does not fall on the next local day", tile(next_day, "All orders") == "0")
 
     # ---- 6. Names --------------------------------------------------------
-    check("6. employee shown as 'Ceban T.'", "Ceban T." in html)
+    check("6. employee shown as 'Tatiana Ceban'", "Tatiana Ceban" in html and "Ceban T." not in html)
     check("6. no Clover employee id on the page", "CLOVEREMPCTRL1" not in html)
 
     # ---- 7. Zero data ----------------------------------------------------

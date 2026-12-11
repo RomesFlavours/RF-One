@@ -80,6 +80,15 @@ def employee_short_name(full_name: str | None, *, empty: str = "-") -> str:
     return f"{' '.join(parts[1:])} {parts[0][0].upper()}."
 
 
+def employee_full_name(full_name: str | None, *, empty: str = "-") -> str:
+    """The full name exactly as saved in Registry ("Jonathan faust" stays
+    "Jonathan faust"); only surrounding blanks are dropped. Used where the
+    Product Owner asked for full names instead of rule 2 (Registry, Tips:
+    REGISTRY_FULL_NAMES_001 / TIPS_FULL_NAMES_001, 2026-12-11)."""
+    text = (full_name or "").strip()
+    return text or empty
+
+
 def employee_first_name_initial(full_name: str | None, *, empty: str = "-") -> str:
     """FIRST NAME + surname initial: "Tatiana Ceban" -> "Tatiana C.".
 
