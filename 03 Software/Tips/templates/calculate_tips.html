@@ -110,9 +110,8 @@
       <tr>
         <td>{{ row.display_name|short_name(empty='Employee #' ~ row.employee_id) }}</td>
         <td>
-          {% if row.result_type == 'HOST' %}<span class="badge">{{ ui("Host") }}</span>
-          {% elif row.result_type == 'BOTH' %}<span class="badge">{{ ui("Service Owner + Host") }}</span>
-          {% else %}<span class="badge">{{ ui("Service Owner") }}</span>{% endif %}
+          {# TIPS_ROLE_COLUMN_001 — the person's Registry roles for this site and period. #}
+          {% for role_name in registry_roles_by_employee.get(row.employee_id, []) %}<span class="badge">{{ role_name }}</span> {% else %}<span class="badge warn">{{ ui("No role assigned") }}</span>{% endfor %}
         </td>
         <td class="num">{{ money(row.voluntary_tips_minor) }}</td>
         <td class="num">{{ money(row.gratuity_minor) }}</td>
