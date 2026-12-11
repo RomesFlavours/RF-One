@@ -1,0 +1,69 @@
+"""Kitchen visibility is based on Clover categories, never product-name guesses."""
+import re
+from sqlalchemy import select
+from rfone_data_store import models as m
+
+
+def is_beverage(categories):
+    for category in categories:
+        name = ' '.join(category.casefold().replace('-', ' ').split())
+        if name in {'drink', 'drinks', 'beverage', 'beverages', 'beer', 'beers',
+                    'wine', 'wines', 'cocktail', 'cocktails', 'spirits',
+                    'coffee milk tea'} or name.startswith('wine '):
+            return True
+        # KITCHEN_NOT_FOOD_CATEGORY_001: Clover's 'Various' holds only cork fees, gift
+        # certificates, reservation charges and wine pairings at both restaurants (27 Nov 2026).
+        if name in NOT_FOR_KITCHEN:
+            return True
+    return False
+
+
+NOT_FOR_KITCHEN = {'various'}
+
+
+def categories_by_line(db, location_id, order_ids):
+    rows = db.execute(select(m.OrderItem.source_line_item_id, m.Category.name)
+        .join(m.Order, m.Order.id == m.OrderItem.order_id)
+        .join(m.ItemCategory, m.ItemCategory.item_id == m.OrderItem.item_id)
+        .join(m.Category, m.Category.id == m.ItemCategory.category_id)
+        .where(m.Order.location_id == location_id, m.Order.source_order_id.in_(order_ids)))
+    result = {}
+    for line_id, category in rows:
+        result.setdefault(line_id, []).append(category)
+    return result
+
+
+def timing_by_line(db, location_id, order_ids):
+    rows=db.execute(select(m.OrderItem.source_line_item_id, m.OrderItemModifier.name_raw)
+        .join(m.Order, m.Order.id==m.OrderItem.order_id)
+        .join(m.OrderItemModifier,m.OrderItemModifier.order_item_id==m.OrderItem.id)
+        .join(m.Modifier,m.Modifier.id==m.OrderItemModifier.modifier_id)
+        .join(m.ModifierGroup,m.ModifierGroup.id==m.Modifier.modifier_group_id)
+        .where(m.Order.location_id==location_id,m.Order.source_order_id.in_(order_ids),
+               m.ModifierGroup.name=='When Serve'))
+    result={}
+    for line_id,name in rows:
+        if name and name not in result.setdefault(line_id,[]): result[line_id].append(name)
+    return result
+
+
+# Only words the server actually typed in a note or modifier. This highlights
+# the line for the cook; it never decides what is safe to serve.
+ALLERGY_WORDS = re.compile(r"\b(allerg\w*|anaphyla\w*|epipen|celiac|coeliac|gluten|peanuts?|tree ?nuts?|nuts?|"
+                           r"shellfish|crustaceans?|dairy|lactose|sesame|soy|eggs? allergy)\b", re.I)
+
+
+def mentions_allergy(*texts):
+    return any(ALLERGY_WORDS.search(text or '') for text in texts)
+
+
+def kitchen_payload(payload, category_lookup, timing_lookup=None):
+    lines = [{**line, 'service_timing':
+        (timing_lookup or {}).get(line.get('id'),line.get('service_timing',[]))}
+        for line in payload.get('lines', [])
+        if not is_beverage(category_lookup.get(line.get('id'), line.get('categories', [])))]
+    for line in lines:
+        line['allergy'] = mentions_allergy(line.get('note'), *(line.get('modifiers') or []))
+    note_allergy = mentions_allergy(payload.get('note'))
+    return {**payload, 'lines': lines, 'note_allergy': note_allergy,
+            'allergy': note_allergy or any(l['allergy'] for l in lines)}
