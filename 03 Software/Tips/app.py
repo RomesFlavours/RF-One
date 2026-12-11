@@ -68,6 +68,7 @@ from rfone_data_store.technical.connectors.clover import acquisition_jobs as clo
 from rfone_data_store.tips import calculation_run_service as run_svc  # noqa: E402
 from rfone_data_store.tips import distribution_engine as engine_svc  # noqa: E402
 from rfone_data_store.tips import distribution_rule_service as rule_svc  # noqa: E402
+from rfone_data_store.tips import registry_roles as registry_roles_svc  # noqa: E402
 from rfone_data_store.tips import host_audit_report as audit_svc  # noqa: E402
 from rfone_data_store.tips import review_mode_service as review_mode_svc  # noqa: E402
 from rfone_data_store.tips import payment_connector as connector_svc  # noqa: E402
@@ -754,6 +755,7 @@ def calculate_tips_home():
 
         result = None
         review_rows = []
+        registry_roles_by_employee = {}
         period_error = None
         # §2 — refuse before computing anything when the Branch has no
         # Business Day configuration. No guessed timezone, no guessed cutoff.
@@ -775,6 +777,8 @@ def calculate_tips_home():
                 result = None
             else:
                 review_rows = engine_svc.build_employee_review(session, result)
+                registry_roles_by_employee = _registry_role_names(
+                    session, restaurant, period[0], period[1], {row.employee_id for row in review_rows})
 
         review_mode = (
             review_mode_svc.get_review_mode(session, restaurant_id=restaurant.id)
@@ -807,6 +811,7 @@ def calculate_tips_home():
             from_date=first.isoformat() if first else "", through_date=last.isoformat() if last else "",
             first_business_date=first, last_business_date=last,
             result=result, review_rows=review_rows, period_error=period_error, totals=totals,
+            registry_roles_by_employee=registry_roles_by_employee,
             fingerprint=fingerprint, consolidated_run=consolidated_run,
             tz_name=tz_name, tz_configured=tz_configured,
             cutoff=cutoff.strftime("%H:%M") if cutoff else None,
@@ -814,6 +819,32 @@ def calculate_tips_home():
             audit_mode=(review_mode == m.TIPS_REVIEW_MODE_AUDIT),
             active_nav="calculate-tips",
         )
+
+
+def _registry_role_names(session, restaurant, period_start, period_end, employee_ids):
+    """Display only (TIPS_ROLE_COLUMN_001): the roles each person holds in Registry for this
+    site, valid at any moment of [period_start, period_end). Reads the same assignment facts
+    the engine reads (Registry rows plus older rows before a person's Registry start), never
+    Clover observations, and changes nothing in the calculation. Missing person = no role."""
+    location_ids = engine_svc._restaurant_location_ids(session, restaurant.id)
+    legacy = session.scalars(select(m.EmployeeAssignment).where(
+        m.EmployeeAssignment.restaurant_id == restaurant.id,
+        m.EmployeeAssignment.employee_id.in_(employee_ids))).all()
+    registry = [row for row in registry_roles_svc.registry_assignments(session, restaurant.id)
+                if row.employee_id in employee_ids]
+    assignments, _ = registry_roles_svc.merge(legacy, registry)
+    role_ids = {row.restaurant_role_id for row in assignments}
+    names = dict(session.execute(select(m.RestaurantRole.id, m.RestaurantRole.name)
+                                 .where(m.RestaurantRole.id.in_(role_ids))).all()) if role_ids else {}
+    held = {}
+    for row in assignments:
+        if row.location_id not in (None, *location_ids):
+            continue
+        start = engine_svc._aware_utc(row.valid_from)
+        end = engine_svc._aware_utc(row.valid_to) if row.valid_to is not None else None
+        if start < period_end and (end is None or end > period_start) and row.restaurant_role_id in names:
+            held.setdefault(row.employee_id, set()).add(names[row.restaurant_role_id])
+    return {employee: sorted(roles, key=str.casefold) for employee, roles in held.items()}
 
 
 @app.route("/calculate-tips/run", methods=["POST"])
