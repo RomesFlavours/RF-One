@@ -123,7 +123,7 @@ def main() -> int:
         long_ago = local(DAY, 0) - timedelta(days=300)
         server = employee("RC-SRV", "Michael Imm")
         assign(server, server_role, long_ago)
-        assistant = employee("RC-SA", "Jonathan Faust")
+        assistant = employee("RC-SA", "Jonathan faust")   # spelling kept as saved (TIPS_FULL_NAMES_001)
         assign(assistant, assistant_role, long_ago)
         assign(assistant, old_role, long_ago, local(DAY, 0) - timedelta(days=10))   # ended before the period
         both = employee("RC-BOTH", "Lorrie Dunston")
@@ -184,22 +184,22 @@ def main() -> int:
         return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", cells[1])).strip() if len(cells) > 1 else ""
 
     # ---- 1-4. Role column ---------------------------------------------------
-    check("1. order owner shows its Registry role (Server)", role_cell("Imm M.") == "Server", role_cell("Imm M."))
+    check("1. order owner shows its Registry role (Server)", role_cell("Michael Imm") == "Server", role_cell("Michael Imm"))
     check("1. recipient shows Server Assistant, not Host",
-          role_cell("Faust J.") == "Server Assistant", role_cell("Faust J."))
+          role_cell("Jonathan faust") == "Server Assistant", role_cell("Jonathan faust"))
     check("1. a person with two valid roles shows both",
-          role_cell("Dunston L.") == "Bartender Server Assistant", role_cell("Dunston L."))
+          role_cell("Lorrie Dunston") == "Bartender Server Assistant", role_cell("Lorrie Dunston"))
     check("2. a person without an assignment shows No role assigned",
-          role_cell("Macleod Z.") == "No role assigned", role_cell("Macleod Z."))
+          role_cell("Zachary Macleod") == "No role assigned", role_cell("Zachary Macleod"))
     check("3. an assignment ended before the period is not shown", "Dishwasher" not in html)
     check("4. the Host / Service Owner labels are gone from the table",
-          not any(label in role_cell(n) for n in ("Imm M.", "Faust J.", "Dunston L.", "Macleod Z.")
+          not any(label in role_cell(n) for n in ("Michael Imm", "Jonathan faust", "Lorrie Dunston", "Zachary Macleod")
                   for label in ("Host", "Service Owner")))
 
     # ---- 5. Amounts are the engine's -----------------------------------------
     money = lambda c: "${:,.2f}".format(c / 100)  # noqa: E731
-    for key, fragment in (("server", "Imm M."), ("assistant", "Faust J."), ("both", "Dunston L."),
-                          ("unassigned", "Macleod Z.")):
+    for key, fragment in (("server", "Michael Imm"), ("assistant", "Jonathan faust"), ("both", "Lorrie Dunston"),
+                          ("unassigned", "Zachary Macleod")):
         r = engine_rows[ids[key]]
         check(f"5. {fragment} entitlement equals the engine ({money(r.final_entitlement_minor)})",
               f"<strong>{money(r.final_entitlement_minor)}</strong>" in row_of(fragment))

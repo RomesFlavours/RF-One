@@ -283,8 +283,8 @@ def main() -> int:
               all(f"${a.allocated_amount_minor / 100:.2f}" in html for a in exp["allocations"]))
         check(f"5. drill-down, {label}: Service Owner shown as 'Messick M.'", "Messick M." in html)
     host_html = client.get(f"/tips/calculate-tips/order/{with_host}?{WINDOW}", base_url=HOST).get_data(as_text=True)
-    check("5. the Host who received the tip-out is named ('Muller A.', $2.00)",
-          "Muller A." in host_html and "$2.00" in host_html)
+    check("5. the Host who received the tip-out is named ('Andrew Muller', $2.00)",
+          "Andrew Muller" in host_html and "$2.00" in host_html)
     nohost_html = client.get(f"/tips/calculate-tips/order/{no_host}?{WINDOW}", base_url=HOST).get_data(as_text=True)
     check("5. no eligible Host is stated, nothing allocated", "no eligible recipient" in nohost_html
           and sum(a.allocated_amount_minor for a in expected[no_host]["allocations"]) == 0)
