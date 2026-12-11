@@ -294,5 +294,7 @@
   "Each site has its own distribution rules and percentages. Choose the site at the top of the page: the rules you see, add or change belong only to that site, and one site never uses the rules of the other.": "Ogni sede ha le proprie regole di ripartizione e percentuali. Scegli la sede in alto nella pagina: le regole che vedi, aggiungi o modifichi valgono solo per quella sede, e una sede non usa mai le regole dell'altra.",
   "The calculation covers the site chosen at the top of the page. Each order counts only for the site where Clover recorded it, with that site's rules and the hours worked at that site. A person who works at both sites gets a separate share for each site.": "Il calcolo riguarda la sede scelta in alto nella pagina. Ogni ordine conta solo per la sede in cui Clover lo ha registrato, con le regole di quella sede e le ore lavorate in quella sede. Chi lavora in entrambe le sedi riceve una quota separata per ciascuna sede.",
   "cancelled (replaced, never applied)": "annullata (sostituita, mai applicata)",
-  "old": "precedente"
+  "old": "precedente",
+  "No role assigned": "Ruolo non assegnato",
+  "The Role column shows the roles assigned in Registry to each person for this site and this period, all of them when there is more than one. No role assigned means Registry has no role for the person at this site in this period. Whether a person gives or receives tips is shown in Distributed / Received.": "La colonna Ruolo mostra i ruoli assegnati in Registry a ogni persona per questa sede e questo periodo, tutti se sono più di uno. Ruolo non assegnato significa che in Registry la persona non ha un ruolo in questa sede in questo periodo. Se la persona cede o riceve mance si vede in Distribuito / Ricevuto."
 }
