@@ -29,7 +29,7 @@ import time
 
 from flask import abort, jsonify, make_response, redirect, render_template, request, session
 
-from rfone_data_store.pos import clover_pos, service
+from rfone_data_store.pos import clover_pos, dish_cards, service
 from rfone_data_store.pos.service import PosError, TableTaken
 
 DOMAIN_CODE = "POS"
@@ -63,6 +63,8 @@ TEXT = {
         "employee_AMBIGUOUS": "More than one Mount Dora Clover employee is linked to you: the waiter is written in the order title only.",
         "employee_FAILED": "Clover did not accept the waiter on the order: it is written in the order title.",
         "clover_off": "Clover is not configured on this server: orders cannot be sent.",
+        "card_listen": "Listen", "card_stop": "Stop", "card_add": "Add to order", "card_say": "Say to the guest",
+        "card_open": "Dish card", "card_photo": "Photo",
         "who_title": "Who's taking the order?", "who_hint": "Tap your name.",
         "not_you": "Not you? Change", "no_server": "Tap your name first.",
         "ask_each": "Ask each time", "added": "Added: {item} · {p}", "search": "Find an item",
@@ -111,6 +113,8 @@ TEXT = {
         "employee_AMBIGUOUS": "Al tuo nome sono collegati più dipendenti Clover di Mount Dora: il cameriere è scritto solo nel titolo dell'ordine.",
         "employee_FAILED": "Clover non ha accettato il cameriere sull'ordine: è scritto nel titolo.",
         "clover_off": "Clover non è configurato su questo server: non si possono inviare ordini.",
+        "card_listen": "Ascolta", "card_stop": "Stop", "card_add": "Aggiungi all'ordine", "card_say": "Da dire al cliente",
+        "card_open": "Scheda piatto", "card_photo": "Foto",
         "who_title": "Chi prende l'ordine?", "who_hint": "Tocca il tuo nome.",
         "not_you": "Non sei tu? Cambia", "no_server": "Prima tocca il tuo nome.",
         "ask_each": "Chiedi ogni volta", "added": "Aggiunto: {item} · {p}", "search": "Cerca un articolo",
@@ -185,6 +189,68 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
         """Refused only because no name is tapped (or it timed out) on a table a server opened."""
         a = db.get(service.PosTableAssignment, assignment_id)
         return current_server() is None and a is not None and service.assignment_server(db, a) is not None
+
+    # ---- Dish cards (Training / Visual Menu) on the tablet ----
+    @app.route("/restaurant/pos/api/cards")
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_cards():
+        with SessionFactory() as db:
+            account_and_location(db)
+            return jsonify({"ok": True, "cards": dish_cards.cards(db, service.MOUNT_DORA_MERCHANT_ID)})
+
+    @app.route("/restaurant/pos/api/dish-photo/<int:recipe_id>")
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_dish_photo(recipe_id: int):
+        from kitchen_media_response import serve_kitchen_image
+        with SessionFactory() as db:
+            account_and_location(db)
+            photo = dish_cards.linked_photo(db, service.MOUNT_DORA_MERCHANT_ID, recipe_id)
+        if photo is None:
+            abort(404)
+        resp = serve_kitchen_image(photo[0], photo[1])
+        resp.headers["Cache-Control"] = "private, max-age=3600"   # the tablet keeps dish photos for the shift
+        return resp
+
+    @app.route("/restaurant/pos/dish-links", methods=["GET", "POST"])
+    @require_domain_access(DOMAIN_CODE)
+    def pos_dish_links():
+        """Confirm once which card goes with which Mount Dora Clover item. RF-One administrators only."""
+        message, error_text = "", ""
+        with SessionFactory() as db:
+            account, _ = account_and_location(db)
+            if not account.is_admin:
+                abort(403)
+            try:
+                client = clover()
+                catalog = clover_pos.catalog(client, refresh=request.method == "GET" and request.args.get("refresh") == "1")
+            except clover_pos.CloverNotConfigured:
+                return render_template("pos_dish_links.html", rows=[], items=[], clover_ready=False,
+                                       message="", error_text=texts()["clover_off"], lang=_lang(), ui=ui, t=texts())
+            if request.method == "POST":
+                require_csrf()
+                choices = {}
+                for rid in request.form.getlist("recipe_id"):
+                    try:
+                        rid_i = int(rid)
+                    except ValueError:
+                        abort(400)
+                    use = request.form.get(f"use_{rid_i}") == "on"
+                    choices[rid_i] = [i for i in request.form.getlist(f"item_{rid_i}") if i] if use else []
+                try:
+                    n = dish_cards.save_links(db, service.MOUNT_DORA_MERCHANT_ID, account.id, choices, catalog)
+                    message = f"Saved: {n} Clover items now show their dish card."
+                except dish_cards.LinkError as e:
+                    db.rollback()
+                    code = str(e)
+                    error_text = ("Nothing saved: " + code[6:] + " is chosen for two dishes." if code.startswith("twice:")
+                                  else "Nothing saved: the page is out of date. Reload it and try again.")
+            rows = dish_cards.link_rows(db, service.MOUNT_DORA_MERCHANT_ID, catalog)
+            cats = {iid: c["name"] for c in catalog["categories"] for iid in c["items"]}
+            items = sorted(({"id": it["id"], "name": it["name"], "cat": cats.get(it["id"], "")}
+                            for it in catalog["items"].values()), key=lambda x: (x["cat"].lower(), x["name"].lower()))
+            return render_template("pos_dish_links.html", rows=rows, items=items, clover_ready=True,
+                                   message=message, error_text=error_text, strong=dish_cards.STRONG,
+                                   lang=_lang(), ui=ui, t=texts())
 
     @app.route("/restaurant/pos/api/servers")
     @require_domain_access(DOMAIN_CODE)

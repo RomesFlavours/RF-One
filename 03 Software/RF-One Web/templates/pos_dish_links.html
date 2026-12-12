@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dish cards and Clover · {{ t.title }} · RF-One</title>
+{% include "_pos_style.html" %}
+<style>
+.wrap{padding:8px 16px 96px;max-width:1100px}
+.wrap h1{font-size:22px;margin:12px 0 4px}
+.wrap p.lead{margin:0 0 12px;color:var(--pos-mute)}
+.note{background:#fff;border:1px solid var(--pos-line);border-radius:12px;padding:10px 14px;margin:10px 0}
+.note.ok{border-color:var(--pos-green);color:var(--pos-green);font-weight:700}
+.note.bad{border-color:var(--pos-red);color:var(--pos-red);font-weight:700}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--pos-line);border-radius:12px;overflow:hidden}
+th,td{padding:8px 10px;border-bottom:1px solid var(--pos-line);text-align:left;vertical-align:middle}
+th{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--pos-mute);background:#fafaf7}
+td.dish{font-weight:700}
+td select{flex:1;min-width:0;font:inherit;padding:8px;border:1px solid var(--pos-line);border-radius:10px;background:#fff}
+.sel{display:flex;gap:6px;margin:3px 0}.sel .rm{border:1px solid var(--pos-line);background:#fff;border-radius:10px;width:40px}
+.more{border:0;background:none;color:var(--pos-olive);font-weight:700;padding:4px 0;font-size:14px}
+td input[type=checkbox]{width:24px;height:24px}
+.tag{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.tag.linked{background:#e3efe0;color:var(--pos-green)}
+.tag.good{background:var(--pos-olive-l);color:var(--pos-olive)}
+.tag.check{background:#fdf0dc;color:var(--pos-amber)}
+tr.off td.dish{color:var(--pos-mute);font-weight:600}
+.savebar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:12px;align-items:center;justify-content:flex-end;padding:10px 16px;background:#fff;border-top:1px solid var(--pos-line)}
+.savebar span{margin-right:auto;color:var(--pos-mute)}
+.filter{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 10px}
+.filter button{border:1px solid var(--pos-line);background:#fff;border-radius:999px;padding:8px 14px;font-weight:600}
+.filter button.on{background:var(--pos-olive);color:#fff;border-color:var(--pos-olive)}
+</style>
+</head>
+<body>
+<header class="pos-top">
+  <nav class="pos-crumbs" aria-label="Breadcrumb"><a href="/">RF-One</a><span class="sep">›</span><a href="/restaurant/pos">{{ t.title }}</a><span class="sep">›</span><b>Dish cards and Clover</b></nav>
+</header>
+<main class="wrap">
+  <h1>Dish cards and Clover</h1>
+  <p class="lead">Each dish card from RF-One Training goes with its Mount Dora Clover item. Check the Clover item next to each dish, change it where it's wrong, untick a dish that has no Clover item, then save once. A dish sold in more than one size (a pizza in Large and Small) can have more than one Clover item. Servers see the card only on the Clover items chosen here.</p>
+  {% if message %}<div class="note ok" role="status">{{ message }}</div>{% endif %}
+  {% if error_text %}<div class="note bad" role="alert">{{ error_text }}</div>{% endif %}
+  {% if clover_ready and not rows %}<div class="note">No dish cards yet: the Visual Menu has no active menu with recipes.</div>{% endif %}
+  {% if rows %}
+  <div class="filter" role="group" aria-label="Show">
+    <button type="button" data-f="all" class="on">All ({{ rows|length }})</button>
+    <button type="button" data-f="check">To check ({{ rows|rejectattr('linked')|selectattr('score','lt',strong)|list|length + rows|rejectattr('linked')|selectattr('score','ge',strong)|selectattr('clash')|list|length }})</button>
+    <button type="button" data-f="linked">Already linked ({{ rows|selectattr('linked')|list|length }})</button>
+  </div>
+  <form method="post" id="f">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <table>
+      <thead><tr><th style="width:36px">Use</th><th>Dish card</th><th>Mount Dora Clover item</th><th style="width:130px"></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        {% set kind = 'linked' if r.linked else ('good' if r.score >= strong and not r.clash else 'check') %}
+        <tr data-kind="{{ 'linked' if r.linked else ('check' if kind == 'check' else 'good') }}"{% if not r.choice %} class="off"{% endif %}>
+          <td><input type="hidden" name="recipe_id" value="{{ r.recipe_id }}"><input type="checkbox" name="use_{{ r.recipe_id }}" aria-label="Use {{ r.name }}"{% if r.choice %} checked{% endif %}></td>
+          <td class="dish">{{ r.name }}</td>
+          <td class="sels" data-rid="{{ r.recipe_id }}" data-name="{{ r.name }}" data-choice='{{ (r.choice or r.suggested[:1])|tojson }}'></td>
+          <td>{% if r.linked %}<span class="tag linked">Linked</span>{% elif kind == 'good' %}<span class="tag good">Suggested</span>{% else %}<span class="tag check">{% if r.clash %}Shares a Clover item, please check{% else %}Please check{% endif %}</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <div class="savebar"><span id="cnt"></span><button class="pos-btn primary" type="submit">Save all</button></div>
+  </form>
+  {% endif %}
+</main>
+<script>
+(function(){
+  const ITEMS = {{ items|tojson }};
+  const frag = document.createDocumentFragment();
+  const none = document.createElement('option'); none.value = ''; none.textContent = '(no Clover item)'; frag.appendChild(none);
+  let grp = null, cur = null;
+  ITEMS.forEach(it => {
+    if (it.cat !== cur) { cur = it.cat; grp = document.createElement('optgroup'); grp.label = it.cat || 'Other'; frag.appendChild(grp); }
+    const o = document.createElement('option'); o.value = it.id; o.textContent = it.name; grp.appendChild(o);
+  });
+  const count = () => { const n = document.querySelectorAll('input[type=checkbox]:checked').length; const c = document.getElementById('cnt'); if (c) c.textContent = n + ' dishes will be linked'; };
+  function addSelect(td, value){
+    const row = td.closest('tr'), box = row.querySelector('input[type=checkbox]');
+    const w = document.createElement('div'); w.className = 'sel';
+    const s = document.createElement('select'); s.name = 'item_' + td.dataset.rid; s.setAttribute('aria-label', 'Clover item for ' + td.dataset.name);
+    s.appendChild(frag.cloneNode(true)); s.value = value || '';
+    s.addEventListener('change', () => { if (s.value) { box.checked = true; row.classList.remove('off'); } count(); });
+    w.appendChild(s);
+    if (td.querySelectorAll('.sel').length) {
+      const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'rm'; rm.textContent = '×'; rm.setAttribute('aria-label', 'Remove this Clover item');
+      rm.onclick = () => w.remove(); w.appendChild(rm);
+    }
+    td.insertBefore(w, td.querySelector('.more'));
+  }
+  document.querySelectorAll('td.sels').forEach(td => {
+    const more = document.createElement('button'); more.type = 'button'; more.className = 'more'; more.textContent = '+ another size or Clover item';
+    more.onclick = () => addSelect(td, ''); td.appendChild(more);
+    const vals = JSON.parse(td.dataset.choice || '[]'); (vals.length ? vals : ['']).forEach(v => addSelect(td, v));
+    const row = td.closest('tr'), box = row.querySelector('input[type=checkbox]');
+    box.addEventListener('change', () => { row.classList.toggle('off', !box.checked); count(); });
+  });
+  document.querySelectorAll('.filter button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('.filter button').forEach(x => x.classList.toggle('on', x === b));
+    document.querySelectorAll('tbody tr').forEach(tr => { tr.hidden = b.dataset.f !== 'all' && tr.dataset.kind !== b.dataset.f; });
+  }));
+  count();
+})();
+</script>
+</body>
+</html>

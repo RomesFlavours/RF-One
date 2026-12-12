@@ -21,6 +21,17 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 .item .pr{font-size:14px;color:var(--pos-mute)}
 .item .cnt{align-self:flex-start;font-size:12px;background:var(--pos-olive-l);color:var(--pos-olive);border-radius:999px;padding:1px 8px;font-weight:700}
 .item:disabled{opacity:.45}
+/* Dish cards from RF-One Training: photo on the tile, the card opens from the round button */
+.itemw{position:relative;display:flex}.itemw .item{flex:1;width:100%}
+.item .ph{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:var(--pos-bg)}
+.item .sl{font-size:13px;color:var(--pos-mute);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cardbtn{position:absolute;top:6px;right:6px;width:40px;height:40px;border-radius:50%;border:1px solid var(--pos-line);background:#fff;font-weight:800;font-size:17px;color:var(--pos-olive);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.card-ph{display:block;width:100%;max-height:42vh;object-fit:cover;border-radius:12px;margin-bottom:10px;cursor:zoom-in}
+.card-say{margin:0 0 10px;padding-left:20px}.card-say li{margin:4px 0;font-weight:600}
+.card-desc p{margin:0 0 8px}
+.photo-full{position:fixed;inset:0;background:#000;z-index:60;display:flex;align-items:center;justify-content:center}
+.photo-full img{max-width:100%;max-height:100%;object-fit:contain}
+.photo-full button{position:absolute;top:12px;right:12px;width:52px;height:52px;border-radius:50%;border:0;background:#fff;font-size:26px;font-weight:700}
 .seatbar{display:flex;align-items:center;gap:8px;min-width:0;overflow-x:auto}
 .seatbar b{white-space:nowrap}
 .seatbar button{flex:none;min-width:52px;height:52px;padding:0 12px;border-radius:12px;border:1px solid var(--pos-line);background:#fff;font-weight:800;font-size:18px}
@@ -121,6 +132,20 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
   </div>
 </div>
 
+<!-- Dish card (RF-One Training) -->
+<div class="pos-modal" id="m-card" role="dialog" aria-modal="true" aria-labelledby="mc-title">
+  <div class="pos-sheet">
+    <div class="pos-sheet-head"><div style="flex:1"><h2 id="mc-title"></h2><div class="pos-mute" id="mc-price"></div></div><button class="pos-x" type="button" aria-label="{{ t.close }}" data-close>×</button></div>
+    <div class="pos-sheet-body">
+      <img class="card-ph" id="mc-photo" alt="" hidden>
+      <div id="mc-say-wrap" hidden><span class="lbl" style="margin-top:0">{{ t.card_say }}</span><ul class="card-say" id="mc-say"></ul></div>
+      <div class="card-desc" id="mc-desc"></div>
+    </div>
+    <div class="pos-sheet-foot"><button class="pos-btn" type="button" id="mc-listen">{{ t.card_listen }}</button><button class="pos-btn primary" type="button" id="mc-add">{{ t.card_add }}</button></div>
+  </div>
+</div>
+<div class="photo-full" id="photo-full" hidden><img id="pf-img" alt=""><button type="button" id="pf-x" aria-label="{{ t.close }}">×</button></div>
+
 <!-- Order (draft) -->
 <div class="pos-modal" id="m-order" role="dialog" aria-modal="true" aria-labelledby="mo-title">
   <div class="pos-sheet">
@@ -219,17 +244,69 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
   function itemTile(it){
     const b = document.createElement('button'); b.type = 'button'; b.className = 'item'; b.dataset.id = it.id;
     b.disabled = !it.available;
+    const card = CARDS[it.id];
+    if (card && card.photo) { const im = document.createElement('img'); im.className = 'ph'; im.loading = 'lazy'; im.alt = ''; im.src = photoUrl(card); b.appendChild(im); }
     const n = document.createElement('span'); n.className = 'nm'; n.textContent = it.name;
     const p = document.createElement('span'); p.className = 'pr'; p.textContent = it.available ? money(it.price) : T.unavailable;
     b.append(n, p);
+    if (card && card.selling.length) { const sl = document.createElement('span'); sl.className = 'sl'; sl.textContent = card.selling[0]; b.appendChild(sl); }
     const k = countFor(it.id); if (k) { const s = document.createElement('span'); s.className = 'cnt'; s.textContent = '× ' + k; b.appendChild(s); }
     b.onclick = () => tapItem(it);
-    return b;
+    if (!card) return b;
+    const w = document.createElement('div'); w.className = 'itemw'; w.dataset.id = it.id;
+    const cb = document.createElement('button'); cb.type = 'button'; cb.className = 'cardbtn'; cb.textContent = 'i';
+    cb.setAttribute('aria-label', T.card_open + ': ' + it.name); cb.onclick = () => openCard(it);
+    w.append(b, cb);
+    return w;
   }
   function refreshTile(itemId){
-    const old = document.querySelector('.item[data-id="' + itemId + '"]');
+    const old = document.querySelector('.itemw[data-id="' + itemId + '"]') || document.querySelector('.item[data-id="' + itemId + '"]');
     if (old && CAT.items[itemId]) old.replaceWith(itemTile(CAT.items[itemId]));
   }
+
+  // ---------- dish cards (RF-One Training) ----------
+  // Only Clover items linked to a card on "Dish cards and Clover" have one; every other item works as before.
+  const CARDS_KEY = 'rf1pos:cards';
+  let CARDS = {};
+  try { CARDS = JSON.parse(localStorage.getItem(CARDS_KEY)) || {}; } catch (e) {}
+  const photoUrl = c => '/restaurant/pos/api/dish-photo/' + c.recipe_id;
+  async function loadCards(){
+    try {
+      const r = await fetch('/restaurant/pos/api/cards', {credentials: 'same-origin'});
+      const j = await r.json(); if (!j.ok) return;
+      const changed = JSON.stringify(j.cards) !== JSON.stringify(CARDS);
+      CARDS = j.cards; try { localStorage.setItem(CARDS_KEY, JSON.stringify(CARDS)); } catch (e) {}
+      if (changed && CAT && curCat && !$('find').value.trim()) { const top = $('items').scrollTop; showCat(curCat); $('items').scrollTop = top; }
+    } catch (e) {}
+  }
+  let cardItem = null;
+  const speech = window.speechSynthesis;
+  function stopTalk(){ if (speech) speech.cancel(); $('mc-listen').textContent = T.card_listen; }
+  function openCard(it){
+    const c = CARDS[it.id]; if (!c) return;
+    cardItem = it; stopTalk();
+    $('mc-title').textContent = it.name; $('mc-price').textContent = money(it.price);
+    const ph = $('mc-photo'); ph.hidden = !c.photo; if (c.photo) { ph.src = photoUrl(c); ph.alt = c.title; }
+    const say = $('mc-say'); say.innerHTML = ''; c.selling.forEach(s => { const li = document.createElement('li'); li.textContent = s; say.appendChild(li); });
+    $('mc-say-wrap').hidden = !c.selling.length;
+    const d = $('mc-desc'); d.innerHTML = ''; c.description.forEach(s => { const p = document.createElement('p'); p.textContent = s; d.appendChild(p); });
+    $('mc-listen').hidden = !speech || !(c.description.length || c.selling.length);
+    $('mc-add').disabled = !it.available;
+    hideToast(); open('m-card'); document.querySelector('#m-card .pos-sheet-body').scrollTop = 0;
+  }
+  $('mc-listen').onclick = () => {
+    if (!speech) return;
+    if (speech.speaking) { stopTalk(); return; }
+    const c = CARDS[cardItem.id]; const u = new SpeechSynthesisUtterance([cardItem.name].concat(c.description, c.selling).join('. '));
+    u.lang = document.documentElement.lang === 'it' ? 'it-IT' : 'en-US'; u.onend = stopTalk;
+    speech.speak(u); $('mc-listen').textContent = T.card_stop;
+  };
+  $('mc-add').onclick = () => { stopTalk(); close('m-card'); if (cardItem) tapItem(cardItem); };
+  $('m-card').addEventListener('click', e => { if (e.target === $('m-card')) stopTalk(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { stopTalk(); $('photo-full').hidden = true; } });
+  document.querySelectorAll('#m-card [data-close]').forEach(b => b.addEventListener('click', stopTalk));
+  $('mc-photo').onclick = () => { $('pf-img').src = $('mc-photo').src; $('photo-full').hidden = false; };
+  $('pf-x').onclick = () => { $('photo-full').hidden = true; };
 
   // ---------- find ----------
   const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -583,6 +660,7 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
   lockIfSent();
   if (ORDER && ORDER.order_state !== 'FAILED' && (!created() || pending())) { showResult(ORDER); open('m-res'); }
   loadCatalog(false);
+  loadCards();
 })();
 </script>
 </body>
