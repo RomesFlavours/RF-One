@@ -1,14 +1,15 @@
-"""POS dish cards: which Training dish card goes with a Clover item (POS Mount Dora, Shelbi 2026-12-12).
+"""POS dish cards: pos_dish_links (Training card <-> Mount Dora Clover item), 2026-12-12.
 
-Parent: r2e120261205, the head of the shared chain. Before release, check the revision applied on AWS and
-re-parent onto it if different (MIGRATIONS.md). Additive only: one new empty table. No existing row is
-read or changed.
+Parent: p1o120261203, the revision applied on AWS rfone-dev (read on 2026-12-12). The pending Mercury
+(m1e120261120 via p1m120261203) and Registry (r2e120261205) revisions are not applied on AWS and are not
+needed here; p3m120261212 joins this branch with them so the tree keeps a single head. On AWS apply exactly
+`alembic upgrade p2d120261212`. Additive: one new table, nothing existing changes.
 """
 from alembic import op
 import sqlalchemy as sa
 
 revision = 'p2d120261212'
-down_revision = 'r2e120261205'
+down_revision = 'p1o120261203'
 branch_labels = None
 depends_on = None
 

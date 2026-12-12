@@ -26,8 +26,10 @@ import json
 import os
 
 import time
+from pathlib import Path
+from urllib.parse import urlsplit
 
-from flask import abort, jsonify, make_response, redirect, render_template, request, session
+from flask import Response, abort, jsonify, make_response, redirect, render_template, request, send_file, session
 
 from rfone_data_store.pos import clover_pos, dish_cards, service
 from rfone_data_store.pos.service import PosError, TableTaken
@@ -196,18 +198,48 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
     def pos_api_cards():
         with SessionFactory() as db:
             account_and_location(db)
-            return jsonify({"ok": True, "cards": dish_cards.cards(db, service.MOUNT_DORA_MERCHANT_ID)})
+            return jsonify({"ok": True, "cards": dish_cards.cards(db, service.MOUNT_DORA_MERCHANT_ID, photo_ok=_photo_ok)})
+
+    def _media_bucket() -> str:
+        return (app.config.get("KITCHEN_MEDIA_BUCKET") or os.environ.get("KITCHEN_MEDIA_BUCKET") or "").strip()
+
+    def _photo_ok(uri: str) -> bool:
+        """Training's photos: in its S3 bucket (only the kitchen/ folder), or a local upload in development."""
+        u = urlsplit(uri or "")
+        if u.scheme == "s3":
+            return bool(_media_bucket()) and u.netloc == _media_bucket() and u.path.lstrip("/").startswith("kitchen/")
+        local = app.config.get("KITCHEN_PLATING_UPLOAD_DIR")
+        if not local or len(u.scheme) > 1:   # a local path only ("C:" is a Windows drive, not a scheme)
+            return False
+        path = Path(uri).resolve()
+        return path.is_relative_to(Path(local).resolve()) and path.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp") and path.is_file()
+
+    def _serve_photo(uri: str, mime: str | None):
+        u = urlsplit(uri)
+        if u.scheme == "s3":
+            import boto3
+            from botocore.exceptions import ClientError
+            try:
+                obj = boto3.client("s3").get_object(Bucket=u.netloc, Key=u.path.lstrip("/"))
+            except ClientError:
+                abort(404)
+            body = obj["Body"]
+            resp = Response(body.iter_chunks(chunk_size=65536), mimetype=mime or obj.get("ContentType") or "image/jpeg")
+            resp.call_on_close(body.close)
+        else:
+            resp = send_file(Path(uri).resolve(), mimetype=mime, conditional=False)
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        return resp
 
     @app.route("/restaurant/pos/api/dish-photo/<int:recipe_id>")
     @require_domain_access(DOMAIN_CODE)
     def pos_api_dish_photo(recipe_id: int):
-        from kitchen_media_response import serve_kitchen_image
         with SessionFactory() as db:
             account_and_location(db)
             photo = dish_cards.linked_photo(db, service.MOUNT_DORA_MERCHANT_ID, recipe_id)
-        if photo is None:
+        if photo is None or not _photo_ok(photo[0]):
             abort(404)
-        resp = serve_kitchen_image(photo[0], photo[1])
+        resp = _serve_photo(photo[0], photo[1])
         resp.headers["Cache-Control"] = "private, max-age=3600"   # the tablet keeps dish photos for the shift
         return resp
 

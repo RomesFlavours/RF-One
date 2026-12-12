@@ -89,6 +89,6 @@ class PosDishLink(m.Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     merchant_id: Mapped[str] = mapped_column(String(64), nullable=False)
     clover_item_id: Mapped[str] = mapped_column(String(64), nullable=False)
-    recipe_id: Mapped[int] = mapped_column(ForeignKey("kitchen_recipes.id"), nullable=False, index=True)
+    recipe_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)   # kitchen_recipes.id (Training; the key is in the migration)
     confirmed_by_id: Mapped[int] = mapped_column(ForeignKey("rfone_accounts.id"), nullable=False)
     confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

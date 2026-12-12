@@ -26,7 +26,11 @@ sys.path.insert(0, os.path.normpath(os.path.join(APP_DIR, "..", "RF-One Data Sto
 from sqlalchemy import create_engine as _ce  # noqa: E402
 from rfone_data_store import models as _m, people_registry as _pr  # noqa: E402,F401
 from rfone_data_store.pos import models as _pm  # noqa: E402,F401
-import rfone_data_store.kitchen, rfone_data_store.kitchen_configuration, rfone_data_store.kitchen_menus  # noqa: E402,F401
+try:   # the full tree has Training's code; the website image does not (Training is its own service)
+    import rfone_data_store.kitchen, rfone_data_store.kitchen_configuration, rfone_data_store.kitchen_menus  # noqa: E402,F401
+    _TRAINING_CODE = True
+except ImportError:
+    _TRAINING_CODE = False
 
 import app as web_app  # noqa: E402
 _eng = _ce(os.environ["RFONE_DATABASE_URL"])
@@ -56,9 +60,26 @@ def login(client, username, password):
 
 
 import sqlalchemy as sa  # noqa: E402
-from rfone_data_store.kitchen import menu_cards, menu_links, photos, recipes  # noqa: E402
-from rfone_data_store.kitchen_configuration import items as config_items  # noqa: E402
-from rfone_data_store.kitchen_menus import entries, menus  # noqa: E402
+if _TRAINING_CODE:
+    from rfone_data_store.kitchen import menu_cards, menu_links, photos, recipes  # noqa: E402
+    from rfone_data_store.kitchen_configuration import items as config_items  # noqa: E402
+    from rfone_data_store.kitchen_menus import entries, menus  # noqa: E402
+else:   # the same tables, only the columns this test fills
+    _md = sa.MetaData()
+    _c = lambda n, t=sa.Text: sa.Column(n, t)
+    config_items = sa.Table("kitchen_configuration_items", _md, sa.Column("id", sa.Integer, primary_key=True), _c("section"), _c("name"), _c("normalized_name"))
+    recipes = sa.Table("kitchen_recipes", _md, sa.Column("id", sa.Integer, primary_key=True), _c("code"), _c("name"), _c("kind"))
+    menus = sa.Table("kitchen_menus", _md, sa.Column("id", sa.Integer, primary_key=True), _c("draft_key"), _c("name"), _c("location_id", sa.Integer),
+                     sa.Column("active", sa.Boolean), sa.Column("archived", sa.Boolean, server_default=sa.false()))
+    entries = sa.Table("kitchen_menu_entries", _md, sa.Column("id", sa.Integer, primary_key=True), _c("menu_id", sa.Integer), _c("area_id", sa.Integer),
+                       _c("recipe_id", sa.Integer), _c("label"), _c("position", sa.Integer))
+    menu_cards = sa.Table("restaurant_menu_cards", _md, sa.Column("id", sa.Integer, primary_key=True), _c("restaurant_id", sa.Integer), _c("dish_key"),
+                          _c("title"), _c("content_version", sa.Integer), _c("validation_status"), _c("content_json"))
+    menu_links = sa.Table("kitchen_visual_menu_links", _md, sa.Column("id", sa.Integer, primary_key=True), _c("restaurant_id", sa.Integer),
+                          _c("dish_key"), _c("recipe_id", sa.Integer))
+    photos = sa.Table("kitchen_recipe_photos", _md, sa.Column("id", sa.Integer, primary_key=True), _c("recipe_id", sa.Integer), _c("asset_uri"),
+                      _c("mime_type"), _c("source"))
+    _e = sa.create_engine(os.environ["RFONE_DATABASE_URL"]); _md.create_all(_e); _e.dispose()
 from rfone_data_store.pos import dish_cards  # noqa: E402
 from rfone_data_store.pos.models import PosDishLink  # noqa: E402
 
@@ -171,6 +192,13 @@ def main() -> int:
     check("a card without content still opens (no photo, no lines)", cards.get("IGNOC", {}).get("photo") is False)
     r = waiter_c.get("/restaurant/pos/api/dish-photo/%d" % rid["Fettuccine Bolognese"])
     check("the dish photo is served to the tablet", r.status_code == 200 and r.data.startswith(b"\xff\xd8") and "max-age" in r.headers.get("Cache-Control", ""))
+    with SessionFactory() as s:   # a Training photo in S3 while this server has no bucket set: no photo, no error
+        s.execute(sa.insert(photos).values(recipe_id=rid["Homemade Gnocchi Pesto"], asset_uri="s3://rfone-kitchen-media-x/kitchen/g.jpg",
+                                           mime_type="image/jpeg", source="Kitchen plating upload"))
+        s.commit()
+    cards_s3 = waiter_c.get("/restaurant/pos/api/cards").get_json()["cards"]
+    check("an S3 photo without a bucket set: the card shows without photo", cards_s3.get("IGNOC", {}).get("photo") is False, cards_s3.get("IGNOC"))
+    check("and its photo address answers 404", waiter_c.get("/restaurant/pos/api/dish-photo/%d" % rid["Homemade Gnocchi Pesto"]).status_code == 404)
     check("signed out: no dish photo", anon.get("/restaurant/pos/api/dish-photo/%d" % rid["Fettuccine Bolognese"]).status_code == 302)
     check("a card not linked serves no photo", waiter_c.get("/restaurant/pos/api/dish-photo/%d" % rid["Velvet Tomato Soup"]).status_code == 404)
 

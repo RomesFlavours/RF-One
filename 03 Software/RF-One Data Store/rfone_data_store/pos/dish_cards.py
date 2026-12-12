@@ -15,9 +15,17 @@ from datetime import datetime, timezone
 
 import sqlalchemy as sa
 
-from ..kitchen import menu_cards, menu_links, photos, recipes
-from ..kitchen_menus import entries, menus
 from .models import PosDishLink
+
+# Training (Kitchen, Visual Menu) runs as its own service on the same database; the POS only reads these
+# columns of its tables, so it does not import Training's code.
+recipes = sa.table("kitchen_recipes", sa.column("id"), sa.column("name"), sa.column("kind"))
+menus = sa.table("kitchen_menus", sa.column("id"), sa.column("active"), sa.column("archived"))
+entries = sa.table("kitchen_menu_entries", sa.column("menu_id"), sa.column("recipe_id"), sa.column("label"))
+photos = sa.table("kitchen_recipe_photos", sa.column("id"), sa.column("recipe_id"), sa.column("asset_uri"),
+                  sa.column("mime_type"), sa.column("source"))
+menu_cards = sa.table("restaurant_menu_cards", sa.column("restaurant_id"), sa.column("dish_key"), sa.column("content_json"))
+menu_links = sa.table("kitchen_visual_menu_links", sa.column("restaurant_id"), sa.column("dish_key"), sa.column("recipe_id"))
 
 UPLOAD_SOURCE = "Kitchen plating upload"          # same preference as kitchen_plating.current_photo
 _FILLER = {"homemade", "the", "and", "with", "di", "de", "del", "della", "alla", "al", "a", "of", "e",
@@ -152,14 +160,15 @@ def _content(db, recipe_id: int) -> dict:
         return {}
 
 
-def cards(db, merchant_id: str) -> dict[str, dict]:
-    """Clover item id -> its card, for every confirmed link."""
+def cards(db, merchant_id: str, photo_ok=lambda uri: True) -> dict[str, dict]:
+    """Clover item id -> its card, for every confirmed link. `photo_ok(uri)` says if this server can serve
+    that photo; when it cannot, the card shows without one."""
     out = {}
     names = dict(db.execute(sa.select(recipes.c.id, recipes.c.name)).all())
     for item_id, rid in links(db, merchant_id).items():
         c = _content(db, rid)
         out[item_id] = {"recipe_id": rid, "title": names.get(rid, ""),
-                        "photo": bool(_photo(db, rid)),
+                        "photo": bool((ph := _photo(db, rid)) and photo_ok(ph[0])),
                         "description": [p for p in c.get("description_phrases", []) if isinstance(p, str) and p.strip()],
                         "selling": [p for p in c.get("sales_phrases", []) if isinstance(p, str) and p.strip()]}
     return out
