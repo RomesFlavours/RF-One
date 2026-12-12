@@ -410,6 +410,7 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
     Object.entries(extra || {}).forEach(([k, v]) => body.append(k, v));
     const r = await fetch(path, {method: 'POST', body, credentials: 'same-origin'});
     const j = await r.json().catch(() => ({ok: false, error: String(r.status)}));
+    if (j.error === 'no_server') { alert(T.no_server); location.href = '/restaurant/pos'; }
     return j;
   }
   async function send(){

@@ -23,18 +23,31 @@
 .keys button{min-height:56px;border-radius:12px;border:1px solid var(--pos-line);background:#fff;font-size:20px;font-weight:700}
 .keys button.on{background:var(--pos-olive);color:#fff;border-color:var(--pos-olive)}
 #guests-input{width:100%;font-size:22px;padding:10px 12px;border:1px solid var(--pos-line);border-radius:12px}
+/* Tap your name: big buttons, one per server. */
+.who{padding:8px 16px 32px}.who h1{font-size:24px;margin:14px 0 2px}.who p{margin:0 0 14px;color:var(--pos-mute)}
+.who-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.who-grid button{min-height:72px;border-radius:14px;border:2px solid var(--pos-olive);background:#fff;font-size:20px;font-weight:700;text-align:left;padding:12px}
+.who-grid button:active{background:var(--pos-olive);color:#fff}
+.not-you{margin-left:8px;border:1px solid var(--pos-line);background:#fff;border-radius:10px;padding:6px 10px;font-size:14px}
 </style>
 </head>
 <body>
 {% set help_section = "pos_tables" %}{% set help_title = t.help_home %}
 <header class="pos-top">
   <nav class="pos-crumbs" aria-label="Breadcrumb"><a href="/">RF-One</a><span class="sep">›</span><b>{{ t.title }}</b><span class="pos-badge">{{ t.prototype }}</span></nav>
-  <div class="pos-user" title="RF-One">{{ user_name }}</div>
+  <div class="pos-user" title="RF-One">{{ user_name }}{% if server %}<button class="not-you" type="button" id="not-you">{{ t.not_you }}</button>{% endif %}</div>
 </header>
 <div class="pos-help">{% include "_how_works.html" %}</div>
 {% if not clover_ready %}<div class="pos-banner" role="status">{{ t.clover_off }}</div>{% endif %}
 
-<main class="tables-wrap" id="tables-root" data-tables='{{ tables|tojson }}'>
+{% if ask_name %}
+<main class="who" id="who-root">
+  <h1>{{ t.who_title }}</h1><p>{{ t.who_hint }}</p>
+  <div class="who-grid">{% for s in servers %}<button type="button" data-server="{{ s.employee_id }}">{{ s.name }}</button>{% endfor %}</div>
+  <p class="pos-msg" id="who-msg" role="alert"></p>
+</main>
+{% endif %}
+<main class="tables-wrap" id="tables-root" data-tables='{{ tables|tojson }}'{% if ask_name %} hidden{% endif %}>
   {% if not tables %}
   <section class="empty-card" role="status">
     <h2>{{ t.no_tables_title }}</h2>
@@ -70,6 +83,17 @@
   let tables = JSON.parse(root.dataset.tables || '[]');
   let current = null, busy = false;
   const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
+  // Tap your name: the choice is kept on this tablet until "Not you?" or 30 minutes without using the POS.
+  async function chooseServer(id){
+    const body = new FormData(); body.append('csrf_token', document.getElementById('csrf').value); body.append('employee_id', id);
+    try {
+      const r = await fetch('/restaurant/pos/api/server', {method: 'POST', body, credentials: 'same-origin'});
+      if (r.ok) { location.reload(); return; }
+    } catch (e) {}
+    const m = document.getElementById('who-msg'); if (m) m.textContent = T.network;
+  }
+  document.querySelectorAll('[data-server]').forEach(b => b.addEventListener('click', () => chooseServer(b.dataset.server)));
+  const notYou = document.getElementById('not-you'); if (notYou) notYou.addEventListener('click', () => chooseServer(''));
 
   function render(){
     const byArea = new Map();
@@ -129,6 +153,7 @@
       const j = await r.json().catch(() => ({}));
       if (r.ok && j.ok) { location.href = j.url; return; }
       if (j.error === 'taken') { msg.textContent = fmt(T.taken, {holder: j.holder}); refresh(); }
+      else if (j.error === 'no_server') { location.reload(); return; }
       else if (j.error === 'guests') msg.textContent = T.guests_bad;
       else msg.textContent = (j.error || r.status) + '';
     } catch (err) { msg.textContent = T.network; }

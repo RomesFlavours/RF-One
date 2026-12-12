@@ -25,7 +25,9 @@ from __future__ import annotations
 import json
 import os
 
-from flask import abort, jsonify, render_template, request
+import time
+
+from flask import abort, jsonify, make_response, redirect, render_template, request, session
 
 from rfone_data_store.pos import clover_pos, service
 from rfone_data_store.pos.service import PosError, TableTaken
@@ -61,6 +63,8 @@ TEXT = {
         "employee_AMBIGUOUS": "More than one Mount Dora Clover employee is linked to you: the waiter is written in the order title only.",
         "employee_FAILED": "Clover did not accept the waiter on the order: it is written in the order title.",
         "clover_off": "Clover is not configured on this server: orders cannot be sent.",
+        "who_title": "Who's taking the order?", "who_hint": "Tap your name.",
+        "not_you": "Not you? Change", "no_server": "Tap your name first.",
         "ask_each": "Ask each time", "added": "Added: {item} · {p}", "search": "Find an item",
         "no_match": "No item found.", "release": "Give table back",
         "release_q": "Give back table {table}? Nothing has been sent. The draft on this tablet is erased.",
@@ -107,6 +111,8 @@ TEXT = {
         "employee_AMBIGUOUS": "Al tuo nome sono collegati più dipendenti Clover di Mount Dora: il cameriere è scritto solo nel titolo dell'ordine.",
         "employee_FAILED": "Clover non ha accettato il cameriere sull'ordine: è scritto nel titolo.",
         "clover_off": "Clover non è configurato su questo server: non si possono inviare ordini.",
+        "who_title": "Chi prende l'ordine?", "who_hint": "Tocca il tuo nome.",
+        "not_you": "Non sei tu? Cambia", "no_server": "Prima tocca il tuo nome.",
         "ask_each": "Chiedi ogni volta", "added": "Aggiunto: {item} · {p}", "search": "Cerca un articolo",
         "no_match": "Nessun articolo trovato.", "release": "Libera il tavolo",
         "release_q": "Liberare il tavolo {table}? Non è stato inviato niente. La bozza su questo tablet viene cancellata.",
@@ -162,18 +168,69 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
     def error(code: str, status: int = 400, **extra):
         return jsonify({"ok": False, "error": code, **extra}), status
 
+    # Tap your name (Shelbi, 10 Dec): the tablet stays signed in; the server taps their name, no PIN.
+    # The name is forgotten after SERVER_IDLE (30 min) without using the POS, so the next server is asked again.
+    SERVER_IDLE = 30 * 60
+
+    def current_server():
+        sid, at = session.get("pos_server"), session.get("pos_server_at", 0)
+        if sid is None or time.time() - at > SERVER_IDLE:
+            session.pop("pos_server", None)
+            return None
+        if request.method == "POST" or "/api/" not in request.path:   # taps and page loads keep the name; background refreshes don't
+            session["pos_server_at"] = time.time()
+        return sid
+
+    def name_needed(db, assignment_id) -> bool:
+        """Refused only because no name is tapped (or it timed out) on a table a server opened."""
+        a = db.get(service.PosTableAssignment, assignment_id)
+        return current_server() is None and a is not None and service.assignment_server(db, a) is not None
+
+    @app.route("/restaurant/pos/api/servers")
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_servers():
+        with SessionFactory() as db:
+            account_and_location(db)
+            return jsonify({"ok": True, "servers": service.pos_servers(db, service.MOUNT_DORA_MERCHANT_ID),
+                            "current": current_server()})
+
+    @app.route("/restaurant/pos/api/server", methods=["POST"])
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_server():
+        require_csrf()
+        raw = request.form.get("employee_id", "")
+        if raw == "":
+            session.pop("pos_server", None)
+            return jsonify({"ok": True, "current": None})
+        with SessionFactory() as db:
+            account_and_location(db)
+            allowed = {s["employee_id"]: s["name"] for s in service.pos_servers(db, service.MOUNT_DORA_MERCHANT_ID)}
+        try:
+            sid = int(raw)
+        except ValueError:
+            return error("server")
+        if sid not in allowed:
+            return error("server")
+        session["pos_server"], session["pos_server_at"] = sid, time.time()
+        return jsonify({"ok": True, "current": sid, "name": allowed[sid]})
+
     @app.route("/restaurant/pos")
     @require_domain_access(DOMAIN_CODE)
     def pos_tables():
         with SessionFactory() as db:
             account, location = account_and_location(db)
-            tables = service.list_tables(db, location.id, account.id)
+            server = current_server()
+            tables = service.list_tables(db, location.id, account.id, server)
+            servers = service.pos_servers(db, service.MOUNT_DORA_MERCHANT_ID)
+            server_name = next((s["name"] for s in servers if s["employee_id"] == server), None)
             try:
                 clover_pos.warm(clover())   # the menu starts loading now, so it is ready when a table opens
             except clover_pos.CloverNotConfigured:
                 pass
             return render_template("pos_tables.html", t=texts(), lang=_lang(), tables=tables,
-                                   user_name=account.display_name or account.username, ui=ui,
+                                   user_name=server_name or account.display_name or account.username, ui=ui,
+                                   servers=servers, server=server if server_name else None,
+                                   ask_name=bool(servers) and not server_name,
                                    location_name=location.name, clover_ready=clover_ready())
 
     @app.route("/restaurant/pos/table/<int:assignment_id>")
@@ -182,15 +239,18 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
         with SessionFactory() as db:
             account, location = account_and_location(db)
             try:
-                a = service.assignment_for(db, assignment_id, account)
+                a = service.assignment_for(db, assignment_id, account, server_id=current_server())
             except LookupError:
                 abort(404)
             except PermissionError:
+                if name_needed(db, assignment_id):
+                    return redirect("/restaurant/pos")  # the name timed out: tap it again
                 abort(403)
             table = db.get(service.m.PhysicalTable, a.physical_table_id)
             order = service.order_for_assignment(db, a.id)
+            server = service.assignment_server(db, a)
             return render_template("pos_order.html", t=texts(), lang=_lang(), ui=ui,
-                                   user_name=account.display_name or account.username,
+                                   user_name=service.server_name(db, server) if server else (account.display_name or account.username),
                                    assignment_id=a.id, table_label=service.table_label(table),
                                    guests=a.guest_count, order=service.order_view(order),
                                    clover_ready=clover_ready())
@@ -200,7 +260,7 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
     def pos_api_tables():
         with SessionFactory() as db:
             account, location = account_and_location(db)
-            return jsonify({"ok": True, "tables": service.list_tables(db, location.id, account.id)})
+            return jsonify({"ok": True, "tables": service.list_tables(db, location.id, account.id, current_server())})
 
     @app.route("/restaurant/pos/api/tables/<int:table_id>/assign", methods=["POST"])
     @require_domain_access(DOMAIN_CODE)
@@ -208,9 +268,13 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
         require_csrf()
         with SessionFactory() as db:
             account, location = account_and_location(db)
+            server = current_server()
+            if server is None and service.pos_servers(db, service.MOUNT_DORA_MERCHANT_ID):
+                return error("no_server", 409)          # (with nobody listable, the signed-in account serves)
             try:
                 a = service.assign_table(db, account=account, location_id=location.id,
-                                         physical_table_id=table_id, guests=request.form.get("guests"))
+                                         physical_table_id=table_id, guests=request.form.get("guests"),
+                                         server_id=server)
             except TableTaken as e:
                 return error("taken", 409, holder=e.holder)
             except PosError as e:
@@ -232,10 +296,12 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
 
     def owned(db, assignment_id, account, lock=False):
         try:
-            return service.assignment_for(db, assignment_id, account, lock=lock)
+            return service.assignment_for(db, assignment_id, account, lock=lock, server_id=current_server())
         except LookupError:
             abort(404)
         except PermissionError:
+            if name_needed(db, assignment_id):
+                abort(make_response(jsonify({"ok": False, "error": "no_server"}), 409))
             abort(403)
 
     @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/order")
