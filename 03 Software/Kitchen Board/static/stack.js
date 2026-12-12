@@ -31,6 +31,21 @@ window.KitchenStack = class KitchenStack {
                    'backyard': '#9a6a1f', 'bar': '#2f6f8f'};
     return rooms[room] || '#4a5960';
   }
+  // Shelbi, 11 Dec: the table number is big in a white box; the room is small underneath
+  // (the colour already says the room). "In17 - Main Dining Room" -> "In 17" + MAIN DINING ROOM.
+  tableLabel(title) {
+    const text = String(title || '').trim();
+    const bar = text.match(/^BAR\s*·\s*(.*)$/i);
+    const cut = text.indexOf(' - ');
+    let num = bar ? 'BAR' : cut > 0 ? text.slice(0, cut).trim() : text;
+    const room = bar ? bar[1] : cut > 0 ? text.slice(cut + 3).trim() : '';
+    num = num.replace(/^([A-Za-z]+)\s*(\d)/, '$1 $2');
+    const big = this.el('b', num, 'st-num');
+    big.title = text;
+    if (num.length > 6) big.classList.add('long');
+    if (num.length > 9) big.classList.add('longer');
+    return room ? [big, this.el('span', room, 'st-room')] : [big];
+  }
   // "Remove Onions", "No cheese": what the cook must leave off stands out.
   isRemove(text) { return /^\s*(remove|no|without|senza|hold)\b/i.test(String(text || '')); }
   minutes(iso) { return Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000)); }
@@ -115,7 +130,7 @@ window.KitchenStack = class KitchenStack {
     row.classList.toggle('deleted', Boolean(order.deleted_in_clover));
 
     const panel = this.el('div', null, 'st-panel');
-    panel.append(this.el('b', order.title, 'st-table'));
+    panel.append(...this.tableLabel(order.title));
     if (order.addition) panel.append(this.el('span', this.T(`ADDITION ${order.addition}`, `AGGIUNTA ${order.addition}`), 'st-panel-flag'));
     const counts = [];
     if (guests) counts.push(guests === 1 ? this.T('1 guest', '1 ospite') : this.T(`${guests} guests`, `${guests} ospiti`));
@@ -188,7 +203,7 @@ window.KitchenStack = class KitchenStack {
     row.style.setProperty('--table-color', this.color(item.title));
     row.classList.toggle('late', item.waiting_seconds >= managerAfter);
     const panel = this.el('div', null, 'st-panel');
-    panel.append(this.el('b', item.title, 'st-table'));
+    panel.append(...this.tableLabel(item.title));
     panel.append(this.el('span', item.dishes === 1 ? this.T('1 dish', '1 piatto') : this.T(`${item.dishes} dishes`, `${item.dishes} piatti`), 'st-count'));
     const body = this.el('div', null, 'st-body');
     const what = item.part ? this.T(`Part ${item.part} sent out`, `Parte ${item.part} uscita`) : this.T('Sent out', 'Uscito');
