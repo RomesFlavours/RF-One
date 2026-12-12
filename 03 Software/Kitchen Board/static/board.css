@@ -83,6 +83,8 @@ body:has(#board){margin:0;background:#fff}
 .st-dish{margin:.1em 0;overflow-wrap:anywhere}
 .st-name{font-weight:bold}
 .st-mod{color:#3b4a50}
+.st-remove{background:#ffe14d;color:#1d2427;font-weight:bold;padding:0 .2em;border-radius:.15em}
+.st-line-note{font-style:italic}
 .st-dish.allergy{color:#b3261e}.st-dish.allergy .st-mod{color:#b3261e}
 .st-dish.changed{background:#fff0ce;outline:2px solid #c98a00;padding:0 .2em}
 .st-tag,.st-warn{font-weight:bold}
@@ -140,3 +142,9 @@ body:has(#board){margin:0;background:#fff}
 .st-info{display:flex;flex-direction:column;gap:.2em;align-items:flex-end}
 .stack .board-send{margin-top:0;align-self:flex-start;min-width:6.5em}
 .st-ready .st-side{align-items:center}
+/* Shelbi, 11 Dec: a long label (Clear from screen) wraps inside its button instead of being cut off. */
+.stack .st-btn{white-space:normal;text-align:center;line-height:1.15;max-width:100%}
+/* Shelbi, 11 Dec: big table number in a white box, room name small underneath. */
+.st-num{display:block;background:#fff;color:#1d2427;font-size:2.1em;line-height:1.05;font-weight:bold;text-align:center;border-radius:.12em;padding:.04em .1em;margin-bottom:.15em;overflow-wrap:anywhere}
+.st-num.long{font-size:1.6em}.st-num.longer{font-size:1.2em}
+.st-room{font-size:.72em;font-weight:bold;text-transform:uppercase;letter-spacing:.03em;line-height:1.15;overflow-wrap:anywhere}

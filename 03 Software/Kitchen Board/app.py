@@ -13,7 +13,7 @@ import bootstrap  # noqa: F401
 from flask import Flask, abort, jsonify, redirect, render_template, request, session, url_for
 from sqlalchemy import select
 from rfone_data_store import models as m
-from store import Board, Ticket, now, pending, release, undo_release, UNDO_MINUTES
+from store import BAR, Board, Ticket, at_station, clover_id, is_bar_seat, now, pending, release, undo_release, shown_title, UNDO_MINUTES
 from kitchen_filter import categories_by_line, kitchen_payload, timing_by_line
 from display_settings import read_settings, save_settings, validated, SettingsError, SettingsConflict
 import pickup as pickups
@@ -142,16 +142,19 @@ def create_app(session_factory, *, secret, view_token, release_token, local=Fals
 
     def source_ids(tickets):
         # Addition tickets read categories and timing from their original Clover order.
-        return [t.payload.get('addition_to') or t.payload.get('part_of') or t.order_id for t in tickets]
+        return sorted({clover_id(t.order_id) for t in tickets})
 
     def serialize(ticket, location, category_lookup=None, timing_lookup=None):
         created = ticket.created_at
         if created.tzinfo is None:
             created = created.replace(tzinfo=timezone.utc)
-        return {**kitchen_payload(ticket.payload, category_lookup or {}, timing_lookup), 'order_id': ticket.order_id, 'rfone_order_id': ticket.rfone_order_id,
+        bar = ticket.order_id.startswith(BAR)
+        return {**kitchen_payload(ticket.payload, category_lookup or {}, timing_lookup, bar=bar), 'order_id': ticket.order_id, 'rfone_order_id': ticket.rfone_order_id,
+                'station': 'bar' if bar else 'kitchen', 'bar_seat': is_bar_seat(ticket.payload, ticket.order_id),
                 'created_at': created.isoformat(), 'local_time': created.astimezone(ZoneInfo(location.timezone)).strftime('%H:%M'),
                 'released_at': ticket.released_at.isoformat() if ticket.released_at else None,
                 'released_by': ticket.released_by,
+                'title': shown_title(ticket.payload, ticket.order_id),
                 'source_order_id': ticket.payload.get('addition_to') or ticket.payload.get('part_of') or ticket.order_id}
 
     @app.route('/login', methods=['GET', 'POST'])
@@ -196,6 +199,19 @@ def create_app(session_factory, *, secret, view_token, release_token, local=Fals
             _, location = configured(db, location_id)
             return render_template('board.html', location=location, csrf=session['board_csrf'])
 
+    @app.get('/bar/<int:location_id>')
+    @allowed()
+    def bar_page(location_id):
+        # Shelbi, 11 Dec: the bar board. Same screen as the kitchen's, drinks only, on a tablet.
+        if 'board_csrf' not in session:
+            session['board_csrf'] = secrets.token_urlsafe(32)
+        with session_factory() as db:
+            _, location = configured(db, location_id)
+            return render_template('board.html', location=location, csrf=session['board_csrf'], station='bar')
+
+    def station_arg():
+        return 'bar' if request.args.get('station') == 'bar' else 'kitchen'
+
     @app.get('/api/locations/<int:location_id>/orders')
     @allowed()
     def orders(location_id):
@@ -204,7 +220,7 @@ def create_app(session_factory, *, secret, view_token, release_token, local=Fals
             last = board.last_sync
             if last and not last.tzinfo:
                 last = last.replace(tzinfo=timezone.utc)
-            waiting = pending(db, location_id)
+            waiting = pending(db, location_id, station_arg())
             categories = categories_by_line(db, location_id, source_ids(waiting))
             timings = timing_by_line(db, location_id, source_ids(waiting))
             tickets = [serialize(t, location, categories, timings) for t in waiting]
@@ -229,7 +245,7 @@ def create_app(session_factory, *, secret, view_token, release_token, local=Fals
     def release_order(location_id, order_id):
         body = request.get_json(silent=True)
         if isinstance(body, dict) and from_kitchen_screen():
-            body = {**body, 'released_by': 'Kitchen'}
+            body = {**body, 'released_by': 'Bar' if order_id.startswith(BAR) else 'Kitchen'}
         if not isinstance(body, dict) or not isinstance(body.get('released_by'), str) or not 1 <= len(body['released_by'].strip()) <= 255:
             abort(400)
         # Optional: release only these dishes (line ids from the orders feed).
@@ -245,7 +261,10 @@ def create_app(session_factory, *, secret, view_token, release_token, local=Fals
                 abort(404)
             except ValueError:
                 return jsonify(error='Those dishes are not open on this ticket.'), 409
-            if not result.get('already_released'):
+            done = db.get(Ticket, (location_id, result.get('part_id') or order_id))
+            # Drinks for a guest at the bar: the bartender serves them, nobody is called.
+            bar_seat = order_id.startswith(BAR) and done is not None and is_bar_seat(done.payload, done.order_id)
+            if not result.get('already_released') and not bar_seat:
                 # What just went out becomes one pickup: the server's phone is called now.
                 pickups.start(db, location_id, result.get('part_id') or order_id, link)
             return jsonify(result)
@@ -255,7 +274,7 @@ def create_app(session_factory, *, secret, view_token, release_token, local=Fals
     def undo_release_order(location_id, order_id):
         body = request.get_json(silent=True)
         if isinstance(body, dict) and from_kitchen_screen():
-            body = {**body, 'undone_by': 'Kitchen'}
+            body = {**body, 'undone_by': 'Bar' if order_id.startswith(BAR) else 'Kitchen'}
         if not isinstance(body, dict) or not isinstance(body.get('undone_by'), str) or not 1 <= len(body['undone_by'].strip()) <= 255:
             abort(400)
         with session_factory() as db:
@@ -331,7 +350,7 @@ def create_app(session_factory, *, secret, view_token, release_token, local=Fals
         with session_factory() as db:
             _, location = configured(db, location_id)
             since = now() - timedelta(minutes=UNDO_MINUTES)
-            tickets = list(db.scalars(select(Ticket).where(Ticket.location_id == location_id,
+            tickets = list(db.scalars(select(Ticket).where(Ticket.location_id == location_id, at_station('kitchen'),
                 Ticket.released_at.is_not(None), Ticket.released_at >= since)
                 .order_by(Ticket.released_at.desc(), Ticket.order_id).limit(30)))
             categories = categories_by_line(db, location_id, source_ids(tickets))
@@ -343,7 +362,7 @@ def create_app(session_factory, *, secret, view_token, release_token, local=Fals
         # Asked by the pass tablet and the kitchen screen every two seconds; this is also when the timers run.
         with session_factory() as db:
             configured(db, location_id)
-            return jsonify(pickups=pickups.tick(db, location_id, link), phones=link.connected,
+            return jsonify(pickups=pickups.for_station(pickups.tick(db, location_id, link), station_arg()), phones=link.connected,
                            call_all_after=int(pickups.CALL_ALL_AFTER.total_seconds()),
                            manager_after=int(pickups.MANAGER_AFTER.total_seconds()),
                            close_after=int(pickups.CLOSE_AFTER.total_seconds()))
@@ -352,7 +371,7 @@ def create_app(session_factory, *, secret, view_token, release_token, local=Fals
     @allowed(write=True, kitchen_screen=True)
     def pickup_done(location_id, ticket_id):
         # Shelbi, 11 Dec: the kitchen may press Picked up on the TV too; it is recorded as Kitchen.
-        actor = 'Kitchen' if from_kitchen_screen() else 'Pass'
+        actor = ('Bar' if station_arg() == 'bar' else 'Kitchen') if from_kitchen_screen() else 'Pass'
         with session_factory() as db:
             configured(db, location_id)
             try:
@@ -382,7 +401,7 @@ def create_app(session_factory, *, secret, view_token, release_token, local=Fals
             abort(400)
         with session_factory() as db:
             _, location = configured(db, location_id)
-            tickets = list(db.scalars(select(Ticket).where(Ticket.location_id == location_id,
+            tickets = list(db.scalars(select(Ticket).where(Ticket.location_id == location_id, at_station('kitchen'),
                 Ticket.released_at.is_not(None)).order_by(Ticket.released_at.desc(), Ticket.order_id)
                 .offset((page-1)*40).limit(41)))
             categories = categories_by_line(db, location_id, source_ids(tickets[:40]))

@@ -6,28 +6,53 @@
 // TV); sent-out orders wait at the top as READY with Picked up and Undo. Words first, colour second.
 window.KitchenStack = class KitchenStack {
   // actions: {sendOut(order, button), pickedUp(item, button), undo(item, button)}
-  constructor(root, it, actions) {
-    this.root = root; this.it = it; this.actions = actions;
+  constructor(root, it, actions, station = 'kitchen') {
+    this.root = root; this.it = it; this.actions = actions; this.bar = station === 'bar';
     this.more = document.createElement('p'); this.more.className = 'st-more'; this.more.hidden = true;
     root.after(this.more);
     root.addEventListener('scroll', () => this.updateMore(), {passive: true});
     setInterval(() => this.tick(), 30000);
   }
   T(en, itText) { return this.it ? itText : en; }
+  // The bar board counts drinks, the kitchen dishes.
+  count(n, bar = this.bar) {
+    return bar ? (n === 1 ? this.T('1 drink', '1 bevanda') : this.T(`${n} drinks`, `${n} bevande`))
+      : (n === 1 ? this.T('1 dish', '1 piatto') : this.T(`${n} dishes`, `${n} piatti`));
+  }
   el(tag, text, className) {
     const node = document.createElement(tag);
     if (text != null) node.textContent = text;
     if (className) node.className = className;
     return node;
   }
-  // The same table always gets the same colour, so an addition matches its table.
+  // Shelbi, 11 Dec: the colour is the room, so every table in a room looks the same.
+  // Clover names tables "In17 - Main Dining Room"; bar orders show as "BAR · Lonnie".
   color(title) {
-    const palette = ['#2f6f8f', '#8a4b2d', '#4f7a3a', '#6b4c8a', '#a0522d', '#2e7d6b',
-                     '#8b3a62', '#5a6b2e', '#3d5a99', '#9a6a1f', '#7a3b3b', '#2f7f86'];
-    const text = String(title || '');
-    let sum = 0; for (let i = 0; i < text.length; i++) sum = (sum * 31 + text.charCodeAt(i)) % 100003;
-    return palette[sum % palette.length];
+    const text = String(title || '').trim();
+    if (/^BAR\b/i.test(text)) return '#2f6f8f';
+    const room = (text.split(' - ').slice(1).join(' - ') || '').trim().toLowerCase();
+    const rooms = {'main dining room': '#3f7a35', 'inside': '#3f7a35',
+                   'patio': '#7a3f8f', 'outside': '#7a3f8f',
+                   'backyard': '#9a6a1f', 'bar': '#2f6f8f'};
+    return rooms[room] || '#4a5960';
   }
+  // Shelbi, 11 Dec: the table number is big in a white box; the room is small underneath
+  // (the colour already says the room). "In17 - Main Dining Room" -> "In 17" + MAIN DINING ROOM.
+  tableLabel(title) {
+    const text = String(title || '').trim();
+    const bar = text.match(/^BAR\s*·\s*(.*)$/i);
+    const cut = text.indexOf(' - ');
+    let num = bar ? 'BAR' : cut > 0 ? text.slice(0, cut).trim() : text;
+    const room = bar ? bar[1] : cut > 0 ? text.slice(cut + 3).trim() : '';
+    num = num.replace(/^([A-Za-z]+)\s*(\d)/, '$1 $2');
+    const big = this.el('b', num, 'st-num');
+    big.title = text;
+    if (num.length > 6) big.classList.add('long');
+    if (num.length > 9) big.classList.add('longer');
+    return room ? [big, this.el('span', room, 'st-room')] : [big];
+  }
+  // "Remove Onions", "No cheese": what the cook must leave off stands out.
+  isRemove(text) { return /^\s*(remove|no|without|senza|hold)\b/i.test(String(text || '')); }
   minutes(iso) { return Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000)); }
   clock(iso) {
     const d = new Date(iso); if (isNaN(d)) return '';
@@ -52,8 +77,15 @@ window.KitchenStack = class KitchenStack {
     const p = this.el('p', null, 'st-dish');
     const qty = line.quantity != null ? `${line.quantity} × ` : row.count > 1 ? `${row.count} × ` : '';
     p.append(this.el('span', qty + line.name, 'st-name'));
-    const extra = [...(line.modifiers || []), ...(line.note ? [line.note] : [])];
-    if (extra.length) p.append(this.el('span', ' · ' + extra.join(' · '), 'st-mod'));
+    for (const mod of line.modifiers || []) {
+      p.append(this.el('span', ' · ', 'st-mod'));
+      p.append(this.el('span', mod, this.isRemove(mod) ? 'st-mod st-remove' : 'st-mod'));
+    }
+    // What the server typed is not a Clover option: it is labelled as their note.
+    if (line.note) {
+      p.append(this.el('span', ' · ', 'st-mod'));
+      p.append(this.el('span', this.T('Note: ', 'Nota: ') + line.note, this.isRemove(line.note) ? 'st-mod st-line-note st-remove' : 'st-mod st-line-note'));
+    }
     p.classList.toggle('allergy', Boolean(line.allergy));
     p.classList.toggle('changed', Boolean(line.changed));
     if (line.allergy) p.prepend(this.el('span', '⚠ ', 'st-warn'));
@@ -103,11 +135,11 @@ window.KitchenStack = class KitchenStack {
     row.classList.toggle('deleted', Boolean(order.deleted_in_clover));
 
     const panel = this.el('div', null, 'st-panel');
-    panel.append(this.el('b', order.title, 'st-table'));
+    panel.append(...this.tableLabel(order.title));
     if (order.addition) panel.append(this.el('span', this.T(`ADDITION ${order.addition}`, `AGGIUNTA ${order.addition}`), 'st-panel-flag'));
     const counts = [];
     if (guests) counts.push(guests === 1 ? this.T('1 guest', '1 ospite') : this.T(`${guests} guests`, `${guests} ospiti`));
-    counts.push(dishCount === 1 ? this.T('1 dish', '1 piatto') : this.T(`${dishCount} dishes`, `${dishCount} piatti`));
+    counts.push(this.count(dishCount));
     panel.append(this.el('span', counts.join(' · '), 'st-count'));
 
     const body = this.el('div', null, 'st-body');
@@ -116,7 +148,8 @@ window.KitchenStack = class KitchenStack {
     if (order.allergy) {
       const rows = allergic.map(l => [l.guest, l.name, ...(l.modifiers || []), l.note].filter(Boolean).join(' · '));
       if (order.note_allergy && order.note) rows.unshift(this.T('Order note: ', 'Nota ordine: ') + order.note);
-      body.append(this.box('allergy', this.T('⚠ ALLERGY: check before cooking', '⚠ ALLERGIA: controlla prima di cucinare'), rows));
+      body.append(this.box('allergy', this.bar ? this.T('⚠ ALLERGY: check before making', '⚠ ALLERGIA: controlla prima di preparare')
+        : this.T('⚠ ALLERGY: check before cooking', '⚠ ALLERGIA: controlla prima di cucinare'), rows));
     }
     if (order.note && !order.note_allergy) body.append(this.el('p', order.note, 'st-note'));
     const out = (order.released_line_ids || []).length;
@@ -160,13 +193,15 @@ window.KitchenStack = class KitchenStack {
     const status = order.deleted_in_clover ? ['stop', this.T('STOP', 'FERMA')]
       : recent ? ['changed', this.T('UPDATED', 'AGGIORNATO')]
       : now - Date.parse(order.created_at) < 2 * 60000 ? ['new', this.T('NEW', 'NUOVO')]
-      : ['cooking', this.T('IN KITCHEN', 'IN CUCINA')];
+      : this.bar ? ['cooking', this.T('AT THE BAR', 'AL BAR')] : ['cooking', this.T('IN KITCHEN', 'IN CUCINA')];
     bottom.append(this.el('span', status[1], `st-status st-${status[0]}`));
     const info = this.el('div', null, 'st-info');
     info.append(top, bottom);
     side.append(info);
     const clear = order.deleted_in_clover || !order.lines.length;
-    side.append(this.button(clear ? this.T('Clear from screen', 'Togli dallo schermo') : this.T('Send out', 'Esce'),
+    // Bar: drinks for a table call the server; a guest at the bar is served by the bartender (Done).
+    const go = this.bar ? (order.bar_seat ? this.T('Done', 'Fatto') : this.T('Ready: call server', 'Pronto: chiama')) : this.T('Send out', 'Esce');
+    side.append(this.button(clear ? this.T('Clear from screen', 'Togli dallo schermo') : go,
       `send:${order.order_id}`, 'board-send', b => this.actions.sendOut(order, b)));
     row.append(panel, body, side);
     return row;
@@ -176,10 +211,14 @@ window.KitchenStack = class KitchenStack {
     row.style.setProperty('--table-color', this.color(item.title));
     row.classList.toggle('late', item.waiting_seconds >= managerAfter);
     const panel = this.el('div', null, 'st-panel');
-    panel.append(this.el('b', item.title, 'st-table'));
-    panel.append(this.el('span', item.dishes === 1 ? this.T('1 dish', '1 piatto') : this.T(`${item.dishes} dishes`, `${item.dishes} piatti`), 'st-count'));
+    panel.append(...this.tableLabel(item.title));
+    // On the bar board, food the kitchen sent out for a guest at the bar: the bartender takes it.
+    const food = this.bar && item.station === 'kitchen';
+    panel.append(this.el('span', this.count(item.dishes, item.station === 'bar'), 'st-count'));
     const body = this.el('div', null, 'st-body');
-    const what = item.part ? this.T(`Part ${item.part} sent out`, `Parte ${item.part} uscita`) : this.T('Sent out', 'Uscito');
+    const what = food ? this.T('Food ready in the kitchen', 'Cibo pronto in cucina')
+      : item.part ? this.T(`Part ${item.part} sent out`, `Parte ${item.part} uscita`)
+      : item.station === 'bar' ? this.T('Drinks ready', 'Bevande pronte') : this.T('Sent out', 'Uscito');
     const who = item.coming_by ? this.T(`${item.coming_by} is coming`, `${item.coming_by} sta arrivando`)
       : item.called_manager ? this.T('manager alerted', 'avvisato il manager')
       : item.called_all ? this.T('everyone called', 'chiamati tutti')
@@ -188,7 +227,7 @@ window.KitchenStack = class KitchenStack {
     body.append(this.el('p', `${what} · ${who} · ${Math.floor(item.waiting_seconds / 60)} min`, 'st-ready-text'));
     const side = this.el('div', null, 'st-side');
     const buttons = this.el('span', null, 'st-buttons');
-    buttons.append(this.button(this.T('Undo', 'Annulla'), `undo:${item.ticket_id}`, 'board-undo', b => this.actions.undo(item, b)));
+    if (!food) buttons.append(this.button(this.T('Undo', 'Annulla'), `undo:${item.ticket_id}`, 'board-undo', b => this.actions.undo(item, b)));
     const picked = this.button(this.T('Picked up', 'Ritirato'), `picked:${item.ticket_id}`, 'board-picked', b => this.actions.pickedUp(item, b));
     picked.dataset.pickup = item.ticket_id;
     buttons.append(picked);

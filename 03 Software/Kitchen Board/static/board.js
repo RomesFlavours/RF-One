@@ -10,6 +10,9 @@ if (typeof AbortSignal.timeout !== 'function') {
 const board = document.querySelector('#board');
 if (board) {
   const it = board.dataset.locale === 'it';
+  // Shelbi, 11 Dec: the same page is the bar board (drinks only) when opened at /bar/<location>.
+  const station = board.dataset.station === 'bar' ? 'bar' : 'kitchen';
+  const onStation = station === 'bar' ? '?station=bar' : '';
   const rail = document.querySelector('#tickets');
   const status = document.querySelector('#sync-status');
   let previous = '';
@@ -120,7 +123,8 @@ if (board) {
     return {font_family:['arial','segoe','verdana'].includes(raw.font_family)?raw.font_family:'arial',
       font_size:Math.max(12,Math.min(36,Number(raw.font_size)||20)),
       visible_count:Math.max(1,Math.min(16,Math.floor(Number(raw.visible_count)||5))),
-      row_count:Math.max(1,Math.min(3,Math.floor(Number(raw.row_count)||1))),layout:['cards','stack'].includes(raw.layout)?raw.layout:'flow'};
+      row_count:Math.max(1,Math.min(3,Math.floor(Number(raw.row_count)||1))),
+      layout:station==='bar'?'stack':['cards','stack'].includes(raw.layout)?raw.layout:'flow'};
   }
   // Shelbi, 11 Dec: the stacked list, one row per order, READY orders at the top.
   const stackRoot = document.querySelector('#stack');
@@ -132,7 +136,7 @@ if (board) {
     const selected=preferences(latest);
     rail.hidden = selected.layout === 'stack'; stackRoot.hidden = selected.layout !== 'stack';
     if (selected.layout === 'stack') {
-      if (!stack) stack = new KitchenStack(stackRoot, it, {pickedUp, sendOut, undo: undoSendOut});
+      if (!stack) stack = new KitchenStack(stackRoot, it, {pickedUp, sendOut, undo: undoSendOut}, station);
       pickupBar.hidden = true; status.style.bottom = '';
       stack.render(latest.orders, latestPickups, latestManagerAfter, selected.font_size, families[selected.font_family]);
       layoutError = false;
@@ -161,7 +165,7 @@ if (board) {
   if(window.parent!==window) document.querySelector('.board-exit')?.remove();
   async function refreshOrdersOnce() {
     try {
-      const response = await fetch(`/api/locations/${board.dataset.location}/orders`, {cache:'no-store', signal:AbortSignal.timeout(8000)});
+      const response = await fetch(`/api/locations/${board.dataset.location}/orders${onStation}`, {cache:'no-store', signal:AbortSignal.timeout(8000)});
       if (response.status === 401) { location.assign('/login?next='+encodeURIComponent(location.pathname)); return; }
       if (!response.ok) throw new Error('Board unavailable');
       const data = await response.json();
@@ -202,7 +206,7 @@ if (board) {
     if (pickupBusy) return;
     pickupBusy = true; button.disabled = true;
     try {
-      const response = await fetch(`/api/locations/${board.dataset.location}/pickups/${encodeURIComponent(item.ticket_id)}/picked-up`,
+      const response = await fetch(`/api/locations/${board.dataset.location}/pickups/${encodeURIComponent(item.ticket_id)}/picked-up${onStation}`,
         {method: 'POST', cache: 'no-store', credentials: 'same-origin',
          headers: {'Content-Type': 'application/json', 'X-CSRF-Token': board.dataset.csrf}, body: '{}', signal: AbortSignal.timeout(8000)});
       if (response.status === 401) { location.assign('/login?next=' + encodeURIComponent(location.pathname)); return; }
@@ -269,7 +273,7 @@ if (board) {
   }
   async function refreshPickups() {
     try {
-      const response = await fetch(`/api/locations/${board.dataset.location}/pickups`,
+      const response = await fetch(`/api/locations/${board.dataset.location}/pickups${onStation}`,
         {cache: 'no-store', credentials: 'same-origin', headers: {'X-CSRF-Token': board.dataset.csrf}, signal: AbortSignal.timeout(8000)});
       if (!response.ok) return;  // the orders refresh already reports sign-in and connection problems
       const data = await response.json();
@@ -305,5 +309,19 @@ if (board) {
   async function pickupLoop() { await refreshPickups(); setTimeout(pickupLoop, 2000); }
   // Only the real kitchen screen; the preview inside Display settings stays as it was.
   if (window.parent === window && board.dataset.csrf && board.dataset.offlinePreview !== '1') pickupLoop();
+  // Shelbi, 11 Dec: the kitchen TV and the bar tablet keep their screen on while the board is open
+  // (same as the pass tablet). The browser lets go when the page is hidden, so it is asked again,
+  // also every minute in case a TV browser drops it on its own.
+  let wake = null;
+  async function keepAwake() {
+    if (!('wakeLock' in navigator) || document.visibilityState !== 'visible' || wake) return;
+    try { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } catch (_) { wake = null; }
+  }
+  if (window.parent === window && board.dataset.offlinePreview !== '1') {
+    document.addEventListener('visibilitychange', keepAwake);
+    ['click', 'touchstart', 'keydown'].forEach(type => document.addEventListener(type, keepAwake, {passive: true}));
+    setInterval(keepAwake, 60000);
+    keepAwake();
+  }
   refresh();
 }
