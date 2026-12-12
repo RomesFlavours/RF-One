@@ -112,6 +112,19 @@ def _clover_for_employees(db, employee_ids: set, merchant_id: str) -> tuple[str 
     return None, ("AMBIGUOUS" if ids else "NOT_LINKED")
 
 
+def clover_name(db, employee_id: int, merchant_id: str) -> str | None:
+    """The name Clover puts on this server's orders (its employee record), which the Kitchen Board uses
+    to find who to call. None unless the server has exactly one present Clover login here."""
+    ext, state = _clover_for_employees(db, {employee_id}, merchant_id)
+    if state != "LINKED":
+        return None
+    snap = db.scalar(select(m.EmployeeCloverLink.snapshot).where(
+        m.EmployeeCloverLink.merchant_id == merchant_id, m.EmployeeCloverLink.external_employee_id == ext,
+        m.EmployeeCloverLink.state == "PRESENT").limit(1))
+    name = " ".join(str((snap or {}).get("name") or "").split()) if isinstance(snap, dict) else ""
+    return name or None
+
+
 def server_name(db, employee_id: int) -> str:
     """The Registry full name of the person on this employee record, else the Clover name."""
     from .. import people_registry as pr

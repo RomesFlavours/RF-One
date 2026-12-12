@@ -26,6 +26,8 @@ import json
 import os
 
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -67,6 +69,7 @@ TEXT = {
         "clover_off": "Clover is not configured on this server: orders cannot be sent.",
         "card_listen": "Listen", "card_stop": "Stop", "card_add": "Add to order", "card_say": "Say to the guest",
         "card_open": "Dish card", "card_photo": "Photo",
+        "kc_title": "Kitchen", "kc_ready": "{label} is ready.", "kc_ready_any": "Your order is ready.", "kc_coming": "Coming",
         "who_title": "Who's taking the order?", "who_hint": "Tap your name.",
         "not_you": "Not you? Change", "no_server": "Tap your name first.",
         "ask_each": "Ask each time", "added": "Added: {item} · {p}", "search": "Find an item",
@@ -117,6 +120,7 @@ TEXT = {
         "clover_off": "Clover non è configurato su questo server: non si possono inviare ordini.",
         "card_listen": "Ascolta", "card_stop": "Stop", "card_add": "Aggiungi all'ordine", "card_say": "Da dire al cliente",
         "card_open": "Scheda piatto", "card_photo": "Foto",
+        "kc_title": "Cucina", "kc_ready": "{label} è pronto.", "kc_ready_any": "Il tuo ordine è pronto.", "kc_coming": "Arrivo",
         "who_title": "Chi prende l'ordine?", "who_hint": "Tocca il tuo nome.",
         "not_you": "Non sei tu? Cambia", "no_server": "Prima tocca il tuo nome.",
         "ask_each": "Chiedi ogni volta", "added": "Aggiunto: {item} · {p}", "search": "Cerca un articolo",
@@ -170,6 +174,59 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
             return True
         except clover_pos.CloverNotConfigured:
             return False
+
+    # Kitchen Call (Shelbi, 12 Dec): the tablet also rings when the pass calls the server whose name is
+    # tapped. The website asks Kitchen Call for them, under the name Clover puts on their orders (the name
+    # the Kitchen Board calls), with its own machine key; the tablet never talks to Kitchen Call itself.
+    KC_LOCATION = 2   # Kitchen Call's number for Mount Dora
+
+    def kc_settings():
+        url = (os.environ.get("KITCHEN_CALL_URL") or "").strip().rstrip("/")
+        key = (os.environ.get("KITCHEN_CALL_POS_TOKEN") or "").strip()
+        ok_url = url.startswith("https://") or url.startswith("http://127.0.0.1:")   # 127.0.0.1: tests on this machine
+        return (url, key) if ok_url and len(key) >= 32 else (None, None)
+
+    def kc_post(path: str, payload: dict):
+        url, key = kc_settings()
+        if not url:
+            return None
+        req = urllib.request.Request(url + path, data=json.dumps(payload).encode(), method="POST",
+                                     headers={"Content-Type": "application/json", "X-POS-Token": key})
+        try:
+            with urllib.request.urlopen(req, timeout=3) as resp:
+                return json.loads(resp.read().decode() or "{}")
+        except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+            return None
+
+    def kc_name(db):
+        sid = current_server()
+        return service.clover_name(db, sid, service.MOUNT_DORA_MERCHANT_ID) if sid is not None else None
+
+    @app.route("/restaurant/pos/api/kitchen-call")
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_kitchen_call():
+        with SessionFactory() as db:
+            account_and_location(db)
+            name = kc_name(db)
+        if not name or kc_settings()[0] is None:
+            return jsonify({"ok": True, "on": False, "call": None})
+        got = kc_post("/api/server/poll", {"name": name, "location": KC_LOCATION})
+        if got is None:
+            return jsonify({"ok": True, "on": True, "reached": False, "call": None})
+        return jsonify({"ok": True, "on": True, "reached": True, "call": got.get("call")})
+
+    @app.route("/restaurant/pos/api/kitchen-call/answer", methods=["POST"])
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_kitchen_call_answer():
+        require_csrf()
+        with SessionFactory() as db:
+            account_and_location(db)
+            name = kc_name(db)
+        call_id = (request.form.get("id") or "")[:40]
+        if not name or not call_id:
+            return error("no_server", 409)
+        ok = kc_post("/api/server/answer", {"name": name, "id": call_id}) is not None
+        return jsonify({"ok": ok})
 
     def error(code: str, status: int = 400, **extra):
         return jsonify({"ok": False, "error": code, **extra}), status
