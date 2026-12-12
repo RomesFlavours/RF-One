@@ -1,14 +1,14 @@
 {
   "purpose": "Alembic revision currently applied to the shared AWS database. Every service build must contain it (check_migration_chain.py). Update it in the same commit that records a migration applied on AWS. See MIGRATIONS.md.",
   "database": "rfone-dev / rfone (RDS, us-east-1, account 418674484214)",
-  "revision": "p1o120261203",
-  "previous_revision": "h1f120261203",
-  "verified_utc": "2026-12-03T23:20:00+00:00",
-  "applied_by": "POS_MD_PROTOTYPE_001 (POS Mount Dora prototype); h1f120261203 applied before it by HIRE_FLOW_001 on 2026-12-03",
+  "revision": "p2d120261212",
+  "previous_revision": "p1o120261203",
+  "verified_utc": "2026-12-12T14:50:00+00:00",
+  "applied_by": "POS dish cards (Mount Dora server tablet), Shelbi Fox, 2026-12-12",
   "evidence": {
-    "deployed_build_label": "dcd4552",
-    "migration_task_definition": "rfone-pos-md-release:1 (task eef0b4fc4064456091f0b6b93f792c9a)",
-    "deployed_source": "s3://rfone-tips-deploy-418674484214/releases/pos-md-20261203/pos-md-20261203-dcd4552-full.zip",
-    "verification": "alembic current before: h1f120261203; after: p1o120261203 (head). Snapshot rfone-dev-pre-pos-md-20261203t221043z."
+    "deployed_build_label": "bba9ce1c",
+    "deployed_image": "rfone-web:pos-dish-cards-20261212b-web (sha256:c029ae135431d5db1f6f7f97d051dbbe37886bbf4fb1601adeacb131cd1293a7)",
+    "migration_task_definition": "rfone-pos-dish-cards-migration:1",
+    "verification": "alembic current before: p1o120261203; after: p2d120261212 (head). Snapshot rfone-dev-pre-pos-dish-cards-20261212t143725z. Pending in the repo, not applied: m1e120261120 (Mercury), p1m120261203, r2e120261205, p3m120261212."
   }
 }

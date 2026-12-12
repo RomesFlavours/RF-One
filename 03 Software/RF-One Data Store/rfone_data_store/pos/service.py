@@ -86,7 +86,93 @@ def waiter_label(account) -> str:
     return employee_short_name(account.display_name or account.username)
 
 
-def list_tables(db, location_id: int, account_id: int) -> list[dict]:
+# ---------------------------------------------------------------------------
+# Tap your name (Shelbi, 10 Dec 2026): the tablet is signed in once; the server taps their name,
+# no PIN. The table belongs to that server (table_service_employees) and the Clover order goes
+# under their Clover login. No new table: the Table Service already records who served it.
+# ---------------------------------------------------------------------------
+
+FOH_ROLES = ("Server", "Server Assistant", "Bartender")
+
+
+def _clover_for_employees(db, employee_ids: set, merchant_id: str) -> tuple[str | None, str]:
+    if employee_ids:
+        employee_ids = set(employee_ids)
+        employee_ids |= set(db.scalars(select(m.EmployeeIdentityAlias.canonical_employee_id)
+                                       .where(m.EmployeeIdentityAlias.employee_id.in_(employee_ids))))
+        employee_ids |= set(db.scalars(select(m.EmployeeIdentityAlias.employee_id)
+                                       .where(m.EmployeeIdentityAlias.canonical_employee_id.in_(employee_ids))))
+    if not employee_ids:
+        return None, "NOT_LINKED"
+    ids = sorted(set(db.scalars(select(m.EmployeeCloverLink.external_employee_id).where(
+        m.EmployeeCloverLink.employee_id.in_(employee_ids), m.EmployeeCloverLink.merchant_id == merchant_id,
+        m.EmployeeCloverLink.state == "PRESENT"))))
+    if len(ids) == 1:
+        return ids[0], "LINKED"
+    return None, ("AMBIGUOUS" if ids else "NOT_LINKED")
+
+
+def server_name(db, employee_id: int) -> str:
+    """The Registry full name of the person on this employee record, else the Clover name."""
+    from .. import people_registry as pr
+    try:
+        name = db.scalar(select(m.CandidatePerson.full_name)
+                         .join(pr.PersonEmployeeLink, pr.PersonEmployeeLink.person_id == m.CandidatePerson.id)
+                         .where(pr.PersonEmployeeLink.employee_id == employee_id))
+    except Exception:
+        db.rollback()
+        name = None
+    if not name:
+        e = db.get(m.Employee, employee_id)
+        name = e.display_name if e else None
+    return (name or "").strip() or f"#{employee_id}"
+
+
+def pos_servers(db, merchant_id: str) -> list[dict]:
+    """Who can tap their name: an active Server, Server Assistant or Bartender role in the Registry
+    and exactly one present Clover login at this restaurant (so the order goes under them)."""
+    from .. import access_profiles as P
+    role_ids = set(db.scalars(select(m.RestaurantRole.id).where(m.RestaurantRole.name.in_(FOH_ROLES))))
+    if not role_ids:
+        return []
+    out = {}
+    for mm in db.scalars(select(P.CompanyMembership).where(P.CompanyMembership.valid_to.is_(None),
+                                                           P.CompanyMembership.employee_id.is_not(None))):
+        roles = set(db.scalars(select(P.RoleProfileAssignment.role_id).where(
+            P.RoleProfileAssignment.membership_id == mm.id, P.RoleProfileAssignment.valid_to.is_(None))))
+        if not roles & role_ids or mm.employee_id in out:
+            continue
+        if _clover_for_employees(db, {mm.employee_id}, merchant_id)[1] != "LINKED":
+            continue
+        out[mm.employee_id] = {"employee_id": mm.employee_id, "name": server_name(db, mm.employee_id)}
+    return sorted(out.values(), key=lambda r: r["name"].lower())
+
+
+def assignment_server(db, assignment) -> int | None:
+    """The server who opened this table by tapping their name (None for tables opened before)."""
+    if not assignment.table_service_id:
+        return None
+    return db.scalar(select(m.TableServiceEmployee.employee_id)
+                     .where(m.TableServiceEmployee.table_service_id == assignment.table_service_id)
+                     .order_by(m.TableServiceEmployee.employee_id).limit(1))
+
+
+def _holder(db, a, acc=None) -> str:
+    server = assignment_server(db, a)
+    if server is not None:
+        return employee_short_name(server_name(db, server))
+    acc = acc or db.get(m.RFOneAccount, a.account_id)
+    return waiter_label(acc) if acc else "?"
+
+
+def _is_mine(db, a, account_id: int, server_id: int | None) -> bool:
+    server = assignment_server(db, a)
+    if server is not None:
+        return server == server_id
+    return a.account_id == account_id                  # a table opened before tap-your-name
+
+
+def list_tables(db, location_id: int, account_id: int, server_id: int | None = None) -> list[dict]:
     tables = db.scalars(select(m.PhysicalTable).where(
         m.PhysicalTable.location_id == location_id, m.PhysicalTable.active.is_(True))).all()
     open_rows = db.execute(
@@ -100,14 +186,16 @@ def list_tables(db, location_id: int, account_id: int) -> list[dict]:
         row = {"id": t.id, "label": table_label(t), "area": (t.area or "").strip(), "state": "free"}
         if t.id in by_table:
             a, acc = by_table[t.id]
-            row.update(state="mine" if a.account_id == account_id else "other", holder=waiter_label(acc),
-                       assignment_id=a.id if a.account_id == account_id else None, guests=a.guest_count)
+            mine = _is_mine(db, a, account_id, server_id)
+            row.update(state="mine" if mine else "other", holder=_holder(db, a, acc),
+                       assignment_id=a.id if mine else None, guests=a.guest_count)
         out.append(row)
     out.sort(key=lambda r: (_natural(r["area"]), _natural(r["label"])))
     return out
 
 
-def assign_table(db, *, account, location_id: int, physical_table_id: int, guests) -> PosTableAssignment:
+def assign_table(db, *, account, location_id: int, physical_table_id: int, guests,
+                 server_id: int | None = None) -> PosTableAssignment:
     try:
         guests = int(guests)
     except (TypeError, ValueError):
@@ -119,15 +207,17 @@ def assign_table(db, *, account, location_id: int, physical_table_id: int, guest
         raise PosError("table")
     current = _open_assignment(db, physical_table_id)
     if current is not None:
-        if current.account_id == account.id:
+        if _is_mine(db, current, account.id, server_id):
             return current
-        raise TableTaken(waiter_label(db.get(m.RFOneAccount, current.account_id)))
+        raise TableTaken(_holder(db, current))
     now = _now()
     service = m.TableService(location_id=location_id, opened_at=now, declared_guest_count=guests,
                              declared_guest_count_source="MANUAL")
     db.add(service)
     db.flush()
     db.add(m.TableServicePhysicalTable(table_service_id=service.id, physical_table_id=table.id))
+    if server_id is not None:
+        db.add(m.TableServiceEmployee(table_service_id=service.id, employee_id=server_id))
     assignment = PosTableAssignment(location_id=location_id, physical_table_id=table.id,
                                     table_service_id=service.id, account_id=account.id, guest_count=guests,
                                     status=ASSIGNMENT_OPEN, opened_at=now)
@@ -138,10 +228,9 @@ def assign_table(db, *, account, location_id: int, physical_table_id: int, guest
         # Another tablet took the table between our check and our insert: the unique index decided.
         db.rollback()
         current = _open_assignment(db, physical_table_id)
-        if current is not None and current.account_id == account.id:
+        if current is not None and _is_mine(db, current, account.id, server_id):
             return current
-        holder = db.get(m.RFOneAccount, current.account_id) if current else None
-        raise TableTaken(waiter_label(holder) if holder else "?") from None
+        raise TableTaken(_holder(db, current) if current else "?") from None
     return assignment
 
 
@@ -151,14 +240,15 @@ def _open_assignment(db, physical_table_id: int) -> PosTableAssignment | None:
         PosTableAssignment.status == ASSIGNMENT_OPEN)).first()
 
 
-def assignment_for(db, assignment_id: int, account, *, lock: bool = False) -> PosTableAssignment:
+def assignment_for(db, assignment_id: int, account, *, lock: bool = False,
+                   server_id: int | None = None) -> PosTableAssignment:
     stmt = select(PosTableAssignment).where(PosTableAssignment.id == assignment_id)
     if lock:
         stmt = stmt.with_for_update().execution_options(populate_existing=True)
     a = db.scalars(stmt).first()
     if a is None or a.status != ASSIGNMENT_OPEN:
         raise LookupError(assignment_id)
-    if a.account_id != account.id:
+    if not _is_mine(db, a, account.id, server_id):
         raise PermissionError(assignment_id)
     return a
 
@@ -324,7 +414,7 @@ def order_for_assignment(db, assignment_id: int) -> PosOrder | None:
 
 
 def submit(db, client, *, assignment: PosTableAssignment, account, lines: list[dict], submission_key: str,
-           table: str) -> PosOrder:
+           table: str, server_id: int | None = None) -> PosOrder:
     """`assignment` must have been loaded with lock=True in the current transaction. `lines` are already
     validated. Returns the order row after this attempt (its states say what happened)."""
     now = _now()
@@ -345,7 +435,14 @@ def submit(db, client, *, assignment: PosTableAssignment, account, lines: list[d
         db.commit()
         return finish_after_create(db, client, order)
 
-    clover_employee, employee_state = resolve_clover_employee(db, account.id, client.merchant_id)
+    server = assignment_server(db, assignment)
+    if server is not None:
+        # The server who tapped their name: the order goes under their Clover login.
+        clover_employee, employee_state = _clover_for_employees(db, {server}, client.merchant_id)
+        waiter = employee_short_name(server_name(db, server))
+    else:
+        clover_employee, employee_state = resolve_clover_employee(db, account.id, client.merchant_id)
+        waiter = waiter_label(account)
     if order is None:
         order = PosOrder(assignment_id=assignment.id, account_id=account.id, merchant_id=client.merchant_id,
                          marker="RF1-POS-" + secrets.token_hex(5).upper(), payload={}, created_at=now,
@@ -354,7 +451,7 @@ def submit(db, client, *, assignment: PosTableAssignment, account, lines: list[d
         db.add(order)
     order.submission_key = (submission_key or "")[:64]
     order.payload = {"lines": lines, "guests": assignment.guest_count, "table": table,
-                     "waiter": waiter_label(account)}
+                     "waiter": waiter}
     order.order_state, order.order_message = ORDER_SUBMITTING, ""
     order.attempt_started_at, order.updated_at = now, now
     order.attempts = (order.attempts or 0) + 1
@@ -369,7 +466,6 @@ def submit(db, client, *, assignment: PosTableAssignment, account, lines: list[d
             raise
         return existing
 
-    waiter = waiter_label(account)
     cart = build_cart(lines, title=ticket_title(table, waiter, assignment.guest_count),
                       note=f"{order.marker} · {waiter} · Table {table}")
     result = client.create_order(cart)
