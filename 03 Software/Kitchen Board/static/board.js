@@ -309,5 +309,19 @@ if (board) {
   async function pickupLoop() { await refreshPickups(); setTimeout(pickupLoop, 2000); }
   // Only the real kitchen screen; the preview inside Display settings stays as it was.
   if (window.parent === window && board.dataset.csrf && board.dataset.offlinePreview !== '1') pickupLoop();
+  // Shelbi, 11 Dec: the kitchen TV and the bar tablet keep their screen on while the board is open
+  // (same as the pass tablet). The browser lets go when the page is hidden, so it is asked again,
+  // also every minute in case a TV browser drops it on its own.
+  let wake = null;
+  async function keepAwake() {
+    if (!('wakeLock' in navigator) || document.visibilityState !== 'visible' || wake) return;
+    try { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } catch (_) { wake = null; }
+  }
+  if (window.parent === window && board.dataset.offlinePreview !== '1') {
+    document.addEventListener('visibilitychange', keepAwake);
+    ['click', 'touchstart', 'keydown'].forEach(type => document.addEventListener(type, keepAwake, {passive: true}));
+    setInterval(keepAwake, 60000);
+    keepAwake();
+  }
   refresh();
 }
