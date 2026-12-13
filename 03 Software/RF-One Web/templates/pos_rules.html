@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ t.rules_title }} · RF-One</title>
+{% include "_pos_style.html" %}
+<style>
+main{max-width:980px;margin:0 auto;padding:12px 16px 40px}
+h1{font-size:24px;margin:10px 0 6px}
+.intro{color:var(--pos-mute);margin:0 0 14px;max-width:70ch}
+.top{display:flex;flex-wrap:wrap;gap:18px;background:#fff;border:1px solid var(--pos-line);border-radius:12px;padding:14px;margin-bottom:14px}
+.top label{display:flex;flex-direction:column;gap:6px;font-weight:600}
+input[type=number]{font:inherit;width:110px;padding:8px 10px;border:1px solid var(--pos-line);border-radius:10px}
+select{font:inherit;padding:8px 10px;border:1px solid var(--pos-line);border-radius:10px;max-width:100%}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--pos-line);border-radius:12px;overflow:hidden}
+th,td{padding:8px 10px;border-bottom:1px solid var(--pos-line);text-align:left;vertical-align:middle}
+th{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--pos-mute);background:#fafaf6}
+td.n{color:var(--pos-mute);width:70px}
+tr.wait td{background:#fff8e3}
+.ok{background:#e6f1e2;border:1px solid #b9d3ae;border-radius:10px;padding:10px 12px;margin:0 0 12px;font-weight:600}
+.bad{background:#fbe9e6;border:1px solid #eab7ae;border-radius:10px;padding:10px 12px;margin:0 0 12px;font-weight:600;color:var(--pos-red)}
+.foot{display:flex;justify-content:flex-end;margin-top:14px}
+.dflt{font-size:12px;color:var(--pos-mute)}
+</style>
+</head>
+<body>
+<header class="pos-top">
+  <nav class="pos-crumbs" aria-label="Breadcrumb"><a href="/">RF-One</a><span class="sep">›</span><a href="/restaurant/pos">{{ t.title }}</a><span class="sep">›</span><b>{{ t.rules_link }}</b></nav>
+</header>
+<main>
+  <h1>{{ t.rules_title }}</h1>
+  <p class="intro">{{ t.rules_intro }}</p>
+  {% if message %}<p class="ok" role="status">{{ message }}</p>{% endif %}
+  {% if error_text %}<p class="bad" role="alert">{{ error_text }}</p>{% endif %}
+  {% if rows %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="top">
+      <label>{{ t.rules_standard }}<input type="number" name="standard_minutes" min="0" max="180" inputmode="numeric" value="{{ rules.standard_minutes if rules.standard_minutes is not none else '' }}"></label>
+      <label>{{ t.rules_extra }}<input type="number" name="extra_seconds" min="0" max="900" inputmode="numeric" value="{{ rules.extra_seconds or '' }}"></label>
+    </div>
+    <table>
+      <thead><tr><th>{{ t.rules_cat }}</th><th>{{ t.rules_items }}</th><th>{{ t.rules_timing }}</th><th>{{ t.rules_minutes }}</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+      <tr{% if r.timing == 'AFTER_RELEASE' %} class="wait"{% endif %}>
+        <td>{{ r.name }}{% if r.default %} <span class="dflt">· {{ t.rules_default }}</span>{% endif %}</td>
+        <td class="n">{{ r.count }}</td>
+        <td><select name="timing_{{ r.id }}" aria-label="{{ t.rules_timing }}: {{ r.name }}">
+          {% for k in timings %}<option value="{{ k }}"{% if r.timing == k %} selected{% endif %}>{{ t['timing_' ~ k] }}</option>{% endfor %}
+        </select></td>
+        <td><input type="number" name="minutes_{{ r.id }}" min="0" max="180" inputmode="numeric" value="{{ r.minutes if r.minutes is not none else '' }}" aria-label="{{ t.rules_minutes }}: {{ r.name }}"></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <div class="foot"><button class="pos-btn primary" type="submit">{{ t.rules_save }}</button></div>
+  </form>
+  {% endif %}
+</main>
+</body>
+</html>

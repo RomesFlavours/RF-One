@@ -6,60 +6,107 @@
 <title>{{ t.table }} {{ table_label }} · {{ t.title }} · RF-One</title>
 {% include "_pos_style.html" %}
 <style>
+/* Laid out like the Clover Dining order screen on the Mount Dora Station Solo (Pino's photos,
+   13 Dec 2026): order on the left by guest, categories in the middle, QTY row and item tiles on the right,
+   modifiers full screen with one tab per group. */
+:root{--cl-dark:#27323c;--cl-panel:#e9ecef;--cl-tile:#f4f6f7;--cl-blue:#1e88c8;--cl-green:#5bbf8a;--cl-sel:#33424f}
 html,body{height:100%}
-body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
-.pos-sub{display:flex;align-items:center;gap:10px;padding:6px 16px;background:#fff;border-bottom:1px solid var(--pos-line)}
-.pos-sub .tbl{font-weight:800;font-size:18px;white-space:nowrap}
-.pos-sub .pos-help{padding:0;margin-left:auto}
-.menu{flex:1;min-height:0;display:grid;grid-template-columns:minmax(150px,32%) 1fr}
-.cats{overflow:auto;background:#fff;border-right:1px solid var(--pos-line);padding:6px}
-.cat{display:block;width:100%;text-align:left;border:0;background:none;padding:14px 12px;border-radius:10px;font-weight:600;min-height:52px}
-.cat.on{background:var(--pos-olive);color:#fff}
-.items{overflow:auto;padding:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));grid-auto-rows:max-content;gap:10px;align-content:start}
-.item{display:flex;flex-direction:column;justify-content:space-between;gap:6px;min-height:84px;padding:12px;border-radius:12px;border:1px solid var(--pos-line);background:#fff;text-align:left}
-.item .nm{font-weight:700}
-.item .pr{font-size:14px;color:var(--pos-mute)}
-.item .cnt{align-self:flex-start;font-size:12px;background:var(--pos-olive-l);color:var(--pos-olive);border-radius:999px;padding:1px 8px;font-weight:700}
-.item:disabled{opacity:.45}
-/* Dish cards from RF-One Training: photo on the tile, the card opens from the round button */
-.itemw{position:relative;display:flex}.itemw .item{flex:1;width:100%}
-.item .ph{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:var(--pos-bg)}
-.item .sl{font-size:13px;color:var(--pos-mute);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.cardbtn{position:absolute;top:6px;right:6px;width:40px;height:40px;border-radius:50%;border:1px solid var(--pos-line);background:#fff;font-weight:800;font-size:17px;color:var(--pos-olive);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background:#dfe3e6}
+.cl-top{display:flex;align-items:center;gap:12px;padding:6px 14px;background:#f3f5f6;border-bottom:1px solid #c9cfd4;min-height:54px}
+.cl-back{border:0;background:none;font-size:26px;width:44px;height:44px;color:#455}
+.cl-where{font-size:20px;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.cl-find{width:min(280px,30vw);font:inherit;padding:8px 10px 8px 34px;border:0;border-bottom:1px solid #9aa3aa;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23555' stroke-width='2.4'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4'/%3E%3C/svg%3E") 6px center no-repeat}
+.cl-icon{border:0;background:none;width:44px;height:44px;font-size:22px;color:#455}
+.cl-top .pos-help{padding:0}
+.cl-user{font-weight:700;color:#333;white-space:nowrap}
+.cl{flex:1;min-height:0;display:grid;grid-template-columns:minmax(250px,28%) minmax(150px,17%) 1fr;grid-template-rows:minmax(0,1fr)}
+/* left: the order */
+.cl-left{display:flex;flex-direction:column;min-height:0;background:var(--cl-panel);border-right:1px solid #c9cfd4}
+.cl-head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:#d9dee2;color:var(--cl-blue);font-weight:600;text-transform:uppercase}
+.cl-clock{font-variant-numeric:tabular-nums;text-transform:none;color:#333;font-weight:600;white-space:nowrap}
+.cl-clock.warn{color:var(--pos-amber)}.cl-clock.late{color:#c62828;font-weight:800}.cl-clock.ok{color:var(--pos-green)}
+.cl-seats{flex:1;overflow:auto}
+.cl-seat{display:flex;align-items:center;gap:10px;width:100%;border:0;border-bottom:1px solid #cfd5da;background:#dfe4e8;padding:12px;text-align:left;font-size:17px;min-height:50px;color:#222}
+.cl-seat.on{background:var(--cl-dark);color:#fff;font-weight:700}
+.cl-seat svg{flex:none}
+.cl-hint{padding:8px 12px;font-style:italic;color:#555;font-size:14px;text-align:center;background:#eef1f3;border-bottom:1px solid #cfd5da}
+.cl-line{display:flex;width:100%;border:0;border-bottom:1px solid #d6dbdf;background:#f8f9fa;padding:8px 12px 8px 14px;text-align:left;gap:8px;border-left:5px solid transparent}
+.cl-line .nm{flex:1;min-width:0}.cl-line .q{color:var(--cl-blue);margin-left:6px}
+.cl-line .pr{white-space:nowrap}
+.cl-line small{display:block;color:#666;font-size:14px}
+.cl-line .tag{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:0 6px;margin-top:2px}
+.cl-line .tag.wait{background:#fff1cc;color:#7a5600}.cl-line .tag.sent{background:#e2ece2;color:#2f6b2f}
+.cl-line.sent{background:#eceeef;color:#555;cursor:default}
+.cl-line.flash{animation:fl 1s}@keyframes fl{from{background:#cfe9ff}to{background:#f8f9fa}}
+.cl-rel{margin:8px;padding:10px;border-radius:10px;background:#fff1cc;border:1px solid #e6c46a;font-weight:600}
+.cl-rel button{margin-top:8px;width:100%}
+.cl-tot{padding:8px 12px;border-top:1px solid #c9cfd4;background:#e3e7ea}
+.cl-tot div{display:flex;justify-content:space-between}.cl-tot .big{font-weight:800;font-size:18px}
+.cl-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px;background:#e3e7ea}
+.cl-btn{min-height:50px;border:1px solid #9aa3aa;border-radius:4px;background:#f3f5f6;font-size:17px}
+.cl-btn.go{background:var(--cl-green);border-color:var(--cl-green);color:#08361f;font-weight:700}
+.cl-btn:disabled{opacity:.45}
+/* middle: categories */
+.cl-cats{overflow:auto;background:#eef0f2;padding:6px 6px 6px 0;border-right:1px solid #c9cfd4}
+.cl-cat{display:flex;align-items:center;width:100%;min-height:62px;margin:0 0 6px;border:0;border-left:7px solid #888;background:#fff;text-align:left;padding:8px 12px;font-size:17px;color:#222;box-shadow:0 1px 1px rgba(0,0,0,.08)}
+.cl-cat.on{outline:2px solid var(--cl-dark);font-weight:700}
+/* right: QTY and tiles */
+.cl-main{display:flex;flex-direction:column;min-height:0;background:#e6e9ec}
+.cl-qty{display:flex;align-items:center;gap:2px;padding:6px 10px;background:#eef0f2;border-bottom:1px solid #c9cfd4;overflow-x:auto}
+.cl-qty b{color:#555;font-weight:600;margin-right:10px}
+.cl-qty button{min-width:52px;height:46px;border:0;background:none;font-size:18px;color:#333}
+.cl-qty button.on{background:#4fb3e8;color:#fff;font-weight:700}
+.cl-items{flex:1;overflow:auto;padding:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));grid-auto-rows:max-content;gap:8px;align-content:start}
+.cl-tw{position:relative;display:flex}
+.cl-item{position:relative;flex:1;display:flex;flex-direction:column;justify-content:space-between;min-height:88px;border:0;background:#fbfcfc;text-align:left;padding:10px 10px 8px 14px;box-shadow:0 1px 2px rgba(0,0,0,.15);font-size:16px;color:#222}
+.cl-item::before{content:"";position:absolute;left:0;top:0;border-style:solid;border-width:22px 22px 0 0;border-color:var(--tri,#777) transparent transparent transparent}
+.cl-item .pr{display:flex;justify-content:space-between;border-top:1px solid #e3e6e8;padding-top:6px;margin-top:8px;color:#333}
+.cl-item .cnt{color:var(--cl-blue);font-weight:700}
+.cl-item:disabled{opacity:.45}
+.cl-card{position:absolute;top:4px;right:4px;width:34px;height:34px;border-radius:50%;border:1px solid #c9cfd4;background:#fff;font-weight:800;color:var(--cl-blue)}
+.state{padding:24px;color:#555}
+/* modifier and line screens cover categories and tiles; the order stays visible on the left */
+.cl-left{grid-column:1;grid-row:1}.cl-cats{grid-column:2;grid-row:1}.cl-main{grid-column:3;grid-row:1}
+.cl-over{grid-column:2/4;grid-row:1;min-height:0;display:flex;flex-direction:column;background:#eef1f3;z-index:20}
+.cl-over-head{display:flex;align-items:center;gap:12px;padding:8px 14px;background:#f3f5f6;border-bottom:1px solid #c9cfd4;min-height:54px;font-size:20px}
+.cl-tabs{display:flex;gap:4px;padding:0 10px;border-bottom:1px solid #c9cfd4;background:#eef1f3;overflow-x:auto}
+.cl-tabs button{border:0;background:none;padding:14px 16px;font-weight:600;text-transform:uppercase;color:#555;border-bottom:3px solid transparent;white-space:nowrap}
+.cl-tabs button.on{color:#222;border-bottom-color:var(--cl-blue)}
+.cl-tabs button .ok{color:var(--pos-green)}
+.cl-mbody{flex:1;overflow:auto;padding:10px 16px}
+.cl-mbody h3{margin:6px 0 10px;font-weight:500;font-size:19px}
+.cl-mods{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cl-mod{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:72px;border:1px solid #9aa3aa;border-radius:3px;background:#f9fafb;font-size:16px;color:#333}
+.cl-mod small{font-size:15px;color:#555}
+.cl-mod.on{background:var(--cl-sel);color:#fff;font-weight:700;border-color:var(--cl-sel)}.cl-mod.on small{color:#fff}
+.cl-mod:disabled{opacity:.4}
+.cl-req{color:var(--pos-amber);font-size:15px;margin-left:8px}
+.cl-mfoot{display:flex;gap:10px;align-items:center;padding:10px 14px;border-top:1px solid #c9cfd4;background:#eef1f3}
+.cl-mfoot input{flex:1;min-width:0;font:inherit;border:0;border-bottom:1px solid #9aa3aa;background:transparent;padding:8px 4px}
+.cl-mfoot .cl-btn{min-width:160px}
+.cl-msg{color:var(--pos-red);font-weight:600;padding:0 16px;min-height:1.2em}
+.cl-det{display:grid;grid-template-columns:200px 1fr;gap:16px 10px;align-items:center;max-width:720px}
+.cl-det .lab{color:#333}
+.cl-det .link{border:0;background:none;color:var(--cl-blue);font-weight:600;text-transform:uppercase;padding:0;text-align:left}
+.cl-det input[type=text]{font:inherit;border:0;border-bottom:1px solid #9aa3aa;background:transparent;padding:8px 4px;width:100%}
+.cl-step{display:flex;align-items:center;gap:24px}
+.cl-step button{width:52px;height:52px;border-radius:50%;border:0;background:#d6dbdf;font-size:28px}
+.cl-step b{font-size:30px;font-weight:400;color:var(--cl-blue);min-width:30px;text-align:center}
+.cl-pick{display:flex;flex-wrap:wrap;gap:6px}
+.cl-pick button{min-width:52px;height:48px;padding:0 12px;border:1px solid #9aa3aa;border-radius:4px;background:#f9fafb;font-size:16px}
+.cl-pick button.on{background:var(--cl-sel);color:#fff;border-color:var(--cl-sel);font-weight:700}
+/* number pad (QTY custom) */
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:10px 0}
+.pad button{height:64px;border:0;background:none;font-size:30px;color:#333}
+.pad-n{text-align:center;font-size:34px;color:#333;background:#dbe9f2;border-radius:4px;padding:6px}
+/* the older sheets: dish card, Clover result */
 .card-ph{display:block;width:100%;max-height:42vh;object-fit:cover;border-radius:12px;margin-bottom:10px;cursor:zoom-in}
 .card-say{margin:0 0 10px;padding-left:20px}.card-say li{margin:4px 0;font-weight:600}
 .card-desc p{margin:0 0 8px}
+.lbl{font-weight:700;margin:12px 0 6px;display:block}
 .photo-full{position:fixed;inset:0;background:#000;z-index:60;display:flex;align-items:center;justify-content:center}
 .photo-full img{max-width:100%;max-height:100%;object-fit:contain}
 .photo-full button{position:absolute;top:12px;right:12px;width:52px;height:52px;border-radius:50%;border:0;background:#fff;font-size:26px;font-weight:700}
-.seatbar{display:flex;align-items:center;gap:8px;min-width:0;overflow-x:auto}
-.seatbar b{white-space:nowrap}
-.seatbar button{flex:none;min-width:52px;height:52px;padding:0 12px;border-radius:12px;border:1px solid var(--pos-line);background:#fff;font-weight:800;font-size:18px}
-.seatbar button.ask{font-size:14px;font-weight:600}
-.seatbar button.on{background:var(--pos-olive);color:#fff;border-color:var(--pos-olive)}
-.find{flex:1;min-width:0;max-width:300px;font:inherit;padding:10px 12px;border:1px solid var(--pos-line);border-radius:12px}
-.toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:94vw;background:var(--pos-ink);color:#fff;border-radius:14px;padding:8px 8px 8px 16px;z-index:40;font-weight:600}
-.toast button{border:0;border-radius:10px;background:#fff;color:var(--pos-ink);min-height:44px;padding:0 14px;font-weight:700}
-.state{padding:24px;color:var(--pos-mute)}
-.bar{display:flex;gap:10px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--pos-line)}
-.bar .pos-btn{flex:1;font-size:17px}
-.grp{margin:4px 0 14px}
-.grp h3{margin:0 0 6px;font-size:15px;display:flex;justify-content:space-between;gap:8px}
-.grp h3 small{font-weight:600;color:var(--pos-mute)}
-.grp h3 small.req{color:var(--pos-amber)}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{border:1px solid var(--pos-line);background:#fff;border-radius:999px;padding:10px 14px;min-height:44px;font-weight:600}
-.chip.on{background:var(--pos-olive);border-color:var(--pos-olive);color:#fff}
-.chip:disabled{opacity:.4}
-.pivots{display:flex;flex-wrap:wrap;gap:8px}
-.pivots button{width:52px;height:52px;border-radius:12px;border:1px solid var(--pos-line);background:#fff;font-size:18px;font-weight:800}
-.pivots button.on{background:var(--pos-olive);color:#fff;border-color:var(--pos-olive)}
-textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid var(--pos-line);border-radius:12px}
-.lbl{font-weight:700;margin:12px 0 6px;display:block}
-.pv h3{margin:14px 0 6px;font-size:15px;color:var(--pos-olive)}
-.line{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--pos-line)}
-.line .d{flex:1}.line .d small{display:block;color:var(--pos-mute)}
-.line button{border:1px solid var(--pos-line);background:#fff;border-radius:10px;padding:8px 10px;min-height:40px}
 .res{display:grid;gap:12px}
 .res .row{border:1px solid var(--pos-line);border-radius:12px;padding:12px}
 .res .row h3{margin:0 0 4px;font-size:14px;color:var(--pos-mute);text-transform:uppercase;letter-spacing:.04em}
@@ -67,68 +114,88 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
 .st.ok{color:var(--pos-green)}.st.warn{color:var(--pos-amber)}.st.bad{color:var(--pos-red)}
 .res .row p{margin:6px 0 0;font-size:14px}
 .res .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-.sent{overflow:auto;margin:12px 16px;padding:14px;border-radius:12px;background:#fff;border:1px solid var(--pos-line)}
-/* 7-inch tablets: thinner bars and denser lists so the menu gets most of the screen */
-@media (max-height:640px),(max-width:640px){
-  .pos-top{padding:4px 12px}.pos-crumbs{font-size:14px}.pos-user{font-size:14px}
-  .pos-sub{padding:4px 12px;gap:8px}.pos-sub .tbl{font-size:16px}
-  .pos-sub .pos-help .btn{font-size:0;padding:0;width:40px;height:40px;border-radius:50%;background:var(--pos-bg);text-decoration:none;display:flex;align-items:center;justify-content:center}
-  .pos-sub .pos-help .btn::after{content:"?";font-size:18px;font-weight:800;color:var(--pos-olive)}
-  .item .nm{font-size:15px}
-  .seatbar{gap:6px}.seatbar button{min-width:44px;height:44px;font-size:17px;padding:0 8px}.seatbar button.ask{font-size:13px}
-  .find{max-width:220px;padding:8px 10px}
-  .menu{grid-template-columns:minmax(120px,24%) 1fr}
-  .cat{padding:9px 10px;min-height:44px;border-radius:8px}
-  .items{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;padding:8px}
-  .item{min-height:64px;padding:9px 10px;gap:4px}
-  .bar{padding:6px 12px calc(6px + env(safe-area-inset-bottom))}.bar .pos-btn{min-height:44px;padding:8px 14px;font-size:16px}
-  .toast{bottom:64px}
-  .pos-sheet{max-height:96vh}.pos-sheet-head{padding:10px 14px 8px}.pos-sheet-head h2{font-size:18px}
-  .pos-sheet-body{padding:8px 14px}.pos-sheet-foot{padding:8px 14px}.pos-sheet-foot .pos-btn{min-height:44px;padding:8px 14px}
-  .pivots button{width:44px;height:44px}
-  .grp{margin:2px 0 10px}.chip{padding:8px 12px;min-height:40px}
-  textarea{min-height:48px}
+.pv h3{margin:14px 0 6px;font-size:15px;color:var(--pos-olive)}
+.line{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--pos-line)}
+.line .d{flex:1}.line .d small{display:block;color:var(--pos-mute)}
+.sent{grid-column:2/4;grid-row:1;min-height:0;overflow:auto;padding:16px;background:#fff;z-index:25}
+/* smaller tablets */
+@media (max-width:900px){
+  .cl{grid-template-columns:minmax(210px,32%) minmax(120px,20%) 1fr}
+  .cl-items{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+  .cl-mods{grid-template-columns:repeat(2,1fr)}
+  .cl-find{width:160px}
+  .cl-det{grid-template-columns:130px 1fr}
 }
-/* Narrow portrait: the guest numbers get their own line under the table name */
-@media (max-width:640px){
-  .pos-sub{flex-wrap:wrap}.seatbar{order:3;flex-basis:100%}.find{flex:1;max-width:none}
+@media (max-height:640px){
+  .cl-top{min-height:46px;padding:2px 10px}.cl-where{font-size:17px}
+  .cl-seat{min-height:42px;padding:8px 10px}.cl-cat{min-height:48px}.cl-item{min-height:72px}
+  .cl-btn{min-height:44px}.cl-qty button{height:40px;min-width:44px}
 }
 </style>
 </head>
 <body>
 {% set help_section = "pos_order" %}
-<header class="pos-top">
-  <nav class="pos-crumbs" aria-label="Breadcrumb"><a href="/">RF-One</a><span class="sep">›</span><a href="/restaurant/pos">{{ t.title }}</a><span class="sep">›</span><b>{{ t.table }} {{ table_label }}</b></nav>
-  <div class="pos-user">{{ user_name }}</div>
+<header class="cl-top">
+  <a class="cl-back" href="/restaurant/pos" aria-label="{{ t.back_tables }}" style="text-decoration:none;display:flex;align-items:center;justify-content:center">&#8592;</a>
+  <div class="cl-where"><b style="font-weight:500">{{ table_label }}</b>{% if area %} | {{ area }}{% endif %}<span class="pos-mute" style="font-size:15px"> · {{ t.table }} {{ table_label }}</span></div>
+  <input class="cl-find" id="find" type="search" autocomplete="off" placeholder="{{ t.search }}" aria-label="{{ t.search }}">
+  <button class="cl-icon" type="button" id="refresh" aria-label="{{ t.retry }}" title="{{ t.retry }}">&#10227;</button>
+  <div class="pos-help">{% include "_how_works.html" %}</div>
+  <span class="cl-user">{{ user_name }}</span>
 </header>
-<div class="pos-sub"><span class="tbl">{{ t.table }} {{ table_label }} · {{ t.guests_n|replace('{n}', guests|string) }}</span>{% if guests > 1 %}<div class="seatbar" id="seatbar" role="group" aria-label="{{ t.pivot }}"><b>{{ t.pivot }}</b></div>{% endif %}<input class="find" id="find" type="search" autocomplete="off" placeholder="{{ t.search }}" aria-label="{{ t.search }}"><div class="pos-help">{% include "_how_works.html" %}</div></div>
 {% if not clover_ready %}<div class="pos-banner" role="status">{{ t.clover_off }}</div>{% endif %}
 
-<div class="menu" id="menu">
-  <nav class="cats" id="cats" aria-label="{{ t.categories }}"></nav>
-  <section class="items" id="items" aria-live="polite"><p class="state">{{ t.loading }}</p></section>
-</div>
-<div class="sent" id="sent" hidden></div>
-<div class="bar" id="bar">
-  <button class="pos-btn" type="button" id="btn-release" style="flex:0 0 auto">{{ t.release }}</button>
-  <button class="pos-btn" type="button" id="btn-close" style="flex:0 0 auto" hidden>{{ t.close_table }}</button>
-  <button class="pos-btn primary" type="button" id="btn-view">{{ t.view_order }} (<span id="count">0</span>)</button>
-</div>
-<div class="toast" id="toast" role="status" hidden><span></span><button type="button" id="toast-edit">{{ t.edit }}</button><button type="button" id="toast-undo">{{ t.remove }}</button></div>
-
-<!-- Item -->
-<div class="pos-modal" id="m-item" role="dialog" aria-modal="true" aria-labelledby="mi-title">
-  <div class="pos-sheet">
-    <div class="pos-sheet-head"><div style="flex:1"><h2 id="mi-title"></h2><div class="pos-mute" id="mi-price"></div></div><button class="pos-x" type="button" aria-label="{{ t.close }}" data-close>×</button></div>
-    <div class="pos-sheet-body">
-      <span class="lbl" style="margin-top:0">{{ t.pivot }}</span>
-      <div class="pivots" id="mi-pivots" style="margin-bottom:14px"></div>
-      <div id="mi-groups"></div>
-      <label class="lbl" for="mi-note">{{ t.note }}</label>
-      <textarea id="mi-note" maxlength="200" placeholder="{{ t.note_ph }}"></textarea>
-      <p class="pos-msg" id="mi-msg" role="alert"></p>
+<div class="cl" id="cl">
+  <aside class="cl-left" aria-label="{{ t.order_title }}">
+    <div class="cl-head"><span id="guests-lbl">{{ t.guests_n|replace('{n}', guests|string) }}</span><span class="cl-clock" id="clock" aria-live="off">&#9201; 0m</span></div>
+    <div class="cl-seats" id="seats"></div>
+    <div class="cl-tot"><div class="big"><span>{{ t.subtotal }}</span><span id="subtotal">$0.00</span></div></div>
+    <div class="cl-btns">
+      <button class="cl-btn" type="button" id="btn-release">{{ t.release }}</button>
+      <button class="cl-btn" type="button" id="btn-close" hidden>{{ t.close_table }}</button>
+      <button class="cl-btn go" type="button" id="btn-send">{{ t.send }}</button>
     </div>
-    <div class="pos-sheet-foot"><button class="pos-btn" type="button" data-close>{{ t.cancel }}</button><button class="pos-btn primary" type="button" id="mi-ok">{{ t.add }}</button></div>
+  </aside>
+  <nav class="cl-cats" id="cats" aria-label="{{ t.categories }}"></nav>
+  <section class="cl-main">
+    <div class="cl-qty" id="qty" role="group" aria-label="{{ t.quantity }}"><b>{{ t.qty }}</b></div>
+    <div class="cl-items" id="items" aria-live="polite"><p class="state">{{ t.loading }}</p></div>
+  </section>
+
+  <!-- Modifiers: one tab per group, like the Station -->
+  <div class="cl-over" id="m-mod" hidden role="dialog" aria-modal="true" aria-labelledby="mm-title">
+    <div class="cl-over-head"><button class="cl-icon" type="button" id="mm-x" aria-label="{{ t.cancel }}">&#10005;</button><span id="mm-title"></span></div>
+    <div class="cl-tabs" id="mm-tabs" role="tablist"></div>
+    <div class="cl-mbody"><h3 id="mm-gname"></h3><div class="cl-mods" id="mm-mods"></div></div>
+    <p class="cl-msg" id="mm-msg" role="alert"></p>
+    <div class="cl-mfoot"><input type="text" id="mm-note" maxlength="200" placeholder="{{ t.custom_mod }}" aria-label="{{ t.custom_mod }}"><button class="cl-btn" type="button" id="mm-cancel">{{ t.cancel }}</button><button class="cl-btn go" type="button" id="mm-done">{{ t.done }}</button></div>
+  </div>
+
+  <!-- One line: guest, modifiers, custom modifier, quantity, wait for release, delete -->
+  <div class="cl-over" id="m-line" hidden role="dialog" aria-modal="true" aria-labelledby="ml-title">
+    <div class="cl-over-head"><button class="cl-icon" type="button" id="ml-back" aria-label="{{ t.done }}">&#8592;</button><span id="ml-title"></span></div>
+    <div class="cl-mbody">
+      <div class="cl-det">
+        <span class="lab">{{ t.guest_of_line }}</span><div class="cl-pick" id="ml-guest"></div>
+        <span class="lab">{{ t.modifiers }}</span><div><button class="link" type="button" id="ml-mods">{{ t.modifiers }} &#9998;</button><div id="ml-modlist" class="pos-mute"></div></div>
+        <span class="lab">{{ t.custom_mod }}</span><input type="text" id="ml-note" maxlength="200" aria-label="{{ t.custom_mod }}">
+        <span class="lab">{{ t.price }}</span><span id="ml-price"></span>
+        <span class="lab">{{ t.quantity }}</span><div class="cl-step"><button type="button" id="ml-minus" aria-label="-">&#8722;</button><b id="ml-qty">1</b><button type="button" id="ml-plus" aria-label="+">+</button></div>
+        <span class="lab">{{ t.line_total }}</span><b id="ml-total"></b>
+        <span class="lab">{{ t.waiting }}</span><div class="cl-pick" id="ml-hold"><button type="button" data-h="0">{{ t.send_with_order }}</button><button type="button" data-h="1">{{ t.wait_release }}</button></div>
+      </div>
+    </div>
+    <div class="cl-mfoot"><span style="flex:1"></span><button class="cl-btn" type="button" id="ml-del">{{ t.delete }}</button><button class="cl-btn go" type="button" id="ml-done">{{ t.done }}</button></div>
+  </div>
+  <div class="sent" id="sent" hidden></div>
+</div>
+
+<!-- QTY CUSTOM -->
+<div class="pos-modal" id="m-pad" role="dialog" aria-modal="true" aria-labelledby="mp-title">
+  <div class="pos-sheet" style="max-width:360px">
+    <div class="pos-sheet-head"><h2 id="mp-title">{{ t.quantity }}</h2><button class="pos-x" type="button" aria-label="{{ t.close }}" data-close>×</button></div>
+    <div class="pos-sheet-body"><div class="pad-n" id="mp-n">1</div><div class="pad" id="mp-keys"></div></div>
+    <div class="pos-sheet-foot"><button class="pos-btn primary" type="button" id="mp-ok">{{ t.save }}</button></div>
   </div>
 </div>
 
@@ -146,15 +213,6 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
 </div>
 <div class="photo-full" id="photo-full" hidden><img id="pf-img" alt=""><button type="button" id="pf-x" aria-label="{{ t.close }}">×</button></div>
 
-<!-- Order (draft) -->
-<div class="pos-modal" id="m-order" role="dialog" aria-modal="true" aria-labelledby="mo-title">
-  <div class="pos-sheet">
-    <div class="pos-sheet-head"><h2 id="mo-title">{{ t.order_title }} · {{ t.table }} {{ table_label }}</h2><button class="pos-x" type="button" aria-label="{{ t.close }}" data-close>×</button></div>
-    <div class="pos-sheet-body" id="mo-body"></div>
-    <div class="pos-sheet-foot"><button class="pos-btn" type="button" data-close>{{ t.close }}</button><button class="pos-btn primary" type="button" id="mo-send">{{ t.send }}</button></div>
-  </div>
-</div>
-
 <!-- Clover result -->
 <div class="pos-modal" id="m-res" role="dialog" aria-modal="true" aria-labelledby="mr-title">
   <div class="pos-sheet">
@@ -168,42 +226,54 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
 <script>
 (function(){
   const T = {{ t|tojson }};
-  const AID = {{ assignment_id }}, GUESTS = {{ guests }};
-  let ORDER = {{ order|tojson }};
+  const AID = {{ assignment_id }}, GUESTS = {{ guests }}, OPENED = {{ opened_at|tojson }};
+  let ORDER = {{ order|tojson }}, KITCHEN = {{ kitchen|tojson }};
   const KEY = 'rf1pos:draft:' + AID;
   const $ = id => document.getElementById(id);
   const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
   const money = c => '$' + (c / 100).toFixed(2);
-  let CAT = null, curCat = null, editUid = null, curItem = null, sel = new Set(), pivot = null;
-  let seat = GUESTS === 1 ? 1 : null;            // the pivot being taken now; null = ask on every item
+  let CAT = null, curCat = null, target = 0, qty = 1;   // target: 0 = Whole Table, 1..GUESTS = a guest
+  let RULES = {items: {}, standard_minutes: null, extra_seconds: 0};
   let draft = load();
 
+  // A draft line: {uid, item_id, modifier_ids, note, pivot, qty, hold}. "hold" keeps it on this tablet until
+  // the kitchen releases the food of this table (the rules of service decide the default, the server can change it).
   function load(){
-    try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && Array.isArray(d.lines)) return d; } catch (e) {}
-    return {key: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()), lines: []};
+    try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && Array.isArray(d.lines)) { d.lines.forEach(l => { l.qty = l.qty || 1; l.hold = !!l.hold; }); return d; } } catch (e) {}
+    return {key: freshKey(), lines: []};
   }
-  function save(){ try { localStorage.setItem(KEY, JSON.stringify(draft)); } catch (e) {} updateCount(); }
-  function updateCount(){ $('count').textContent = draft.lines.length; }
+  function freshKey(){ return crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random(); }
+  function save(){ try { localStorage.setItem(KEY, JSON.stringify(draft)); } catch (e) {} renderLeft(); }
+  function newUid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
-  // ---------- modal helpers ----------
+  // ---------- modal helpers (sheets) ----------
   function open(m){ $(m).classList.add('open'); }
   function close(m){ $(m).classList.remove('open'); }
   document.querySelectorAll('.pos-modal').forEach(m => {
     m.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => close(m.id)));
-    m.addEventListener('click', e => { if (e.target === m && m.id !== 'm-item') close(m.id); });   // a stray tap must not lose an item half chosen
+    m.addEventListener('click', e => { if (e.target === m) close(m.id); });
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.pos-modal.open').forEach(m => close(m.id)); });
+
+  // ---------- colors: the Station's category colors (Pino's photos); other categories get a fixed one ----------
+  const COLORS = {'appetizers': '#9b86d1', 'beer': '#1f56b0', 'bruschetta & soupe': '#ee7a2f', 'beverages': '#555b61',
+    'coffee - milk - tea': '#2e7d32', 'dessert': '#1e3fae', 'meat & fish': '#b45ca0', 'pasta': '#8a3f9b', 'pizza personal': '#5d3a1a'};
+  const SPARE = ['#c0392b', '#16a085', '#d4a017', '#2c7fb8', '#8e44ad', '#7f8c8d', '#e67e22', '#27ae60', '#b03a2e', '#5d6d7e'];
+  function colorOf(name){
+    const k = (name || '').toLowerCase().trim(); if (COLORS[k]) return COLORS[k];
+    let h = 0; for (const ch of k) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return SPARE[h % SPARE.length];
+  }
+  let itemColor = {};
 
   // ---------- catalog ----------
-  // The last menu read is kept on this device: the next table shows it at once, and the copy from the
-  // server replaces it as soon as it arrives. The order is always checked against Clover at Send.
   const MENU_KEY = 'rf1pos:menu';
   function showMenu(cat){
-    const keep = curCat; CAT = cat; renderCats();
+    const keep = curCat; CAT = cat; itemColor = {};
+    CAT.categories.forEach(c => c.items.forEach(i => { if (!itemColor[i]) itemColor[i] = colorOf(c.name); }));
+    renderCats();
     const again = keep && CAT.categories.find(c => c.id === keep);
     const first = again || CAT.categories.find(c => c.items.length) || CAT.categories[0];
-    const top = $('items').scrollTop;
-    if (first && !$('find').value.trim()) { showCat(first.id); if (again) $('items').scrollTop = top; }
+    if (first && !$('find').value.trim()) showCat(first.id);
+    renderLeft();
   }
   async function loadCatalog(refresh){
     let kept = null;
@@ -219,53 +289,235 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
         try { localStorage.setItem(MENU_KEY, JSON.stringify(j.catalog)); } catch (e) {}
       }
     } catch (e) {
-      if (kept && kept.categories) return;   // the kept menu stays usable; Send still checks with Clover
+      if (kept && kept.categories) return;
       const msg = (e && e.message === 'clover_off') ? T.clover_off : T.catalog_error;
       $('items').innerHTML = '<p class="state">' + msg + ' <button class="pos-btn" type="button" id="cat-retry">' + T.retry + '</button></p>';
       const b = $('cat-retry'); if (b) b.onclick = () => loadCatalog(true);
     }
   }
+  const RULES_KEY = 'rf1pos:rules';
+  try { const k = JSON.parse(localStorage.getItem(RULES_KEY)); if (k && k.items) RULES = k; } catch (e) {}
+  async function loadRules(){
+    try {
+      const r = await fetch('/restaurant/pos/api/rules', {credentials: 'same-origin'}); const j = await r.json();
+      if (j.ok) { RULES = j; try { localStorage.setItem(RULES_KEY, JSON.stringify(j)); } catch (e) {} renderLeft(); }
+    } catch (e) {}
+  }
+  const timingOf = id => (RULES.items[id] || {}).timing || 'KITCHEN';
+  $('refresh').onclick = () => { loadCatalog(true); loadRules(); loadCards(); };
+
   function renderCats(){
     const nav = $('cats'); nav.innerHTML = '';
     CAT.categories.forEach(c => {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'cat'; b.dataset.id = c.id; b.textContent = c.name;
-      b.onclick = () => showCat(c.id); nav.appendChild(b);
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'cl-cat'; b.dataset.id = c.id; b.textContent = c.name;
+      b.style.borderLeftColor = colorOf(c.name); b.onclick = () => showCat(c.id); nav.appendChild(b);
     });
   }
-  function countFor(itemId){ return draft.lines.filter(l => l.item_id === itemId).length; }
+  function countFor(itemId){ return draft.lines.filter(l => l.item_id === itemId).reduce((n, l) => n + l.qty, 0); }
   function showCat(id){
     curCat = id;
-    document.querySelectorAll('.cat').forEach(b => b.classList.toggle('on', b.dataset.id === id));
-    const box = $('items'); box.innerHTML = ''; box.scrollTop = 0;
-    $('find').value = '';
+    document.querySelectorAll('.cl-cat').forEach(b => b.classList.toggle('on', b.dataset.id === id));
+    const box = $('items'); box.innerHTML = ''; box.scrollTop = 0; $('find').value = '';
     const c = CAT.categories.find(x => x.id === id);
     (c ? c.items : []).forEach(iid => box.appendChild(itemTile(CAT.items[iid])));
   }
   function itemTile(it){
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'item'; b.dataset.id = it.id;
-    b.disabled = !it.available;
-    const card = CARDS[it.id];
-    if (card && card.photo) { const im = document.createElement('img'); im.className = 'ph'; im.loading = 'lazy'; im.alt = ''; im.src = photoUrl(card); b.appendChild(im); }
-    const n = document.createElement('span'); n.className = 'nm'; n.textContent = it.name;
-    const p = document.createElement('span'); p.className = 'pr'; p.textContent = it.available ? money(it.price) : T.unavailable;
-    b.append(n, p);
-    if (card && card.selling.length) { const sl = document.createElement('span'); sl.className = 'sl'; sl.textContent = card.selling[0]; b.appendChild(sl); }
-    const k = countFor(it.id); if (k) { const s = document.createElement('span'); s.className = 'cnt'; s.textContent = '× ' + k; b.appendChild(s); }
-    b.onclick = () => tapItem(it);
-    if (!card) return b;
-    const w = document.createElement('div'); w.className = 'itemw'; w.dataset.id = it.id;
-    const cb = document.createElement('button'); cb.type = 'button'; cb.className = 'cardbtn'; cb.textContent = 'i';
-    cb.setAttribute('aria-label', T.card_open + ': ' + it.name); cb.onclick = () => openCard(it);
-    w.append(b, cb);
+    const w = document.createElement('div'); w.className = 'cl-tw'; w.dataset.id = it.id;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'cl-item'; b.disabled = !it.available;
+    b.style.setProperty('--tri', itemColor[it.id] || '#777');
+    const n = document.createElement('span'); n.textContent = it.name;
+    const p = document.createElement('span'); p.className = 'pr';
+    const pv = document.createElement('span'); pv.textContent = !it.available ? T.unavailable : (it.price_type === 'PER_UNIT' ? money(it.price) + '/Nbr' : money(it.price));
+    const k = countFor(it.id); const cnt = document.createElement('span'); cnt.className = 'cnt'; cnt.textContent = k ? '× ' + k : '';
+    p.append(pv, cnt); b.append(n, p); b.onclick = () => tapItem(it); w.appendChild(b);
+    if (CARDS[it.id]) {
+      const cb = document.createElement('button'); cb.type = 'button'; cb.className = 'cl-card'; cb.textContent = 'i';
+      cb.setAttribute('aria-label', T.card_open + ': ' + it.name); cb.onclick = () => openCard(it); w.appendChild(cb);
+    }
     return w;
   }
   function refreshTile(itemId){
-    const old = document.querySelector('.itemw[data-id="' + itemId + '"]') || document.querySelector('.item[data-id="' + itemId + '"]');
+    const old = document.querySelector('.cl-tw[data-id="' + itemId + '"]');
     if (old && CAT.items[itemId]) old.replaceWith(itemTile(CAT.items[itemId]));
   }
 
+  // ---------- QTY row ----------
+  function paintQty(){ $('qty').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.q === String(qty) || (b.dataset.q === 'c' && qty > 10))); }
+  for (let i = 1; i <= 10; i++) { const b = document.createElement('button'); b.type = 'button'; b.textContent = i; b.dataset.q = i; b.onclick = () => { qty = i; paintQty(); }; $('qty').appendChild(b); }
+  { const b = document.createElement('button'); b.type = 'button'; b.textContent = T.custom; b.dataset.q = 'c'; b.onclick = () => openPad(); $('qty').appendChild(b); }
+  paintQty();
+  let padN = '';
+  function openPad(){ padN = ''; $('mp-n').textContent = '1'; open('m-pad'); }
+  ['1','2','3','4','5','6','7','8','9','','0','⌫'].forEach(k => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = k; if (!k) b.disabled = true;
+    b.onclick = () => { padN = k === '⌫' ? padN.slice(0, -1) : (padN + k).replace(/^0+/, '').slice(0, 2); $('mp-n').textContent = padN || '1'; };
+    $('mp-keys').appendChild(b);
+  });
+  $('mp-ok').onclick = () => { qty = Math.max(1, Math.min(99, parseInt(padN || '1', 10))); paintQty(); close('m-pad'); };
+
+  // ---------- left panel: Whole Table and each guest, with their lines ----------
+  const seatIcon = '<svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><circle cx="9" cy="5" r="4.2" fill="currentColor"/><path d="M1 19c0-4.6 3.6-8 8-8s8 3.4 8 8z" fill="currentColor"/></svg>';
+  const tableIcon = '<svg width="22" height="20" viewBox="0 0 22 20" aria-hidden="true"><path d="M11 1L1 6h20zM3 7h16v2H3zM5 9h2v10H5zM15 9h2v10h-2z" fill="currentColor"/></svg>';
+  function modObjs(l){ return l.modifier_ids.map(id => { for (const g of Object.values(CAT.groups)) { const m = g.modifiers.find(x => x.id === id); if (m) return m; } return {name: id, price: 0}; }); }
+  function linePrice(l){ const it = CAT && CAT.items[l.item_id]; if (!it) return 0; const unit = it.price + modObjs(l).reduce((s, m) => s + (m.price || 0), 0); return unit * (it.price_type === 'PER_UNIT' ? GUESTS : 1) * l.qty; }
+  function created(){ return !!(ORDER && ORDER.order_state === 'CREATED'); }
+  function lastRound(){ const rs = (ORDER && ORDER.rounds) || []; return rs.length ? rs[rs.length - 1] : null; }
+  function sentLines(){
+    const out = []; if (!created()) return out;
+    (ORDER.lines || []).forEach(l => out.push(l));
+    (ORDER.rounds || []).filter(r => r.state === 'CREATED').forEach(r => (r.lines || []).forEach(l => out.push(l)));
+    return out;
+  }
+  function renderLeft(){
+    const box = $('seats'); box.innerHTML = '';
+    const rel = releasedWaiting(); if (rel) box.appendChild(rel);
+    const sent = sentLines(); let sub = 0;
+    for (let p = 0; p <= GUESTS; p++) {
+      const row = document.createElement('button'); row.type = 'button'; row.className = 'cl-seat' + (p === target ? ' on' : '');
+      row.innerHTML = (p === 0 ? tableIcon : seatIcon) + '<span></span>';
+      row.querySelector('span').textContent = p === 0 ? T.whole_table : fmt(T.pivot_n, {n: p});
+      row.setAttribute('aria-pressed', p === target); row.onclick = () => { target = p; renderLeft(); };
+      box.appendChild(row);
+      if (p === target && !draft.lines.some(l => l.pivot === p) && !sent.some(l => l.pivot === p)) {
+        const h = document.createElement('div'); h.className = 'cl-hint'; h.textContent = p === 0 ? T.tap_whole : fmt(T.tap_guest, {n: p}); box.appendChild(h);
+      }
+      sent.filter(l => l.pivot === p).forEach(l => box.appendChild(sentRow(l)));
+      draft.lines.filter(l => l.pivot === p).forEach(l => { box.appendChild(draftRow(l)); sub += CAT ? linePrice(l) : 0; });
+    }
+    $('subtotal').textContent = money(sub);
+    paintSend();
+  }
+  function sentRow(l){
+    const d = document.createElement('div'); d.className = 'cl-line sent';
+    d.innerHTML = '<span class="nm"><span></span><small></small><span class="tag sent"></span></span>';
+    d.querySelector('.nm > span').textContent = l.name;
+    d.querySelector('small').textContent = [(l.modifier_names || []).join(', '), l.note ? '“' + l.note + '”' : ''].filter(Boolean).join(' · ');
+    d.querySelector('.tag').textContent = T.sent_tag;
+    return d;
+  }
+  function draftRow(l){
+    const it = (CAT && CAT.items[l.item_id]) || {name: l.item_id};
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'cl-line'; b.dataset.uid = l.uid;
+    b.style.borderLeftColor = itemColor[l.item_id] || '#999';
+    b.innerHTML = '<span class="nm"><span></span><span class="q"></span><small></small></span><span class="pr"></span>';
+    b.querySelector('.nm > span').textContent = it.name; b.querySelector('.q').textContent = l.qty;
+    const mods = CAT ? modObjs(l).map(m => m.name) : [];
+    b.querySelector('small').textContent = mods.concat(l.note ? ['“' + l.note + '”'] : []).join(', ');
+    if (l.hold) { const tg = document.createElement('span'); tg.className = 'tag wait'; tg.textContent = '⏸ ' + T.waiting; b.querySelector('.nm').appendChild(tg); }
+    b.querySelector('.pr').textContent = CAT ? money(linePrice(l)) : '';
+    b.onclick = () => openLine(l.uid);
+    return b;
+  }
+
+  // ---------- adding an item ----------
+  function popsUp(it){ return it.groups.some(gid => CAT.groups[gid].modifiers.length && (CAT.groups[gid].show_by_default || CAT.groups[gid].min)); }
+  function tapItem(it){
+    if (!it.available) return;
+    const isGuest = /^#\s*guests?$/i.test(it.name.trim());
+    const l = {uid: newUid(), item_id: it.id, modifier_ids: [], note: '', pivot: target, qty: isGuest ? 1 : qty, hold: timingOf(it.id) === 'AFTER_RELEASE'};
+    draft.lines.push(l); qty = 1; paintQty(); save(); refreshTile(it.id);
+    const row = document.querySelector('.cl-line[data-uid="' + l.uid + '"]'); if (row) { row.classList.add('flash'); row.scrollIntoView({block: 'nearest'}); }
+    if (popsUp(it)) openMods(l.uid, true);
+  }
+
+  // ---------- modifier screen ----------
+  let mLine = null, mNew = false, mSel = new Set(), mTab = null;
+  function openMods(uid, isNew){
+    const l = draft.lines.find(x => x.uid === uid); if (!l) return;
+    const it = CAT.items[l.item_id]; mLine = l; mNew = isNew; mSel = new Set(l.modifier_ids);
+    $('mm-note').value = l.note || ''; $('mm-msg').textContent = '';
+    const groups = it.groups.filter(gid => CAT.groups[gid].modifiers.length);
+    mTab = groups[0] || null; paintMods(); $('m-line').hidden = true; $('m-mod').hidden = false;
+  }
+  function groupCount(g){ return g.modifiers.filter(m => mSel.has(m.id)).length; }
+  function paintMods(){
+    const it = CAT.items[mLine.item_id];
+    const extra = modObjs({modifier_ids: [...mSel]}).reduce((s, m) => s + (m.price || 0), 0);
+    $('mm-title').textContent = it.name + ' ' + money(it.price + extra);
+    const tabs = $('mm-tabs'); tabs.innerHTML = '';
+    it.groups.filter(gid => CAT.groups[gid].modifiers.length).forEach(gid => {
+      const g = CAT.groups[gid]; const b = document.createElement('button'); b.type = 'button'; b.role = 'tab';
+      const okSel = !g.min || groupCount(g) >= g.min;
+      b.innerHTML = '<span class="ok"></span> <span></span>'; b.querySelector('.ok').textContent = okSel ? '✓' : '•';
+      b.querySelector('span:last-child').textContent = g.name; b.className = gid === mTab ? 'on' : '';
+      b.setAttribute('aria-selected', gid === mTab); b.onclick = () => { mTab = gid; paintMods(); }; tabs.appendChild(b);
+    });
+    const box = $('mm-mods'); box.innerHTML = '';
+    if (!mTab) { $('mm-gname').textContent = ''; return; }
+    const g = CAT.groups[mTab]; const n = groupCount(g);
+    $('mm-gname').textContent = g.name;
+    if (g.min || g.max) { const s = document.createElement('span'); s.className = 'cl-req'; s.textContent = g.min ? fmt(T.required_n, {n: g.min}) + (g.max ? ' · ' + fmt(T.max_n, {n: g.max}) : '') : fmt(T.max_n, {n: g.max}); $('mm-gname').appendChild(s); }
+    g.modifiers.forEach(mo => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'cl-mod' + (mSel.has(mo.id) ? ' on' : '');
+      b.innerHTML = '<span></span><small></small>'; b.querySelector('span').textContent = mo.name; b.querySelector('small').textContent = money(mo.price);
+      b.setAttribute('aria-pressed', mSel.has(mo.id)); b.disabled = !mSel.has(mo.id) && g.max > 1 && n >= g.max;
+      b.onclick = () => {
+        if (mSel.has(mo.id)) mSel.delete(mo.id);
+        else if (g.max === 1) { g.modifiers.forEach(x => mSel.delete(x.id)); mSel.add(mo.id); }
+        else if (!g.max || n < g.max) mSel.add(mo.id);
+        $('mm-msg').textContent = ''; paintMods();
+      };
+      box.appendChild(b);
+    });
+  }
+  function closeMods(){ $('m-mod').hidden = true; mLine = null; }
+  function cancelMods(){
+    if (mLine && mNew) { const id = mLine.item_id; draft.lines = draft.lines.filter(x => x !== mLine); save(); refreshTile(id); }
+    closeMods();
+  }
+  $('mm-x').onclick = cancelMods; $('mm-cancel').onclick = cancelMods;
+  $('mm-done').onclick = () => {
+    const it = CAT.items[mLine.item_id]; const errs = [];
+    it.groups.forEach(gid => { const g = CAT.groups[gid]; const n = groupCount(g);
+      if (g.min && n < g.min) errs.push(fmt(T.group_min, {g: g.name, n: g.min}));
+      if (g.max && n > g.max) errs.push(fmt(T.group_max, {g: g.name, n: g.max})); });
+    if (errs.length) { $('mm-msg').textContent = errs.join(' '); return; }
+    mLine.modifier_ids = it.groups.flatMap(gid => CAT.groups[gid].modifiers.map(m => m.id)).filter(id => mSel.has(id));
+    mLine.note = $('mm-note').value.trim().slice(0, 200);
+    const back = !mNew ? mLine.uid : null; save(); closeMods(); if (back) openLine(back);
+  };
+
+  // ---------- one line ----------
+  let lLine = null;
+  function openLine(uid){
+    const l = draft.lines.find(x => x.uid === uid); if (!l || !CAT) return;
+    lLine = l; const it = CAT.items[l.item_id];
+    $('ml-title').textContent = it.name; $('ml-note').value = l.note || '';
+    $('ml-price').textContent = money(it.price);
+    const gp = $('ml-guest'); gp.innerHTML = '';
+    for (let p = 0; p <= GUESTS; p++) { const b = document.createElement('button'); b.type = 'button'; b.textContent = p === 0 ? T.whole_table : p; b.dataset.p = p; b.onclick = () => { lLine.pivot = p; paintLine(); }; gp.appendChild(b); }
+    $('ml-mods').hidden = !it.groups.some(gid => CAT.groups[gid].modifiers.length);
+    paintLine(); $('m-mod').hidden = true; $('m-line').hidden = false;
+  }
+  function paintLine(){
+    const l = lLine; $('ml-qty').textContent = l.qty; $('ml-total').textContent = money(linePrice(l));
+    $('ml-modlist').textContent = modObjs(l).map(m => m.name).join(', ');
+    $('ml-guest').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.p === l.pivot));
+    $('ml-hold').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.dataset.h === '1') === l.hold));
+  }
+  $('ml-minus').onclick = () => { if (lLine.qty > 1) { lLine.qty--; paintLine(); } };
+  $('ml-plus').onclick = () => { if (lLine.qty < 99) { lLine.qty++; paintLine(); } };
+  $('ml-hold').querySelectorAll('button').forEach(b => b.onclick = () => { lLine.hold = b.dataset.h === '1'; paintLine(); });
+  $('ml-mods').onclick = () => { lLine.note = $('ml-note').value.trim().slice(0, 200); save(); openMods(lLine.uid, false); };
+  function doneLine(){ if (!lLine) return; lLine.note = $('ml-note').value.trim().slice(0, 200); const id = lLine.item_id; save(); refreshTile(id); $('m-line').hidden = true; lLine = null; }
+  $('ml-done').onclick = doneLine; $('ml-back').onclick = doneLine;
+  $('ml-del').onclick = () => { const id = lLine.item_id; draft.lines = draft.lines.filter(x => x !== lLine); save(); refreshTile(id); $('m-line').hidden = true; lLine = null; };
+  document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!$('m-mod').hidden) cancelMods(); else if (!$('m-line').hidden) doneLine(); document.querySelectorAll('.pos-modal.open').forEach(m => close(m.id)); });
+
+  // ---------- find ----------
+  const plain = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  $('find').addEventListener('input', () => {
+    if (!CAT) return;
+    const words = plain($('find').value).split(/\s+/).filter(Boolean);
+    if (!words.length) { if (curCat) showCat(curCat); return; }
+    document.querySelectorAll('.cl-cat').forEach(b => b.classList.remove('on'));
+    const box = $('items'); box.innerHTML = ''; box.scrollTop = 0;
+    const found = Object.values(CAT.items).filter(it => words.every(w => plain(it.name).includes(w)));
+    found.slice(0, 60).forEach(it => box.appendChild(itemTile(it)));
+    if (!found.length) { const p = document.createElement('p'); p.className = 'state'; p.textContent = T.no_match; box.appendChild(p); }
+  });
+
   // ---------- dish cards (RF-One Training) ----------
-  // Only Clover items linked to a card on "Dish cards and Clover" have one; every other item works as before.
   const CARDS_KEY = 'rf1pos:cards';
   let CARDS = {};
   try { CARDS = JSON.parse(localStorage.getItem(CARDS_KEY)) || {}; } catch (e) {}
@@ -276,7 +528,7 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
       const j = await r.json(); if (!j.ok) return;
       const changed = JSON.stringify(j.cards) !== JSON.stringify(CARDS);
       CARDS = j.cards; try { localStorage.setItem(CARDS_KEY, JSON.stringify(CARDS)); } catch (e) {}
-      if (changed && CAT && curCat && !$('find').value.trim()) { const top = $('items').scrollTop; showCat(curCat); $('items').scrollTop = top; }
+      if (changed && CAT && curCat && !$('find').value.trim()) showCat(curCat);
     } catch (e) {}
   }
   let cardItem = null;
@@ -292,7 +544,7 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
     const d = $('mc-desc'); d.innerHTML = ''; c.description.forEach(s => { const p = document.createElement('p'); p.textContent = s; d.appendChild(p); });
     $('mc-listen').hidden = !speech || !(c.description.length || c.selling.length);
     $('mc-add').disabled = !it.available;
-    hideToast(); open('m-card'); document.querySelector('#m-card .pos-sheet-body').scrollTop = 0;
+    open('m-card'); document.querySelector('#m-card .pos-sheet-body').scrollTop = 0;
   }
   $('mc-listen').onclick = () => {
     if (!speech) return;
@@ -303,182 +555,49 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
   };
   $('mc-add').onclick = () => { stopTalk(); close('m-card'); if (cardItem) tapItem(cardItem); };
   $('m-card').addEventListener('click', e => { if (e.target === $('m-card')) stopTalk(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { stopTalk(); $('photo-full').hidden = true; } });
   document.querySelectorAll('#m-card [data-close]').forEach(b => b.addEventListener('click', stopTalk));
   $('mc-photo').onclick = () => { $('pf-img').src = $('mc-photo').src; $('photo-full').hidden = false; };
   $('pf-x').onclick = () => { $('photo-full').hidden = true; };
 
-  // ---------- find ----------
-  const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  $('find').addEventListener('input', () => {
-    if (!CAT) return;
-    const words = plain($('find').value).split(/\s+/).filter(Boolean);
-    if (!words.length) { if (curCat) showCat(curCat); return; }
-    document.querySelectorAll('.cat').forEach(b => b.classList.remove('on'));
-    const box = $('items'); box.innerHTML = ''; box.scrollTop = 0;
-    const found = Object.values(CAT.items).filter(it => words.every(w => plain(it.name).includes(w)));
-    found.slice(0, 60).forEach(it => box.appendChild(itemTile(it)));
-    if (!found.length) { const p = document.createElement('p'); p.className = 'state'; p.textContent = T.no_match; box.appendChild(p); }
-  });
-
-  // ---------- pivot being taken ----------
-  const bar = $('seatbar');
-  if (bar) {
-    const mk = (label, value, cls) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.className = cls; b.onclick = () => { seat = value; paintSeats(); }; b.dataset.s = value === null ? '' : value; bar.appendChild(b); };
-    for (let i = 1; i <= GUESTS; i++) mk(i, i, '');
-    mk(T.ask_each, null, 'ask');
-    paintSeats();
+  // ---------- rules of service: what waits, and the countdown ----------
+  // A waiting line goes with a send only when there is nothing in the kitchen to wait for: the kitchen has
+  // released this table's food, or neither this send nor an earlier one has anything for the kitchen.
+  function released(){ return !!(KITCHEN && KITCHEN.released); }
+  function kitchenLine(l){ return !l.hold && timingOf(l.item_id) === 'KITCHEN'; }
+  function stillWaits(){ return !released() && (draft.lines.some(kitchenLine) || !!(KITCHEN && KITCHEN.food_sent && !KITCHEN.released)); }
+  function toSend(){ const w = stillWaits(); return draft.lines.filter(l => !l.hold || !w); }
+  function releasedWaiting(){
+    const held = draft.lines.filter(l => l.hold);
+    if (!held.length || !released() || !CAT) return null;
+    const d = document.createElement('div'); d.className = 'cl-rel'; d.setAttribute('role', 'status');
+    d.textContent = fmt(T.released_waiting, {items: held.map(l => (CAT.items[l.item_id] || {}).name + (l.qty > 1 ? ' ×' + l.qty : '')).join(', ')});
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'cl-btn go'; b.textContent = T.send_waiting; b.onclick = () => send(); d.appendChild(b);
+    return d;
   }
-  function paintSeats(){
-    bar.querySelectorAll('button').forEach(b => { const on = b.dataset.s === (seat === null ? '' : String(seat)); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  function paintSend(){
+    const n = toSend().reduce((s, l) => s + l.qty, 0);
+    $('btn-send').textContent = fmt(created() ? T.send_more_n : T.send_n, {n});
   }
-  // With a pivot chosen, an item that has nothing to choose is added with one tap; the toast undoes or edits it.
-  let toastTimer = null, toastUid = null;
-  function tapItem(it){
-    if (seat === null || it.groups.some(gid => CAT.groups[gid].modifiers.length || CAT.groups[gid].min)) { openItem(it.id, null); return; }
-    const uid = newUid();
-    draft.lines.push({uid, item_id: it.id, modifier_ids: [], note: '', pivot: seat});
-    save(); refreshTile(it.id); toast(it, uid, seat);
-  }
-  function newUid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
-  function toast(it, uid, p){
-    toastUid = uid; $('toast').querySelector('span').textContent = fmt(T.added, {item: it.name, p: fmt(T.pivot_n, {n: p})});
-    $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 5000);
-  }
-  function hideToast(){ clearTimeout(toastTimer); $('toast').hidden = true; toastUid = null; }
-  $('toast-undo').onclick = () => { const l = draft.lines.find(x => x.uid === toastUid); if (l) { draft.lines = draft.lines.filter(x => x !== l); save(); refreshTile(l.item_id); } hideToast(); };
-  $('toast-edit').onclick = () => { const l = draft.lines.find(x => x.uid === toastUid); hideToast(); if (l) openItem(l.item_id, l.uid); };
-
-  // ---------- item modal ----------
-  function openItem(itemId, uid){
-    const it = CAT.items[itemId]; if (!it) return;
-    curItem = it; editUid = uid; $('mi-msg').textContent = '';
-    const line = uid ? draft.lines.find(l => l.uid === uid) : null;
-    sel = new Set(line ? line.modifier_ids : []);
-    pivot = line ? line.pivot : seat;
-    $('mi-title').textContent = it.name; $('mi-price').textContent = money(it.price);
-    $('mi-note').value = line ? line.note : '';
-    $('mi-ok').textContent = uid ? T.save : T.add;
-    const gbox = $('mi-groups'); gbox.innerHTML = '';
-    it.groups.forEach(gid => {
-      const g = CAT.groups[gid]; if (!g.modifiers.length) return;
-      const wrap = document.createElement('div'); wrap.className = 'grp'; wrap.dataset.gid = gid;
-      const h = document.createElement('h3'); h.textContent = g.name;
-      const rule = document.createElement('small');
-      if (g.min) { rule.className = 'req'; rule.textContent = fmt(T.required_n, {n: g.min}) + (g.max ? ' · ' + fmt(T.max_n, {n: g.max}) : ''); }
-      else if (g.max) rule.textContent = fmt(T.max_n, {n: g.max});
-      h.appendChild(rule); wrap.appendChild(h);
-      const chips = document.createElement('div'); chips.className = 'chips';
-      g.modifiers.forEach(mo => {
-        const c = document.createElement('button'); c.type = 'button'; c.className = 'chip'; c.dataset.mid = mo.id;
-        c.textContent = mo.name + (mo.price ? ' +' + money(mo.price) : '');
-        c.onclick = () => toggle(g, mo.id); chips.appendChild(c);
-      });
-      wrap.appendChild(chips); gbox.appendChild(wrap);
-    });
-    const pv = $('mi-pivots'); pv.innerHTML = '';
-    for (let i = 1; i <= GUESTS; i++) {
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = i; b.dataset.p = i;
-      b.onclick = () => { pivot = i; paint(); }; pv.appendChild(b);
+  function tick(){
+    const c = $('clock'); c.className = 'cl-clock';
+    const mins = iso => Math.floor((Date.now() - Date.parse(iso)) / 60000);
+    if (KITCHEN && KITCHEN.released) { c.textContent = '✓ ' + T.released; c.classList.add('ok'); return; }
+    if (KITCHEN && KITCHEN.sent_at && KITCHEN.minutes != null) {
+      const left = Math.ceil((Date.parse(KITCHEN.sent_at) + KITCHEN.minutes * 60000 - Date.now()) / 60000);
+      if (left >= 0) { c.textContent = '⏱ ' + fmt(T.left_m, {m: left}); if (left <= 3) c.classList.add('warn'); }
+      else { c.textContent = '⏱ ' + fmt(T.late_m, {m: -left}); c.classList.add('late'); }
+      return;
     }
-    paint(); hideToast(); open('m-item'); document.querySelector('#m-item .pos-sheet-body').scrollTop = 0;
+    c.textContent = '⏱ ' + fmt(T.open_m, {m: Math.max(0, mins(KITCHEN && KITCHEN.sent_at ? KITCHEN.sent_at : OPENED))});
   }
-  function toggle(g, mid){
-    const inGroup = g.modifiers.map(m => m.id);
-    if (sel.has(mid)) sel.delete(mid);
-    else if (g.max === 1) { inGroup.forEach(x => sel.delete(x)); sel.add(mid); }
-    else if (!g.max || inGroup.filter(x => sel.has(x)).length < g.max) sel.add(mid);
-    paint();
+  async function pollKitchen(){
+    if (document.hidden || !created()) return;
+    try {
+      const r = await fetch('/restaurant/pos/api/assignments/' + AID + '/kitchen', {credentials: 'same-origin'});
+      const j = await r.json(); if (j.ok) { const was = JSON.stringify(KITCHEN); KITCHEN = j.kitchen; if (was !== JSON.stringify(KITCHEN)) renderLeft(); tick(); }
+    } catch (e) {}
   }
-  function paint(){
-    $('mi-msg').textContent = '';
-    document.querySelectorAll('#mi-groups .grp').forEach(w => {
-      const g = CAT.groups[w.dataset.gid]; const n = g.modifiers.filter(m => sel.has(m.id)).length;
-      w.querySelectorAll('.chip').forEach(c => {
-        const on = sel.has(c.dataset.mid); c.classList.toggle('on', on); c.setAttribute('aria-pressed', on);
-        c.disabled = !on && g.max > 1 && n >= g.max;
-      });
-    });
-    document.querySelectorAll('#mi-pivots button').forEach(b => { const on = +b.dataset.p === pivot; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  }
-  $('mi-ok').onclick = () => {
-    const it = curItem; const errs = [];
-    it.groups.forEach(gid => {
-      const g = CAT.groups[gid]; const n = g.modifiers.filter(m => sel.has(m.id)).length;
-      if (g.min && n < g.min) errs.push(fmt(T.group_min, {g: g.name, n: g.min}));
-      if (g.max && n > g.max) errs.push(fmt(T.group_max, {g: g.name, n: g.max}));
-    });
-    if (!pivot) errs.push(T.choose_pivot);
-    if (errs.length) { $('mi-msg').textContent = errs.join(' '); $('mi-msg').scrollIntoView({block: 'nearest'}); return; }
-    const ordered = it.groups.flatMap(gid => CAT.groups[gid].modifiers.map(m => m.id)).filter(id => sel.has(id));
-    const data = {item_id: it.id, modifier_ids: ordered, note: $('mi-note').value.trim().slice(0, 200), pivot};
-    if (editUid) Object.assign(draft.lines.find(l => l.uid === editUid), data);
-    else draft.lines.push(Object.assign({uid: newUid()}, data));
-    save(); close('m-item'); refreshTile(it.id);
-    if (editUid) renderOrder();
-  };
-
-  // ---------- draft view ----------
-  function modNames(l){ return l.modifier_ids.map(id => { for (const g of Object.values(CAT.groups)) { const m = g.modifiers.find(x => x.id === id); if (m) return m.name; } return id; }); }
-  function created(){ return !!(ORDER && ORDER.order_state === 'CREATED'); }
-  function lastRound(){ const rs = (ORDER && ORDER.rounds) || []; return rs.length ? rs[rs.length - 1] : null; }
-  function sentLines(){
-    // What is already on the Clover order: the first send, then every completed addition.
-    const out = [];
-    if (!created()) return out;
-    (ORDER.lines || []).forEach(l => out.push(l));
-    (ORDER.rounds || []).filter(r => r.state === 'CREATED').forEach(r => (r.lines || []).forEach(l => out.push(l)));
-    return out;
-  }
-  function renderSent(box, ls){
-    for (let p = 1; p <= GUESTS; p++) {
-      const mine = ls.filter(l => l.pivot === p); if (!mine.length) continue;
-      const sec = document.createElement('section'); sec.className = 'pv';
-      const h = document.createElement('h3'); h.textContent = fmt(T.pivot_n, {n: p}); sec.appendChild(h);
-      mine.forEach(l => {
-        const row = document.createElement('div'); row.className = 'line'; const d = document.createElement('div'); d.className = 'd';
-        const nm = document.createElement('strong'); nm.textContent = l.name; d.appendChild(nm);
-        [(l.modifier_names || []).join(', '), l.note ? '“' + l.note + '”' : ''].filter(Boolean).forEach(x => { const s = document.createElement('small'); s.textContent = x; d.appendChild(s); });
-        row.appendChild(d); sec.appendChild(row);
-      });
-      box.appendChild(sec);
-    }
-  }
-  function renderOrder(){
-    const body = $('mo-body'); body.innerHTML = '';
-    $('mo-send').textContent = created() ? T.send_more : T.send;
-    const done = sentLines();
-    if (done.length) {
-      const h = document.createElement('h3'); h.textContent = T.new_items; h.style.margin = '0 0 6px'; body.appendChild(h);
-    }
-    if (!draft.lines.length) { const p = document.createElement('p'); p.className = 'pos-mute'; p.textContent = T.empty_order; body.appendChild(p); }
-    renderDraft(body);
-    if (done.length) {
-      const h = document.createElement('h3'); h.textContent = T.already_sent; h.style.margin = '18px 0 0'; body.appendChild(h);
-      const box = document.createElement('div'); box.style.opacity = '.75'; renderSent(box, done); body.appendChild(box);
-    }
-  }
-  function renderDraft(body){
-    for (let p = 1; p <= GUESTS; p++) {
-      const ls = draft.lines.filter(l => l.pivot === p); if (!ls.length) continue;
-      const sec = document.createElement('section'); sec.className = 'pv';
-      const h = document.createElement('h3'); h.textContent = fmt(T.pivot_n, {n: p}); sec.appendChild(h);
-      ls.forEach(l => {
-        const it = CAT.items[l.item_id] || {name: l.item_id};
-        const row = document.createElement('div'); row.className = 'line';
-        const d = document.createElement('div'); d.className = 'd';
-        const nm = document.createElement('strong'); nm.textContent = it.name; d.appendChild(nm);
-        const mods = modNames(l); if (mods.length) { const s = document.createElement('small'); s.textContent = mods.join(', '); d.appendChild(s); }
-        if (l.note) { const s = document.createElement('small'); s.textContent = '“' + l.note + '”'; d.appendChild(s); }
-        const e = document.createElement('button'); e.type = 'button'; e.textContent = T.edit; e.onclick = () => openItem(l.item_id, l.uid);
-        const x = document.createElement('button'); x.type = 'button'; x.textContent = T.remove;
-        x.onclick = () => { draft.lines = draft.lines.filter(y => y.uid !== l.uid); save(); renderOrder(); refreshTile(l.item_id); };
-        row.append(d, e, x); sec.appendChild(row);
-      });
-      body.appendChild(sec);
-    }
-  }
-  $('btn-view').onclick = () => { if (!CAT) return; hideToast(); renderOrder(); open('m-order'); };
+  setInterval(tick, 15000); setInterval(pollKitchen, 15000);
 
   // ---------- send ----------
   let sending = false, extraSend = {};
@@ -490,15 +609,25 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
     if (j.error === 'no_server') { alert(T.no_server); location.href = '/restaurant/pos'; }
     return j;
   }
+  // What a send carries is written on the draft before it leaves (draft.sending), so a retry after a lost
+  // answer sends the same lines with the same key, and the lines that wait stay on the tablet afterwards.
   async function send(){
-    if (sending) return;
+    if (sending || !CAT) return;
     const more = created();
-    const lr = lastRound(), resuming = more && lr && lr.state !== 'CREATED';
-    if (!ORDER || ORDER.order_state === 'FAILED' || (more && !resuming)) { if (!draft.lines.length) { renderOrder(); open('m-order'); return; } }
+    const lr = lastRound(), resuming = (more && lr && lr.state !== 'CREATED') || (!more && ORDER && ['UNCERTAIN', 'SUBMITTING'].includes(ORDER.order_state));
+    if (!resuming) {
+      const go = toSend();
+      if (!go.length) { alert(draft.lines.length ? T.only_waiting : T.nothing_to_send); return; }
+      const n = go.reduce((s, l) => s + l.qty, 0);
+      if (!confirm(fmt(T.send_q, {n}))) return;
+      draft.sending = go.map(l => l.uid); save();
+    }
     sending = true; setBusy(true); $('mr-msg').textContent = '';
-    close('m-order'); showResult(more ? Object.assign({}, ORDER, {rounds: (ORDER.rounds || []).concat(resuming ? [] : [{n: '', state: 'SUBMITTING', print_state: 'NONE', lines: []}])}) : {order_state: 'SUBMITTING', print_state: 'NONE'}); open('m-res');
+    showResult(more ? Object.assign({}, ORDER, {rounds: (ORDER.rounds || []).concat(resuming ? [] : [{n: '', state: 'SUBMITTING', print_state: 'NONE', lines: []}])}) : {order_state: 'SUBMITTING', print_state: 'NONE'}); open('m-res');
     try {
-      const payload = draft.lines.map(l => ({item_id: l.item_id, modifier_ids: l.modifier_ids, note: l.note, pivot: l.pivot}));
+      const go = draft.lines.filter(l => (draft.sending || []).includes(l.uid));
+      const payload = [];
+      go.forEach(l => { for (let i = 0; i < l.qty; i++) payload.push({item_id: l.item_id, modifier_ids: l.modifier_ids, note: l.note, pivot: l.pivot}); });
       const j = await post('/restaurant/pos/api/assignments/' + AID + (more ? '/add' : '/submit'), Object.assign({payload: JSON.stringify(payload), submission_key: draft.key}, extraSend));
       extraSend = {};
       if (j.ok) { applyOrder(j.order); const r = lastRound(); if (j.order.order_state === 'SUBMITTING' || (more && r && r.state === 'SUBMITTING')) poll(); }
@@ -512,8 +641,8 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
       try { const r = await fetch('/restaurant/pos/api/assignments/' + AID + '/order', {credentials: 'same-origin'}); const j = await r.json(); if (j.ok && j.order) { applyOrder(j.order); const lr = lastRound(); if (j.order.order_state !== 'SUBMITTING' && !(lr && lr.state === 'SUBMITTING')) return; } } catch (e) {}
     }
   }
-  function setBusy(b){ $('mo-send').disabled = b; $('btn-release').disabled = b; $('btn-close').disabled = b; document.querySelectorAll('#mr-body button').forEach(x => x.disabled = b); }
-  $('mo-send').onclick = send;
+  function setBusy(b){ $('btn-send').disabled = b; $('btn-release').disabled = b; $('btn-close').disabled = b; document.querySelectorAll('#mr-body button').forEach(x => x.disabled = b); }
+  $('btn-send').onclick = send;
   $('btn-release').onclick = async () => {
     if (sending || !confirm(fmt(T.release_q, {table: {{ table_label|tojson }}}))) return;
     sending = true; setBusy(true);
@@ -524,41 +653,34 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
     } catch (e) { alert(T.network); }
     sending = false; setBusy(false);
   };
-
   $('btn-close').onclick = async () => {
     if (sending || !confirm(fmt(T.close_q, {table: {{ table_label|tojson }}}))) return;
     sending = true; setBusy(true);
     try {
       const j = await post('/restaurant/pos/api/assignments/' + AID + '/close');
-      if (j.ok) {
-        try { localStorage.removeItem(KEY); } catch (e) {}
-        if (j.clover_order_missing) alert(T.closed_missing);
-        location.href = '/restaurant/pos'; return;
-      }
+      if (j.ok) { try { localStorage.removeItem(KEY); } catch (e) {} if (j.clover_order_missing) alert(T.closed_missing); location.href = '/restaurant/pos'; return; }
       alert(T[j.error] || j.error);
     } catch (e) { alert(T.network); }
     sending = false; setBusy(false);
   };
-
   async function action(path, extra){
     if (sending) return; sending = true; setBusy(true); $('mr-msg').textContent = '';
     try { const j = await post(path, extra); if (j.ok) applyOrder(j.order); else $('mr-msg').textContent = T[j.error] || j.error; }
     catch (e) { $('mr-msg').textContent = T.network; }
     sending = false; setBusy(false);
   }
-
-  function freshKey(){ return crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random(); }
   function applyOrder(o){
     const wasCreated = created(), before = ((ORDER && ORDER.rounds) || []).filter(r => r.state === 'CREATED').length;
     ORDER = o;
     const after = ((o && o.rounds) || []).filter(r => r.state === 'CREATED').length;
-    // The draft on this tablet is emptied once Clover has it: the first send, then each addition. Every
-    // send has its own key, so a later addition is never mistaken for a retry of the previous one.
+    // Once Clover has a send, the lines it carried leave the draft; the waiting ones stay, with a new key.
     if (o && o.order_state === 'CREATED' && (!wasCreated || after > before)) {
-      try { localStorage.removeItem(KEY); } catch (e) {}
-      draft = {key: freshKey(), lines: []}; save(); CAT && document.querySelectorAll('.item').forEach(b => refreshTile(b.dataset.id));
+      const gone = new Set(draft.sending || draft.lines.map(l => l.uid));
+      draft = {key: freshKey(), lines: draft.lines.filter(l => !gone.has(l.uid))}; save();
+      if (CAT) Object.keys(CAT.items).forEach(refreshTile);
+      pollKitchen();
     }
-    showResult(o); lockIfSent();
+    showResult(o); lockIfSent(); renderLeft();
   }
   function cls(s){ return {CREATED: 'ok', PRINTED: 'ok', REQUESTED: 'warn', SUBMITTING: 'warn', SENDING: 'warn', UNCERTAIN: 'warn', FAILED: 'bad', NONE: ''}[s] || ''; }
   function showResult(o){
@@ -578,7 +700,7 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
     if (o.order_state === 'UNCERTAIN' || o.order_state === 'FAILED') {
       const a = document.createElement('button'); a.type = 'button'; a.className = 'pos-btn primary';
       a.textContent = o.order_state === 'UNCERTAIN' ? T.retry_send : T.send;
-      a.onclick = o.order_state === 'UNCERTAIN' ? send : () => { close('m-res'); renderOrder(); open('m-order'); };
+      a.onclick = o.order_state === 'UNCERTAIN' ? send : () => { close('m-res'); };
       r1.querySelector('.acts').appendChild(a);
     }
     b.appendChild(r1);
@@ -619,7 +741,7 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
     const btn = (label, primary, fn) => { const a = document.createElement('button'); a.type = 'button'; a.className = 'pos-btn' + (primary ? ' primary' : ''); a.textContent = label; a.onclick = fn; acts.appendChild(a); };
     if (r.state === 'UNCERTAIN' || (r.state === 'FAILED' && r.partial)) btn(T.retry_send, true, send);
     if (r.state === 'FAILED' && r.partial) btn(T.drop_rest, false, () => { extraSend = {drop_rest: '1'}; send(); });
-    if (r.state === 'FAILED' && !r.partial) btn(T.send_more, true, () => { close('m-res'); renderOrder(); open('m-order'); });
+    if (r.state === 'FAILED' && !r.partial) btn(T.close, true, () => close('m-res'));
     b.appendChild(r1);
     if (r.state !== 'CREATED') return;
     const r2 = document.createElement('div'); r2.className = 'row';
@@ -642,25 +764,27 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
     const r = lastRound(); return !!(r && (r.state === 'UNCERTAIN' || r.state === 'SUBMITTING' || (r.state === 'FAILED' && r.partial)));
   }
   function lockIfSent(){
-    const sent = pending();
-    $('menu').hidden = !!sent; $('bar').hidden = !!sent; $('find').hidden = !!sent; if (bar) bar.hidden = !!sent;
-    $('btn-release').hidden = !!ORDER; $('btn-close').hidden = !created(); if (sent) hideToast();
-    const box = $('sent'); box.hidden = !sent;
-    if (sent) {
+    const busy = pending();
+    $('btn-release').hidden = !!ORDER; $('btn-close').hidden = !created();
+    const box = $('sent'); box.hidden = !busy;
+    if (busy) {
       box.innerHTML = '<p style="margin:0 0 10px;font-weight:700"></p><button class="pos-btn primary" type="button"></button>';
       box.querySelector('p').textContent = T.uncertain_help;
       const btn = box.querySelector('button'); btn.textContent = T.result_title; btn.onclick = () => { showResult(ORDER); open('m-res'); };
-      // What is being sent stays readable, pivot by pivot.
-      const r = created() ? lastRound() : null;
-      renderSent(box, r ? (r.lines || []) : (ORDER.lines || []));
+      const r = created() ? lastRound() : null; const ls = r ? (r.lines || []) : (ORDER.lines || []);
+      for (let p = 0; p <= GUESTS; p++) {
+        const mine = ls.filter(l => l.pivot === p); if (!mine.length) continue;
+        const sec = document.createElement('section'); sec.className = 'pv';
+        const h = document.createElement('h3'); h.textContent = p === 0 ? T.whole_table : fmt(T.pivot_n, {n: p}); sec.appendChild(h);
+        mine.forEach(l => { const row = document.createElement('div'); row.className = 'line'; const d = document.createElement('div'); d.className = 'd'; const nm = document.createElement('strong'); nm.textContent = l.name; d.appendChild(nm); row.appendChild(d); sec.appendChild(row); });
+        box.appendChild(sec);
+      }
     }
   }
 
-  updateCount();
-  lockIfSent();
+  renderLeft(); tick(); lockIfSent();
   if (ORDER && ORDER.order_state !== 'FAILED' && (!created() || pending())) { showResult(ORDER); open('m-res'); }
-  loadCatalog(false);
-  loadCards();
+  loadCatalog(false); loadRules(); loadCards();
 })();
 </script>
 {% include "_pos_kitchen_call.html" %}

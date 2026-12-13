@@ -92,3 +92,16 @@ class PosDishLink(m.Base):
     recipe_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)   # kitchen_recipes.id (Training; the key is in the migration)
     confirmed_by_id: Mapped[int] = mapped_column(ForeignKey("rfone_accounts.id"), nullable=False)
     confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PosServiceRules(m.Base):
+    """The rules of service for one restaurant (Pino, 13 Dec 2026): for each Clover category, whether it
+    goes to the kitchen with the order, waits until the kitchen releases the food (desserts), or is a bar
+    item; the standard minutes to release an order; and the extra time each further dish adds. One row
+    per location, the rules in JSON (see pos/service_rules.py)."""
+    __tablename__ = "pos_service_rules"
+
+    location_id: Mapped[int] = mapped_column(ForeignKey("locations.id"), primary_key=True)
+    rules: Mapped[dict] = mapped_column(JSON, nullable=False)
+    updated_by_id: Mapped[int] = mapped_column(ForeignKey("rfone_accounts.id"), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

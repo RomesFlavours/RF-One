@@ -6,23 +6,39 @@
 <title>{{ t.tables }} · {{ t.title }} · RF-One</title>
 {% include "_pos_style.html" %}
 <style>
-.tables-wrap{padding:8px 16px 32px}
-.area h2{font-size:15px;text-transform:uppercase;letter-spacing:.05em;color:var(--pos-mute);margin:18px 0 8px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
-.tile{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:4px;min-height:92px;padding:12px;border-radius:14px;border:2px solid var(--pos-line);background:#fff;text-align:left}
-.tile .num{font-size:22px;font-weight:800}
-.tile .sub{font-size:13px;color:var(--pos-mute)}
-.tile.free{border-color:#b9c79a}
-.tile.mine{background:var(--pos-olive);border-color:var(--pos-olive);color:#fff}
-.tile.mine .sub{color:#e8edd9}
-.tile.other{background:#ececea;border-color:#ececea;color:#8a8d84;cursor:not-allowed}
-.tile.other .sub{color:#6b6e66;font-weight:600}
-.empty-card{background:#fff;border:1px solid var(--pos-line);border-radius:14px;padding:16px;margin-top:12px}
+/* Laid out like the Clover Dining floor plan on the Mount Dora Station Solo (Pino's photos, 13 Dec 2026). */
+body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+.tables-wrap{flex:1;min-height:0;display:flex;flex-direction:column;padding:0}
+.who{overflow:auto}
+.rooms{display:flex;flex-wrap:wrap;gap:4px;padding:8px 10px 0;background:#e3e7ea;position:relative;z-index:1}
+.rooms button{flex:1;min-width:140px;min-height:50px;border:0;background:#d3d9de;font-size:18px;color:#222;position:relative}
+.rooms button.on{background:#27323c;color:#fff;font-weight:700}
+.rooms button.on::after{content:"";position:absolute;left:40px;bottom:-9px;border:9px solid transparent;border-top-color:#27323c;border-bottom:0}
+.floor{flex:1;min-height:0;position:relative;margin:0;background:#e9ecee;overflow:auto}
+.floor.free-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:22px;align-content:start;padding:26px}
+.tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:96px;height:96px;border:2px solid #9aa3aa;border-radius:4px;background:#f6f7f8;box-shadow:inset 0 0 0 4px #e3e6e8;font-size:16px;color:#333;padding:4px}
+.floor:not(.free-grid) .tile{position:absolute;transform:translate(-50%,-50%);width:clamp(74px,7.4%,120px);height:clamp(74px,15%,120px)}
+.floor.free-grid .tile{width:auto;height:96px}
+.tile .seats{display:flex;align-items:center;gap:4px;font-size:15px}
+.tile .sub{font-size:12px;line-height:1.1;text-align:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile.mine{background:#2f7bbf;border-color:#2f7bbf;box-shadow:none;color:#fff}
+.tile.mine.late{background:#c62828;border-color:#c62828}
+.tile.mine.done{background:#2e7d32;border-color:#2e7d32}
+.tile.other{background:#c9ced2;border-color:#b5bcc1;color:#555;cursor:not-allowed}
+.tile .wait{font-size:11px;font-weight:800;background:#ffd76a;color:#5a4100;border-radius:5px;padding:0 4px}
+.legend{position:absolute;right:14px;bottom:10px;font-size:13px;color:#555;background:rgba(255,255,255,.8);border-radius:6px;padding:4px 8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-1px;margin:0 4px 0 10px}
+.empty-card{background:#fff;border:1px solid var(--pos-line);border-radius:14px;padding:16px;margin:12px}
 .empty-card h2{margin:0 0 8px;font-size:18px}
-.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 12px}
-.keys button{min-height:56px;border-radius:12px;border:1px solid var(--pos-line);background:#fff;font-size:20px;font-weight:700}
-.keys button.on{background:var(--pos-olive);color:#fff;border-color:var(--pos-olive)}
-#guests-input{width:100%;font-size:22px;padding:10px 12px;border:1px solid var(--pos-line);border-radius:12px}
+/* Number of Guests, like the Station */
+.ng{max-width:380px}
+.ng-row{display:flex;align-items:center;justify-content:center;gap:28px;margin:6px 0 10px}
+.ng-row button{width:56px;height:56px;border-radius:50%;border:0;background:#dbe1e5;font-size:30px;color:#333}
+.ng-n{min-width:70px;text-align:center;font-size:40px;background:#dbe9f2;border-radius:4px;padding:4px 10px}
+.ng-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+.ng-pad button{height:66px;border:0;background:none;font-size:32px;color:#333}
+.ng-save{width:100%;min-height:56px;border:0;border-radius:3px;background:#5bbf8a;font-size:19px;color:#0b3b21;font-weight:600}
+.rules-link{font-size:14px;margin-left:10px;color:var(--pos-olive)}
 /* Tap your name: big buttons, one per server. */
 .who{padding:8px 16px 32px}.who h1{font-size:24px;margin:14px 0 2px}.who p{margin:0 0 14px;color:var(--pos-mute)}
 .who-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
@@ -34,7 +50,7 @@
 <body>
 {% set help_section = "pos_tables" %}{% set help_title = t.help_home %}
 <header class="pos-top">
-  <nav class="pos-crumbs" aria-label="Breadcrumb"><a href="/">RF-One</a><span class="sep">›</span><b>{{ t.title }}</b><span class="pos-badge">{{ t.prototype }}</span></nav>
+  <nav class="pos-crumbs" aria-label="Breadcrumb"><a href="/">RF-One</a><span class="sep">›</span><b>{{ t.title }}</b><span class="pos-badge">{{ t.prototype }}</span>{% if is_admin %}<a class="rules-link" href="/restaurant/pos/rules">{{ t.rules_link }}</a>{% endif %}</nav>
   <div class="pos-user" title="RF-One">{{ user_name }}{% if server %}<button class="not-you" type="button" id="not-you">{{ t.not_you }}</button>{% endif %}</div>
 </header>
 <div class="pos-help">{% include "_how_works.html" %}</div>
@@ -54,20 +70,20 @@
     <p>{{ t.no_tables_body }}</p>
   </section>
   {% endif %}
-  <div id="areas"></div>
+  <div class="rooms" id="rooms" role="tablist"></div>
+  <div class="floor" id="areas"></div>
 </main>
 
 <div class="pos-modal" id="guests-modal" role="dialog" aria-modal="true" aria-labelledby="guests-title">
-  <div class="pos-sheet">
-    <div class="pos-sheet-head"><h2 id="guests-title"></h2><button class="pos-x" type="button" aria-label="{{ t.close }}" data-close>×</button></div>
+  <div class="pos-sheet ng">
+    <div class="pos-sheet-head"><h2 id="guests-title" style="text-align:center">{{ t.number_guests }}</h2><button class="pos-x" type="button" aria-label="{{ t.close }}" data-close>×</button></div>
     <div class="pos-sheet-body">
-      <p style="margin:0 0 6px;font-weight:600">{{ t.guests_q }}</p>
-      <div class="keys" id="guest-keys"></div>
-      <button class="pos-btn" type="button" id="guests-more">{{ t.more }}</button>
-      <input id="guests-input" hidden type="number" inputmode="numeric" min="1" max="40" aria-label="{{ t.guests_q }}">
+      <p class="pos-mute" id="guests-table" style="margin:0 0 6px;text-align:center"></p>
+      <div class="ng-row"><button type="button" id="ng-minus" aria-label="-">&#8722;</button><span class="ng-n" id="guests-input" aria-live="polite" aria-label="{{ t.guests_q }}">4</span><button type="button" id="ng-plus" aria-label="+">+</button></div>
+      <div class="ng-pad" id="guest-keys"></div>
       <p class="pos-msg" id="guests-msg" role="alert"></p>
+      <button class="ng-save" type="button" id="guests-ok">{{ t.save }}</button>
     </div>
-    <div class="pos-sheet-foot"><button class="pos-btn" type="button" data-close>{{ t.cancel }}</button><button class="pos-btn primary" type="button" id="guests-ok">{{ t.confirm }}</button></div>
   </div>
 </div>
 <input type="hidden" id="csrf" value="{{ csrf_token() }}">
@@ -95,25 +111,67 @@
   document.querySelectorAll('[data-server]').forEach(b => b.addEventListener('click', () => chooseServer(b.dataset.server)));
   const notYou = document.getElementById('not-you'); if (notYou) notYou.addEventListener('click', () => chooseServer(''));
 
+  // Rooms in the Station's order; the Main Dining Room keeps the Station's floor plan (centres in % of the
+  // floor, read from Pino's photo of 13 Dec 2026). Other rooms, and any table not in the plan, line up in a grid.
+  const ROOM_ORDER = ['Main Dining Room', 'Backyard', 'Patio', 'Bar'];
+  const ROOM_LABEL = {'Bar': 'Bar & More'};
+  const PLAN = {'Main Dining Room': {'In 01': [4.6, 48], 'In 06': [18.6, 42.5], 'In 07': [27.8, 42.2], 'In 05': [18.8, 58.9],
+    'In 08': [28.6, 58.3], 'In 02': [17.3, 86], 'In 03': [26.9, 85.4], 'In 04': [36.5, 84.8], 'In11': [44.9, 19.7],
+    'In12': [55.1, 19], 'In10': [45.1, 41], 'In13': [55.2, 40.3], 'In09': [45.2, 61.9], 'In14': [55.3, 61.3],
+    'In18': [71.7, 24.6], 'In19': [84.3, 24], 'In17': [77.5, 43.8], 'In15': [69.9, 60.5], 'In16': [83.1, 64.4]}};
+  const roomsEl = document.getElementById('rooms');
+  let room = null;
+  try { room = sessionStorage.getItem('rf1pos:room'); } catch (e) {}
+  const seatSvg = '<svg width="16" height="18" viewBox="0 0 16 18" aria-hidden="true"><path d="M3 1h10v8H3zM1 10h14v2H1zM2 12h2v6H2zM12 12h2v6h-2z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+  function waitingOn(aid){ try { const d = JSON.parse(localStorage.getItem('rf1pos:draft:' + aid)); return d && d.lines ? d.lines.filter(l => l.hold).reduce((n, l) => n + (l.qty || 1), 0) : 0; } catch (e) { return 0; } }
+  function clock(k){
+    if (!k) return null;
+    if (k.released) return {text: '✓ ' + T.released, cls: 'done'};
+    if (k.sent_at && k.minutes != null) {
+      const left = Math.ceil((Date.parse(k.sent_at) + k.minutes * 60000 - Date.now()) / 60000);
+      return left >= 0 ? {text: '⏱ ' + fmt(T.left_m, {m: left}), cls: ''} : {text: '⏱ ' + fmt(T.late_m, {m: -left}), cls: 'late'};
+    }
+    if (k.sent_at) return {text: '⏱ ' + fmt(T.open_m, {m: Math.max(0, Math.floor((Date.now() - Date.parse(k.sent_at)) / 60000))}), cls: ''};
+    return null;
+  }
   function render(){
-    const byArea = new Map();
-    tables.forEach(t => { const a = t.area || ''; if(!byArea.has(a)) byArea.set(a, []); byArea.get(a).push(t); });
-    areasEl.innerHTML = '';
-    byArea.forEach((list, area) => {
-      const sec = document.createElement('section'); sec.className = 'area';
-      if (area) { const h = document.createElement('h2'); h.textContent = area; sec.appendChild(h); }
-      const g = document.createElement('div'); g.className = 'grid';
-      list.forEach(t => {
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'tile ' + t.state; b.dataset.id = t.id;
-        const n = document.createElement('span'); n.className = 'num'; n.textContent = t.label;
-        const s = document.createElement('span'); s.className = 'sub';
-        if (t.state === 'free') s.textContent = T.free;
-        else if (t.state === 'mine') s.textContent = T.mine + ' · ' + fmt(T.guests_n, {n: t.guests});
-        else { s.textContent = t.holder; b.setAttribute('aria-disabled', 'true'); b.title = fmt(T.taken, {holder: t.holder}); }
-        b.append(n, s); g.appendChild(b);
-      });
-      sec.appendChild(g); areasEl.appendChild(sec);
+    const areas = [...new Set(tables.map(t => t.area || ''))].sort((a, b) => {
+      const ia = ROOM_ORDER.indexOf(a), ib = ROOM_ORDER.indexOf(b);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
     });
+    if (!areas.includes(room)) room = areas[0];
+    roomsEl.innerHTML = '';
+    areas.forEach(a => {
+      const b = document.createElement('button'); b.type = 'button'; b.role = 'tab'; b.textContent = ROOM_LABEL[a] || a || T.tables;
+      b.className = a === room ? 'on' : ''; b.setAttribute('aria-selected', a === room);
+      b.onclick = () => { room = a; try { sessionStorage.setItem('rf1pos:room', a); } catch (e) {} render(); };
+      roomsEl.appendChild(b);
+    });
+    roomsEl.hidden = areas.length < 2;
+    const plan = PLAN[room] || {};
+    const list = tables.filter(t => (t.area || '') === room);
+    const placed = list.length && list.every(t => plan[t.label]);
+    areasEl.className = 'floor' + (placed ? '' : ' free-grid');
+    areasEl.innerHTML = '';
+    list.forEach(t => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'tile ' + t.state; b.dataset.id = t.id;
+      if (placed) { b.style.left = plan[t.label][0] + '%'; b.style.top = plan[t.label][1] + '%'; }
+      const n = document.createElement('span'); n.textContent = t.label;
+      const s = document.createElement('span'); s.className = 'seats'; s.innerHTML = seatSvg + '<span></span>';
+      s.querySelector('span').textContent = t.state === 'mine' || t.state === 'other' ? (t.guests || '') : (t.seats || '');
+      b.append(n, s);
+      if (t.state === 'mine') {
+        const c = clock(t.kitchen); if (c) { const x = document.createElement('span'); x.className = 'sub'; x.textContent = c.text; b.appendChild(x); if (c.cls) b.classList.add(c.cls); }
+        const w = waitingOn(t.assignment_id); if (w) { const x = document.createElement('span'); x.className = 'wait'; x.textContent = '⏸ ' + w; x.title = T.waiting; b.appendChild(x); }
+        b.setAttribute('aria-label', t.label + ' · ' + T.mine);
+      } else if (t.state === 'other') {
+        const x = document.createElement('span'); x.className = 'sub'; x.textContent = t.holder; b.appendChild(x);
+        b.setAttribute('aria-disabled', 'true'); b.title = fmt(T.taken, {holder: t.holder});
+      } else b.setAttribute('aria-label', t.label + ' · ' + T.free);
+      areasEl.appendChild(b);
+    });
+    if (list.length) { const lg = document.createElement('div'); lg.className = 'legend'; lg.innerHTML = '<i style="background:#f6f7f8;border:1px solid #9aa3aa"></i><span></span><i style="background:#2f7bbf"></i><span></span><i style="background:#c9ced2"></i><span></span>';
+      const sp = lg.querySelectorAll('span'); sp[0].textContent = T.free; sp[1].textContent = T.mine; sp[2].textContent = T.taken_short; areasEl.appendChild(lg); }
   }
 
   areasEl.addEventListener('click', e => {
@@ -121,30 +179,30 @@
     const t = tables.find(x => String(x.id) === b.dataset.id); if (!t) return;
     if (t.state === 'mine') { location.href = '/restaurant/pos/table/' + t.assignment_id; return; }
     if (t.state === 'other') return;
-    current = t; msg.textContent = ''; input.value = ''; input.hidden = true; more.hidden = false;
-    document.getElementById('guests-title').textContent = T.table + ' ' + t.label;
-    keys.querySelectorAll('button').forEach(k => k.classList.remove('on'));
+    current = t; msg.textContent = ''; num = String(Math.max(1, Math.min(40, t.seats || 2))); fresh = true; paintN();
+    document.getElementById('guests-table').textContent = T.table + ' ' + t.label;
     modal.classList.add('open');
   });
 
-  // The number keys cover almost every table: the tablet keyboard opens only for a larger party.
-  const more = document.getElementById('guests-more');
-  more.addEventListener('click', () => { more.hidden = true; input.hidden = false; input.value = ''; keys.querySelectorAll('button').forEach(x => x.classList.remove('on')); input.focus(); });
+  // Number of Guests: starts at the table's seats, like the Station; - and +, or type it on the pad.
+  let num = '2', fresh = true;
   const keys = document.getElementById('guest-keys');
-  for (let i = 1; i <= 12; i++) {
-    const k = document.createElement('button'); k.type = 'button'; k.textContent = i;
-    k.addEventListener('click', () => { input.value = i; input.hidden = true; more.hidden = false; keys.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === k)); });
-    keys.appendChild(k);
-  }
+  function paintN(){ input.textContent = num || '0'; }
+  ['1','2','3','4','5','6','7','8','9','','0','⌫'].forEach(k => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = k; if (!k) { b.disabled = true; b.setAttribute('aria-hidden', 'true'); }
+    b.addEventListener('click', () => { if (k === '⌫') num = num.slice(0, -1); else { num = (fresh ? '' : num) + k; num = num.replace(/^0+/, '').slice(0, 2); } fresh = false; paintN(); });
+    keys.appendChild(b);
+  });
+  document.getElementById('ng-minus').addEventListener('click', () => { num = String(Math.max(1, (parseInt(num, 10) || 1) - 1)); fresh = false; paintN(); });
+  document.getElementById('ng-plus').addEventListener('click', () => { num = String(Math.min(40, (parseInt(num, 10) || 0) + 1)); fresh = false; paintN(); });
   function close(){ modal.classList.remove('open'); current = null; }
   modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
   modal.addEventListener('click', e => { if (e.target === modal) close(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && modal.classList.contains('open')) close(); });
-  input.addEventListener('keydown', e => { if (e.key === 'Enter') okBtn.click(); });
 
   okBtn.addEventListener('click', async () => {
     if (busy || !current) return;
-    const n = parseInt(input.value, 10);
+    const n = parseInt(num, 10);
     if (!(n >= 1 && n <= 40)) { msg.textContent = T.guests_bad; return; }
     busy = true; okBtn.disabled = true; msg.textContent = '';
     const body = new FormData(); body.append('csrf_token', document.getElementById('csrf').value); body.append('guests', n);

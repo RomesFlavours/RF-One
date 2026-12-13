@@ -33,7 +33,7 @@ from urllib.parse import urlsplit
 
 from flask import Response, abort, jsonify, make_response, redirect, render_template, request, send_file, session
 
-from rfone_data_store.pos import clover_pos, dish_cards, service
+from rfone_data_store.pos import clover_pos, dish_cards, service, service_rules
 from rfone_data_store.pos.service import PosError, TableTaken
 
 DOMAIN_CODE = "POS"
@@ -89,6 +89,22 @@ TEXT = {
         "total_FAILED": "The order total on Clover will be updated by the Clover station when it opens the order.",
         "sent_more_help": "You can keep adding items. «Send additions» sends only the new ones to the same Clover order.",
         "closed_missing": "The order is no longer on Clover. The table is closed.",
+        "whole_table": "Whole Table", "tap_whole": "Tap items to add to Whole Table", "tap_guest": "Tap items to add to Guest {n}",
+        "qty": "QTY", "custom": "CUSTOM", "subtotal": "Subtotal", "number_guests": "Number of Guests",
+        "send_n": "Send ({n})", "send_more_n": "Send additions ({n})", "send_q": "Send {n} items to the kitchen and bar?",
+        "nothing_to_send": "Nothing new to send.", "only_waiting": "Only waiting items here: they go when the kitchen releases the food, or tap one and choose Send now.",
+        "waiting": "Waits for kitchen release", "sent_tag": "Sent", "modifiers": "Modifiers", "custom_mod": "Custom Modifier",
+        "price": "Price", "quantity": "Quantity", "delete": "Delete", "done": "Done", "line_total": "Total",
+        "wait_release": "Wait until the kitchen releases the food", "send_with_order": "Send with the order",
+        "guest_of_line": "Guest", "left_m": "{m}m left", "late_m": "{m}m late", "released": "Released", "open_m": "{m}m",
+        "released_waiting": "Kitchen released the food. Waiting: {items}.", "send_waiting": "Send now",
+        "rules_link": "Rules of service", "rules_title": "Rules of service · Mount Dora",
+        "rules_intro": "What the tablet does with each Clover category, and the standard time to release an order. The countdown on the tablet starts when the order is sent: the longest preparation time among its dishes (or the standard minutes), plus the extra seconds for every further dish. With no minutes set there is no countdown.",
+        "rules_standard": "Standard minutes to release an order", "rules_extra": "Extra seconds for every further dish",
+        "rules_cat": "Category", "rules_items": "Items", "rules_timing": "What happens", "rules_minutes": "Preparation minutes",
+        "timing_KITCHEN": "Kitchen, with the order", "timing_AFTER_RELEASE": "Waits until the kitchen releases the food",
+        "timing_BAR": "Bar (not in the countdown)", "rules_save": "Save the rules", "rules_saved": "Saved. The tablets use the new rules from the next item they add.",
+        "rules_bad": "Nothing saved: check {what} (minutes 0 to 180, seconds 0 to 900).", "rules_default": "not saved yet", "taken_short": "Another server",
     },
     "it": {
         "title": "POS Mount Dora", "prototype": "Prototipo", "tables": "Tavoli", "help_home": "Come funziona il POS",
@@ -140,6 +156,22 @@ TEXT = {
         "total_FAILED": "Il totale dell'ordine su Clover sarà aggiornato dalla cassa Clover quando apre l'ordine.",
         "sent_more_help": "Puoi continuare ad aggiungere articoli. «Invia aggiunte» manda solo quelli nuovi allo stesso ordine Clover.",
         "closed_missing": "L'ordine non è più su Clover. Il tavolo è chiuso.",
+        "whole_table": "Tutto il tavolo", "tap_whole": "Tocca gli articoli per tutto il tavolo", "tap_guest": "Tocca gli articoli per l'ospite {n}",
+        "qty": "QTÀ", "custom": "ALTRO", "subtotal": "Subtotale", "number_guests": "Numero di clienti",
+        "send_n": "Invia ({n})", "send_more_n": "Invia aggiunte ({n})", "send_q": "Inviare {n} articoli a cucina e bar?",
+        "nothing_to_send": "Niente di nuovo da inviare.", "only_waiting": "Ci sono solo articoli in attesa: partono quando la cucina rilascia i piatti, oppure toccane uno e scegli Invia ora.",
+        "waiting": "Aspetta il rilascio della cucina", "sent_tag": "Inviato", "modifiers": "Modificatori", "custom_mod": "Modifica libera",
+        "price": "Prezzo", "quantity": "Quantità", "delete": "Elimina", "done": "Fatto", "line_total": "Totale",
+        "wait_release": "Aspetta che la cucina rilasci i piatti", "send_with_order": "Invia con l'ordine",
+        "guest_of_line": "Ospite", "left_m": "mancano {m}m", "late_m": "{m}m di ritardo", "released": "Rilasciato", "open_m": "{m}m",
+        "released_waiting": "La cucina ha rilasciato i piatti. In attesa: {items}.", "send_waiting": "Invia ora",
+        "rules_link": "Regole del servizio", "rules_title": "Regole del servizio · Mount Dora",
+        "rules_intro": "Cosa fa il tablet con ogni categoria Clover, e il tempo standard per rilasciare un ordine. Il conto alla rovescia sul tablet parte quando l'ordine è inviato: il tempo di preparazione più lungo tra i piatti (o i minuti standard), più i secondi in più per ogni piatto successivo. Senza minuti impostati non c'è conto alla rovescia.",
+        "rules_standard": "Minuti standard per rilasciare un ordine", "rules_extra": "Secondi in più per ogni piatto successivo",
+        "rules_cat": "Categoria", "rules_items": "Articoli", "rules_timing": "Cosa succede", "rules_minutes": "Minuti di preparazione",
+        "timing_KITCHEN": "Cucina, con l'ordine", "timing_AFTER_RELEASE": "Aspetta che la cucina rilasci i piatti",
+        "timing_BAR": "Bar (fuori dal conto alla rovescia)", "rules_save": "Salva le regole", "rules_saved": "Salvato. I tablet usano le nuove regole dal prossimo articolo aggiunto.",
+        "rules_bad": "Non salvato: controlla {what} (minuti da 0 a 180, secondi da 0 a 900).", "rules_default": "non ancora salvato", "taken_short": "Altro cameriere",
     },
 }
 
@@ -375,7 +407,7 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
         with SessionFactory() as db:
             account, location = account_and_location(db)
             server = current_server()
-            tables = service.list_tables(db, location.id, account.id, server)
+            tables = tables_with_kitchen(db, location, account)
             servers = service.pos_servers(db, service.MOUNT_DORA_MERCHANT_ID)
             server_name = next((s["name"] for s in servers if s["employee_id"] == server), None)
             try:
@@ -386,7 +418,7 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
                                    user_name=server_name or account.display_name or account.username, ui=ui,
                                    servers=servers, server=server if server_name else None,
                                    ask_name=bool(servers) and not server_name,
-                                   location_name=location.name, clover_ready=clover_ready())
+                                   location_name=location.name, clover_ready=clover_ready(), is_admin=account.is_admin)
 
     @app.route("/restaurant/pos/table/<int:assignment_id>")
     @require_domain_access(DOMAIN_CODE)
@@ -408,14 +440,81 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
                                    user_name=service.server_name(db, server) if server else (account.display_name or account.username),
                                    assignment_id=a.id, table_label=service.table_label(table),
                                    guests=a.guest_count, order=service.order_view(order),
+                                   area=(table.area or "").strip(), opened_at=service._aware(a.opened_at).isoformat(),
+                                   kitchen=service_rules.kitchen_status(db, location.id, order, service_rules.load(db, location.id)),
                                    clover_ready=clover_ready())
+
+    def tables_with_kitchen(db, location, account):
+        """The server's own tables carry their countdown and whether the kitchen released the food."""
+        tables = service.list_tables(db, location.id, account.id, current_server())
+        rules = None
+        for t in tables:
+            if t.get("assignment_id"):
+                rules = rules or service_rules.load(db, location.id)
+                t["kitchen"] = service_rules.kitchen_status(db, location.id, service.order_for_assignment(db, t["assignment_id"]), rules)
+        return tables
 
     @app.route("/restaurant/pos/api/tables")
     @require_domain_access(DOMAIN_CODE)
     def pos_api_tables():
         with SessionFactory() as db:
             account, location = account_and_location(db)
-            return jsonify({"ok": True, "tables": service.list_tables(db, location.id, account.id, current_server())})
+            return jsonify({"ok": True, "tables": tables_with_kitchen(db, location, account)})
+
+    @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/kitchen")
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_kitchen(assignment_id: int):
+        with SessionFactory() as db:
+            account, location = account_and_location(db)
+            a = owned(db, assignment_id, account)
+            order = service.order_for_assignment(db, a.id)
+            return jsonify({"ok": True, "kitchen": service_rules.kitchen_status(db, location.id, order, service_rules.load(db, location.id)),
+                            "order": service.order_view(order)})
+
+    @app.route("/restaurant/pos/api/rules")
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_rules():
+        """What the tablet does with each item: send it with the order, keep it until the kitchen releases
+        the food, or treat it as a bar item; and its preparation minutes for the countdown."""
+        with SessionFactory() as db:
+            _, location = account_and_location(db)
+            rules = service_rules.load(db, location.id)
+        try:
+            cat = clover_pos.catalog(clover())
+        except clover_pos.CloverNotConfigured:
+            return error("clover_off", 503)
+        except Exception as e:
+            app.logger.warning("POS catalog read failed: %s", e)
+            return error("catalog_error", 502)
+        return jsonify({"ok": True, "items": service_rules.item_rules(rules, cat),
+                        "standard_minutes": rules["standard_minutes"], "extra_seconds": rules["extra_seconds"]})
+
+    @app.route("/restaurant/pos/rules", methods=["GET", "POST"])
+    @require_domain_access(DOMAIN_CODE)
+    def pos_rules_page():
+        """The rules of service, set once by the restaurant. RF-One administrators only."""
+        message, error_text = "", ""
+        with SessionFactory() as db:
+            account, location = account_and_location(db)
+            if not account.is_admin:
+                abort(403)
+            try:
+                cat = clover_pos.catalog(clover())
+            except clover_pos.CloverNotConfigured:
+                return render_template("pos_rules.html", rows=[], rules=None, message="", t=texts(), lang=_lang(), ui=ui,
+                                       error_text=texts()["clover_off"], timings=service_rules.TIMINGS)
+            if request.method == "POST":
+                require_csrf()
+                try:
+                    service_rules.save(db, location.id, account.id, request.form.to_dict(), cat)
+                    message = texts()["rules_saved"]
+                except ValueError as e:
+                    db.rollback()
+                    error_text = texts()["rules_bad"].replace("{what}", str(e))
+            rules = service_rules.load(db, location.id)
+            return render_template("pos_rules.html", rows=service_rules.effective(rules, cat), rules=rules,
+                                   message=message, error_text=error_text, t=texts(), lang=_lang(), ui=ui,
+                                   timings=service_rules.TIMINGS)
 
     @app.route("/restaurant/pos/api/tables/<int:table_id>/assign", methods=["POST"])
     @require_domain_access(DOMAIN_CODE)
@@ -500,7 +599,9 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
             lines = []
             if existing is None or existing.order_state == service.ORDER_FAILED:
                 try:
-                    lines = service.validate_lines(clover_pos.catalog(client), draft, a.guest_count)
+                    cat = clover_pos.catalog(client)
+                    lines = service_rules.tag_lines(service.validate_lines(cat, draft, a.guest_count),
+                                                    service_rules.load(db, a.location_id), cat)
                 except PosError as e:
                     db.rollback()
                     return error("invalid_draft", detail=str(e))
@@ -573,7 +674,9 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
                 lines = started["lines"]           # a retry re-sends what was started, never a changed draft
             else:
                 try:
-                    lines = service.validate_lines(clover_pos.catalog(client), draft, a.guest_count)
+                    cat = clover_pos.catalog(client)
+                    lines = service_rules.tag_lines(service.validate_lines(cat, draft, a.guest_count),
+                                                    service_rules.load(db, a.location_id), cat)
                 except PosError as e:
                     db.rollback()
                     return error("invalid_draft", detail=str(e))

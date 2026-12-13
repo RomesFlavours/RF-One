@@ -196,7 +196,8 @@ def list_tables(db, location_id: int, account_id: int, server_id: int | None = N
     by_table = {a.physical_table_id: (a, acc) for a, acc in open_rows}
     out = []
     for t in tables:
-        row = {"id": t.id, "label": table_label(t), "area": (t.area or "").strip(), "state": "free"}
+        row = {"id": t.id, "label": table_label(t), "area": (t.area or "").strip(), "state": "free",
+               "seats": t.seat_capacity}
         if t.id in by_table:
             a, acc = by_table[t.id]
             mine = _is_mine(db, a, account_id, server_id)
@@ -352,8 +353,9 @@ def validate_lines(catalog: dict, lines, guests: int) -> list[dict]:
             pivot = int(line.get("pivot"))
         except (TypeError, ValueError):
             pivot = 0
-        if not 1 <= pivot <= guests:
-            problems.append(f"line {n}: {item['name']}: pivot must be 1..{guests}")
+        # 0 is the whole table (Clover's "Whole Table"), 1..guests a guest (13 Dec 2026).
+        if not 0 <= pivot <= guests:
+            problems.append(f"line {n}: {item['name']}: pivot must be 0..{guests}")
         mods = [str(x) for x in (line.get("modifier_ids") or [])]
         if len(mods) != len(set(mods)):
             problems.append(f"line {n}: {item['name']}: a modifier is repeated")
@@ -391,7 +393,8 @@ def ticket_title(table: str, waiter: str, guests: int) -> str:
 
 
 def line_note(line: dict) -> str:
-    return f"P{line['pivot']}" + (f" · {line['note']}" if line["note"] else "")
+    where = "Table" if line["pivot"] == 0 else f"P{line['pivot']}"
+    return where + (f" · {line['note']}" if line["note"] else "")
 
 
 def build_cart(lines: list[dict], *, title: str, note: str) -> dict:

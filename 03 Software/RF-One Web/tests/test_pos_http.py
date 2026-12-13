@@ -188,7 +188,7 @@ def main() -> int:
 
     bad_cases = [
         ([{"item_id": "ITCARB", "modifier_ids": [], "note": "", "pivot": 1}], "requires at least 1"),
-        ([{"item_id": "ITBRU", "modifier_ids": [], "note": "", "pivot": 4}], "pivot must be 1..3"),
+        ([{"item_id": "ITBRU", "modifier_ids": [], "note": "", "pivot": 4}], "pivot must be 0..3"),
         ([{"item_id": "ITBRU", "modifier_ids": ["MOPAN"], "note": "", "pivot": 1}], "not allowed"),
         ([{"item_id": "ITCARB", "modifier_ids": ["MOFET", "MOPAN", "MOPEC", "MOEGG"], "note": "", "pivot": 1}], "at most 2"),
         ([{"item_id": "ITCARB", "modifier_ids": ["MOFET", "MOGF"], "note": "", "pivot": 1}], "at most 1"),
