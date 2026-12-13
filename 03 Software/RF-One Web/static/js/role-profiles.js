@@ -170,6 +170,10 @@
     }
   }
   if (!data.reopen && (location.hash === '#roles-manager' || location.hash === '#areas-manager')) dialogs[location.hash.slice(1)].open();
+  if (location.hash === '#people-table') {
+    var peopleTable = document.getElementById('people-table');
+    if (peopleTable) peopleTable.open = true;
+  }
   if (!data.reopen && data.returnPerson) {
     var returnPerson=people.get(data.returnPerson);
     if(returnPerson){

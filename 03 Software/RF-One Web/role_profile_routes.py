@@ -171,7 +171,9 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                     error=str(exc) if isinstance(exc,ValueError) else 'A matching active record already exists. Nothing saved.'
                     # Reopen the same modal with its input and error.
                     return render_page(db,tab,person,dialog=request.form.to_dict(flat=False),error=error,company=company),422
-                return redirect(url_for('role_profiles_home',tab=tab,person=person or None,company=(company or None) if tab=='roles' else None,_anchor=anchor))
+                # The person query parameter opens the editor on the next page.
+                return_person = None if action == 'person_save' else person or None
+                return redirect(url_for('role_profiles_home',tab=tab,person=return_person,company=(company or None) if tab=='roles' else None,_anchor=anchor))
             return render_page(db,tab,person,company=company)
 
     def role_row(db,company_id,assignment):
