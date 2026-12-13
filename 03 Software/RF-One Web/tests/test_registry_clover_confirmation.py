@@ -105,7 +105,7 @@ class RegistryCloverTest(unittest.TestCase):
         self.assertNotIn('person=',response.headers['Location'])
         response=self.client.post('/admin/roles?tab=people&person=',data={'csrf_token':'token','action':'person_save','tab':'people','person':f'employee:{self.person}','return_to':'people-table','name':'Renamed person','company_ids':[],'person_roles':'[]'})
         self.assertEqual(response.status_code,302,response.data[:400])
-        self.assertIn(f'person=employee:{self.person}',response.headers['Location'])
+        self.assertEqual(response.headers['Location'], '/admin/roles?tab=people#people-table')
         with self.factory() as db:self.assertEqual(db.get(m.Employee,self.person).display_name,'Renamed person')
     def test_dismissed_people_are_not_offered_for_a_clover_identity(self):
         # Pino, 4 Dec 2026: the "Choose a person" list must not show dismissed people.
