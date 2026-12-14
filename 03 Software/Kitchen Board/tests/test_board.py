@@ -1,3 +1,4 @@
+import os
 import sys
 import unittest
 from datetime import timedelta
@@ -899,6 +900,19 @@ class PickupTest(unittest.TestCase):
         self.assertEqual((done['closed'], done['closed_by'], done['coming_by']), ('picked up', 'Pass', 'Marco'))
         self.assertIn(self.phones.calls[0]['ref'], self.phones.cancelled)
 
+    def test_order_without_a_table_shows_bar_and_who_rang_it(self):
+        """Shelbi, 11 Dec: bar orders have no table in Clover; show BAR \u00b7 Lonnie, not the order number."""
+        self.clover.orders[0]['title'] = None
+        self.clover.orders[0]['employee'] = {'name': 'Marco Rossi'}
+        BoardTest.sync(self)
+        self.assertEqual(self.client.get('/api/locations/1/orders', headers=self.api).json['orders'][0]['title'], 'BAR \u00b7 Marco')
+        self.assertEqual(self.send_out().status_code, 200)
+        self.assertEqual(self.phones.calls[0]['label'], 'BAR \u00b7 Marco')
+
+    def test_table_names_are_unchanged(self):
+        BoardTest.sync(self)
+        self.assertEqual(self.client.get('/api/locations/1/orders', headers=self.api).json['orders'][0]['title'], '#3 - OUTSIDE')
+
     def test_server_without_phone_calls_everyone_at_once(self):
         self.phones.phones = ['Sara']
         self.send_out()
@@ -1071,3 +1085,83 @@ class PickupTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class BarBoardTest(PickupTest):
+    """Shelbi, 11 Dec: the bar board shows the drinks of each order; the kitchen keeps the food."""
+
+    def setUp(self):
+        PickupTest.setUp(self)
+        os.environ['KITCHEN_BOARD_BAR'] = '1'
+        BoardTest.add_beer_category(self)
+        self.clover.lines.append({'id': 'beer-1', 'name': 'Peroni', 'unitQty': 1000, 'item': {'id': 'beer'}})
+
+    def tearDown(self):
+        os.environ.pop('KITCHEN_BOARD_BAR', None)
+        PickupTest.tearDown(self)
+
+    def board(self, station=''):
+        return self.client.get('/api/locations/1/orders' + station, headers=self.api).json['orders']
+
+    def pickups_at(self, station=''):
+        return self.client.get('/api/locations/1/pickups' + station, headers=self.api).json['pickups']
+
+    def test_food_to_the_kitchen_drinks_to_the_bar(self):
+        BoardTest.sync(self)
+        kitchen, bar = self.board(), self.board('?station=bar')
+        self.assertEqual([l['id'] for l in kitchen[0]['lines']], ['line-1'])
+        self.assertEqual((bar[0]['order_id'], [l['id'] for l in bar[0]['lines']]), ('bar:order-1', ['beer-1']))
+        self.assertEqual((bar[0]['title'], bar[0]['station'], bar[0]['bar_seat']), ('#3 - OUTSIDE', 'bar', False))
+
+    def test_bar_is_off_unless_switched_on(self):
+        os.environ.pop('KITCHEN_BOARD_BAR')
+        BoardTest.sync(self)
+        self.assertEqual(self.board('?station=bar'), [])
+        self.assertEqual(len(self.board()), 1)
+
+    def test_drinks_for_a_table_call_the_server_and_say_drinks(self):
+        BoardTest.sync(self)
+        with self.at(0):
+            r = self.client.post('/api/locations/1/orders/bar:order-1/release', headers=self.api, json={'released_by': 'Bar'})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.phones.calls[0]['label'], 'DRINKS \u00b7 #3 - OUTSIDE')
+        self.assertEqual([p['ticket_id'] for p in self.pickups_at('?station=bar')], ['bar:order-1'])
+        self.assertEqual(self.pickups_at(), [])  # the kitchen does not see the drinks pickup
+        self.assertEqual(len(self.board()), 1)  # the food is still in the kitchen
+
+    def test_guest_at_the_bar_done_calls_nobody_and_their_food_shows_on_the_bar(self):
+        self.clover.orders[0]['title'] = None
+        BoardTest.sync(self)
+        bar = self.board('?station=bar')
+        self.assertEqual((bar[0]['title'], bar[0]['bar_seat']), ('BAR \u00b7 Marco', True))
+        with self.at(0):
+            self.client.post('/api/locations/1/orders/bar:order-1/release', headers=self.api, json={'released_by': 'Bar'})
+        self.assertEqual(self.phones.calls, [])
+        self.assertEqual(self.pickups_at('?station=bar'), [])
+        with self.at(0):
+            self.client.post('/api/locations/1/orders/order-1/release', headers=self.api, json={'released_by': 'Kitchen'})
+        food = self.pickups_at('?station=bar')
+        self.assertEqual((food[0]['ticket_id'], food[0]['station']), ('order-1', 'kitchen'))
+        self.assertEqual([p['ticket_id'] for p in self.pickups_at()], ['order-1'])
+
+    def test_deleted_in_clover_flags_both_boards(self):
+        BoardTest.sync(self)
+        self.clover.orders = []
+        self.clover.deleted.add('order-1')
+        BoardTest.sync(self)
+        self.assertTrue(self.board()[0].get('deleted_in_clover'))
+        self.assertTrue(self.board('?station=bar')[0].get('deleted_in_clover'))
+
+    def test_a_drink_added_after_done_becomes_a_bar_addition(self):
+        BoardTest.sync(self)
+        self.client.post('/api/locations/1/orders/bar:order-1/release', headers=self.api, json={'released_by': 'Bar'})
+        self.clover.lines.append({'id': 'beer-2', 'name': 'Peroni', 'unitQty': 1000, 'item': {'id': 'beer'}})
+        BoardTest.sync(self)
+        bar = self.board('?station=bar')
+        self.assertEqual((bar[0]['order_id'], [l['id'] for l in bar[0]['lines']]), ('bar:order-1-add1', ['beer-2']))
+        self.assertEqual([o['order_id'] for o in self.board()], ['order-1'])
+
+    def test_bar_page_opens(self):
+        with self.client.session_transaction() as s:
+            s['board_view'] = True
+        html = self.client.get('/bar/1').get_data(as_text=True)
+        self.assertIn('data-station="bar"', html)

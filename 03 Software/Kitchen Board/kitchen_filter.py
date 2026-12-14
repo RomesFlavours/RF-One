@@ -57,11 +57,12 @@ def mentions_allergy(*texts):
     return any(ALLERGY_WORDS.search(text or '') for text in texts)
 
 
-def kitchen_payload(payload, category_lookup, timing_lookup=None):
+def kitchen_payload(payload, category_lookup, timing_lookup=None, bar=False):
+    # The bar ticket holds only drinks already (chosen when it was read); nothing is filtered.
     lines = [{**line, 'service_timing':
         (timing_lookup or {}).get(line.get('id'),line.get('service_timing',[]))}
         for line in payload.get('lines', [])
-        if not is_beverage(category_lookup.get(line.get('id'), line.get('categories', [])))]
+        if bar or not is_beverage(category_lookup.get(line.get('id'), line.get('categories', [])))]
     for line in lines:
         line['allergy'] = mentions_allergy(line.get('note'), *(line.get('modifiers') or []))
     note_allergy = mentions_allergy(payload.get('note'))

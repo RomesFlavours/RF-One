@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
-from store import Ticket, now
+from store import BAR, Ticket, now, shown_title
 
 CALL_ALL_AFTER = timedelta(minutes=2)
 MANAGER_AFTER = timedelta(minutes=5)
@@ -96,7 +96,8 @@ def _ref(location_id, ticket_id, kind):
 
 
 def _call(link, location_id, ticket, pickup, kind, stamp):
-    label = pickup['title']
+    # Drinks from the bar say so on the server's phone.
+    label = ('DRINKS \u00b7 ' if ticket.order_id.startswith(BAR) else '') + pickup['title']
     if kind == 'server':
         result = link.call(location_id, _ref(location_id, ticket.order_id, kind), label, names=[pickup['server']])
     elif kind == 'all':
@@ -120,7 +121,7 @@ def start(session, location_id, ticket_id, link):
     if ticket.payload.get('pickup') and not ticket.payload['pickup'].get('closed'):
         return ticket.payload['pickup']  # a retried release: already called
     stamp = now()
-    pickup = {'ready_at': stamp.isoformat(), 'title': ticket.payload.get('title') or ticket_id,
+    pickup = {'ready_at': stamp.isoformat(), 'title': shown_title(ticket.payload, ticket_id),
               'server': ticket.payload.get('server'), 'calls': [], 'coming_by': None, 'coming_at': None,
               'closed': None, 'closed_at': None, 'closed_by': None}
     reached = bool(pickup['server']) and _call(link, location_id, ticket, pickup, 'server', stamp)
@@ -218,8 +219,18 @@ def view(ticket, stamp=None):
     reached = [n for c in pickup.get('calls', []) for n in c.get('reached', [])]
     server_call = next((c for c in pickup.get('calls', []) if c['kind'] == 'server'), None)
     return {'ticket_id': ticket.order_id, 'title': pickup.get('title'), 'server': pickup.get('server'),
+            'station': 'bar' if ticket.order_id.startswith(BAR) else 'kitchen',
+            'bar_seat': (pickup.get('title') or '').startswith('BAR'),
             'part': ticket.payload.get('part'), 'dishes': len(ticket.payload.get('lines') or []),
             'ready_at': pickup['ready_at'], 'waiting_seconds': int((stamp - _at(pickup['ready_at'])).total_seconds()),
             'coming_by': pickup.get('coming_by'), 'called_all': 'all' in kinds, 'called_manager': 'manager' in kinds,
             'server_has_phone': bool(server_call and server_call.get('reached')),
             'nobody_reached': not reached}
+
+
+def for_station(items, station):
+    """The kitchen board sees the kitchen's pickups. The bar board sees its drinks and, for
+    guests sitting at the bar, the food the kitchen sent out (the bartender takes it to them)."""
+    if station == 'bar':
+        return [i for i in items if i['station'] == 'bar' or i['bar_seat']]
+    return [i for i in items if i['station'] == 'kitchen']

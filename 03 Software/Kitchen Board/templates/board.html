@@ -1,6 +1,6 @@
 {% extends 'base.html' %}{% set help_section='board' %}
 {% block shell_header %}{% endblock %}
-{% block content %}<main id="board" data-location="{{ location.id }}" data-locale="{{ locale }}" data-csrf="{{ csrf }}">
+{% block content %}<main id="board" data-location="{{ location.id }}" data-locale="{{ locale }}" data-csrf="{{ csrf }}" data-station="{{ station or 'kitchen' }}">
 <a class="board-exit" href="{{ url_for('exit_board') }}" aria-label="{{ 'Esci dalla vista cucina' if it else 'Exit kitchen display' }}" title="{{ 'Esci' if it else 'Exit' }}">×</a>
 <span id="queue-count" hidden></span>
 <p id="sync-status" role="status"></p>

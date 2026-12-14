@@ -12,7 +12,7 @@ from rfone_data_store.technical.connectors.clover import acquisition as a
 from rfone_data_store.technical.connectors.clover.historical_backfill_detail import ingest_order_item_and_modifier_detail
 from rfone_data_store.technical.connectors.clover.source_guard import require_complete, require_ok
 from kitchen_filter import categories_by_line, is_beverage
-from store import Board, Ticket, clear_open, drop_if_empty, mark_deleted, now, pending, related, save_ticket
+from store import Board, Ticket, bar_id, clear_open, clover_id, drop_if_empty, mark_deleted, now, pending, related, save_ticket
 
 LOG = logging.getLogger('kitchen_live_sync')
 
@@ -49,10 +49,18 @@ def is_paid(order_raw):
     return order_raw.get('paymentState') == 'PAID' or order_raw.get('state') == 'locked'
 
 
-def ticket_payload(order_raw, lines, beverage_ids=frozenset()):
+def bar_on():
+    """Shelbi, 11 Dec: the bar board (drinks for the bartender). KITCHEN_BOARD_BAR=1 on the
+    worker of a restaurant that uses it; off by default, so nothing changes elsewhere."""
+    return os.environ.get('KITCHEN_BOARD_BAR', '0').strip() == '1'
+
+
+def ticket_payload(order_raw, lines, beverage_ids=frozenset(), drinks=False):
     """Provider values stay verbatim; never infer seats, quantities or covers.
-    Drinks (by Clover category) never reach the kitchen ticket."""
-    food = [line for line in lines if not line.get('isOrderFee') and line.get('id') not in beverage_ids]
+    Drinks (by Clover category) never reach the kitchen ticket; with drinks=True
+    this is the bar ticket, which has only the drinks."""
+    food = [line for line in lines if not line.get('isOrderFee')
+            and ((line.get('id') in beverage_ids) if drinks else (line.get('id') not in beverage_ids))]
     shown = [line for line in food if line.get('printed') is True] if sent_only() else food
     return {
         'title': order_raw.get('title') or order_raw['id'],
@@ -79,12 +87,17 @@ def _family(session, location_id, order_id):
     return ([main] if main is not None else []) + related(session, location_id, order_id)
 
 
+def _both(session, location_id, order_id):
+    """Kitchen and bar tickets of one Clover order."""
+    return _family(session, location_id, order_id) + _family(session, location_id, bar_id(order_id))
+
+
 def _already_read(session, location_id, raw):
     """Skip an order Clover has not modified since the board last read it.
     The 2-minute overlap would otherwise re-read every busy order about 9 times."""
     stamp = raw.get('modifiedTime')
     return stamp is not None and any(t.payload.get('modified') == stamp
-                                     for t in _family(session, location_id, raw['id']))
+                                     for t in _both(session, location_id, raw['id']))
 
 
 def _process(session, client, raw, *, location_id, source_system_id, employees, lock, end):
@@ -107,6 +120,12 @@ def _process(session, client, raw, *, location_id, source_system_id, employees, 
     if payload['lines'] or (payload['unsent'] and not payload['paid']) \
             or session.get(Ticket, (location_id, raw['id'])) is not None:
         save_ticket(session, location_id=location_id, order=order, payload=payload, synced_at=end)
+    if bar_on():
+        drinks_payload = ticket_payload(raw, capture.lines, drinks, drinks=True)
+        if drinks_payload['lines'] or (drinks_payload['unsent'] and not drinks_payload['paid']) \
+                or session.get(Ticket, (location_id, bar_id(raw['id']))) is not None:
+            save_ticket(session, location_id=location_id, order=order, payload=drinks_payload,
+                        synced_at=end, ticket_id=bar_id(raw['id']))
 
 
 def check_open_tickets(session, client, merchant_id, location_id, seen, process):
@@ -118,14 +137,15 @@ def check_open_tickets(session, client, merchant_id, location_id, seen, process)
     Returns the number of orders that could not be read."""
     cutoff = now() - RECHECK_FOR
     failed = 0
-    sources = {t.payload.get('addition_to') or t.payload.get('part_of') or t.order_id
-               for t in pending(session, location_id)
+    sources = {clover_id(t.order_id)
+               for t in pending(session, location_id) + pending(session, location_id, 'bar')
                if (t.created_at if t.created_at.tzinfo else t.created_at.replace(tzinfo=timezone.utc)) >= cutoff}
     for order_id in sorted(sources - seen):
         result = client.get(f'/v3/merchants/{merchant_id}/orders/{order_id}',
                             params={'expand': 'employee,lineItems'})
         if (not result.ok and result.status_code == 404) or (result.ok and (result.data or {}).get('deleted')):
             mark_deleted(session, location_id, order_id)
+            mark_deleted(session, location_id, bar_id(order_id))
             continue
         if not result.ok or not isinstance(result.data, dict) or result.data.get('id') != order_id:
             continue  # unknown answer: try again next minute, change nothing
@@ -133,7 +153,7 @@ def check_open_tickets(session, client, merchant_id, location_id, seen, process)
         items = (raw.get('lineItems') or {}).get('elements', [])
         printed = {l['id'] for l in items if l.get('id') and l.get('printed') is True and not l.get('isOrderFee')}
         known = set()
-        for t in _family(session, location_id, order_id):
+        for t in _both(session, location_id, order_id):
             known.update(t.payload.get('printed_ids') or ())
         if printed - known:
             try:
@@ -144,6 +164,7 @@ def check_open_tickets(session, client, merchant_id, location_id, seen, process)
                 LOG.error('Kitchen re-check could not read one Clover order for Location %s', location_id)
         elif is_paid(raw):
             drop_if_empty(session, location_id, order_id)
+            drop_if_empty(session, location_id, bar_id(order_id))
     return failed
 
 

@@ -45,9 +45,32 @@ def initialize(engine, location_id, since):
             session.commit()
 
 
-def pending(session, location_id):
+# Shelbi, 11 Dec 2026: the bar board. The drinks of an order are their own ticket in the same
+# table, keyed "bar:" + the Clover order id, so the kitchen's tickets are never touched.
+BAR = 'bar:'
+
+
+def bar_id(order_id):
+    return BAR + order_id
+
+
+def clover_id(ticket_id):
+    """The Clover order of any ticket id: 'bar:X-add1' -> 'X'."""
+    base = ticket_id[len(BAR):] if ticket_id.startswith(BAR) else ticket_id
+    for mark in ('-add', '-part'):
+        if mark in base:
+            base = base.split(mark, 1)[0]
+    return base
+
+
+def at_station(station):
+    """SQL filter for one board: 'kitchen' (default) or 'bar'."""
+    return Ticket.order_id.like(BAR + '%') if station == 'bar' else ~Ticket.order_id.like(BAR + '%')
+
+
+def pending(session, location_id, station='kitchen'):
     return list(session.scalars(select(Ticket).where(
-        Ticket.location_id == location_id, Ticket.released_at.is_(None)
+        Ticket.location_id == location_id, Ticket.released_at.is_(None), at_station(station)
     ).order_by(Ticket.created_at, Ticket.order_id)))
 
 
@@ -55,6 +78,22 @@ def pending(session, location_id):
 KEPT_KEYS = ('changes', 'release_history', 'addition_to', 'addition', 'released_line_ids', 'released_parts',
              'deleted_in_clover')
 UNDO_MINUTES = 15
+
+
+def shown_title(payload, ticket_id):
+    """Clover gives no table name for bar orders, only its order number.
+    Those show as BAR and the first name of who rang it in."""
+    base = payload.get('addition_to') or payload.get('part_of') or ticket_id
+    title = payload.get('title') or base
+    if title not in (base, ticket_id, clover_id(ticket_id)):
+        return title
+    first = (payload.get('server') or '').split()
+    return f'BAR \u00b7 {first[0]}' if first else 'BAR'
+
+
+def is_bar_seat(payload, ticket_id):
+    """An order with no table: the bartender serves it, nobody is called for its drinks."""
+    return shown_title(payload, ticket_id).startswith('BAR')
 
 
 def _line_view(line):
@@ -122,11 +161,12 @@ def _without_released(payload, kept):
     return {**payload, 'lines': [l for l in payload.get('lines', []) if l.get('id') not in gone]} if gone else payload
 
 
-def save_ticket(session, *, location_id, order, payload, synced_at):
-    key = (location_id, order.source_order_id)
+def save_ticket(session, *, location_id, order, payload, synced_at, ticket_id=None):
+    ticket_id = ticket_id or order.source_order_id
+    key = (location_id, ticket_id)
     ticket = session.get(Ticket, key)
     if ticket is None:
-        session.add(Ticket(location_id=location_id, order_id=order.source_order_id,
+        session.add(Ticket(location_id=location_id, order_id=ticket_id,
                            rfone_order_id=order.id, created_at=order.created_at,
                            payload=payload, synced_at=synced_at))
         return
@@ -147,7 +187,7 @@ def save_ticket(session, *, location_id, order, payload, synced_at):
         merged['changes'] = changes
     # Conditional SQL also protects against a release in another web process.
     session.execute(update(Ticket).where(
-        Ticket.location_id == location_id, Ticket.order_id == order.source_order_id,
+        Ticket.location_id == location_id, Ticket.order_id == ticket_id,
         Ticket.released_at.is_(None)
     ).values(payload=merged, synced_at=synced_at).execution_options(synchronize_session=False))
 
