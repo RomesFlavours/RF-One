@@ -761,10 +761,25 @@ def clover_record_without_card(db,name):
     return found[0] if found else None
 
 
-def create_profile_person(db,*,name,company_ids,assignments,actor=None,email=_CONTACT_UNSET,phone=_CONTACT_UNSET):
+class SameCloverRecordQuestion(ValueError):
+    """New person found one Clover record with the same name and no card. A name alone never decides
+    (HIRE_FLOW_001: on a name-only match the person in charge chooses), so the manager answers."""
+
+
+def create_profile_person(db,*,name,company_ids,assignments,actor=None,email=_CONTACT_UNSET,phone=_CONTACT_UNSET,same_clover_record=None):
     existing=clover_record_without_card(db,name)
+    if existing is not None and same_clover_record not in ('yes','no'):
+        import os
+        it=os.environ.get('RFONE_UI_LANGUAGE')=='it'
+        raise SameCloverRecordQuestion(
+            f'In Clover c\'è già {_name(name)}, senza scheda Registry. È la stessa persona? Sì: la scheda va su quel record Clover. No: si crea una persona nuova.' if it else
+            f'{_name(name)} is already in Clover, with no Registry card. Is this the same person? Yes: the card goes on that Clover record. No: a new person is created.')
+    if existing is not None and same_clover_record=='no':
+        # The manager said it is someone else with the same name: a new person, and the answer is recorded.
+        directory._event(db,'REGISTRY_NEW_PERSON_NOT_CLOVER_RECORD',employee_id=existing.id,account_id=actor,details={'name':_name(name)})
+        existing=None
     if existing is not None:
-        # Same person already in Clover: the card goes on that record, never on a second one.
+        # The manager confirmed it is the same person: the card goes on that Clover record, never on a second one.
         ensure_profile_account(db,f'employee:{existing.id}',actor)
         directory._event(db,'REGISTRY_CARD_ON_CLOVER_RECORD',employee_id=existing.id,account_id=actor,details={'name':_name(name)})
         notices=save_person_profile(db,f'employee:{existing.id}',name=name,company_ids=company_ids,assignments=assignments,actor=actor,email=email,phone=phone)

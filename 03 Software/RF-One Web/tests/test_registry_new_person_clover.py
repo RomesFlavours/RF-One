@@ -1,5 +1,6 @@
 """Registry > New person uses the person's existing Clover record instead of creating a second one
-(Giulia Pagliaro, 10 Dec 2026: the second record had the roles, the Clover one had the shifts, Tips stopped).
+(Giulia Pagliaro, 10 Dec 2026: the second record had the roles, the Clover one had the shifts, Tips stopped),
+but only when the manager confirms it is the same person: a name alone never decides (HIRE_FLOW_001).
 Disposable SQLite only."""
 from pathlib import Path
 import sys, tempfile, unittest
@@ -42,9 +43,10 @@ class NewPersonUsesCloverRecordTest(unittest.TestCase):
                                               valid_from=func.now()))
             db.commit()
 
-    def create(self, name):
+    def create(self, name, answer='yes'):
         with self.factory() as db:
-            person = profiles.create_profile_person(db, name=name, company_ids=[str(self.company)], assignments=[], actor=self.admin)
+            person = profiles.create_profile_person(db, name=name, company_ids=[str(self.company)], assignments=[], actor=self.admin,
+                                                    same_clover_record=answer)
             db.commit()
             return person.id, list(getattr(person, 'registry_notices', []) or [])
 
@@ -63,6 +65,22 @@ class NewPersonUsesCloverRecordTest(unittest.TestCase):
                 profiles.CompanyMembership.company_id == self.company, profiles.CompanyMembership.employee_id == self.giulia)), self.giulia)
             self.assertEqual(db.scalar(select(func.count(m.EmployeeContextLink.id)).where(m.EmployeeContextLink.employee_id == self.giulia)), 1)
 
+    def test_same_name_asks_and_saves_nothing(self):
+        before = self.employees()
+        with self.assertRaisesRegex(profiles.SameCloverRecordQuestion, 'Is this the same person'):
+            self.create('Giulia Pagliaro', answer=None)
+        self.assertEqual(self.employees(), before)
+        with self.factory() as db:
+            self.assertIsNone(db.scalar(select(profiles.CompanyMembership.employee_id).where(
+                profiles.CompanyMembership.employee_id == self.giulia)))
+
+    def test_manager_says_different_person_creates_new(self):
+        before = self.employees()
+        pid, notices = self.create('Giulia Pagliaro', answer='no')
+        self.assertNotEqual(pid, self.giulia)
+        self.assertEqual(self.employees(), before + 1)
+        self.assertFalse(any('already in Clover' in n for n in notices))
+
     def test_name_in_other_order_matches(self):
         pid, _ = self.create('Marco Rossi')
         self.assertEqual(pid, self.reversed)
@@ -79,7 +97,7 @@ class NewPersonUsesCloverRecordTest(unittest.TestCase):
 
     def test_new_name_still_creates_a_new_person(self):
         before = self.employees()
-        pid, notices = self.create('Brand New')
+        pid, notices = self.create('Brand New', answer=None)   # nobody to ask about
         self.assertNotIn(pid, (self.giulia, self.reversed, self.twin_a, self.twin_b, self.carded))
         self.assertEqual(self.employees(), before + 1)
         self.assertFalse(any('already in Clover' in n for n in notices))
