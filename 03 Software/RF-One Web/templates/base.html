@@ -48,6 +48,22 @@
     </div>
   {% endif %}
 
+  {% set waiting_people = clover_waiting() if clover_waiting is defined else [] %}
+  {% if waiting_people %}
+    {# CLOVER_WAIT_BANNER_001: stays until the people below are linked in Registry. #}
+    <a class="clover-waiting-banner" role="alert" href="{{ url_for('employee_directory_home') }}#clover-waiting" style="display:block;background:#b42318;color:#fff;padding:.8rem 1rem;border-radius:8px;margin:.75rem 0;font-weight:600;text-decoration:none;cursor:pointer">
+      {% if registry_it %}
+        {{ waiting_people|length }} {{ 'persona aggiunta' if waiting_people|length == 1 else 'persone aggiunte' }} in Clover in attesa: RF-One non sa con certezza chi {{ 'sia' if waiting_people|length == 1 else 'siano' }}.
+        Turni e ordini restano senza persona e le mance di quei giorni non si possono finalizzare.
+      {% else %}
+        {{ waiting_people|length }} {{ 'person' if waiting_people|length == 1 else 'people' }} added in Clover {{ 'is' if waiting_people|length == 1 else 'are' }} waiting: RF-One cannot tell for sure who they are.
+        Their hours and orders have no person, and tips for those days cannot be finalized.
+      {% endif %}
+      <span style="font-weight:400">({% for p in waiting_people[:5] %}{{ p.name }} · {{ p.site }}{% if not loop.last %}; {% endif %}{% endfor %}{% if waiting_people|length > 5 %}; +{{ waiting_people|length - 5 }}{% endif %})</span>
+      <span style="text-decoration:underline;margin-left:.4rem">{{ 'Clicca qui per scegliere la persona giusta' if registry_it else 'Click here to choose the right person' }} &rarr;</span>
+    </a>
+  {% endif %}
+
   <p class="subtitle">{% block page_subtitle %}{% endblock %}</p>
 
   {% with messages = get_flashed_messages(with_categories=True) %}

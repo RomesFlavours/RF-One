@@ -50,7 +50,7 @@
 </table></div>
 </details>
 
-<h2>Collegamenti da riconciliare ({{ pending|length }})</h2>
+<h2 id="clover-waiting">Collegamenti da riconciliare ({{ pending|length }})</h2>
 {% for item in pending %}
 <section class="domain-card" data-rr-key="clover-link:{{ item.link.id }}">
   <h3>{{ item.link.snapshot.name or 'Nome non disponibile' }} · {{ locations[item.link.location_id].name }}{% if item.link.state == "MISSING_REVIEW" %} · Non più presente nel POS{% endif %}</h3>
