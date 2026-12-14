@@ -52,12 +52,14 @@
         </td></tr>
         <tr><th>Overtime hours</th><td>hours past {{ '%g' % summary.overtime_threshold_hours }} in each Workweek, in chronological order; weeks are never netted; earlier hours of a partial first week count towards the {{ '%g' % summary.overtime_threshold_hours }}</td></tr>
         <tr><th>Location attribution</th><td>
-          {% if summary.home_location_fallback_shifts %}
-            <span class="badge warn">home Location</span>
-            {{ summary.home_location_fallback_shifts }} of {{ summary.shifts_counted }} Shifts in this period carry no Location of their own and are attributed to {{ summary.location_name }} because it is the Employee's home Location. The Shifts themselves are unchanged.
-          {% else %}
-            every Shift in this period carries its own Location
+          a Shift counts here when it carries this Location, or carries none and every Clover acquisition of it documents this Location; the Employee's home Location never decides.
+          {% if summary.uncertain_shifts %}
+            <br><span class="badge warn">uncertain</span>
+            {{ summary.uncertain_shifts }} Shift(s) without any Location of people of {{ summary.location_name }} are not counted here or anywhere else until their Location is resolved.
           {% endif %}
+          {% for conflict in summary.provenance_conflicts %}
+            <br><span class="badge bad">conflict</span> {{ conflict }}
+          {% endfor %}
         </td></tr>
         <tr><th>Tips + Gratuity source</th><td>
           {% if summary.tips_status == TIPS_AVAILABLE %}
@@ -104,7 +106,7 @@
         <tbody>
           {% for row in summary.rows %}
           <tr>
-            <td>{{ row.display_name|first_name_initial }}{% if not row.hours_complete %} <span class="badge warn" title="{% for i in row.issues %}{{ i.detail }} {% endfor %}">check shifts</span>{% endif %}{% if row.home_location_fallback_shifts %} <span class="badge warn" title="{{ row.home_location_fallback_shifts }} Shift(s) without their own Location, attributed through the home Location">home Location &times;{{ row.home_location_fallback_shifts }}</span>{% endif %}</td>
+            <td>{{ row.display_name|first_name_initial }}{% if not row.hours_complete %} <span class="badge warn" title="{% for i in row.issues %}{{ i.detail }} {% endfor %}">check shifts</span>{% endif %}{% if row.uncertain_shifts %} <span class="badge warn" title="{{ row.uncertain_shifts }} Shift(s) without any Location: not counted here or anywhere else">Location uncertain &times;{{ row.uncertain_shifts }}</span>{% endif %}</td>
             <td>{{ row.worked_hours }}</td>
             <td>{% if summary.overtime_available %}{{ row.overtime_hours }}{% else %}<span class="muted">n/a</span>{% endif %}</td>
             <td>{% if row.tips_payable is not none %}${{ row.tips_payable }}{% else %}<span class="muted">not available</span>{% endif %}</td>

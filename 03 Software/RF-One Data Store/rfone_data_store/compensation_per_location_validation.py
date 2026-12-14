@@ -21,7 +21,17 @@ data, never AWS). Covered:
   8. legacy snapshot (approved before this rule): unchanged, exportable,
      reconcilable (NO_EXPECTED_DATE), never back-filled;
   9. run creation: Location required, LLC derived, mismatch refused; a
-     legacy open run gets its Location only by explicit selection.
+     legacy open run gets its Location only by explicit selection;
+ 10. Tips (Product Owner, 2026-12-13): a Tips run still to be finalized
+     blocks approval and is named; without Tips, only an explicit Yes
+     approves and the snapshot records who confirmed and when; the export
+     leaves the amount empty with the status "Tips omesse su conferma";
+     FINAL Tips arriving after the calculation force a recalculation;
+     partial or overlapping FINAL coverage stays blocked;
+ 11. Clover provenance: repeated, contradictory, Location-less acquisitions;
+     an explicit Location contradicting the acquisition is reported and
+     blocks approval, never moved; the Period Summary counts exactly what
+     the run counts.
 
 Disposable database, every scenario rolled back."""
 
@@ -70,6 +80,12 @@ def run_validation(session_factory: sessionmaker[Session]) -> ValidationResult:
         _test_reconciliation_refuses_other_site_llc_or_period,
         _test_legacy_snapshot_is_preserved,
         _test_run_creation_and_explicit_location,
+        _test_pending_tips_run_blocks_approval,
+        _test_tips_omission_needs_an_explicit_yes_and_is_recorded,
+        _test_final_tips_after_calculation_force_recalculation,
+        _test_partial_or_overlapping_final_tips_stay_blocked,
+        _test_clover_provenance_edge_cases,
+        _test_period_summary_uses_the_same_attribution,
     ):
         with session_factory() as session:
             try:
@@ -579,6 +595,32 @@ def _test_legacy_snapshot_is_preserved(session: Session, result: ValidationResul
     session.refresh(snapshot)
     result.check("8 the legacy snapshot itself is never back-filled",
                  snapshot.location_id is None and snapshot.expected_pay_date is None)
+    result.check("8 a legacy snapshot gets no invented Tips confirmation; its Tips stay 'included'",
+                 snapshot.tips_omission_confirmed_at is None and snapshot.tips_omission_confirmed_by is None
+                 and row.tips_status == export.TIPS_STATUS_INCLUDED, row.tips_status)
+    # A snapshot approved with omitted Tips before the confirmation was
+    # recorded (local revision c2t120261213 only): stated, never presumed.
+    run2 = m.CompensationPreparationRun(
+        legal_entity_id=wp.legal_entity_id, period_start=datetime(2026, 8, 17, tzinfo=UTC),
+        period_end=datetime(2026, 8, 30, tzinfo=UTC), status="APPROVED",
+    )
+    session.add(run2)
+    session.flush()
+    snap2 = m.ApprovedCompensationSnapshot(
+        compensation_preparation_run_id=run2.id, legal_entity_id=wp.legal_entity_id,
+        period_start=run2.period_start, period_end=run2.period_end, approved_by="before-c2u",
+        approved_at=datetime(2026, 9, 1, tzinfo=UTC),
+    )
+    session.add(snap2)
+    session.flush()
+    session.add(m.ApprovedEmployeeCompensationResult(
+        snapshot_id=snap2.id, employee_id=person.id, regular_hours=D("10"), regular_pay=D("200.00"),
+        tips_amount=None, bonus_amount=D("0"), incentive_recognized_amount=D("0"), gross_pay=D("200.00"),
+    ))
+    session.flush()
+    row2 = export.build_export_rows(session, snapshot_id=snap2.id)[0]
+    result.check("8 omitted Tips without a recorded confirmation are stated as such, never as confirmed",
+                 row2.tips_amount is None and row2.tips_status == export.TIPS_STATUS_ABSENT_UNCONFIRMED, row2.tips_status)
     _ = term
 
 
@@ -639,3 +681,249 @@ def _test_run_creation_and_explicit_location(session: Session, result: Validatio
     ok, why = _raises(lambda: engine.set_run_location(session, legacy, location_id=wp.location.id),
                       engine.RunLocationError)
     result.check("9 an already-set Location is never silently replaced", ok, why)
+
+
+# ---------------------------------------------------------------------------
+# 10. Tips: pending runs, explicit Yes, recorded confirmation, export status
+# ---------------------------------------------------------------------------
+
+
+def _approve(session: Session, run, *, confirm, account_id=None):
+    try:
+        return approval.approve_compensation_preparation(
+            session, calculation_run_id=run.id, approved_by="Synthetic Approver",
+            confirm_without_tips=confirm, approved_by_account_id=account_id,
+        ), ""
+    except approval.CompensationPreparationNotReadyError as exc:
+        return None, str(exc)
+
+
+def _account(session: Session, username: str) -> m.RFOneAccount:
+    from . import rfone_account_service as accounts
+    return accounts.create_account(session, username=username, display_name="Synthetic Approver",
+                                   password="SyntheticPass123!", status="ACTIVE")
+
+
+def _test_pending_tips_run_blocks_approval(session: Session, result: ValidationResult) -> None:
+    wp, _md = _two_sites(session, "S10a")
+    person = _person(session, wp, "Pending Tips Person")
+    _term(session, person, wp, 2000)
+    support.add_worked_hours(session, wp, person.id, D("10"), first_day=WP_FIRST)
+    run = _run(session, wp, WP_FIRST, WP_LAST, WP_PAY)
+    support.calculate_all(session, run)              # no Tips at all: NULL, omittable
+    pending = support.add_final_tips(session, wp, {person.id: D("35.00")}, first=WP_LAST - timedelta(days=3),
+                                     last=WP_LAST + timedelta(days=3))
+    pending.state, pending.finalized_at = m.TIPS_RUN_STATE_CALCULATED, None
+    session.flush()
+    hours = cp.build_run_hours(session, run)
+    result.check("10a a CALCULATED Tips run intersecting the period: Tips neither available nor omittable",
+                 not hours.tips_available and not hours.tips_can_be_omitted
+                 and f"#{pending.id}" in hours.tips_unavailable_reason, hours.tips_unavailable_reason)
+    snapshot, why = _approve(session, run, confirm=True)
+    result.check("10a approval refused even with Yes, naming the run to finalize",
+                 snapshot is None and f"#{pending.id}" in why and "not yet FINAL" in why, why)
+    ok, why = _raises(lambda: cp.calculate_from_hours(session, run, employee_id=person.id), cp.CompensationFromHoursError)
+    result.check("10a no calculation from hours while the Tips run is pending", ok and f"#{pending.id}" in why, why)
+
+    failed = support.add_final_tips(session, wp, {}, first=WP_FIRST, last=WP_FIRST + timedelta(days=1))
+    failed.state, failed.status = m.TIPS_RUN_STATE_CALCULATED, "FAILED"
+    pending.first_business_date = WP_LAST + timedelta(days=1)   # moved outside the period
+    session.flush()
+    hours = cp.build_run_hours(session, run)
+    result.check("10a a failed or non-intersecting CALCULATED run does not block: omission offered again",
+                 hours.tips_can_be_omitted, hours.tips_unavailable_reason)
+
+
+def _test_tips_omission_needs_an_explicit_yes_and_is_recorded(session: Session, result: ValidationResult) -> None:
+    wp, md = _two_sites(session, "S10b")
+    person = _person(session, wp, "Omitted Tips Person")
+    _term(session, person, wp, 2000)
+    support.add_worked_hours(session, wp, person.id, D("10"), first_day=WP_FIRST)
+    run = _run(session, wp, WP_FIRST, WP_LAST, WP_PAY)
+    support.calculate_all(session, run)
+    for label, answer in (("No (False)", False), ("an omitted answer (None)", None), ("the string 'yes'", "yes")):
+        snapshot, why = _approve(session, run, confirm=answer)
+        result.check(f"10b {label} is not an explicit Yes: approval refused",
+                     snapshot is None and "confirm explicitly" in why, why)
+    account = _account(session, "synthetic_s10b")
+    snapshot, why = _approve(session, run, confirm=True, account_id=account.id)
+    result.check("10b an explicit Yes approves", snapshot is not None, why)
+    result.check("10b the snapshot records who confirmed and when",
+                 snapshot.tips_omission_confirmed_by == "Synthetic Approver"
+                 and snapshot.tips_omission_confirmed_by_account_id == account.id
+                 and snapshot.tips_omission_confirmed_at is not None
+                 and snapshot.tips_omission_confirmed_at == snapshot.approved_at)
+    row = export.build_export_rows(session, snapshot_id=snapshot.id)[0]
+    result.check("10b export: Tips amount empty (None, never 0), status 'Tips omesse su conferma'",
+                 row.tips_amount is None and row.tips_status == "Tips omesse su conferma"
+                 and row.gross_pay == D("200.00"), (row.tips_amount, row.tips_status, row.gross_pay))
+
+    # With FINAL Tips available a Yes is meaningless: nothing recorded.
+    person2 = _person(session, md, "Included Tips Person")
+    _term(session, person2, md, 1800)
+    support.add_worked_hours(session, md, person2.id, D("10"), first_day=WP_FIRST)
+    support.add_final_tips(session, md, {person2.id: D("44.00")}, first=WP_FIRST, last=WP_LAST)
+    run2 = _run(session, md, WP_FIRST, WP_LAST, WP_PAY)
+    support.calculate_all(session, run2)
+    snap2, why = _approve(session, run2, confirm=True, account_id=account.id)
+    row2 = export.build_export_rows(session, snapshot_id=snap2.id)[0] if snap2 else None
+    result.check("10b with FINAL Tips a Yes records no confirmation; status 'Tips incluse'",
+                 snap2 is not None and snap2.tips_omission_confirmed_at is None
+                 and snap2.tips_omission_confirmed_by is None and row2.tips_amount == D("44.00")
+                 and row2.tips_status == export.TIPS_STATUS_INCLUDED, why)
+    ok, why = _raises(lambda: (setattr(snap2, "tips_omission_confirmed_by", "someone"), session.flush()),
+                      Exception)
+    session.rollback() if ok else None
+    result.check("10b the schema refuses a confirmer without a confirmation time", ok, why)
+
+
+def _test_final_tips_after_calculation_force_recalculation(session: Session, result: ValidationResult) -> None:
+    wp, _md = _two_sites(session, "S10c")
+    person = _person(session, wp, "Late Tips Person")
+    _term(session, person, wp, 2000)
+    support.add_worked_hours(session, wp, person.id, D("10"), first_day=WP_FIRST)
+    run = _run(session, wp, WP_FIRST, WP_LAST, WP_PAY)
+    support.calculate_all(session, run)
+    support.add_final_tips(session, wp, {person.id: D("30.00")}, first=WP_FIRST, last=WP_LAST)
+    snapshot, why = _approve(session, run, confirm=True)
+    result.check("10c FINAL Tips arrived after the calculation: refused even with Yes until recalculated",
+                 snapshot is None and "differ from FINAL Tips" in why and "confirm explicitly" not in why, why)
+    support.calculate_all(session, run)
+    snapshot, why = _approve(session, run, confirm=False)
+    result.check("10c after recalculation it approves without any confirmation, with the FINAL Tips",
+                 snapshot is not None and snapshot.employee_results[0].tips_amount == D("30.00")
+                 and snapshot.tips_omission_confirmed_at is None, why)
+
+
+def _test_partial_or_overlapping_final_tips_stay_blocked(session: Session, result: ValidationResult) -> None:
+    wp, md = _two_sites(session, "S10d")
+    for site, tag, extra in ((wp, "partial", None), (md, "overlap", (WP_FIRST, WP_FIRST + timedelta(days=2)))):
+        person = _person(session, site, f"{tag} Tips Person")
+        term = _term(session, person, site, 2000)
+        support.add_worked_hours(session, site, person.id, D("10"), first_day=WP_FIRST)
+        if extra is None:
+            support.add_final_tips(session, site, {person.id: D("20")}, first=WP_FIRST, last=WP_FIRST + timedelta(days=6))
+        else:
+            support.add_final_tips(session, site, {person.id: D("20")}, first=WP_FIRST, last=WP_LAST)
+            support.add_final_tips(session, site, {person.id: D("5")}, first=extra[0], last=extra[1])
+        run = _run(session, site, WP_FIRST, WP_LAST, WP_PAY)
+        hours = cp.build_run_hours(session, run)
+        result.check(f"10d {tag} FINAL coverage: Tips not available and not omittable",
+                     not hours.tips_available and not hours.tips_can_be_omitted, hours.tips_unavailable_reason)
+        run.status = approval.STATUS_CALCULATED
+        engine.calculate_employee_payroll(session, run, employee_id=person.id, tips_amount=None,
+                                          overtime_hours=D("0"),
+                                          earning_lines=[engine.EarningLineInput(term.id, D("10"))])
+        snapshot, why = _approve(session, run, confirm=True)
+        result.check(f"10d {tag} FINAL coverage + Yes: approval refused", snapshot is None, why)
+
+
+# ---------------------------------------------------------------------------
+# 11. Clover provenance and the Period Summary
+# ---------------------------------------------------------------------------
+
+
+def _clover(session: Session) -> m.SourceSystem:
+    return session.scalar(select(m.SourceSystem).where(m.SourceSystem.code == "CLOVER")) or _source(session, "CLOVER")
+
+
+def _acquired(session: Session, shift: m.Shift, source: m.SourceSystem, key: str, *location_ids) -> m.Shift:
+    shift.source_system_id, shift.source_shift_id = source.id, key
+    for location_id in location_ids:
+        ingestion = m.IngestionRun(source_system_id=source.id, location_id=location_id,
+                                   started_at=shift.clock_in, status="COMPLETE")
+        session.add(ingestion)
+        session.flush()
+        session.add(m.SourceRecord(ingestion_run_id=ingestion.id, source_system_id=source.id, entity_type="shift",
+                                   source_id=key, retrieved_at=shift.clock_in))
+    session.flush()
+    return shift
+
+
+def _test_clover_provenance_edge_cases(session: Session, result: ValidationResult) -> None:
+    wp, md, person, run_wp, run_md = _scenario_one(session, "S11a")   # WP 42 h, MD 13 h
+    clover = _clover(session)
+    wp_id, md_id = wp.location.id, md.location.id
+    _acquired(session, _shift(session, person, None, date(2026, 9, 14), 9, 7), clover, "s11a-md3", md_id, md_id, md_id)
+    hours_wp, hours_md = cp.build_run_hours(session, run_wp), cp.build_run_hours(session, run_md)
+    result.check("11a acquired 3 times by MD, no Location: MD only, counted once (13 + 7 = 20 h), WP 42 h",
+                 _row(hours_md, person).total_hours == D("20.00") and _row(hours_wp, person).total_hours == D("42.00")
+                 and not hours_wp.uncertain_shifts and not hours_md.uncertain_shifts,
+                 (_row(hours_wp, person).total_hours, _row(hours_md, person).total_hours))
+
+    _acquired(session, _shift(session, person, None, date(2026, 9, 15), 9, 3), clover, "s11a-both", md_id, wp_id)
+    _acquired(session, _shift(session, person, None, date(2026, 9, 16), 9, 2), clover, "s11a-null", md_id, None)
+    _shift(session, person, None, date(2026, 9, 17), 9, 1)                               # no provenance at all
+    hours_wp, hours_md = cp.build_run_hours(session, run_wp), cp.build_run_hours(session, run_md)
+    result.check("11a contradictory, Location-less or absent provenance: counted nowhere, uncertain in both runs",
+                 _row(hours_md, person).total_hours == D("20.00") and _row(hours_wp, person).total_hours == D("42.00")
+                 and hours_wp.uncertain_shifts == 3 and hours_md.uncertain_shifts == 3,
+                 (hours_wp.uncertain_shifts, hours_md.uncertain_shifts))
+    ok_wp = any("without Location" in b for b in cp.approval_blockers(session, run_wp, run_hours=hours_wp))
+    result.check("11a uncertain Shifts block approval", ok_wp)
+
+
+def _test_period_summary_uses_the_same_attribution(session: Session, result: ValidationResult) -> None:
+    from .payroll_calculation import period_summary as ps
+    wp, md, person, run_wp, run_md = _scenario_one(session, "S11b")   # WP 42 h, MD 13 h
+    clover = _clover(session)
+    wp_id, md_id = wp.location.id, md.location.id
+    # Home WP, no Location, acquired by the MD Clover twice -> MD.
+    _acquired(session, _shift(session, person, None, date(2026, 9, 14), 9, 7), clover, "s11b-md", md_id, md_id)
+
+    def summary(site, first, last):
+        return ps.build_period_summary(session, location_id=site.location.id, first_business_date=first,
+                                       last_business_date=last)
+
+    def ps_hours(summary_, employee):
+        row = next((r for r in summary_.rows if r.employee_id == employee.id), None)
+        return (row.worked_hours, row.overtime_hours) if row else None
+
+    hours_wp, hours_md = cp.build_run_hours(session, run_wp), cp.build_run_hours(session, run_md)
+    sum_wp, sum_md = summary(wp, WP_FIRST, WP_LAST), summary(md, MD_FIRST, MD_LAST)
+    result.check("11b Period Summary = run, same rule: WP 42 h (2 OT), MD 20 h",
+                 ps_hours(sum_wp, person) == (_row(hours_wp, person).total_hours, _row(hours_wp, person).overtime_hours)
+                 == (D("42.00"), D("2.00"))
+                 and ps_hours(sum_md, person)[0] == _row(hours_md, person).total_hours == D("20.00"),
+                 (ps_hours(sum_wp, person), ps_hours(sum_md, person)))
+
+    # Explicit WP Location contradicting an MD acquisition: reported in both
+    # runs and both summaries, counted only at WP, never moved.
+    conflict = _acquired(session, _shift(session, person, wp, date(2026, 9, 18), 9, 4), clover, "s11b-x", md_id)
+    hours_wp, hours_md = cp.build_run_hours(session, run_wp), cp.build_run_hours(session, run_md)
+    sum_wp, sum_md = summary(wp, WP_FIRST, WP_LAST), summary(md, MD_FIRST, MD_LAST)
+    result.check("11c explicit Location vs Clover acquisition: counted once at its own Location (WP 46 h, MD 20 h)",
+                 _row(hours_wp, person).total_hours == D("46.00") and _row(hours_md, person).total_hours == D("20.00")
+                 and ps_hours(sum_wp, person)[0] == D("46.00") and ps_hours(sum_md, person)[0] == D("20.00"),
+                 (_row(hours_wp, person).total_hours, _row(hours_md, person).total_hours))
+    names_ok = all(any(f"#{conflict.id}" in c for c in x)
+                   for x in (hours_wp.provenance_conflicts, hours_md.provenance_conflicts,
+                             sum_wp.provenance_conflicts, sum_md.provenance_conflicts))
+    result.check("11c the conflict is reported in both runs and both Period Summaries", names_ok,
+                 (hours_wp.provenance_conflicts, sum_md.provenance_conflicts))
+    blockers = cp.approval_blockers(session, run_wp, run_hours=hours_wp)
+    result.check("11c the conflict blocks approval (no automatic correction)",
+                 any(b.startswith("Shift Location conflict") for b in blockers)
+                 and not sum_wp.hours_definitive and conflict.location_id == wp_id)
+    result.check("11c the Shift itself is unchanged", conflict.location_id == wp_id)
+
+    # Partial first Workweek at MD (period from Thu 10 Sep): earlier MD hours
+    # attributed via Clover count towards MD's 40, never towards WP.
+    wp2, md2 = _two_sites(session, "S11d")
+    p2 = _person(session, wp2, "Partial Week Clover")
+    _term(session, p2, wp2, 2000)
+    _term(session, p2, md2, 1800)
+    for i, day in enumerate((date(2026, 9, 7), date(2026, 9, 8), date(2026, 9, 9))):
+        _acquired(session, _shift(session, p2, None, day, 8, 12), clover, f"s11d-{i}", md2.location.id)
+    _shift(session, p2, wp2, date(2026, 9, 7), 21, 2)
+    _shift(session, p2, md2, date(2026, 9, 10), 8, 8)
+    support.add_final_tips(session, md2, {p2.id: D("0")}, first=MD_FIRST, last=MD_LAST)
+    support.add_final_tips(session, wp2, {p2.id: D("0")}, first=WP_FIRST, last=WP_LAST)
+    hours_md2 = cp.build_run_hours(session, _run(session, md2, MD_FIRST, MD_LAST, MD_PAY))
+    hours_wp2 = cp.build_run_hours(session, _run(session, wp2, WP_FIRST, WP_LAST, WP_PAY))
+    s_md2 = summary(md2, MD_FIRST, MD_LAST)
+    result.check("11d partial week: 36 earlier MD hours via Clover -> MD 8 h = 4 regular + 4 overtime; WP 2 h, 0 OT",
+                 (_row(hours_md2, p2).total_hours, _row(hours_md2, p2).overtime_hours) == (D("8.00"), D("4.00"))
+                 and (_row(hours_wp2, p2).total_hours, _row(hours_wp2, p2).overtime_hours) == (D("2.00"), D("0.00"))
+                 and ps_hours(s_md2, p2) == (D("8.00"), D("4.00")),
+                 (_row(hours_md2, p2).total_hours, _row(hours_md2, p2).overtime_hours, ps_hours(s_md2, p2)))

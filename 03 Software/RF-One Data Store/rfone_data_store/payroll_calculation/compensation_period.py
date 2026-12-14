@@ -190,6 +190,10 @@ class RunHours:
     # Coverage the acquired Shift history cannot vouch for (no history, latest
     # Shift too old): blocking approval.
     coverage_gaps: list[str] = field(default_factory=list)
+    # Shifts whose own Location contradicts their Clover acquisition (counted
+    # here and acquired elsewhere, or the reverse): blocking approval, never
+    # corrected automatically.
+    provenance_conflicts: list[str] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -282,10 +286,14 @@ def build_run_hours(
     (COMPENSATION_PER_LOCATION_001). Never raises for a data condition:
     every gap is stated on the result.
 
-    * Only Shifts that carry the run's Location are counted. A Shift without
-      Location is never attributed to the Employee's home Location: it is
-      reported as a Shift whose Location is uncertain (`uncertain_shifts`),
-      and the hours of its Employee are INCOMPLETE until it is resolved.
+    * Only Shifts attributed to the run's Location are counted
+      (`worked_time.attributed_location`: the Shift's own Location, else its
+      unique Clover provenance). A Shift without either is never attributed
+      to the Employee's home Location: it is reported as a Shift whose
+      Location is uncertain (`uncertain_shifts`), and the hours of its
+      Employee are INCOMPLETE until it is resolved. A Shift whose own
+      Location contradicts its Clover acquisition is reported
+      (`provenance_conflicts`) and blocks approval.
     * A partial first Workweek counts the earlier hours of that week at the
       SAME Location only, so overtime hours at another Location (another
       Legal Entity, another payroll) never spill into this run.
@@ -354,7 +362,7 @@ def build_run_hours(
     )
     cov = wt.coverage(
         session, location=location, window_start=windows.window_start,
-        period_start=period_start, period_end=period_end, now=now, include_unassigned=False,
+        period_start=period_start, period_end=period_end, now=now,
     )
     result.provisional = cov.period_open
     result.hours_warnings.extend(
@@ -371,26 +379,27 @@ def build_run_hours(
     by_employee: dict[int, list[m.Shift]] = {}
     for shift in wt.load_location_shifts(
         session, location_id=location.id, window_start=windows.window_start, window_end=period_end,
-        include_unassigned=False,
     ):
         by_employee.setdefault(shift.employee_id, []).append(shift)
 
     # --- Shifts without Location: uncertain, never imputed --------------------
-    connected = set(by_employee)
-    connected.update(session.scalars(select(m.Employee.id).where(m.Employee.location_id == location.id)).all())
-    connected.update(e for e in session.scalars(
-        select(m.EmployeeCloverLink.employee_id).where(m.EmployeeCloverLink.location_id == location.id)
-    ).all() if e is not None)
-    uncertain_by_employee: dict[int, int] = {}
-    for shift in wt.load_unassigned_shifts(session, window_start=windows.window_start, window_end=period_end):
-        if shift.employee_id not in connected:
-            continue
-        start, end = wt.official_interval(shift)
-        if start is None or start >= period_end or (end is not None and end <= windows.window_start):
-            continue
-        uncertain_by_employee[shift.employee_id] = uncertain_by_employee.get(shift.employee_id, 0) + 1
-    result.uncertain_shifts = sum(uncertain_by_employee.values())
-    result.uncertain_employees = len(uncertain_by_employee)
+    uncertain = wt.uncertain_shifts(
+        session, location_id=location.id, window_start=windows.window_start, window_end=period_end,
+        counted_employee_ids=by_employee,
+    )
+    uncertain_by_employee = uncertain.by_employee
+    result.uncertain_shifts = uncertain.shifts
+    result.uncertain_employees = uncertain.employees
+
+    # --- Own Location contradicting the Clover acquisition: reported ---------
+    conflicts = wt.provenance_conflicts(
+        session, location_id=location.id, window_start=windows.window_start, window_end=period_end,
+    )
+    if conflicts:
+        names = wt.location_names(
+            session, {c.shift_location_id for c in conflicts} | {i for c in conflicts for i in c.acquired_location_ids},
+        )
+        result.provenance_conflicts = [c.describe(names) for c in conflicts]
 
     rows: dict[int, PersonRow] = {}
     for employee_id, shifts in by_employee.items():
@@ -594,7 +603,9 @@ def approval_blockers(
     blockers.extend(run_hours.problems)
     if run.location_id is None or run_hours.problems:
         return blockers
-    if run_hours.tips_can_be_omitted and not confirm_without_tips:
+    # Only the boolean True is an explicit Yes: "no", None, a string or any
+    # other truthy value is not (Product Owner, 2026-12-13).
+    if run_hours.tips_can_be_omitted and confirm_without_tips is not True:
         blockers.append("Tips not available: confirm explicitly to approve without FINAL Tips.")
     if run_hours.provisional:
         blockers.append("The period has not ended yet: hours are still accruing.")
@@ -604,6 +615,7 @@ def approval_blockers(
             f"{run_hours.uncertain_shifts} Shift(s) without Location for {run_hours.uncertain_employees} "
             "person(s) of this Location: their Location is uncertain and must be resolved."
         )
+    blockers.extend(f"Shift Location conflict: {c}" for c in run_hours.provenance_conflicts)
 
     calculations = {
         c.employee_id: c for c in session.scalars(

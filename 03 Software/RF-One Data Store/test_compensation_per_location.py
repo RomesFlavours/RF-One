@@ -7,7 +7,17 @@ local migration `c2l120261213` on its own disposable SQLite database:
     an ambiguous or unlinked LLC keeps NULL (explicit selection required);
   * approved runs and their snapshots are never touched; no pay date is
     ever invented;
-  * downgrade removes the new columns again.
+  * downgrade removes the new columns again;
+
+then the local migration `c2u120261213` (who confirmed approving without
+FINAL Tips, and when), upgrading a `c2t120261213` database that already
+holds calculations, earning lines, incentives and approved snapshots:
+
+  * every existing row is unchanged; no confirmation is invented for any
+    existing snapshot (including one with omitted Tips);
+  * a confirmer without a confirmation time is refused by the schema;
+  * downgrade is refused while a confirmation exists, and otherwise
+    restores `c2t120261213` with the data intact.
 
 Disposable databases only (created under the OS temp directory and deleted
 afterwards). Never touches AWS or the canonical local database.
@@ -36,6 +46,14 @@ from rfone_data_store.database import (
 
 HERE = Path(__file__).resolve().parent
 BEFORE, AFTER = "r2e120261205", "c2l120261213"
+TIPS_OPTIONAL, TIPS_CONFIRMATION = "c2t120261213", "c2u120261213"
+_CONFIRMATION_COLUMNS = ("tips_omission_confirmed_by", "tips_omission_confirmed_by_account_id",
+                         "tips_omission_confirmed_at")
+_COMPENSATION_TABLES = (
+    "payroll_calculation_runs", "employee_payroll_calculations", "employee_payroll_calculation_earning_lines",
+    "incentive_contributions", "approved_compensation_snapshots", "approved_employee_compensation_results",
+    "approved_employee_earning_lines", "approved_incentive_contribution_lines",
+)
 
 
 def _alembic(url: str, action: str, revision: str) -> None:
@@ -125,6 +143,153 @@ def _migration_checks() -> tuple[list[str], list[str]]:
     return passed, failed
 
 
+def _table_dump(url: str) -> dict[str, tuple[int, str]]:
+    """Row count and content hash of every table, on the columns that exist
+    at `c2t120261213` (the confirmation columns are excluded)."""
+    import hashlib
+
+    engine = create_engine(url)
+    out = {}
+    with engine.connect() as c:
+        for table in inspect(engine).get_table_names():
+            if table == "alembic_version":
+                continue
+            cols = [col["name"] for col in inspect(engine).get_columns(table) if col["name"] not in _CONFIRMATION_COLUMNS]
+            rows = c.execute(text(f'SELECT {", ".join(chr(34) + x + chr(34) for x in cols)} FROM "{table}" ORDER BY 1')).all()
+            out[table] = (len(rows), hashlib.sha256(repr([tuple(r) for r in rows]).encode()).hexdigest())
+    engine.dispose()
+    return out
+
+
+def _tips_confirmation_migration_checks() -> tuple[list[str], list[str]]:
+    from datetime import date, datetime, timedelta, timezone
+    from decimal import Decimal
+
+    from rfone_data_store import compensation_test_support as support
+    from rfone_data_store import models as m
+    from rfone_data_store import rfone_account_service as accounts
+    from rfone_data_store.payroll_calculation import approval, engine as eng, incentives
+
+    passed, failed = [], []
+
+    def check(description: str, condition: bool, detail: object = "") -> None:
+        (passed if condition else failed).append(description if condition else f"{description} {detail}")
+
+    utc = timezone.utc
+    fd, path = tempfile.mkstemp(suffix=".db", prefix="rfone_test_comp_tips_confirmation_migration_")
+    os.close(fd)
+    os.remove(path)
+    url = f"sqlite:///{path.replace(os.sep, '/')}"
+    try:
+        _alembic(url, "upgrade", TIPS_CONFIRMATION)
+        engine = create_configured_engine(url)
+        with create_session_factory(engine)() as s:
+            le = m.LegalEntity(legal_name="Migration LLC", status="ACTIVE")
+            s.add(le)
+            s.flush()
+            site = support.ensure_site(s, le.id, name="Migration Site")
+            people = []
+            for i, rate in enumerate((2000, 1700)):
+                p = m.Employee(location_id=site.location.id, display_name=f"Migration {i}")
+                s.add(p)
+                s.flush()
+                s.add(m.EmployeeCompensationTerm(employee_id=p.id, legal_entity_id=le.id, function_label="Server",
+                                                 compensation_basis="HOURLY", hourly_rate_minor=rate,
+                                                 valid_from=datetime(2026, 1, 1, tzinfo=utc)))
+                people.append(p)
+            support.add_worked_hours(s, site, people[0].id, Decimal("44"), first_day=date(2026, 9, 7))
+            support.add_worked_hours(s, site, people[1].id, Decimal("12"), first_day=date(2026, 9, 7))
+            support.add_worked_hours(s, site, people[0].id, Decimal("8"), first_day=date(2026, 10, 5))
+
+            def new_run(first, last, pay):
+                return eng.create_calculation_run(
+                    s, location_id=site.location.id, expected_pay_date=pay,
+                    period_start=datetime(first.year, first.month, first.day, tzinfo=utc),
+                    period_end=datetime(last.year, last.month, last.day, tzinfo=utc))
+
+            # A: approved with FINAL Tips, an incentive, earning lines.
+            support.add_final_tips(s, site, {people[0].id: Decimal("120.50"), people[1].id: Decimal("0")},
+                                   first=date(2026, 9, 7), last=date(2026, 9, 20))
+            run_a = new_run(date(2026, 9, 7), date(2026, 9, 20), date(2026, 9, 25))
+            incentives.add_incentive_contribution(s, calculation_run_id=run_a.id, employee_id=people[0].id,
+                                                  label="Wine", amount=Decimal("40"), created_by="migration")
+            support.calculate_all(s, run_a)
+            approval.approve_compensation_preparation(s, calculation_run_id=run_a.id, approved_by="migration")
+            # B: calculated, not approved.
+            run_b = new_run(date(2026, 9, 7), date(2026, 9, 20), date(2026, 9, 26))
+            support.calculate_all(s, run_b)
+            # C: approved without FINAL Tips, on confirmation.
+            account = accounts.create_account(s, username="migration_approver", display_name="Migration Approver",
+                                              password="MigrationPass123!", status="ACTIVE")
+            run_c = new_run(date(2026, 10, 5), date(2026, 10, 18), date(2026, 10, 23))
+            support.calculate_all(s, run_c)
+            snap_c = approval.approve_compensation_preparation(
+                s, calculation_run_id=run_c.id, approved_by="Migration Approver", confirm_without_tips=True,
+                approved_by_account_id=account.id, now=datetime(2026, 10, 20, tzinfo=utc))
+            snap_c_id = snap_c.id
+            s.commit()
+        engine.dispose()
+
+        try:
+            _alembic(url, "downgrade", TIPS_OPTIONAL)
+            check("c2u migration: downgrade is refused while a Tips confirmation is recorded", False, "downgraded")
+        except RuntimeError as exc:
+            check("c2u migration: downgrade is refused while a Tips confirmation is recorded",
+                  "erase who confirmed" in str(exc), exc)
+        engine = create_engine(url)
+        with engine.begin() as c:
+            version = c.execute(text("SELECT version_num FROM alembic_version")).scalar()
+            kept = c.execute(text("SELECT tips_omission_confirmed_by FROM approved_compensation_snapshots "
+                                  "WHERE id = :i"), {"i": snap_c_id}).scalar()
+            # Simulate a snapshot approved at c2t (omitted Tips, nothing recorded).
+            c.execute(text("UPDATE approved_compensation_snapshots SET tips_omission_confirmed_by = NULL, "
+                           "tips_omission_confirmed_by_account_id = NULL, tips_omission_confirmed_at = NULL"))
+        engine.dispose()
+        check("c2u migration: ... the database stays at c2u with the confirmation intact",
+              version == TIPS_CONFIRMATION and kept == "Migration Approver", (version, kept))
+
+        _alembic(url, "downgrade", TIPS_OPTIONAL)
+        engine = create_engine(url)
+        cols = {c["name"] for c in inspect(engine).get_columns("approved_compensation_snapshots")}
+        with engine.connect() as c:
+            counts = {t: c.execute(text(f'SELECT COUNT(*) FROM "{t}"')).scalar() for t in _COMPENSATION_TABLES}
+            null_tips = c.execute(text("SELECT COUNT(*) FROM approved_employee_compensation_results "
+                                       "WHERE tips_amount IS NULL")).scalar()
+        engine.dispose()
+        check("c2u migration: a c2t database with calculations, earning lines, incentives and snapshots "
+              "(one with omitted Tips) is the starting point",
+              not cols & set(_CONFIRMATION_COLUMNS) and all(counts[t] > 0 for t in _COMPENSATION_TABLES)
+              and null_tips >= 1, (counts, null_tips))
+        before = _table_dump(url)
+
+        _alembic(url, "upgrade", TIPS_CONFIRMATION)
+        after = _table_dump(url)
+        changed = [t for t in before if before[t] != after.get(t)]
+        check("c2u migration: upgrade from c2t keeps every row of every table unchanged", not changed, changed)
+        engine = create_engine(url)
+        with engine.connect() as c:
+            invented = c.execute(text("SELECT COUNT(*) FROM approved_compensation_snapshots WHERE "
+                                      "tips_omission_confirmed_by IS NOT NULL OR tips_omission_confirmed_at IS NOT NULL "
+                                      "OR tips_omission_confirmed_by_account_id IS NOT NULL")).scalar()
+            fk = c.execute(text("PRAGMA foreign_key_check")).all()
+        check("c2u migration: no confirmation is invented for any existing snapshot, no FK violation",
+              invented == 0 and not fk, (invented, fk))
+        try:
+            with engine.begin() as c:
+                c.execute(text("UPDATE approved_compensation_snapshots SET tips_omission_confirmed_by = 'x' "
+                               "WHERE id = :i"), {"i": snap_c_id})
+            check("c2u migration: a confirmer without a confirmation time is refused", False, "accepted")
+        except Exception as exc:  # IntegrityError from the CHECK constraint
+            check("c2u migration: a confirmer without a confirmation time is refused",
+                  "CHECK" in str(exc).upper(), exc)
+        engine.dispose()
+    finally:
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            if os.path.exists(path + suffix):
+                os.remove(path + suffix)
+    return passed, failed
+
+
 def main() -> int:
     url = resolve_test_database_url("compensation_per_location")
     print(f"Database URL: {redact_database_url(url)}")
@@ -136,8 +301,9 @@ def main() -> int:
         cleanup_disposable_test_database_url(url)
 
     migration_passed, migration_failed = _migration_checks()
-    passed = result.checks_passed + migration_passed
-    failed = result.checks_failed + migration_failed
+    confirmation_passed, confirmation_failed = _tips_confirmation_migration_checks()
+    passed = result.checks_passed + migration_passed + confirmation_passed
+    failed = result.checks_failed + migration_failed + confirmation_failed
     for description in passed:
         print(f"  ok: {description}")
     if not failed:

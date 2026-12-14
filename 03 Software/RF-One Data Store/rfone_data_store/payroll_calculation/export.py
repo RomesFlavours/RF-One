@@ -69,6 +69,26 @@ class ExportRow:
     # Hours only, never priced: the monetary treatment of overtime stays with
     # the Payroll Provider. None = not computed (legacy snapshot).
     overtime_hours: Decimal | None = None
+    # Why the Tips cell holds what it holds (`tips_status`): the amount
+    # cell stays EMPTY when Tips were omitted, never 0.
+    tips_status: str = ""
+
+
+# Tips status of an export row (Product Owner, 2026-12-13).
+TIPS_STATUS_INCLUDED = "Tips incluse"
+TIPS_STATUS_OMITTED_CONFIRMED = "Tips omesse su conferma"
+TIPS_STATUS_ABSENT_UNCONFIRMED = "Tips assenti: nessuna conferma registrata"
+
+
+def tips_status(snapshot: m.ApprovedCompensationSnapshot, result: m.ApprovedEmployeeCompensationResult) -> str:
+    """Included when the snapshot carries an amount; omitted on confirmation
+    when the snapshot records who confirmed; otherwise stated as absent
+    WITHOUT a recorded confirmation — never presumed confirmed."""
+    if result.tips_amount is not None:
+        return TIPS_STATUS_INCLUDED
+    if snapshot.tips_omission_confirmed_at is not None:
+        return TIPS_STATUS_OMITTED_CONFIRMED
+    return TIPS_STATUS_ABSENT_UNCONFIRMED
 
 
 MAPPING_RESOLVED = "RESOLVED"
@@ -147,6 +167,7 @@ def build_export_rows(session: Session, *, snapshot_id: int) -> list[ExportRow]:
                 location_name=location.name if location is not None else None,
                 expected_pay_date=snapshot.expected_pay_date,
                 overtime_hours=result.overtime_hours,
+                tips_status=tips_status(snapshot, result),
             )
         )
     return rows

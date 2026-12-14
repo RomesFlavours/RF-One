@@ -4890,6 +4890,11 @@ class ApprovedCompensationSnapshot(Base):
         UniqueConstraint(
             "compensation_preparation_run_id", name="uq_approved_compensation_snapshot_run"
         ),
+        CheckConstraint(
+            "(tips_omission_confirmed_by IS NULL AND tips_omission_confirmed_at IS NULL) OR "
+            "(tips_omission_confirmed_by IS NOT NULL AND tips_omission_confirmed_at IS NOT NULL)",
+            name="ck_approved_compensation_snapshot_tips_omission_confirmation",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -4912,6 +4917,17 @@ class ApprovedCompensationSnapshot(Base):
     # input, never resolves or validates it against an identity table).
     approved_by: Mapped[str] = mapped_column(String(255), nullable=False)
     approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    # Product Owner, 2026-12-13: when no FINAL Tips exist for the Location
+    # and period, approval needs an explicit Yes. Who said Yes, and when, is
+    # recorded here. NULL on every snapshot approved with Tips, and on every
+    # snapshot approved before these columns existed: a confirmation is
+    # never invented for history.
+    tips_omission_confirmed_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    tips_omission_confirmed_by_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("rfone_accounts.id"), nullable=True
+    )
+    tips_omission_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

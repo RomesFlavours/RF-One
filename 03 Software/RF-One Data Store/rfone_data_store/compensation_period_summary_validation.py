@@ -49,7 +49,7 @@ def run_validation(session_factory: sessionmaker[Session]) -> ValidationResult:
         _test_partial_week_counts_earlier_hours_but_shows_only_period,
         _test_shift_crossing_the_week_boundary_is_split,
         _test_override_times_are_the_official_times,
-        _test_home_location_fallback_is_counted,
+        _test_shift_without_location_is_never_counted_at_home,
         _test_finalized_tips_are_summed_once_and_only_when_covering,
         _test_zero_is_distinct_from_not_available,
         _test_open_and_overlapping_shifts_are_reported,
@@ -114,6 +114,9 @@ def _local(day: date, hour: int, minute: int = 0) -> datetime:
 
 
 def _shift(session: Session, employee: m.Employee, start: datetime, hours: float | None, **extra) -> m.Shift:
+    """A Shift at the Employee's Location, as the Clover acquisition records
+    it; pass `location_id=None` explicitly for a Shift without Location."""
+    extra.setdefault("location_id", employee.location_id)
     shift = m.Shift(
         employee_id=employee.id, clock_in=start,
         clock_out=start + timedelta(hours=hours) if hours is not None else None, **extra,
@@ -217,18 +220,22 @@ def _test_override_times_are_the_official_times(session: Session, result: Valida
                  row and row.worked_hours)
 
 
-def _test_home_location_fallback_is_counted(session: Session, result: ValidationResult) -> None:
+def _test_shift_without_location_is_never_counted_at_home(session: Session, result: ValidationResult) -> None:
+    """Same rule as the Compensation run: no Location on the Shift and no
+    Clover provenance -> uncertain, never attributed to the home Location."""
     site = _site(session)
-    emp = _employee(session, site, "Elena Riva")
-    _shift(session, emp, _local(WEEK1, 10), 5)                                   # no Location on the Shift
-    _shift(session, emp, _local(WEEK1 + timedelta(days=1), 10), 5, location_id=site.location.id)
+    emp = _employee(session, site, "Luca Rossi")
+    _shift(session, emp, _local(WEEK1, 10), 5, location_id=None)                 # no Location on the Shift
+    _shift(session, emp, _local(WEEK1 + timedelta(days=1), 10), 5)
     summary = _summary(session, site, WEEK1, WEEK1 + timedelta(days=6))
     row = _row(summary, emp)
-    result.check("both Shifts are counted (10 h)", row is not None and row.worked_hours == Decimal("10.00"))
-    result.check("only the Shift without a Location is reported as home-Location attribution",
-                 row is not None and row.home_location_fallback_shifts == 1
-                 and summary.home_location_fallback_shifts == 1 and summary.shifts_counted == 2,
-                 row and (row.home_location_fallback_shifts, summary.shifts_counted))
+    result.check("only the Shift with its Location is counted (5 h)",
+                 row is not None and row.worked_hours == Decimal("5.00") and summary.shifts_counted == 1,
+                 row and (row.worked_hours, summary.shifts_counted))
+    result.check("the Shift without Location is reported as uncertain, hours not definitive",
+                 row is not None and row.uncertain_shifts == 1 and summary.uncertain_shifts == 1
+                 and not row.hours_complete and not summary.hours_definitive,
+                 row and row.uncertain_shifts)
 
 
 def _test_finalized_tips_are_summed_once_and_only_when_covering(session: Session, result: ValidationResult) -> None:
@@ -238,14 +245,12 @@ def _test_finalized_tips_are_summed_once_and_only_when_covering(session: Session
     _shift(session, server, _local(WEEK1, 17), 6)
     run1 = _final_run(session, site, WEEK1, WEEK1 + timedelta(days=6), {server.id: 10000, host.id: 2500})
     run2 = _final_run(session, site, WEEK2, WEEK2 + timedelta(days=6), {server.id: 5050})
-    _final_run(session, site, WEEK1, WEEK2 + timedelta(days=6), {server.id: 999999},
-               state=m.TIPS_RUN_STATE_CALCULATED)  # never a Payroll source
 
     both = _summary(session, site, WEEK1, WEEK2 + timedelta(days=6))
     srow, hrow = _row(both, server), _row(both, host)
     result.check("two adjacent FINAL runs are summed once", srow is not None and srow.tips_payable == Decimal("150.50"),
                  srow and srow.tips_payable)
-    result.check("CALCULATED runs are ignored", both.tips_status == ps.TIPS_AVAILABLE
+    result.check("only FINAL runs are used", both.tips_status == ps.TIPS_AVAILABLE
                  and {r.run_id for r in both.tip_runs_used} == {run1.id, run2.id})
     result.check("an employee with tips only is still a row", hrow is not None and hrow.worked_hours == Decimal("0.00")
                  and hrow.tips_payable == Decimal("25.00"))
@@ -261,6 +266,19 @@ def _test_finalized_tips_are_summed_once_and_only_when_covering(session: Session
 
     inside = _summary(session, site, WEEK1 + timedelta(days=1), WEEK1 + timedelta(days=6))
     result.check("a range inside one FINAL run is not available", inside.tips_status == ps.TIPS_NOT_AVAILABLE)
+
+    # Product Owner 2026-12-13: a Tips run still to be finalized that
+    # intersects the period blocks the Tips (never used, never omitted).
+    pending = _final_run(session, site, WEEK2 + timedelta(days=3), WEEK2 + timedelta(days=9), {server.id: 999999},
+                         state=m.TIPS_RUN_STATE_CALCULATED)
+    blocked = _summary(session, site, WEEK1, WEEK2 + timedelta(days=6))
+    result.check("a CALCULATED run intersecting the period blocks the Tips and is named",
+                 blocked.tips_status == ps.TIPS_NOT_AVAILABLE and not blocked.no_final_tips_in_range
+                 and f"#{pending.id}" in blocked.tips_unavailable_reason
+                 and [r.run_id for r in blocked.tip_runs_pending] == [pending.id]
+                 and all(r.tips_payable is None for r in blocked.rows), blocked.tips_unavailable_reason)
+    before = _summary(session, site, WEEK1, WEEK1 + timedelta(days=6))
+    result.check("a CALCULATED run outside the period does not block", before.tips_status == ps.TIPS_AVAILABLE)
 
 
 def _test_zero_is_distinct_from_not_available(session: Session, result: ValidationResult) -> None:

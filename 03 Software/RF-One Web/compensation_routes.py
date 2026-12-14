@@ -472,7 +472,10 @@ def register_compensation_routes(
             try:
                 snapshot = approval_service.approve_compensation_preparation(
                     db, calculation_run_id=run_id, approved_by=_actor_label(account),
+                    # Only the exact Yes of the form counts, checked here on the
+                    # server: "no", an omitted answer or any other value is not a Yes.
                     confirm_without_tips=request.form.get("confirm_without_tips") == "yes",
+                    approved_by_account_id=account.id if account is not None else None,
                 )
                 db.commit()
             except (approval_service.CompensationPreparationNotFoundError, approval_service.CompensationPreparationNotReadyError) as exc:
@@ -538,7 +541,7 @@ def register_compensation_routes(
             writer.writerow([
                 "Employee", "Provider Employee Key", "Provider Mapping Status", "Location", "Legal Entity",
                 "Period Start", "Period End", "Expected Pay Date", "Regular Hours",
-                "Overtime Hours (not priced)", "Regular Pay", "Tips",
+                "Overtime Hours (not priced)", "Regular Pay", "Tips", "Tips Status",
                 "Recognized Incentive", "Tip Credit Make-Up", "Bonus", "Gross Pay",
             ])
             for row in rows:
@@ -554,7 +557,8 @@ def register_compensation_routes(
                     row.regular_hours,
                     row.overtime_hours if row.overtime_hours is not None else "",
                     row.regular_pay,
-                    row.tips_amount,
+                    row.tips_amount if row.tips_amount is not None else "",
+                    row.tips_status,
                     row.incentive_recognized_amount,
                     row.tip_credit_makeup_amount if row.tip_credit_makeup_amount is not None else "TO COMPLETE",
                     row.bonus_amount,

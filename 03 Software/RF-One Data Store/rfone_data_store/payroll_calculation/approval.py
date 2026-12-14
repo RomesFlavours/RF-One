@@ -135,7 +135,7 @@ class CompensationPreparationBlockedError(CompensationPreparationNotReadyError):
 
 def approve_compensation_preparation(
     session: Session, *, calculation_run_id: int, approved_by: str, now: datetime | None = None,
-    confirm_without_tips: bool = False,
+    confirm_without_tips: bool = False, approved_by_account_id: int | None = None,
 ) -> m.ApprovedCompensationSnapshot:
     """Approves one `CompensationPreparationRun`, creating its immutable
     `ApprovedCompensationSnapshot` (Product Owner decision: one canonical
@@ -173,6 +173,12 @@ def approve_compensation_preparation(
       Location and expected pay date set, every person with hours at the
       Location calculated, saved Regular/Overtime Hours and Tips equal to the
       hours, no Shift with uncertain Location, period ended.
+    - when no FINAL Tips exist for the run's Location and period (and none
+      is pending finalization), `confirm_without_tips` must be True — the
+      caller's explicit Yes (Product Owner, 2026-12-13). The snapshot then
+      records who confirmed (`approved_by`, and `approved_by_account_id`
+      when known) and when. A Yes sent when Tips are available, or blocked,
+      changes nothing and is not recorded.
 
     Copies the run's Location and expected pay date, and, per `EmployeePayrollCalculation` currently persisted for the
     run, exactly the aggregate values that model already produces today
@@ -229,13 +235,19 @@ def approve_compensation_preparation(
 
     # COMPENSATION_PER_LOCATION_001: a snapshot is approved only when the run's
     # own hours prove it complete — never with a person or an amount missing.
+    run_hours = compensation_period.build_run_hours(session, run, now=now)
     blockers = compensation_period.approval_blockers(
-        session, run, now=now, confirm_without_tips=confirm_without_tips,
+        session, run, now=now, run_hours=run_hours, confirm_without_tips=confirm_without_tips,
     )
     if blockers:
         raise CompensationPreparationBlockedError(blockers)
 
     approved_at = datetime.now(UTC)
+    tips_omitted = run_hours.tips_can_be_omitted and confirm_without_tips is True
+    if tips_omitted and any(c.tips_amount is not None for c in employee_calculations):
+        raise CompensationPreparationBlockedError(
+            ["Tips are being omitted, but a saved calculation carries a Tips amount: recalculate first."]
+        )
 
     snapshot = m.ApprovedCompensationSnapshot(
         compensation_preparation_run_id=run.id,
@@ -246,6 +258,9 @@ def approve_compensation_preparation(
         period_end=run.period_end,
         approved_by=approved_by,
         approved_at=approved_at,
+        tips_omission_confirmed_by=approved_by if tips_omitted else None,
+        tips_omission_confirmed_by_account_id=approved_by_account_id if tips_omitted else None,
+        tips_omission_confirmed_at=approved_at if tips_omitted else None,
     )
     session.add(snapshot)
     session.flush()

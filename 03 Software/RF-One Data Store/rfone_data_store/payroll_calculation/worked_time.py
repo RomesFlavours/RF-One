@@ -12,8 +12,9 @@ same code, never with two copies that can drift apart:
     `Clover Data Explorer/clover_explorer/export_clock.py`). Clover has no
     break record: no break is deducted from inside a Shift.
   * A Shift counts at a Location when it carries that Location, or carries
-    none and its Employee's home Location is that one (`Shift.location_id`
-    docstring). Shifts are never modified: a Shift crossing a boundary is
+    none and every Clover acquisition of that Shift documents that one
+    Location (`attributed_location()`). The Employee's home Location never
+    decides. Shifts are never modified: a Shift crossing a boundary is
     split in memory only.
   * Open, invalid and overlapping Shifts are reported as `ShiftIssue`s,
     never silently counted or dropped; overlapping time is counted once.
@@ -94,7 +95,13 @@ def official_interval(shift: m.Shift) -> tuple[datetime | None, datetime | None]
 
 
 def _clover_origin_location():
-    """One proven Location for this Clover shift, including legacy imports."""
+    """The ONE Location documented by every Clover acquisition of this Shift
+    (correlated on `Shift`; Product Owner decision 2026-12-13, "Conferma per
+    Tips assenti e provenienza Clover dei turni"). NULL when there is no
+    acquisition, when acquisitions name different Locations, or when any
+    acquisition carries no Location: a partial or contradictory provenance
+    proves nothing. Repeated acquisitions of the same Shift at the same
+    Location are one provenance, never a second Shift."""
     return (
         select(func.min(m.IngestionRun.location_id))
         .select_from(m.SourceRecord)
@@ -108,17 +115,22 @@ def _clover_origin_location():
             m.IngestionRun.source_system_id == m.SourceRecord.source_system_id,
         )
         .having(func.count(func.distinct(m.IngestionRun.location_id)) == 1)
+        .having(func.count() == func.count(m.IngestionRun.location_id))
         .correlate(m.Shift)
         .scalar_subquery()
     )
 
 
-def _location_filter(location_id: int, include_unassigned: bool):
-    if include_unassigned:
-        return (m.Shift.location_id == location_id) | (
-            m.Shift.location_id.is_(None) & (m.Employee.location_id == location_id)
-        )
-    return func.coalesce(m.Shift.location_id, _clover_origin_location()) == location_id
+def attributed_location():
+    """The Location a Shift counts at — the ONE rule shared by the Period
+    Summary and the Compensation run: its own Location, else its unique
+    Clover provenance. The Employee's home Location never decides
+    (COMPENSATION_PER_LOCATION_001)."""
+    return func.coalesce(m.Shift.location_id, _clover_origin_location())
+
+
+def _location_filter(location_id: int):
+    return attributed_location() == location_id
 
 
 def _window_filter(window_start: datetime, window_end: datetime):
@@ -133,35 +145,17 @@ def _window_filter(window_start: datetime, window_end: datetime):
 
 def load_location_shifts(
     session: Session, *, location_id: int, window_start: datetime, window_end: datetime,
-    include_unassigned: bool = True,
 ) -> list[m.Shift]:
-    """Shifts that may touch [window_start, window_end) at this Location.
+    """Shifts that may touch [window_start, window_end) at this Location,
+    by `attributed_location()`: each Shift belongs to at most one Location,
+    so it can never be counted twice.
 
     The SQL filter is deliberately wide (a day of margin on the raw
     clock-in, open Shifts included); the exact test on the official
-    interval happens in Python.
-
-    `include_unassigned=False` (COMPENSATION_PER_LOCATION_001, used by the
-    per-Location Compensation run): use the Shift’s recorded Location or its uniquely documented Clover
-    acquisition Location."""
-    margin = timedelta(days=1)
-    if not include_unassigned:
-        return list(session.scalars(
-            select(m.Shift).join(m.Employee, m.Employee.id == m.Shift.employee_id)
-            .where(_location_filter(location_id, False), *_window_filter(window_start, window_end))
-            .order_by(m.Shift.employee_id, m.Shift.id)
-        ).all())
+    interval happens in Python."""
     return list(session.scalars(
         select(m.Shift)
-        .join(m.Employee, m.Employee.id == m.Shift.employee_id)
-        .where(
-            (m.Shift.location_id == location_id)
-            | (m.Shift.location_id.is_(None) & (m.Employee.location_id == location_id)),
-            func.coalesce(m.Shift.override_in_time, m.Shift.clock_in) < window_end + margin,
-            (func.coalesce(m.Shift.override_out_time, m.Shift.clock_out).is_(None)
-             & (func.coalesce(m.Shift.override_in_time, m.Shift.clock_in) >= window_start - margin))
-            | (func.coalesce(m.Shift.override_out_time, m.Shift.clock_out) > window_start - margin),
-        )
+        .where(_location_filter(location_id), *_window_filter(window_start, window_end))
         .order_by(m.Shift.employee_id, m.Shift.id)
     ).all())
 
@@ -169,9 +163,10 @@ def load_location_shifts(
 def load_unassigned_shifts(
     session: Session, *, window_start: datetime, window_end: datetime,
 ) -> list[m.Shift]:
-    """Shifts WITHOUT a Location that may touch [window_start, window_end),
-    whoever the Employee is: their Location is uncertain and they must never
-    be counted at a Location by default (COMPENSATION_PER_LOCATION_001)."""
+    """Shifts with no Location of their own and no unique Clover provenance
+    that may touch [window_start, window_end), whoever the Employee is:
+    their Location is uncertain and they are never counted at any Location
+    by default (COMPENSATION_PER_LOCATION_001)."""
     return list(session.scalars(
         select(m.Shift)
         .where(
@@ -182,13 +177,118 @@ def load_unassigned_shifts(
     ).all())
 
 
-def shift_history_bounds(
-    session: Session, location_id: int, *, include_unassigned: bool = True,
-) -> tuple[datetime | None, datetime | None]:
+@dataclass
+class UncertainShifts:
+    """Shifts without Location of the people connected to a Location: never
+    counted there or anywhere else."""
+    by_employee: dict[int, int] = field(default_factory=dict)
+
+    @property
+    def shifts(self) -> int:
+        return sum(self.by_employee.values())
+
+    @property
+    def employees(self) -> int:
+        return len(self.by_employee)
+
+
+def uncertain_shifts(
+    session: Session, *, location_id: int, window_start: datetime, window_end: datetime,
+    counted_employee_ids,
+) -> UncertainShifts:
+    """Unattributable Shifts of the people connected to this Location (a
+    Shift counted here, home Location here, or a Clover link here), whose
+    official interval touches [window_start, window_end)."""
+    connected = set(counted_employee_ids)
+    connected.update(session.scalars(select(m.Employee.id).where(m.Employee.location_id == location_id)).all())
+    connected.update(e for e in session.scalars(
+        select(m.EmployeeCloverLink.employee_id).where(m.EmployeeCloverLink.location_id == location_id)
+    ).all() if e is not None)
+    result = UncertainShifts()
+    for shift in load_unassigned_shifts(session, window_start=window_start, window_end=window_end):
+        if shift.employee_id not in connected:
+            continue
+        start, end = official_interval(shift)
+        if start is None or start >= window_end or (end is not None and end <= window_start):
+            continue
+        result.by_employee[shift.employee_id] = result.by_employee.get(shift.employee_id, 0) + 1
+    return result
+
+
+@dataclass
+class ProvenanceConflict:
+    """A Shift whose own Location contradicts a Clover acquisition. It keeps
+    counting at its own Location only (never twice, never moved
+    automatically) and is reported until a person resolves it."""
+    shift_id: int
+    employee_id: int
+    shift_location_id: int
+    acquired_location_ids: tuple[int, ...]
+    started_at: datetime | None
+
+    def describe(self, names: dict[int, str]) -> str:
+        acquired = ", ".join(names.get(i, f"Location {i}") for i in self.acquired_location_ids)
+        when = self.started_at.isoformat() if self.started_at else "unknown start"
+        return (
+            f"Shift #{self.shift_id} ({when} UTC) carries Location "
+            f"{names.get(self.shift_location_id, self.shift_location_id)!s} but was acquired from the Clover of "
+            f"{acquired}: its Location is contradictory. It is counted only at its own Location and never "
+            "moved automatically; resolve it before approval."
+        )
+
+
+def provenance_conflicts(
+    session: Session, *, location_id: int, window_start: datetime, window_end: datetime,
+) -> list[ProvenanceConflict]:
+    """Shifts touching the window whose own Location contradicts a Clover
+    acquisition, when either side is this Location: counted here but
+    acquired elsewhere, or counted elsewhere but acquired here."""
+    acquisitions = (
+        select(
+            m.Shift.id.label("shift_id"), m.Shift.employee_id, m.Shift.location_id.label("shift_location_id"),
+            m.IngestionRun.location_id.label("acquired_location_id"),
+        )
+        .select_from(m.Shift)
+        .join(m.SourceRecord, (m.SourceRecord.source_system_id == m.Shift.source_system_id)
+              & (m.SourceRecord.source_id == m.Shift.source_shift_id))
+        .join(m.IngestionRun, (m.IngestionRun.id == m.SourceRecord.ingestion_run_id)
+              & (m.IngestionRun.source_system_id == m.SourceRecord.source_system_id))
+        .join(m.SourceSystem, m.SourceSystem.id == m.SourceRecord.source_system_id)
+        .where(
+            m.SourceSystem.code == "CLOVER", m.SourceRecord.entity_type == "shift",
+            m.Shift.location_id.is_not(None), m.IngestionRun.location_id.is_not(None),
+            m.IngestionRun.location_id != m.Shift.location_id,
+            (m.Shift.location_id == location_id) | (m.IngestionRun.location_id == location_id),
+            *_window_filter(window_start, window_end),
+        )
+    )
+    found: dict[int, ProvenanceConflict] = {}
+    shifts = {}
+    for row in session.execute(acquisitions).all():
+        entry = found.get(row.shift_id)
+        if entry is None:
+            shift = shifts.setdefault(row.shift_id, session.get(m.Shift, row.shift_id))
+            start, end = official_interval(shift)
+            if start is None or start >= window_end or (end is not None and end <= window_start):
+                continue
+            entry = found[row.shift_id] = ProvenanceConflict(
+                row.shift_id, row.employee_id, row.shift_location_id, (), start,
+            )
+        if row.acquired_location_id not in entry.acquired_location_ids:
+            entry.acquired_location_ids = tuple(sorted((*entry.acquired_location_ids, row.acquired_location_id)))
+    return sorted(found.values(), key=lambda c: (c.employee_id, c.shift_id))
+
+
+def location_names(session: Session, ids) -> dict[int, str]:
+    ids = {i for i in ids if i is not None}
+    if not ids:
+        return {}
+    return {loc.id: loc.name for loc in session.scalars(select(m.Location).where(m.Location.id.in_(ids))).all()}
+
+
+def shift_history_bounds(session: Session, location_id: int) -> tuple[datetime | None, datetime | None]:
     first, last = session.execute(
-        select(func.min(m.Shift.clock_in), func.max(m.Shift.clock_in))
-        .join(m.Employee, m.Employee.id == m.Shift.employee_id)
-        .where(_location_filter(location_id, include_unassigned))
+        select(func.min(m.Shift.clock_in), func.max(m.Shift.clock_in)).where(_location_filter(location_id))
     ).one()
     return aware_utc(first), aware_utc(last)
 
@@ -349,12 +449,9 @@ class Coverage:
 def coverage(
     session: Session, *, location: m.Location, window_start: datetime,
     period_start: datetime, period_end: datetime, now: datetime,
-    include_unassigned: bool = True,
 ) -> Coverage:
     result = Coverage()
-    history_first, history_last = shift_history_bounds(
-        session, location.id, include_unassigned=include_unassigned,
-    )
+    history_first, history_last = shift_history_bounds(session, location.id)
     if history_first is None:
         result.no_history = True
         result.messages.append("No Clover Shift has been acquired for this Location.")

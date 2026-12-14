@@ -14,9 +14,12 @@ money from hours. It only CONSUMES what already exists:
     documented in `Clover Data Explorer/clover_explorer/export_clock.py`.
     Clover has no break record: a break is the gap between two Shifts, so
     no break is deducted from inside a Shift. A Shift counts at a Location
-    when it carries that Location, or carries none and its Employee's home
-    Location is that one (`Shift.location_id` docstring). Shifts are never
-    modified: a Shift crossing a boundary is split in memory only.
+    when it carries that Location, or carries none and every Clover
+    acquisition of it documents that one Location — the same rule as the
+    Compensation run (`worked_time.attributed_location`). The Employee's
+    home Location never decides; a Shift with neither is reported as
+    uncertain, never counted. Shifts are never modified: a Shift crossing
+    a boundary is split in memory only.
   * Business Dates, the timezone and the operating-day cutoff are the
     Location's own configuration, turned into instants by the one existing
     window definition (`tips.distribution_engine.business_date_window_utc`,
@@ -97,10 +100,10 @@ class EmployeeSummaryRow:
     tips_payable_minor: int | None = None
     has_tip_entitlement: bool = False
     issues: list[ShiftIssue] = field(default_factory=list)
-    # Shifts counted in the period that carry no Location of their own and
-    # were attributed through the Employee's home Location (existing rule,
-    # `Shift.location_id` docstring) — shown, never hidden.
-    home_location_fallback_shifts: int = 0
+    # Shifts of this person without any Location (none of their own, no
+    # unique Clover provenance) in the period or its first Workweek: never
+    # counted here or elsewhere — shown, never hidden.
+    uncertain_shifts: int = 0
 
     @property
     def worked_hours(self) -> Decimal:
@@ -118,7 +121,7 @@ class EmployeeSummaryRow:
 
     @property
     def hours_complete(self) -> bool:
-        return not self.issues
+        return not self.issues and not self.uncertain_shifts
 
 
 @dataclass
@@ -145,15 +148,19 @@ class PeriodSummary:
     tips_unavailable_reason: str = ""
     tip_runs_used: list[TipRunReference] = field(default_factory=list)
     tip_runs_not_used: list[TipRunReference] = field(default_factory=list)
+    # Tips runs not yet FINAL that intersect the range: Tips blocked.
+    tip_runs_pending: list[TipRunReference] = field(default_factory=list)
     rows: list[EmployeeSummaryRow] = field(default_factory=list)
     issues: list[ShiftIssue] = field(default_factory=list)
     # Coverage notes about the Shift data itself (history start, period not over, ...).
     hours_warnings: list[str] = field(default_factory=list)
     shifts_counted: int = 0
+    # Shifts whose own Location contradicts their Clover acquisition.
+    provenance_conflicts: list[str] = field(default_factory=list)
 
     @property
-    def home_location_fallback_shifts(self) -> int:
-        return sum(r.home_location_fallback_shifts for r in self.rows)
+    def uncertain_shifts(self) -> int:
+        return sum(r.uncertain_shifts for r in self.rows)
 
     @property
     def overtime_available(self) -> bool:
@@ -161,7 +168,8 @@ class PeriodSummary:
 
     @property
     def hours_definitive(self) -> bool:
-        return not self.blocked_reason and not self.issues and not self.hours_warnings
+        return (not self.blocked_reason and not self.issues and not self.hours_warnings
+                and not self.uncertain_shifts and not self.provenance_conflicts)
 
     @property
     def total_worked_hours(self) -> Decimal:
@@ -208,6 +216,42 @@ def _run_reference(run: m.TipDistributionCalculationRun) -> TipRunReference:
     return TipRunReference(run.id, run.first_business_date, run.last_business_date, run.finalized_at)
 
 
+def pending_tip_runs(
+    session: Session, *, restaurant_id: int, location: m.Location, first: date, last: date,
+) -> list[m.TipDistributionCalculationRun]:
+    """Tips runs of the Restaurant that are NOT FINAL (and did not fail) and
+    intersect the Business Dates [first, last]: Tips exist for the period
+    but are still to be finalized, so they can be neither included nor
+    omitted (Product Owner, 2026-12-13). A run without Business Dates is
+    compared through its UTC window."""
+    if location.timezone and location.operating_day_cutoff_time:
+        window_start, window_end = business_date_window_utc(location, first, last)
+    else:
+        window_start = datetime(first.year, first.month, first.day, tzinfo=UTC)
+        window_end = datetime(last.year, last.month, last.day, tzinfo=UTC) + timedelta(days=1)
+    run = m.TipDistributionCalculationRun
+    by_dates = (run.first_business_date.is_not(None) & run.last_business_date.is_not(None)
+                & (run.first_business_date <= last) & (run.last_business_date >= first))
+    by_window = ((run.first_business_date.is_(None) | run.last_business_date.is_(None))
+                 & (run.period_start < window_end) & (run.period_end > window_start))
+    return list(session.scalars(
+        select(run).where(
+            run.restaurant_id == restaurant_id,
+            run.state != m.TIPS_RUN_STATE_FINAL,
+            func.upper(run.status) != "FAILED",
+            by_dates | by_window,
+        ).order_by(run.id)
+    ).all())
+
+
+def _describe_pending(run: m.TipDistributionCalculationRun) -> str:
+    if run.first_business_date and run.last_business_date:
+        span = f"{run.first_business_date} to {run.last_business_date}"
+    else:
+        span = f"{_aware_utc(run.period_start).isoformat()} to {_aware_utc(run.period_end).isoformat()} UTC"
+    return f"#{run.id} ({span}, state {run.state})"
+
+
 def _resolve_finalized_tips(
     session: Session, summary: PeriodSummary, location: m.Location,
 ) -> dict[int, int]:
@@ -224,6 +268,16 @@ def _resolve_finalized_tips(
         summary.tips_unavailable_reason = (
             "Tips are finalized per Restaurant, and this Restaurant has more than one "
             "Location: its Tips cannot be attributed to this Location alone."
+        )
+        return {}
+
+    pending = pending_tip_runs(session, restaurant_id=restaurant_id, location=location, first=first, last=last)
+    if pending:
+        summary.tip_runs_pending = [_run_reference(r) for r in pending]
+        summary.tips_unavailable_reason = (
+            "Tips run(s) not yet FINAL intersect this period: "
+            + ", ".join(_describe_pending(r) for r in pending)
+            + ". Finalize them in Tips before these Tips can be included or omitted."
         )
         return {}
 
@@ -375,11 +429,29 @@ def build_period_summary(
         if worked == 0 and not issues:
             continue  # only a week-context Shift before the period: not a row
         row = EmployeeSummaryRow(employee_id=employee_id, display_name=None,
-                                 worked_seconds=worked, overtime_seconds=overtime, issues=issues,
-                                 home_location_fallback_shifts=sum(1 for sh in in_period if sh.location_id is None))
+                                 worked_seconds=worked, overtime_seconds=overtime, issues=issues)
         summary.shifts_counted += len(in_period)
         rows[employee_id] = row
         summary.issues.extend(issues)
+
+    # --- Shifts without any Location: uncertain, never imputed ---------------
+    uncertain = wt.uncertain_shifts(
+        session, location_id=location.id, window_start=window_start, window_end=window_end,
+        counted_employee_ids=by_employee,
+    )
+    for employee_id, count in uncertain.by_employee.items():
+        rows.setdefault(employee_id, EmployeeSummaryRow(employee_id=employee_id, display_name=None)) \
+            .uncertain_shifts = count
+
+    # --- Own Location contradicting the Clover acquisition: reported ---------
+    conflicts = wt.provenance_conflicts(
+        session, location_id=location.id, window_start=window_start, window_end=window_end,
+    )
+    if conflicts:
+        names = wt.location_names(
+            session, {c.shift_location_id for c in conflicts} | {i for c in conflicts for i in c.acquired_location_ids},
+        )
+        summary.provenance_conflicts = [c.describe(names) for c in conflicts]
 
     # --- Tips --------------------------------------------------------------
     payable = _resolve_finalized_tips(session, summary, location)
