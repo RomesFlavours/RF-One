@@ -143,6 +143,48 @@ def install(app, *, SessionFactory, auth, trainer):
                                    preselected=hf.evident_card(candidates))
 
 
+def hire_choices(db):
+    """Sites and active roles for a hire record (site + planned role)."""
+    roles = list(db.scalars(select(m.RestaurantRole).where(m.RestaurantRole.active.isnot(False)).order_by(m.RestaurantRole.name)))
+    return [s for s in hf.sites(db) if s.company_id], roles
+
+
+def install_student_hire_record(app, *, SessionFactory, auth, trainer):
+    @app.route('/training/manage/students/<int:student_id>/hire-record', methods=['GET', 'POST'])
+    @trainer
+    def tw_student_hire_record(student_id):
+        """Pino, 14 Dec 2026: a student without a hire record (invited directly, or entered in the Registry by
+        hand) gets one, so Confirm hire closes the Training position instead of Archive."""
+        with SessionFactory() as db:
+            actor = auth.load_current_account(db)
+            if not may_choose_identity(db, actor):
+                abort(403)
+            training = db.get(m.TrainingAccount, student_id)
+            account = ws.linked_account(db, student_id) if training and training.role == 'student' else None
+            if account is None:
+                abort(404)
+            card = hf.card_for_account(db, account.id)
+            if request.method == 'POST':
+                auth.require_csrf()
+                try:
+                    raw_site, raw_role = request.form.get('restaurant_id', ''), request.form.get('planned_role_id', '')
+                    if not raw_site.isdecimal() or not raw_role.isdecimal():
+                        raise ValueError(tr('Choose the site and the planned role.', 'Scegli la sede e il ruolo previsto.'))
+                    entry = hf.start_for_student(db, account_id=account.id, restaurant_id=int(raw_site),
+                                                 planned_role_id=int(raw_role), actor_id=actor.id)
+                    db.commit()
+                except ValueError as exc:
+                    db.rollback(); flash(str(exc), 'error')
+                    return redirect(url_for('tw_student_hire_record', student_id=student_id))
+                flash(tr('Hire record opened: Trainee in the Registry at the site. Confirm hire closes it with the planned role.',
+                         "Scheda di assunzione aperta: Trainee in Anagrafica nella sede. Conferma assunzione la chiude con il ruolo previsto."), 'info')
+                return redirect(url_for('tw_hire_entry', entry_id=entry.id))
+            sites, roles = hire_choices(db)
+            return render_template('training_workspace/student_hire_record.html', active_tab='students',
+                                   help_section='training_student_card', student=training, account=account,
+                                   card=hf.card_summary(db, card) if card else None, sites=sites, roles=roles)
+
+
 def run_clover_hire(SessionFactory, entry_id, *, actor_id):
     with SessionFactory() as db:
         entry = db.get(hf.HireFlowEntry, entry_id)

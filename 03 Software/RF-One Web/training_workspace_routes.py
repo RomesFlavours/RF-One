@@ -92,8 +92,9 @@ def install(app, *, SessionFactory, auth):
     install_server_course(app,SessionFactory=SessionFactory,auth=auth)
     from training_hire_confirm import install as install_hire_confirm, hire_rows
     install_hire_confirm(app,SessionFactory=SessionFactory,auth=auth,trainer=trainer)
-    from training_hire_flow_routes import install as install_hire_flow, may_choose_identity
+    from training_hire_flow_routes import install as install_hire_flow, may_choose_identity, install_student_hire_record
     install_hire_flow(app,SessionFactory=SessionFactory,auth=auth,trainer=trainer)
+    install_student_hire_record(app,SessionFactory=SessionFactory,auth=auth,trainer=trainer)
 
     def render(page,**context):
         return render_template('training_workspace/'+page+'.html',active_tab=page,

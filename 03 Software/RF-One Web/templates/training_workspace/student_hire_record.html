@@ -1,0 +1,23 @@
+{% extends 'training_workspace/_base.html' %}
+{% set crumb = hf_t('Hire record of ', 'Scheda di assunzione di ') ~ account.display_name %}
+{% block title %}{{ hf_t('Hire record', 'Scheda di assunzione') }} · Training{% endblock %}
+{% block main %}
+<div class="tw-heading"><div><h1>{{ hf_t('Start hire record', 'Apri scheda di assunzione') }}</h1>
+<p>{{ hf_t('Training account', 'Account Training') }}: <strong>{{ account.display_name }}</strong> · {{ account.username }}</p></div></div>
+<section class="tw-card">
+{% if not card %}
+<p>{{ hf_t('Link this student to their Registry card first.', 'Collega prima questo studente alla sua scheda anagrafica.') }}</p>
+<p><a class="btn secondary" href="{{ url_for('tw_student_card', student_id=student.id) }}">{{ hf_t('Link to Registry card', 'Collega alla scheda anagrafica') }}</a></p>
+{% else %}
+<p>{{ hf_t('Registry card', 'Scheda anagrafica') }}: <strong>{{ card.name }}</strong></p>
+<p>{{ hf_t('The person becomes a Trainee in the Registry at the site. Confirm hire, when the course is complete, makes them an Employee there with the planned role. Nothing already in the Registry is removed.', "La persona diventa Trainee in Anagrafica nella sede. Conferma assunzione, a corso completato, la rende Employee lì con il ruolo previsto. Nulla di quanto già in Anagrafica viene rimosso.") }}</p>
+<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="tw-form-grid">
+<label>{{ hf_t('Site', 'Sede') }}<select name="restaurant_id" required><option value="">{{ hf_t('Choose', 'Scegli') }}</option>{% for s in sites %}<option value="{{ s.restaurant_id }}">{{ s.name }}</option>{% endfor %}</select></label>
+<label>{{ hf_t('Planned role', 'Ruolo previsto') }}<select name="planned_role_id" required><option value="">{{ hf_t('Choose', 'Scegli') }}</option>{% for r in roles %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select></label>
+</div>
+<div class="tw-modal-actions"><a href="{{ url_for('tw_students') }}">{{ hf_t('Cancel', 'Annulla') }}</a><button type="submit">{{ hf_t('Start hire record', 'Apri scheda di assunzione') }}</button></div>
+</form>
+{% endif %}
+</section>
+{% endblock %}

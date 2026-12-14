@@ -241,7 +241,8 @@ class HireFlowHttpTest(unittest.TestCase):
             db.commit(); card_id, other_id = card.id, other.id
         before = self.open_roles(card_id)
         r = self.client.post("/training/manage/enrollment", data={"csrf_token": self.csrf("/training/manage/enrollment"),
-                             "mode": "direct", "email": "dario.training@example.invalid", "name": "Dario Host"})
+                             "mode": "direct", "email": "dario.training@example.invalid", "name": "Dario Host",
+                             "restaurant_id": str(self.sites["MD"]["restaurant_id"]), "planned_role_id": str(self.roles["Host"])})
         self.assertIn(r.status_code, (200, 400), r.get_data(as_text=True)[:300])
         token = LINK_RE.search(self.mails[-1]["text_body"]).group(1)
         self.activate(token, "Dario", "Host")
@@ -488,6 +489,105 @@ class HireFlowHttpTest(unittest.TestCase):
         self.assertEqual(out["steps"]["clover"], "DONE", out)
         roles = [r["name"] for r in self.clover()["merchants"][fx.MD_MERCHANT]["roles"]]
         self.assertEqual(roles.count("Trainee"), 1)
+
+
+    # -- Pino, 14 Dec 2026: Training direct invitations are Trainees in the Registry; one role list per person --
+
+    def direct_invite(self, email, name, site="MD", role="Server", **extra):
+        data = {"csrf_token": self.csrf("/training/manage/enrollment"), "mode": "direct", "email": email, "name": name}
+        if site: data["restaurant_id"] = str(self.sites[site]["restaurant_id"])
+        if role: data["planned_role_id"] = str(self.roles[role])
+        data.update(extra)
+        return self.client.post("/training/manage/enrollment", data=data)
+
+    def test_direct_invitation_needs_site_and_role(self):
+        before = len(self.mails)
+        r = self.direct_invite("nosite@example.invalid", "No Site", site=None, role=None)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Choose the site and the planned role", r.get_data(as_text=True))
+        self.assertEqual(len(self.mails), before)
+        self.assertEqual(self.invitations("nosite@example.invalid"), [])
+
+    def test_direct_invitation_is_a_trainee_in_the_registry_and_confirm_hire_closes_it(self):
+        r = self.direct_invite("garrett.new@example.invalid", "Garrett Newman")
+        self.assertIn(r.status_code, (200, 302), r.get_data(as_text=True)[:300])
+        with self.factory() as db:
+            entry = db.scalar(select(hf.HireFlowEntry).where(hf.HireFlowEntry.email == "garrett.new@example.invalid"))
+            self.assertEqual(entry.status, hf.S_TRAINEE)
+            self.assertIsNone(entry.selection_id)
+            card_id = entry.employee_id
+            member = db.scalar(select(profiles.CompanyMembership).where(profiles.CompanyMembership.employee_id == card_id,
+                                                                        profiles.CompanyMembership.valid_to.is_(None)))
+            self.assertEqual(member.company_id, self.sites["MD"]["company_id"])      # Trainee at the site, no role yet
+        self.assertEqual(self.open_roles(card_id), [])
+        self.activate(self.last_token(), "Garrett", "Newman")
+        student, account_id = self.student_id("garrett.new@example.invalid")
+        with self.factory() as db:
+            self.assertEqual(hf.card_for_account(db, account_id), card_id)          # the account is the card
+            entry = db.scalar(select(hf.HireFlowEntry).where(hf.HireFlowEntry.employee_id == card_id))
+            self.assertIsNotNone(entry.person_id)
+        students = self.client.get("/training/manage/students").get_data(as_text=True)
+        self.assertNotIn(f"/training/manage/students/{student}/hire-record", students)   # already has its record
+
+    def test_linking_merges_the_same_role_instead_of_showing_it_twice(self):
+        # Sophie Rao, 14 Dec 2026: Server at MD on her Training account and on her Clover card.
+        with self.factory() as db:
+            card = fx.add_card(db, name="Sophie Twice", jobs=[(self.sites["MD"], self.roles["Server"])])
+            db.commit(); card_id = card.id
+        self.direct_invite("sophie.training@example.invalid", "Sophie Twice", site="MD", role="Server")
+        with self.factory() as db:   # same name only: the person in charge chooses the card, nothing is guessed
+            entry = db.scalar(select(hf.HireFlowEntry).where(hf.HireFlowEntry.email == "sophie.training@example.invalid"))
+            self.assertEqual(entry.status, hf.S_IDENTITY)
+        self.activate(self.last_token(), "Sophie", "Twice")
+        student, account_id = self.student_id("sophie.training@example.invalid")
+        md = self.sites["MD"]["company_id"]
+        with self.factory() as db:   # the account also holds Server at MD itself, as Sophie's did from 5 Dec
+            own = profiles.CompanyMembership(account_id=account_id, company_id=md)
+            db.add(own); db.flush()
+            db.add(profiles.RoleProfileAssignment(membership_id=own.id, role_id=self.roles["Server"],
+                                                  area_id=hf.role_area(db, md, self.roles["Server"])))
+            db.commit()
+        ok = self.client.post(f"/training/manage/students/{student}/registry-card",
+                              data={"csrf_token": self.csrf(), "choice": f"card:{card_id}"})
+        self.assertEqual(ok.status_code, 302)
+        servers = [r for r in self.open_roles(card_id) if r[0] == md and r[1] == "Server"]
+        self.assertEqual(len(servers), 1)                                        # once, not twice
+        with self.factory() as db:
+            self.assertEqual(db.scalars(select(profiles.CompanyMembership).where(profiles.CompanyMembership.account_id == account_id,
+                profiles.CompanyMembership.valid_to.is_(None))).all(), [])           # nothing left on the account side
+            entry = db.scalar(select(hf.HireFlowEntry).where(hf.HireFlowEntry.email == "sophie.training@example.invalid"))
+            self.assertEqual((entry.status, entry.employee_id), (hf.S_TRAINEE, card_id))   # the waiting record took the card
+
+    def test_start_hire_record_for_a_linked_student_without_one(self):
+        with self.factory() as db:
+            card = fx.add_card(db, name="Viktor Late", email="viktor@example.invalid", jobs=[])
+            db.commit(); card_id = card.id
+        self.direct_invite("viktor.t@example.invalid", "Viktor Late", site="WP", role="Server")
+        self.activate(self.last_token(), "Viktor", "Late")
+        student, account_id = self.student_id("viktor.t@example.invalid")
+        with self.factory() as db:      # as before 14 Dec: no hire record for this student
+            for e in db.scalars(select(hf.HireFlowEntry).where(hf.HireFlowEntry.email == "viktor.t@example.invalid")):
+                db.delete(e)
+            db.commit()
+        self.client.post(f"/training/manage/students/{student}/registry-card", data={"csrf_token": self.csrf(), "choice": f"card:{card_id}"})
+        with self.factory() as db:
+            linked = hf.card_for_account(db, account_id)
+        self.assertEqual(linked, card_id)
+        students = self.client.get("/training/manage/students").get_data(as_text=True)
+        self.assertIn(f"/training/manage/students/{student}/hire-record", students)
+        page = self.client.get(f"/training/manage/students/{student}/hire-record").get_data(as_text=True)
+        self.assertIn("Start hire record", page)
+        r = self.client.post(f"/training/manage/students/{student}/hire-record", data={"csrf_token": self.csrf(),
+                             "restaurant_id": str(self.sites["WP"]["restaurant_id"]), "planned_role_id": str(self.roles["Server"])})
+        self.assertEqual(r.status_code, 302)
+        with self.factory() as db:
+            entry = hf.entry_for_card(db, linked)
+            self.assertEqual(entry.status, hf.S_TRAINEE)
+        again = self.client.post(f"/training/manage/students/{student}/hire-record", data={"csrf_token": self.csrf(),
+                                 "restaurant_id": str(self.sites["WP"]["restaurant_id"]), "planned_role_id": str(self.roles["Server"])})
+        self.assertEqual(again.status_code, 302)
+        with self.factory() as db:
+            self.assertEqual(len(db.scalars(select(hf.HireFlowEntry).where(hf.HireFlowEntry.employee_id == linked)).all()), 1)
 
 
 if __name__ == "__main__":
