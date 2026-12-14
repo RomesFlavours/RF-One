@@ -136,7 +136,7 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                         if kind!='employee' or not card_id.isdigit():raise ValueError('Save the person first, then send them to Training.')
                         return redirect('/training/manage/students?from_card='+card_id)
                     elif action=='person_create':
-                        record=profiles.create_profile_person(db,name=request.form.get('name'),company_ids=request.form.getlist('company_ids'),assignments=json.loads(request.form.get('person_roles','[]')),actor=account.id,**{key:request.form[key] for key in ('email','phone') if key in request.form})
+                        record=profiles.create_profile_person(db,name=request.form.get('name'),company_ids=request.form.getlist('company_ids'),assignments=json.loads(request.form.get('person_roles','[]')),actor=account.id,same_clover_record=request.form.get('same_clover_record') or None,**{key:request.form[key] for key in ('email','phone') if key in request.form})
                         person=f'employee:{record.id}';anchor='people-table'
                         for notice in getattr(record,'registry_notices',None) or []:flash(notice,'info')
                     elif action=='person_dismiss':
@@ -170,7 +170,9 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                     db.rollback()
                     error=str(exc) if isinstance(exc,ValueError) else 'A matching active record already exists. Nothing saved.'
                     # Reopen the same modal with its input and error.
-                    return render_page(db,tab,person,dialog=request.form.to_dict(flat=False),error=error,company=company),422
+                    dialog=request.form.to_dict(flat=False)
+                    if isinstance(exc,profiles.SameCloverRecordQuestion):dialog['ask_same_clover']=['1']   # Yes / No buttons
+                    return render_page(db,tab,person,dialog=dialog,error=error,company=company),422
                 # The person query parameter opens the editor on the next page.
                 return_person = None if action == 'person_save' else person or None
                 return redirect(url_for('role_profiles_home',tab=tab,person=return_person,company=(company or None) if tab=='roles' else None,_anchor=anchor))
