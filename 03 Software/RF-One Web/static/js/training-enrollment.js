@@ -8,6 +8,15 @@ document.addEventListener('DOMContentLoaded', () => {
     source.hidden = !selection;
     select.disabled = !selection;
     select.required = selection;
+    // Direct invitation: site and planned role (the person becomes a Trainee in the Registry there).
+    const direct = document.getElementById('direct-hire');
+    if (direct) {
+      direct.hidden = selection;
+      for (const name of ['restaurant_id', 'planned_role_id']) {
+        const field = form.elements[name];
+        if (field) { field.disabled = selection; field.required = !selection; }
+      }
+    }
   };
   form.querySelectorAll('[name=mode]').forEach(radio => radio.addEventListener('change', update));
   select.addEventListener('change', () => {

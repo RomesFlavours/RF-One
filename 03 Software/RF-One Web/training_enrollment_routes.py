@@ -128,9 +128,17 @@ def install(app, *, SessionFactory, auth, trainer):
                     if mode == 'selection' and (not raw_id.isdecimal() or len(raw_id) > 10):
                         raise ValueError('Choose a confirmed candidate from the Selection list.')
                     selection_id = int(raw_id) if mode == 'selection' else None
+                    raw_site, raw_role = request.form.get('restaurant_id', ''), request.form.get('planned_role_id', '')
+                    if mode == 'direct' and (not raw_site.isdecimal() or not raw_role.isdecimal()):
+                        raise ValueError('Choose the site and the planned role: the person becomes a Trainee in the Registry there.')
                     invitation, token = enroll.issue(db, actor=actor, email=request.form.get('email', ''),
                         name=request.form.get('name', ''), phone=request.form.get('phone', ''), selection_id=selection_id,
                         confirmation=request.form.get('confirmation'))
+                    if mode == 'direct':
+                        # Pino, 14 Dec 2026: a direct invitation is a Trainee in the Registry too (hire record).
+                        from rfone_data_store import hire_flow
+                        hire_flow.start_direct(db, invitation=invitation, restaurant_id=int(raw_site),
+                                               planned_role_id=int(raw_role), hirer_id=actor.id)
                     base = request.url_root.rstrip('/') if current_app.config.get('TRAINING_ENROLLMENT_LOCAL') else public_base()
                     link = base + url_for('tw_enrollment_link', token=token)
                     email, invited_name = invitation.email, invitation.name
@@ -148,8 +156,11 @@ def install(app, *, SessionFactory, auth, trainer):
                             flash('Invitation sent.', 'info')
                         except account_email.EmailSendError:
                             flash('Invitation created but email delivery failed. Copy the link or create a new invitation after one minute.', 'error')
+            from training_hire_flow_routes import hire_choices
+            hire_sites, hire_roles = hire_choices(db)
             return protected(app.make_response((render_template('training_workspace/enrollment.html',
                 active_tab='students', help_section='training_enrollment', error=error, draft=draft,
+                hire_sites=hire_sites, hire_roles=hire_roles,
                 confirmed=confirmed, matches=matches, invitation_url=link), 400 if error else 200)))
 
     @app.get('/training/activate/<token>')

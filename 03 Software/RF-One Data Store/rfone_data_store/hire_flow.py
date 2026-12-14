@@ -35,6 +35,18 @@ from .technical.connectors.clover import employee_writer as clover
 S_IDENTITY = "IDENTITY_REQUIRED"         # the card must be chosen by the person in charge
 S_TRAINEE = "TRAINEE"
 S_EMPLOYEE = "EMPLOYEE"
+S_RELEASED = "RELEASED"                   # released from Training without a hire (Archive), reason recorded
+
+# Pino, 14 Dec 2026: Release from Training -> Archive records why. Kept structured so Selection can later
+# recognise a person released for these reasons when they apply again.
+RELEASE_REASONS = {
+    "NO_SHOW": ("Stopped coming or did not show up", "Non si è più presentato"),
+    "QUIT": ("Left on their own", "Ha lasciato di sua scelta"),
+    "NOT_SUITABLE": ("Not suitable for the role", "Non adatto al ruolo"),
+    "CONDUCT": ("Conduct or reliability", "Comportamento o affidabilità"),
+    "NO_POSITION": ("No position available", "Nessuna posizione disponibile"),
+    "OTHER": ("Other (explain in the note)", "Altro (spiega nella nota)"),
+}
 
 # Step outcomes
 PENDING, DONE, FAILED = "PENDING", "DONE", "FAILED"
@@ -196,9 +208,48 @@ def _event(db, action, card_id, actor_id, **details):
     directory._event(db, action, employee_id=card_id, account_id=actor_id, details=details)
 
 
+def merge_account_roles(db, account_id, card_id, actor_id):
+    """One person, one list of sites and roles (Pino, 14 Dec 2026: Sophie Rao showed Server twice after her
+    Training account was linked to her card). The account's open company memberships become the card's:
+    a company the card does not have yet moves to the card as it is; in a company the card already has, each
+    role moves to the card's membership, and a role the card already holds there is closed on the account
+    side (the card's row stays, with its own dates). Every step is a Registry event; nothing is deleted."""
+    stamp = now()
+    rows = list(db.scalars(select(profiles.CompanyMembership).where(
+        profiles.CompanyMembership.account_id == account_id, profiles.CompanyMembership.valid_to.is_(None))
+        .order_by(profiles.CompanyMembership.id).with_for_update()))
+    for own in rows:
+        card_row = db.scalar(select(profiles.CompanyMembership).where(
+            profiles.CompanyMembership.employee_id == card_id, profiles.CompanyMembership.company_id == own.company_id,
+            profiles.CompanyMembership.valid_to.is_(None)).with_for_update())
+        if card_row is None:
+            own.account_id, own.employee_id = None, card_id
+            profiles.event(db, "MEMBERSHIP_IDENTITY_LINKED", actor_id, membership_id=own.id, employee_id=card_id,
+                           previous_account_id=account_id)
+            continue
+        held = {a.role_id for a in db.scalars(select(profiles.RoleProfileAssignment).where(
+            profiles.RoleProfileAssignment.membership_id == card_row.id, profiles.RoleProfileAssignment.valid_to.is_(None)))}
+        for a in list(db.scalars(select(profiles.RoleProfileAssignment).where(
+                profiles.RoleProfileAssignment.membership_id == own.id, profiles.RoleProfileAssignment.valid_to.is_(None))
+                .order_by(profiles.RoleProfileAssignment.id).with_for_update())):
+            if a.role_id in held:
+                a.valid_to = stamp
+                profiles.event(db, "ROLE_DUPLICATE_CLOSED_ON_LINK", actor_id, id=a.id, role_id=a.role_id,
+                               kept_membership_id=card_row.id)
+            else:
+                a.membership_id = card_row.id
+                held.add(a.role_id)
+                profiles.event(db, "ROLE_MOVED_TO_CARD_ON_LINK", actor_id, id=a.id, role_id=a.role_id,
+                               from_membership_id=own.id, to_membership_id=card_row.id)
+        own.valid_to = stamp
+        profiles.event(db, "MEMBERSHIP_MERGED_INTO_CARD", actor_id, membership_id=own.id, card_membership_id=card_row.id,
+                       account_id=account_id, employee_id=card_id)
+    db.flush()
+
+
 def link_account_to_card(db, *, account_id, employee_id, actor_id):
     """HIRE_FLOW_001 §1: bind an RF-One/Training account (and its Selection person) to an existing card.
-    Sites, roles and Clover employee IDs of the card are not touched."""
+    The account's sites and roles join the card's (`merge_account_roles`); Clover employee IDs are not touched."""
     account = db.get(m.RFOneAccount, account_id)
     if account is None:
         raise ValueError(_t("Account not found.", "Account non trovato."))
@@ -220,8 +271,16 @@ def link_account_to_card(db, *, account_id, employee_id, actor_id):
         if profile.employee_id is None and db.scalar(select(ws.TrainingStudentProfile).where(
                 ws.TrainingStudentProfile.employee_id == card_id)) is None:
             profile.employee_id = card_id
+    merge_account_roles(db, account_id, card_id, actor_id)
     _event(db, "HIRE_FLOW_CARD_LINKED", card_id, actor_id, account_id=account_id,
            person_id=person.id if person else None)
+    # A direct invitation that was waiting for the card choice (more than one possible card) takes this card.
+    from .training import enrollment as enroll
+    invitation_ids = list(db.scalars(select(enroll.EnrollmentInvitation.id).where(enroll.EnrollmentInvitation.account_id == account_id)))
+    waiting = db.scalar(select(HireFlowEntry).where(HireFlowEntry.invitation_id.in_(invitation_ids),
+                                                     HireFlowEntry.status == S_IDENTITY)) if invitation_ids else None
+    if waiting is not None:
+        attach_card(db, waiting, card_id, actor_id)
     db.flush()
     return card_id
 
@@ -281,6 +340,72 @@ def start_from_selection(db, *, source, position, hirer_id):
     return entry, True
 
 
+def _site_and_role(db, restaurant_id, planned_role_id):
+    the_site = site(db, restaurant_id) if restaurant_id else None
+    role = db.get(m.RestaurantRole, planned_role_id) if planned_role_id else None
+    if the_site is None or the_site.company_id is None or the_site.location_id is None:
+        raise ValueError(_t("Choose the site.", "Scegli la sede."))
+    if role is None or role.active is False:
+        raise ValueError(_t("Choose the planned role.", "Scegli il ruolo previsto."))
+    return the_site, role
+
+
+def start_direct(db, *, invitation, restaurant_id, planned_role_id, hirer_id):
+    """Pino, 14 Dec 2026: a person invited to Training directly (not from Selection) is a Trainee in the
+    Registry too. Same entry as Send to Training, tied to the invitation instead of a Selection candidate:
+    card resolved the same way (an evident card, a new card when there is none, the person in charge chooses
+    otherwise), membership at the site, planned role kept for Confirm hire."""
+    the_site, role = _site_and_role(db, restaurant_id, planned_role_id)
+    entry = HireFlowEntry(selection_id=None, person_id=invitation.person_id, restaurant_id=the_site.restaurant_id,
+                          planned_role_id=role.id, status=S_IDENTITY, name=invitation.name or "",
+                          email=(invitation.email or "").strip(), phone=invitation.phone or "", created_by_id=hirer_id,
+                          invitation_id=invitation.id, invite_state=DONE)
+    db.add(entry)
+    db.flush()
+    card_id = card_for_account(db, invitation.account_id) or card_for_person(db, invitation.person_id)
+    if card_id is None:
+        candidates = card_candidates(db, name=entry.name, email=entry.email, phone=entry.phone)
+        card_id = evident_card(candidates)
+        if card_id is None and not candidates:
+            card_id = directory.create_person(db, display_name=entry.name or entry.email, email=entry.email or None,
+                                              phone=entry.phone or None, account_id=hirer_id).id
+    if card_id is not None:
+        attach_card(db, entry, card_id, hirer_id)
+        if invitation.account_id and card_for_account(db, invitation.account_id) is None:
+            link_account_to_card(db, account_id=invitation.account_id, employee_id=card_id, actor_id=hirer_id)
+    _event(db, "HIRE_FLOW_SENT_TO_TRAINING", entry.employee_id, hirer_id, entry_id=entry.id, invitation_id=invitation.id,
+           restaurant_id=entry.restaurant_id, planned_role_id=entry.planned_role_id)
+    db.flush()
+    return entry
+
+
+def start_for_student(db, *, account_id, restaurant_id, planned_role_id, actor_id):
+    """A student already in Training and linked to a Registry card, without a hire entry (invited before
+    14 Dec 2026, or entered in the Registry by hand): the entry is opened on that card, so Confirm hire
+    closes the Training position with the planned role instead of Archive."""
+    card_id = card_for_account(db, account_id)
+    if card_id is None:
+        raise ValueError(_t("Link the student to a Registry card first.", "Collega prima lo studente a una scheda anagrafica."))
+    current = entry_for_card(db, card_id)
+    if current is not None and current.status in (S_IDENTITY, S_TRAINEE):
+        raise ValueError(_t("This person already has an open hire record.", "Questa persona ha già una scheda di assunzione aperta."))
+    the_site, role = _site_and_role(db, restaurant_id, planned_role_id)
+    account = db.get(m.RFOneAccount, account_id)
+    person = people.person_for_account(db, account_id)
+    card = db.get(m.Employee, card_id)
+    entry = HireFlowEntry(selection_id=None, person_id=person.id if person else None, restaurant_id=the_site.restaurant_id,
+                          planned_role_id=role.id, status=S_IDENTITY, name=(card.display_name if card else "") or "",
+                          email=(account.email if account else "") or "", phone="", created_by_id=actor_id,
+                          invite_state=DONE)
+    db.add(entry)
+    db.flush()
+    attach_card(db, entry, card_id, actor_id)
+    _event(db, "HIRE_FLOW_OPENED_FOR_STUDENT", card_id, actor_id, entry_id=entry.id, account_id=account_id,
+           restaurant_id=entry.restaurant_id, planned_role_id=entry.planned_role_id)
+    db.flush()
+    return entry
+
+
 def identity_candidates(db, entry):
     return card_candidates(db, name=entry.name, email=entry.email, phone=entry.phone)
 
@@ -325,7 +450,16 @@ def on_activation(db, invitation, account_id):
     """After the invitation is activated, the new RF-One account belongs to the entry's card."""
     entry = db.scalar(select(HireFlowEntry).where(HireFlowEntry.invitation_id == invitation.id)) or \
         entry_for_selection(db, invitation.selection_id)
-    if entry is None or entry.employee_id is None:
+    if entry is None:
+        return None
+    if entry.person_id is None and invitation.person_id:
+        entry.person_id = invitation.person_id      # direct invitation: the person exists from activation
+        from .training import enrollment as enroll
+        enroll.mark_trainee(db, entry.person_id)
+        if entry.employee_id is not None and card_for_person(db, entry.person_id) is None:
+            directory.link_context(db, employee_id=entry.employee_id, kind="CANDIDATE", target_id=entry.person_id,
+                                   account_id=invitation.created_by_id)
+    if entry.employee_id is None:
         return None
     if card_for_account(db, account_id) is None:
         link_account_to_card(db, account_id=account_id, employee_id=entry.employee_id, actor_id=invitation.created_by_id)
@@ -522,6 +656,52 @@ def role_area(db, company_id, role_id):
         m.OperationalAreaRole.restaurant_role_id == role_id))
            if (db.get(m.OperationalArea, a) is not None and db.get(m.OperationalArea, a).active is not False)]
     return ids[0] if len(ids) == 1 else None
+
+
+def release_reason_label(code):
+    en, it = RELEASE_REASONS.get(code, (code, code))
+    return _t(en, it)
+
+
+def release_not_hired(db, *, card_id, account_id, training_account_id, reason_code, note, do_not_rehire, actor):
+    """Release from Training with outcome Archive (Pino, 14 Dec 2026). Records the reason; the open hire record
+    (if any) becomes RELEASED; a Trainee-only site membership (no role) is closed, never deleted; Selection gets
+    a Not selected decision with the reason in the note. Nothing on Clover is changed."""
+    note = " ".join((note or "").split())[:500]
+    if reason_code not in RELEASE_REASONS:
+        raise ValueError(_t("Choose the reason.", "Scegli il motivo."))
+    if reason_code == "OTHER" and len(note) < 5:
+        raise ValueError(_t("Explain the reason in the note.", "Spiega il motivo nella nota."))
+    entry = None
+    if card_id is not None:
+        entry = db.scalar(select(HireFlowEntry).where(HireFlowEntry.employee_id == card_id,
+            HireFlowEntry.status.in_((S_IDENTITY, S_TRAINEE))).order_by(HireFlowEntry.id.desc()).limit(1))
+    closed = None
+    if entry is not None:
+        entry.status, entry.updated_at = S_RELEASED, now()
+        the_site = site(db, entry.restaurant_id)
+        if the_site and the_site.company_id:
+            member = db.scalar(select(profiles.CompanyMembership).where(profiles.CompanyMembership.employee_id == card_id,
+                profiles.CompanyMembership.company_id == the_site.company_id, profiles.CompanyMembership.valid_to.is_(None)))
+            has_role = member is not None and db.scalar(select(profiles.RoleProfileAssignment.id).where(
+                profiles.RoleProfileAssignment.membership_id == member.id, profiles.RoleProfileAssignment.valid_to.is_(None)).limit(1))
+            if member is not None and not has_role:
+                member.valid_to, closed = now(), member.id
+        if entry.selection_id:
+            from . import rfone_web_session as shared
+            label = RELEASE_REASONS[reason_code][0]
+            db.add(selection.WorkspaceDecision(position_candidate_id=entry.selection_id, decision=selection.D_NOT_SELECTED,
+                reason_code="OTHER", note=f"Released from Training: {label}." + (f" {note}" if note else "")
+                + (" Do not consider again." if do_not_rehire else ""),
+                actor_account_id=actor.id, actor_name=shared.account_display_name(actor)))
+    details = dict(reason=reason_code, note=note, do_not_rehire=bool(do_not_rehire), account_id=account_id,
+                   training_account_id=training_account_id, entry_id=entry.id if entry else None,
+                   trainee_membership_closed=closed)
+    profiles.event(db, "TRAINING_RELEASED_NOT_HIRED", actor=actor.id, employee_id=card_id, **details)
+    if card_id is not None:
+        _event(db, "TRAINING_RELEASED", card_id, actor.id, **details)
+    db.flush()
+    return entry
 
 
 def confirm_hire(db, entry, *, actor):
