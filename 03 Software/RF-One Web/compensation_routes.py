@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 
@@ -429,8 +430,9 @@ def register_compensation_routes(
             writer = csv.writer(buffer)
             writer.writerow([
                 "Employee", "Provider Employee Key", "Provider Mapping Status", "Legal Entity",
-                "Period Start", "Period End", "Regular Hours", "Regular Pay", "Tips",
+                "Period Start", "Period End", "Regular Hours", "Overtime Hours", "Joint Employment", "Regular Pay", "Tips",
                 "Recognized Incentive", "Tip Credit Make-Up", "Bonus", "Gross Pay",
+                "Joint Employee Registry ID", "Joint Workweek Hours", "Joint Straight-Time Rates",
             ])
             for row in rows:
                 writer.writerow([
@@ -441,12 +443,17 @@ def register_compensation_routes(
                     row.period_start.date().isoformat(),
                     row.period_end.date().isoformat(),
                     row.regular_hours,
+                    row.overtime_hours if row.overtime_hours is not None else "",
+                    "Yes" if row.joint_employment else "",
                     row.regular_pay,
                     row.tips_amount,
                     row.incentive_recognized_amount,
                     row.tip_credit_makeup_amount if row.tip_credit_makeup_amount is not None else "TO COMPLETE",
                     row.bonus_amount,
                     row.gross_pay,
+                    row.employee_id if row.joint_employment else "",
+                    json.dumps(row.joint_workweeks) if row.joint_workweeks else "",
+                    ", ".join(row.straight_time_rates or []),
                 ])
 
             return Response(

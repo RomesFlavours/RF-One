@@ -106,7 +106,7 @@
       <table>
         <thead>
           <tr>
-            <th>Employee</th><th>Regular Hours</th><th>Overtime Hours</th><th>Total Hours</th>
+            <th>Employee</th><th>Regular Hours</th><th>Overtime Hours</th><th>Total Hours (this Legal Entity)</th><th>Hours by Location</th>
             <th>Hourly Wage</th><th>Bonus</th><th>Tips</th><th>Hours</th><th>Compensation data</th>
           </tr>
         </thead>
@@ -117,6 +117,12 @@
               <td>{{ p.regular_hours if p.regular_hours is not none else 'NOT AVAILABLE' }}</td>
               <td>{{ p.overtime_hours if p.overtime_hours is not none else 'NOT AVAILABLE' }}</td>
               <td>{{ p.total_hours }}</td>
+              <td>
+                {% for location, hours in p.hours_by_location %}
+                  <div>{{ location }} · {{ hours }} h</div>
+                {% endfor %}
+                {% if p.joint_employment %}<small>Joint employment · overtime shown for this Legal Entity</small>{% endif %}
+              </td>
               <td>
                 {% if p.hourly_wage is not none %}${{ p.hourly_wage }}/hr
                 {% elif p.hourly_rates %}{% for rate in p.hourly_rates %}${{ rate }}/hr{{ ', ' if not loop.last }}{% endfor %}

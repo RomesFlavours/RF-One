@@ -93,7 +93,7 @@ class EmployeeSummaryRow:
     employee_id: int
     display_name: str | None
     worked_seconds: float = 0.0
-    overtime_seconds: float = 0.0
+    overtime_seconds: float | None = 0.0
     tips_payable_minor: int | None = None
     has_tip_entitlement: bool = False
     issues: list[ShiftIssue] = field(default_factory=list)
@@ -107,8 +107,8 @@ class EmployeeSummaryRow:
         return _hours(self.worked_seconds)
 
     @property
-    def overtime_hours(self) -> Decimal:
-        return _hours(self.overtime_seconds)
+    def overtime_hours(self) -> Decimal | None:
+        return _hours(self.overtime_seconds) if self.overtime_seconds is not None else None
 
     @property
     def tips_payable(self) -> Decimal | None:
@@ -167,8 +167,9 @@ class PeriodSummary:
         return _hours(sum(r.worked_seconds for r in self.rows))
 
     @property
-    def total_overtime_hours(self) -> Decimal:
-        return _hours(sum(r.overtime_seconds for r in self.rows))
+    def total_overtime_hours(self) -> Decimal | None:
+        values = [row.overtime_seconds for row in self.rows]
+        return None if None in values else _hours(sum(values))
 
     @property
     def total_tips_payable(self) -> Decimal | None:
@@ -378,6 +379,27 @@ def build_period_summary(
         summary.shifts_counted += len(in_period)
         rows[employee_id] = row
         summary.issues.extend(issues)
+
+    restaurant = session.get(m.Restaurant, summary.restaurant_id)
+    if weeks is not None and restaurant.legal_entity_id is not None:
+        # Both Compensation views use the same allocation rather than applying
+        # the weekly threshold again at the selected Location.
+        from .compensation_period import build_run_hours
+
+        preview = m.CompensationPreparationRun(
+            legal_entity_id=restaurant.legal_entity_id,
+            period_start=datetime.combine(first_business_date, time.min),
+            period_end=datetime.combine(last_business_date, time.min),
+        )
+        allocated = {row.employee_id: row for row in build_run_hours(session, preview, now=now, hours_only=True).rows}
+        for employee_id, row in rows.items():
+            allocation = allocated.get(employee_id)
+            if allocation is None or allocation.overtime_by_location is None or (
+                allocation.joint_employment and allocation.hours_reasons
+            ):
+                row.overtime_seconds = None
+            else:
+                row.overtime_seconds = allocation.overtime_by_location.get(location_id, 0.0)
 
     # --- Tips --------------------------------------------------------------
     payable = _resolve_finalized_tips(session, summary, location)

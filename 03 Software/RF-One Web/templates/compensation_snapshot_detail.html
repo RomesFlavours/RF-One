@@ -20,7 +20,7 @@
     <table>
       <thead>
         <tr>
-          <th>Employee</th><th>Provider ID</th><th>Regular Hours</th><th>Regular Pay</th>
+          <th>Employee</th><th>Provider ID</th><th>Regular Hours</th><th>Overtime Hours</th><th>Regular Pay</th>
           <th>Tips</th><th>Recognized Incentive</th><th>Tip Credit Make-Up</th><th>Bonus</th><th>Gross Pay</th>
         </tr>
       </thead>
@@ -32,10 +32,16 @@
               {% if row.provider_mapping_status == 'RESOLVED' %}
                 {{ row.provider_external_employee_key }}
               {% else %}
-                <span class="badge warn">MISSING</span>
+                <span class="badge warn">{{ row.provider_mapping_status }}</span>
               {% endif %}
             </td>
             <td>{{ row.regular_hours }}</td>
+            <td>
+              {{ row.overtime_hours if row.overtime_hours is not none else '—' }}
+              {% if row.joint_employment %}
+                <small>Joint employment · CSV includes the shared Registry ID, workweek hours and straight-time rates.</small>
+              {% endif %}
+            </td>
             <td>${{ row.regular_pay }}</td>
             <td>${{ row.tips_amount }}</td>
             <td>${{ row.incentive_recognized_amount }}</td>

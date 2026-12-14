@@ -111,6 +111,12 @@ def main() -> int:
                     start = datetime(2026, 9, day, 10, tzinfo=ZoneInfo("America/New_York")).astimezone(timezone.utc)
                     s.add(m.Shift(employee_id=emp.id, clock_in=start, clock_out=start + timedelta(hours=hours)))
 
+            # Show that acquired Shift history covers the run and its first Workweek.
+            for day in (datetime(2026, 8, 25, 14, tzinfo=timezone.utc),
+                        datetime(2026, 9, 15, 14, tzinfo=timezone.utc)):
+                s.add(m.Shift(employee_id=employee.id, location_id=location.id,
+                              clock_in=day, clock_out=day + timedelta(hours=1)))
+
             add_shifts(employee, (7, 8, 9, 10, 11), 9)  # 45 h -> 40 Regular + 5 Overtime
             term = m.EmployeeCompensationTerm(
                 employee_id=employee.id, legal_entity_id=legal_entity.id, function_label="Server",
@@ -311,7 +317,8 @@ def main() -> int:
         resp = operator_client.post(
             f"/compensation/runs/{run_id}/approve", data={"csrf_token": csrf},
         )
-        check("approving the run redirects to the Approved Snapshot", resp.status_code in (302, 303))
+        check("approving the run redirects to the Approved Snapshot",
+              resp.status_code in (302, 303) and "/compensation/snapshots/" in resp.headers.get("Location", ""))
         snapshot_id = int(resp.headers["Location"].rstrip("/").rsplit("/", 1)[-1])
 
         with SessionFactory() as s:
@@ -340,6 +347,12 @@ def main() -> int:
         resp = operator_client.get(f"/compensation/snapshots/{snapshot_id}/export.csv")
         check("CSV export responds 200 with text/csv", resp.status_code == 200 and "text/csv" in resp.content_type)
         check("CSV export contains the Employee name and the Recognized Incentive", b"Alex Verification" in resp.data and b"125.00" in resp.data.replace(b"\r\n", b"\n"))
+        from csv import DictReader
+        exported = next(DictReader(resp.get_data(as_text=True).splitlines()))
+        check("CSV hands off five overtime hours as hours, apart from regular pay",
+              Decimal(exported["Overtime Hours"]) == Decimal("5")
+              and Decimal(exported["Regular Pay"]) == Decimal("800"))
+
 
         # -----------------------------------------------------------------
         # 4. Conferma comunicazione manuale.

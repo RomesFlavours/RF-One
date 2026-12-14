@@ -49,14 +49,16 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .. import models as m
 from ..tips.distribution_engine import business_date_window_utc
 from . import compensation as compensation_helpers
 from . import incentives as incentives_service
+from . import joint_employment
 from . import period_summary as period_summary_service
 from . import worked_time as wt
 
@@ -94,6 +96,10 @@ class PersonRow:
     worked_seconds: float = 0.0
     overtime_seconds: float | None = 0.0   # None: the overtime split is not available
     location_names: list[str] = field(default_factory=list)
+    hours_by_location: list[tuple[str, Decimal]] = field(default_factory=list)
+    joint_employment: bool = False
+    overtime_by_location: dict[int, float] | None = None
+    joint_workweeks: list[dict[str, str]] = field(default_factory=list)
     hours_issues: list[wt.ShiftIssue] = field(default_factory=list)
     hours_reasons: list[str] = field(default_factory=list)
     hourly_terms: list[m.EmployeeCompensationTerm] = field(default_factory=list)
@@ -242,6 +248,7 @@ def _unattributed(
 class _LocationContext:
     location: m.Location
     restaurant_id: int
+    legal_entity_id: int
     period_start: datetime
     period_end: datetime
     windows: wt.WorkweekWindows
@@ -266,46 +273,159 @@ def _merge(intervals: list[tuple[datetime, datetime]]) -> tuple[list[tuple[datet
     return merged, overlapped
 
 
+def _overtime_at_locations(
+    intervals: list[tuple[datetime, datetime, int]], *, week_start: datetime, week_end: datetime,
+    period_start: datetime, period_end: datetime,
+) -> dict[int, float]:
+    totals: dict[int, float] = {}
+    for index, start, end in wt.weekly_overtime(
+        [(start, end) for start, end, _ in intervals],
+        week_start=week_start, week_end=week_end, threshold_seconds=_THRESHOLD_SECONDS,
+    ):
+        location_id = intervals[index][2]
+        totals[location_id] = totals.get(location_id, 0.0) + wt.overlap_seconds(start, end, period_start, period_end)
+    return totals
+
+
+def _joint_overtime(
+    row: PersonRow, *, legal_entity_id: int, anchor: _LocationContext,
+    groups: list[m.JointEmploymentGroup], contexts: list[_LocationContext],
+    by_location: dict[int, list[tuple[datetime, datetime]]],
+    shift_issues: dict[int, list[wt.ShiftIssue]], unlocated_intervals: list[tuple[datetime, datetime]],
+) -> dict[int, float] | None:
+    """Apply one threshold per confirmed group, attributing only this run's overtime."""
+    if anchor.windows.weeks is None:
+        return None
+    overtime: dict[int, float] = {}
+    workweeks: list[dict[str, str]] = []
+    owned_ids = {ctx.location.id for ctx in contexts if ctx.legal_entity_id == legal_entity_id}
+    timezone = ZoneInfo(anchor.location.timezone)
+    for week_start, week_end in anchor.windows.weeks:
+        first = week_start.astimezone(timezone).date()
+        end = week_end.astimezone(timezone).date()
+        relevant = [
+            group for group in groups
+            if group.effective_from < end and (group.effective_until is None or group.effective_until > first)
+        ]
+        if len(relevant) > 1 or any(
+            group.effective_from > first or (group.effective_until is not None and group.effective_until < end)
+            for group in relevant
+        ):
+            row.hours_reasons.append("Joint employment confirmation must cover the whole Workweek.")
+            return None
+        entities = {legal_entity_id}
+        if relevant:
+            entities = {member.legal_entity_id for member in relevant[0].members}
+        participating = [ctx for ctx in contexts if ctx.legal_entity_id in entities]
+        if relevant:
+            required_end = min(week_end, anchor.period_end)
+            missing_evidence = any(
+                ctx.key != anchor.key
+                or ctx.coverage.first_shift_start is None
+                or ctx.coverage.first_shift_start > week_start
+                or any(issue.started_at is None or week_start <= issue.started_at < required_end
+                       for issue in shift_issues.get(ctx.location.id, []))
+                for ctx in participating
+            )
+            unlocated = any(start < required_end and end > week_start for start, end in unlocated_intervals)
+            if {ctx.legal_entity_id for ctx in participating} != entities or missing_evidence or unlocated:
+                row.hours_reasons.append(
+                    "Joint overtime unavailable: verify Workweek settings, Clover Shift coverage and Location "
+                    "for all confirmed employers."
+                )
+                return None
+        intervals = sorted(
+            (max(start, week_start), min(end, week_end), ctx.location.id)
+            for ctx in participating for start, end in by_location.get(ctx.location.id, [])
+            if start < week_end and end > week_start
+        )
+        if any(start < previous_end for (_, previous_end, _), (start, _, _) in zip(intervals, intervals[1:])):
+            row.hours_reasons.append("Joint overtime unavailable: Shifts overlap within the Workweek.")
+            return None
+        allocated = _overtime_at_locations(
+            intervals, week_start=week_start, week_end=week_end,
+            period_start=anchor.period_start, period_end=anchor.period_end,
+        )
+        for location_id, seconds in allocated.items():
+            if location_id in owned_ids:
+                overtime[location_id] = overtime.get(location_id, 0.0) + seconds
+        worked = sum(wt.overlap_seconds(start, end, anchor.period_start, anchor.period_end)
+                     for start, end, location_id in intervals if location_id in owned_ids)
+        if worked:
+            extra = sum(allocated.get(location_id, 0.0) for location_id in owned_ids)
+            week_worked = wt.hours(worked)
+            week_overtime = wt.hours(extra)
+            workweeks.append({
+                "workweek_start": first.isoformat(),
+                "regular_hours": str(week_worked - week_overtime),
+                "overtime_hours": str(week_overtime),
+                "worked_seconds": str(worked),
+                "overtime_seconds": str(extra),
+            })
+    row.joint_workweeks = workweeks
+    return overtime
+
+
 def build_run_hours(
-    session: Session, run: m.CompensationPreparationRun, *, now: datetime | None = None,
+    session: Session, run: m.CompensationPreparationRun, *, now: datetime | None = None, hours_only: bool = False,
 ) -> RunHours:
     """Never raises for a data condition: every gap is stated on the result."""
     first, last = run_business_dates(run)
     result = RunHours(run.id, run.legal_entity_id, first, last)
     now = wt.aware_utc(now) or datetime.now(UTC)
 
-    # --- Which Locations belong to this Legal Entity -----------------------
+    # Load the run's Locations and the Locations explicitly confirmed for joint employment.
+    groups_by_employee: dict[int, list[m.JointEmploymentGroup]] = {}
+    entity_ids = {run.legal_entity_id}
+    for group in joint_employment.groups_in_window(session, first - timedelta(days=6), last + timedelta(days=6)):
+        members = {member.legal_entity_id for member in group.members}
+        if run.legal_entity_id in members:
+            groups_by_employee.setdefault(group.employee_id, []).append(group)
+            entity_ids.update(members)
     restaurants = list(session.scalars(
-        select(m.Restaurant).where(m.Restaurant.legal_entity_id == run.legal_entity_id).order_by(m.Restaurant.name)
-    ).all())
+        select(m.Restaurant).where(m.Restaurant.legal_entity_id.in_(entity_ids)).order_by(m.Restaurant.name)
+    ))
+    restaurants_by_id = {restaurant.id: restaurant for restaurant in restaurants}
     links = list(session.scalars(
-        select(m.RestaurantLocation).where(m.RestaurantLocation.restaurant_id.in_([r.id for r in restaurants]))
+        select(m.RestaurantLocation).where(m.RestaurantLocation.restaurant_id.in_(restaurants_by_id))
         .order_by(m.RestaurantLocation.id)
-    ).all()) if restaurants else []
-    if not restaurants:
+    ))
+    own_restaurants = [restaurant for restaurant in restaurants if restaurant.legal_entity_id == run.legal_entity_id]
+    if not own_restaurants:
         result.problems.append(
             "No Restaurant is linked to this Legal Entity (Restaurant.legal_entity_id), so no Shift can be "
             "attributed to it. Link the Restaurant to its Legal Entity; RF-One never guesses it."
         )
+    incomplete_entities = set()
     for restaurant in restaurants:
         if not any(link.restaurant_id == restaurant.id for link in links):
-            result.problems.append(f"Restaurant {restaurant.name!r} has no Location: no Shift can be read for it.")
+            incomplete_entities.add(restaurant.legal_entity_id)
+            if restaurant.legal_entity_id == run.legal_entity_id:
+                result.problems.append(f"Restaurant {restaurant.name!r} has no Location: no Shift can be read for it.")
 
     contexts: list[_LocationContext] = []
-    seen_locations: set[int] = set()
+    seen_locations: dict[int, int] = {}
     for link in links:
+        entity_id = restaurants_by_id[link.restaurant_id].legal_entity_id
         if link.location_id in seen_locations:
+            previous_entity = seen_locations[link.location_id]
+            if previous_entity != entity_id:
+                incomplete_entities.update((entity_id, previous_entity))
             continue
-        seen_locations.add(link.location_id)
+        seen_locations[link.location_id] = entity_id
         location = session.get(m.Location, link.location_id)
-        result.location_names.append(location.name)
+        owned = entity_id == run.legal_entity_id
+        if owned:
+            result.location_names.append(location.name)
         missing = [n for n, v in (("timezone", location.timezone),
                                   ("operating-day cutoff", location.operating_day_cutoff_time)) if not v]
         if missing:
-            result.problems.append(
-                f"Location {location.name!r} has no {' and no '.join(missing)} configured: its Shifts cannot "
-                "be turned into Business Dates and are not counted. No default is ever assumed."
-            )
+            incomplete_entities.add(entity_id)
+            if owned:
+                result.problems.append(
+                    f"Location {location.name!r} has no {' and no '.join(missing)} configured: its Shifts cannot "
+                    "be turned into Business Dates and are not counted. No default is ever assumed."
+                )
             continue
         period_start, period_end = business_date_window_utc(location, first, last)
         windows = wt.workweek_windows(
@@ -316,13 +436,13 @@ def build_run_hours(
             session, location=location, window_start=windows.window_start,
             period_start=period_start, period_end=period_end, now=now,
         )
-        # A period still open is stated once for the whole run (PROVISIONAL),
-        # never as a per-Location or per-person hours problem.
-        result.provisional = result.provisional or coverage.period_open
-        result.hours_warnings.extend(
-            f"{location.name}: {w}" for w in coverage.messages if not w.startswith("The period has not ended yet")
-        )
-        contexts.append(_LocationContext(location, link.restaurant_id, period_start, period_end, windows, coverage))
+        if owned:
+            result.provisional = result.provisional or coverage.period_open
+            result.hours_warnings.extend(
+                f"{location.name}: {w}" for w in coverage.messages if not w.startswith("The period has not ended yet")
+            )
+        contexts.append(_LocationContext(location, link.restaurant_id, entity_id, period_start, period_end,
+                                         windows, coverage))
 
     # --- Hours that no Legal Entity can claim -------------------------------
     for restaurant in session.scalars(select(m.Restaurant).where(m.Restaurant.legal_entity_id.is_(None))).all():
@@ -352,18 +472,35 @@ def build_run_hours(
         for shift in wt.load_location_shifts(
             session, location_id=ctx.location.id, window_start=ctx.windows.window_start, window_end=ctx.period_end,
         ):
-            by_employee.setdefault(shift.employee_id, []).append(shift)
+            if ctx.legal_entity_id == run.legal_entity_id or shift.employee_id in groups_by_employee:
+                by_employee.setdefault(shift.employee_id, []).append(shift)
         for employee_id, shifts in by_employee.items():
             intervals, issues = wt.employee_intervals(
                 shifts, window_start=ctx.windows.window_start, window_end=ctx.period_end,
             )
             per_employee.setdefault(employee_id, []).append((ctx, intervals, issues))
 
+    unlocated_by_employee: dict[int, list[tuple[datetime, datetime]]] = {}
+    own_contexts = [ctx for ctx in contexts if ctx.legal_entity_id == run.legal_entity_id]
+    if groups_by_employee and own_contexts:
+        start = min(ctx.windows.window_start for ctx in own_contexts)
+        end = max(ctx.period_end for ctx in own_contexts)
+        for shift in session.scalars(select(m.Shift).where(
+            m.Shift.employee_id.in_(groups_by_employee), m.Shift.location_id.is_(None),
+            func.coalesce(m.Shift.override_in_time, m.Shift.clock_in) < end,
+            or_(func.coalesce(m.Shift.override_out_time, m.Shift.clock_out) > start,
+                func.coalesce(m.Shift.override_out_time, m.Shift.clock_out).is_(None)),
+        )):
+            begins, ends = wt.official_interval(shift)
+            if begins is not None and (ends is not None or begins >= start - timedelta(days=1)):
+                unlocated_by_employee.setdefault(shift.employee_id, []).append((begins, ends or end))
+
     rows: dict[int, PersonRow] = {}
     for employee_id, parts in per_employee.items():
-        issues = [i for _, _, part_issues in parts for i in part_issues]
+        own_parts = [part for part in parts if part[0].legal_entity_id == run.legal_entity_id]
+        issues = [i for _, _, part_issues in own_parts for i in part_issues]
         worked_parts = []
-        for ctx, intervals, _ in parts:
+        for ctx, intervals, _ in own_parts:
             worked, _ = wt.count_hours(
                 intervals, period_start=ctx.period_start, period_end=ctx.period_end,
                 weeks=None, threshold_seconds=_THRESHOLD_SECONDS,
@@ -375,11 +512,25 @@ def build_run_hours(
 
         row = PersonRow(employee_id=employee_id, display_name=None, hours_issues=issues)
         row.hours_reasons.extend(i.detail for i in issues)
-        involved = active or worked_parts[:1]
-        row.location_names = sorted({ctx.location.name for ctx, _, _ in involved})
+        display_parts = active or worked_parts[:1]
+        # An earlier-only Shift in a different Location still consumes the week's threshold.
+        involved = [part for part in worked_parts if part[1]] or display_parts
+        row.location_names = sorted({ctx.location.name for ctx, _, _ in display_parts})
+        location_hours = {ctx.location.id: (ctx.location.name, wt.hours(worked)) for ctx, _, worked in active}
 
-        if len({ctx.key for ctx, _, _ in involved}) == 1:
-            ctx = involved[0][0]
+        anchor = involved[0][0]
+        weeks = anchor.windows.weeks
+        zone = ZoneInfo(anchor.location.timezone)
+        first_week = weeks[0][0].astimezone(zone).date() if weeks else first
+        end_week = weeks[-1][1].astimezone(zone).date() if weeks else last + timedelta(days=1)
+        groups = [
+            group for group in groups_by_employee.get(employee_id, [])
+            if group.effective_from < end_week
+            and (group.effective_until is None or group.effective_until > first_week)
+        ]
+        compatible = len({ctx.key for ctx, _, _ in involved}) == 1
+        if compatible:
+            ctx = anchor
             intervals, overlapped = _merge([iv for _, part, _ in involved for iv in part])
             if overlapped:
                 row.hours_reasons.append(
@@ -387,14 +538,25 @@ def build_run_hours(
                 )
             worked, overtime = wt.count_hours(
                 intervals, period_start=ctx.period_start, period_end=ctx.period_end,
-                weeks=ctx.windows.weeks, threshold_seconds=_THRESHOLD_SECONDS,
+                weeks=ctx.windows.weeks if overlapped and not groups else None, threshold_seconds=_THRESHOLD_SECONDS,
             )
             row.worked_seconds = worked
             if ctx.windows.weeks is None:
                 row.overtime_seconds = None
                 row.hours_reasons.append(f"Overtime hours not available: {ctx.windows.unavailable_reason}")
-            else:
+            elif not groups:
                 row.overtime_seconds = overtime
+                if not overlapped:
+                    row.overtime_by_location = {}
+                    site_intervals = sorted((start, end, site.location.id)
+                                            for site, intervals, _ in involved for start, end in intervals)
+                    for week_start, week_end in ctx.windows.weeks:
+                        for location_id, seconds in _overtime_at_locations(
+                            site_intervals, week_start=week_start, week_end=week_end,
+                            period_start=ctx.period_start, period_end=ctx.period_end,
+                        ).items():
+                            row.overtime_by_location[location_id] = row.overtime_by_location.get(location_id, 0.0) + seconds
+                    row.overtime_seconds = sum(row.overtime_by_location.values())
         else:
             row.worked_seconds = sum(worked for _, _, worked in involved)
             row.overtime_seconds = None
@@ -414,7 +576,45 @@ def build_run_hours(
                     f"Shift history starts after the beginning of the period's first Workweek "
                     f"({ctx.location.name}): overtime hours may be understated."
                 )
+        if groups:
+            row.joint_employment = True
+            group_entities = {member.legal_entity_id for group in groups for member in group.members}
+            if group_entities & incomplete_entities or not compatible:
+                row.overtime_seconds = None
+                row.overtime_by_location = None
+                row.hours_reasons.append("Joint overtime unavailable: a Legal Entity or Workweek is unresolved.")
+            else:
+                row.overtime_by_location = _joint_overtime(
+                    row, legal_entity_id=run.legal_entity_id, anchor=anchor,
+                    groups=groups, contexts=contexts,
+                    by_location={ctx.location.id: intervals for ctx, intervals, _ in parts},
+                    shift_issues={ctx.location.id: issues for ctx, _, issues in parts if issues},
+                    unlocated_intervals=unlocated_by_employee.get(employee_id, []),
+                )
+                row.overtime_seconds = (sum(row.overtime_by_location.values())
+                                        if row.overtime_by_location is not None else None)
+            for ctx, intervals, _ in parts:
+                if ctx.legal_entity_id == run.legal_entity_id:
+                    continue
+                eligible = [group for group in groups if any(
+                    member.legal_entity_id == ctx.legal_entity_id for member in group.members
+                )]
+                for group in eligible:
+                    start = max(first, group.effective_from)
+                    end = min(last + timedelta(days=1), group.effective_until or date.max)
+                    if start >= end:
+                        continue
+                    lower, upper = business_date_window_utc(ctx.location, start, end - timedelta(days=1))
+                    seconds = sum(wt.overlap_seconds(s, e, lower, upper) for s, e in intervals)
+                    if seconds > 0:
+                        name, hours = location_hours.get(ctx.location.id, (ctx.location.name, Decimal("0")))
+                        location_hours[ctx.location.id] = (name, hours + wt.hours(seconds))
+        row.hours_by_location = sorted(location_hours.values())
         rows[employee_id] = row
+
+    if hours_only:
+        result.rows = list(rows.values())
+        return result
 
     # --- Names --------------------------------------------------------------
     if rows:
@@ -452,7 +652,7 @@ def build_run_hours(
         if contributions:
             row.bonus = incentives_service.calculate_recognized_incentive(contributions)
 
-    _resolve_tips(session, result, contexts, rows)
+    _resolve_tips(session, result, own_contexts, rows)
 
     for row in rows.values():
         if not row.hourly_terms:
