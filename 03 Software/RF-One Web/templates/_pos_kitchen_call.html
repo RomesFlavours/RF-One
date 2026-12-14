@@ -1,0 +1,55 @@
+{# Kitchen Call on the POS tablet: rings when the pass calls the server whose name is tapped. #}
+<style>
+#kc{position:fixed;inset:0;z-index:200;display:none;align-items:center;justify-content:center;background:rgba(30,30,20,.55)}
+#kc.open{display:flex}
+#kc .box{background:#fff;border-radius:22px;padding:28px 26px 22px;width:min(440px,92vw);text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.35);animation:kcpulse 1s ease-in-out infinite alternate}
+#kc h2{margin:0 0 6px;font-size:30px}#kc p{margin:0 0 20px;font-size:20px;line-height:1.35}
+#kc button{width:100%;min-height:64px;border:0;border-radius:14px;background:var(--pos-olive,#5f6b2f);color:#fff;font:inherit;font-size:24px;font-weight:800}
+@keyframes kcpulse{from{transform:scale(1)}to{transform:scale(1.03)}}
+</style>
+<div id="kc" role="alertdialog" aria-modal="true" aria-labelledby="kc-t"><div class="box">
+  <h2 id="kc-t">🔔 {{ t.kc_title }}</h2><p id="kc-p"></p>
+  <button type="button" id="kc-go">{{ t.kc_coming }}</button>
+</div></div>
+<input type="hidden" id="kc-csrf" value="{{ csrf_token() }}">
+<script>
+(() => {
+  const T = {ready: {{ t.kc_ready|tojson }}, any: {{ t.kc_ready_any|tojson }}};
+  const box = document.getElementById('kc'), msg = document.getElementById('kc-p');
+  let current = null, ctx = null, ring = null, answered = new Set();
+  function beep() {
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      [0, .25, .5].forEach(t0 => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880;
+        o.connect(g); g.connect(ctx.destination); g.gain.setValueAtTime(.35, ctx.currentTime + t0);
+        o.start(ctx.currentTime + t0); o.stop(ctx.currentTime + t0 + .18); });
+      if (navigator.vibrate) navigator.vibrate([400, 150, 400]);
+    } catch (e) {}
+  }
+  // The tablet's browser only allows sound after a first touch: any tap on the page unlocks it.
+  document.addEventListener('pointerdown', () => { try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume(); } catch (e) {} }, {once: true});
+  function show(call) {
+    current = call; msg.textContent = call.label ? T.ready.replace('{label}', call.label) : T.any;
+    box.classList.add('open'); beep(); clearInterval(ring); ring = setInterval(beep, 4000);
+  }
+  function hide() { current = null; box.classList.remove('open'); clearInterval(ring); }
+  async function poll() {
+    if (document.hidden) return;
+    try {
+      const r = await fetch('/restaurant/pos/api/kitchen-call', {credentials: 'same-origin'});
+      if (!r.ok) return; const j = await r.json();
+      const c = j.call;
+      if (c && !answered.has(c.id)) { if (!current || current.id !== c.id) show(c); }
+      else if (current) hide();
+    } catch (e) {}
+  }
+  document.getElementById('kc-go').onclick = async () => {
+    if (!current) return hide();
+    const id = current.id; answered.add(id); hide();
+    const b = new FormData(); b.append('csrf_token', document.getElementById('kc-csrf').value); b.append('id', id);
+    try { await fetch('/restaurant/pos/api/kitchen-call/answer', {method: 'POST', body: b, credentials: 'same-origin'}); } catch (e) {}
+  };
+  poll(); setInterval(poll, 5000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+})();
+</script>

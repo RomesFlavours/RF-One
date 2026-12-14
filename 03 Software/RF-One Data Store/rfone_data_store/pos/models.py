@@ -76,3 +76,32 @@ class PosOrder(m.Base):
     print_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PosDishLink(m.Base):
+    """Which Training dish card (Visual Menu recipe) goes with a Clover item, confirmed once by a person
+    (migration p2d120261212). Names in Clover and on the cards differ ("Bolognese - Fettuccine" /
+    "Fettuccine Bolognese"), so a link is never guessed at service time. One card per Clover item; one card
+    can go with several Clover items (a pizza in each size)."""
+    __tablename__ = "pos_dish_links"
+    __table_args__ = (Index("uq_pos_dish_links_item", "merchant_id", "clover_item_id", unique=True),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    merchant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    clover_item_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    recipe_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)   # kitchen_recipes.id (Training; the key is in the migration)
+    confirmed_by_id: Mapped[int] = mapped_column(ForeignKey("rfone_accounts.id"), nullable=False)
+    confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PosServiceRules(m.Base):
+    """The rules of service for one restaurant (Pino, 13 Dec 2026): for each Clover category, whether it
+    goes to the kitchen with the order, waits until the kitchen releases the food (desserts), or is a bar
+    item; the standard minutes to release an order; and the extra time each further dish adds. One row
+    per location, the rules in JSON (see pos/service_rules.py)."""
+    __tablename__ = "pos_service_rules"
+
+    location_id: Mapped[int] = mapped_column(ForeignKey("locations.id"), primary_key=True)
+    rules: Mapped[dict] = mapped_column(JSON, nullable=False)
+    updated_by_id: Mapped[int] = mapped_column(ForeignKey("rfone_accounts.id"), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
