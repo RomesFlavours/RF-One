@@ -85,6 +85,29 @@ def register_employee_directory_routes(app, *, require_domain_access, SessionFac
                 flash(str(exc), "error")
                 return redirect(url_for("employee_directory_home"))
 
+    @app.context_processor
+    def clover_waiting_banner():
+        """CLOVER_WAIT_BANNER_001 (Shelbi, 14 Dec 2026): a red banner on every page, for everyone who can fix
+        it, while a person added in Clover waits in Registry because RF-One could not tell who they are.
+        It disappears by itself once the link is made; nothing to dismiss."""
+        def waiting():
+            try:
+                with SessionFactory() as db:
+                    account = load_current_account(db)
+                    if account is None or not shared_session.account_is_domain_admin(db, account, "EMPLOYEES"):
+                        return []
+                    if profiles.employee_scope_ids(db, account) is not None:
+                        return []
+                    links = [link for link in db.scalars(select(m.EmployeeCloverLink).where(
+                        m.EmployeeCloverLink.employee_id.is_(None)).order_by(m.EmployeeCloverLink.id))
+                        if directory.pending_requires_review(db, link)]
+                    sites = {loc.id: loc.name for loc in db.scalars(select(m.Location))}
+                    return [{"name": (link.snapshot or {}).get("name") or link.external_employee_id,
+                             "site": sites.get(link.location_id, "")} for link in links]
+            except Exception:
+                return []   # a banner must never break a page
+        return {"clover_waiting": waiting}
+
     @app.route("/administration/employees")
     @gate
     def employee_directory_home():
