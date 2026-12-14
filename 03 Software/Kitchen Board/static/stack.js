@@ -58,8 +58,16 @@ window.KitchenStack = class KitchenStack {
     const d = new Date(iso); if (isNaN(d)) return '';
     return d.toLocaleTimeString(this.it ? 'it-IT' : 'en-US', {hour: 'numeric', minute: '2-digit'});
   }
+  // Pino, 13 Dec 2026: the countdown to the standard release (POS rules of service).
+  since(node) {
+    const mins = this.minutes(node.dataset.since);
+    const due = node.dataset.due === '' || node.dataset.due === undefined ? null : Number(node.dataset.due);
+    node.classList.toggle('due-late', due !== null && mins >= due);
+    if (due === null) return `${mins} min`;
+    return `${mins} min · ` + (mins < due ? this.T(`${due - mins} left`, `mancano ${due - mins}`) : this.T(`${mins - due} late`, `ritardo ${mins - due}`));
+  }
   tick() {
-    this.root.querySelectorAll('[data-since]').forEach(node => { node.textContent = `${this.minutes(node.dataset.since)} min`; });
+    this.root.querySelectorAll('[data-since]').forEach(node => { node.textContent = this.since(node); });
   }
   // "2 × Short Rib": identical dishes for the same guest and course are counted, never guessed.
   dishes(lines) {
@@ -185,7 +193,8 @@ window.KitchenStack = class KitchenStack {
     const side = this.el('div', null, 'st-side');
     const top = this.el('span', null, 'st-line');
     top.append(this.el('span', order.local_time, 'st-time'));
-    const since = this.el('span', `${this.minutes(order.created_at)} min`, 'st-mins'); since.dataset.since = order.created_at;
+    const since = this.el('span', '', 'st-mins'); since.dataset.since = order.created_at;
+    since.dataset.due = order.due_minutes ?? ''; since.textContent = this.since(since);
     top.append(since);
     const bottom = this.el('span', null, 'st-line');
     if (order.server) bottom.append(this.el('span', order.server, 'st-server'));

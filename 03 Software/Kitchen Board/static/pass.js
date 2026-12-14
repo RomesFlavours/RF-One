@@ -90,7 +90,12 @@ if (pass) {
     box.classList.toggle('allergy', Boolean(order.allergy));
     box.append(el('p', flags(order).join(' · '), 'pass-flags'));
     box.append(el('h3', order.title));
-    box.append(el('p', [order.local_time, `${minutes(order.created_at)} min`, order.server].filter(Boolean).join(' · '), 'pass-meta'));
+    // Pino, 13 Dec 2026: the countdown to the standard release (POS rules of service).
+    const mins = minutes(order.created_at), due = order.due_minutes ?? null;
+    const countdown = due === null ? null : mins < due ? T(`${due - mins} left`, `mancano ${due - mins}`) : T(`${mins - due} late`, `ritardo ${mins - due}`);
+    const meta = el('p', [order.local_time, `${mins} min`, countdown, order.server].filter(Boolean).join(' · '), 'pass-meta');
+    meta.classList.toggle('due-late', due !== null && mins >= due);
+    box.append(meta);
     if (order.note) box.append(el('p', order.note, 'pass-note'));
     const changes = order.changes || {};
     const list = el('div', null, 'pass-lines');

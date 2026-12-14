@@ -47,6 +47,7 @@ if (board) {
     clock.dataset.created = order.created_at;
     clock.dataset.localTime = order.local_time;
     clock.dataset.server = order.server || '';
+    clock.dataset.due = order.due_minutes ?? '';
     clock.textContent = clockText(clock);
     card.append(kicker, el('h2', order.title), clock);
     if (order.note) card.append(el('p', order.note, order.note_allergy ? 'note allergy' : 'note'));
@@ -112,6 +113,11 @@ if (board) {
   function clockText(node) {
     const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(node.dataset.created)) / 60000));
     const parts = [node.dataset.localTime, `${minutes} min`];
+    // Pino, 13 Dec 2026: the countdown to the standard release (POS rules of service).
+    const due = node.dataset.due === '' || node.dataset.due === undefined ? null : Number(node.dataset.due);
+    node.classList.toggle('due-late', due !== null && minutes >= due);
+    if (due !== null) parts.push(minutes < due ? (it ? `mancano ${due - minutes}` : `${due - minutes} left`)
+      : (it ? `ritardo ${minutes - due}` : `${minutes - due} late`));
     if (node.dataset.server) parts.push(node.dataset.server);
     return parts.join(' · ');
   }

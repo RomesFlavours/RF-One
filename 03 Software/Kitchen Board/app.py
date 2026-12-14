@@ -17,6 +17,7 @@ from store import BAR, Board, Ticket, at_station, clover_id, is_bar_seat, now, p
 from kitchen_filter import categories_by_line, kitchen_payload, timing_by_line
 from display_settings import read_settings, save_settings, validated, SettingsError, SettingsConflict
 import pickup as pickups
+import due
 
 
 # The screen and pass codes are typed by people, so they may be short; the session
@@ -224,6 +225,10 @@ def create_app(session_factory, *, secret, view_token, release_token, local=Fals
             categories = categories_by_line(db, location_id, source_ids(waiting))
             timings = timing_by_line(db, location_id, source_ids(waiting))
             tickets = [serialize(t, location, categories, timings) for t in waiting]
+            # Pino, 13 Dec 2026: the countdown to the standard release, from the POS rules of service.
+            rules = None if station_arg() == 'bar' else due.load_rules(db, location_id)
+            for ticket in tickets:
+                ticket['due_minutes'] = due.due_minutes(ticket['lines'], categories, rules)
             # A ticket with no food left is hidden, unless it tells the kitchen to stop something.
             tickets = [ticket for ticket in tickets if ticket['lines'] or ticket.get('deleted_in_clover')
                        or (ticket.get('changes') or {}).get('removed')]
