@@ -1,14 +1,14 @@
 {
   "purpose": "Alembic revision currently applied to the shared AWS database. Every service build must contain it (check_migration_chain.py). Update it in the same commit that records a migration applied on AWS. See MIGRATIONS.md.",
   "database": "rfone-dev / rfone (RDS, us-east-1, account 418674484214)",
-  "revision": "p4r120261213",
-  "previous_revision": "p2d120261212",
-  "verified_utc": "2026-12-13T07:23:00+00:00",
-  "applied_by": "POS rules of service (Mount Dora server tablet), Shelbi Fox, 2026-12-13",
+  "revision": "p3m120261212",
+  "previous_revision": "p4r120261213",
+  "verified_utc": "2026-12-14T19:20:00+00:00",
+  "applied_by": "Compensation overtime je120261214 (PR #28) and the pending chain to head, Shelbi Fox, 2026-12-14",
   "evidence": {
-    "deployed_build_label": "d1165c06",
-    "deployed_image": "rfone-web:pos-clover-look-20261213-web (sha256:46ce982a023196f65ea2c273692cde293a152ce888d290952104578c08c30320)",
-    "migration_task_definition": "rfone-pos-service-rules-migration:1",
-    "verification": "alembic current before: p2d120261212; after: p4r120261213 (head). Snapshot rfone-dev-pre-pos-service-rules-20261213. Additive only: new table pos_service_rules. Pending in the repo, not applied: m1e120261120 (Mercury), p1m120261203, r2e120261205, p3m120261212."
+    "deployed_build_label": "main 23e9fff4",
+    "migration_image": "rfone-web:training-main-20261214 (sha256:21941abc10ee82323748c8c5bc57b5425088558091628aa53bbef6ccf697838f)",
+    "migration_task_definition": "rfone-joint-overtime-migration:1",
+    "verification": "alembic current before: p4r120261213; after: p3m120261212 (head). Snapshot rfone-dev-pre-joint-overtime-20261214. Applied: m1e120261120 (Bank import format CHECK widened to allow MERCURY, no rows touched), p1m120261203 (empty merge), r2e120261205 (recorded_at already present on AWS, skipped by its own check), je120261214 (joint_employment_groups, joint_employment_members, 4 new nullable/defaulted columns on approved_employee_compensation_results), p3m120261212 (empty merge). Read-only schema check after: every table and column mapped by main is present. Additive only."
   }
 }
