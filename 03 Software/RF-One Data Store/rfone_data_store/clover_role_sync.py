@@ -23,6 +23,7 @@ Registry is the official source of roles. For one site (one Clover merchant):
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 
 from sqlalchemy import select
 
@@ -280,6 +281,15 @@ def site_report(db, site, writer, *, apply=False):
     if employees is None:
         report.warnings.append(_t("Link check incomplete: Clover did not return the list of employees.",
                                   "Verifica collegamenti incompleta: Clover non ha restituito l'elenco dei dipendenti."))
+    # Pino, 14 Dec 2026: a person entered directly in Registry with a role at the site gets a Clover employee.
+    for card_id in cards_without_clover(db, site):
+        state, detail = _create_person(db, card_id, site, writer, employees, apply=apply)
+        if state == "VERIFY":
+            report.to_verify.append(detail)
+        else:
+            report.people.append(dict(detail, card=card_id, state=state, site=site.name))
+        if detail.get("clover_id"):
+            linked_ids.add(detail["clover_id"])
     for employee in employees or []:
         if employee["id"] not in linked_ids:
             link = db.scalar(select(m.EmployeeCloverLink).where(m.EmployeeCloverLink.merchant_id == site.merchant_id,
@@ -287,6 +297,94 @@ def site_report(db, site, writer, *, apply=False):
             if link is None or link.employee_id is None:
                 report.to_verify.append(dict(name=employee["name"], clover_id=employee["id"], reason=_t("Clover employee linked to no card", "dipendente Clover non collegato a nessuna scheda")))
     return report
+
+
+def cards_without_clover(db, site):
+    """Cards with an open Registry role at the site's company and no Clover employee linked at the site
+    (people entered directly in Registry, never through the hire flow). Merged and dismissed cards are left out."""
+    if not site.company_id:
+        return []
+    cards = set(db.scalars(select(profiles.CompanyMembership.employee_id)
+        .join(profiles.RoleProfileAssignment, profiles.RoleProfileAssignment.membership_id == profiles.CompanyMembership.id)
+        .where(profiles.CompanyMembership.company_id == site.company_id, profiles.CompanyMembership.employee_id.is_not(None),
+               profiles.CompanyMembership.valid_to.is_(None), profiles.RoleProfileAssignment.valid_to.is_(None))))
+    linked = set(db.scalars(select(m.EmployeeCloverLink.employee_id).where(
+        m.EmployeeCloverLink.location_id == site.location_id, m.EmployeeCloverLink.employee_id.is_not(None))))
+    out = []
+    for card_id in sorted(cards - linked):
+        card = db.get(m.Employee, card_id)
+        if card is None or card.active is False or getattr(card, "dismissed_at", None) is not None:
+            continue                                         # dismissed in Registry: never created on Clover
+        if directory.resolve_employee_id(db, card_id) == card_id:
+            out.append(card_id)
+    return out
+
+
+def _create_person(db, card_id, site, writer, employees, *, apply):
+    """Plan or create the Clover employee of a Registry person who has none at the site. Same safeguards as
+    the hire flow: the RF-One code RF1-<card> makes a retry find the first attempt instead of creating twice,
+    and an unlinked Clover employee with the same name or email is reported, never guessed."""
+    card = db.get(m.Employee, card_id)
+    name = card.display_name or str(card_id)
+    roles = desired_roles(db, card_id, site)
+    code = f"RF1-{card_id}"
+    if employees is None:
+        return "FAILED", dict(name=name, before=[], after=roles, reason=_t(
+            "Clover could not be read: nothing was created. Try again.", "Clover non risponde: non è stato creato nulla. Riprova."))
+    found = writer.find_by_custom_id(code)
+    if not found.ok:
+        return "FAILED", dict(name=name, before=[], after=roles, reason=_t(
+            "Clover could not be read: nothing was created. Try again.", "Clover non risponde: non è stato creato nulla. Riprova."))
+    if len(found.employee_ids) > 1:
+        return "VERIFY", dict(name=name, reason=_t(f"Clover has more than one employee with the RF-One code {code}",
+                                                   f"Su Clover ci sono più dipendenti con il codice RF-One {code}"))
+    existing = found.employee_ids[0] if found.employee_ids else None
+    if existing is None:
+        uncertain = uncertain_clover_match(db, writer, card_id, site)
+        if uncertain is None:
+            return "FAILED", dict(name=name, before=[], after=roles, reason=_t(
+                "Clover could not be read: nothing was created. Try again.", "Clover non risponde: non è stato creato nulla. Riprova."))
+        if uncertain:
+            return "VERIFY", dict(name=name, reason=_t(
+                f"In Registry with no Clover employee, and on Clover there is already {', '.join(uncertain)} with no Registry card. "
+                "If it is the same person, link it in Registry (Clover identities to confirm); nothing was created.",
+                f"In Registry senza dipendente Clover, e su Clover c'è già {', '.join(uncertain)} senza scheda. "
+                "Se è la stessa persona collegalo in Registry (identità Clover da confermare); non è stato creato nulla."))
+    if not apply:
+        return "TO_CREATE", dict(name=name, before=[], after=roles, added=roles, removed=[])
+    if existing is None:
+        try:
+            ids = align_roles(writer, roles)
+        except RolesNotAligned as exc:
+            return "FAILED", dict(name=name, before=[], after=roles, reason=str(exc))
+        result = writer.create_employee(name=name, custom_id=code, role_id=ids[roles[0]])
+        if result.outcome == "REFUSED":
+            return "REFUSED", dict(name=name, before=[], after=[], reason=_t("Clover refused the creation", "Clover ha rifiutato la creazione")
+                                   + (f": {result.message}" if result.message else ""))
+        if result.outcome != "CREATED":
+            return "UNKNOWN", dict(name=name, before=[], requested=roles, reason=_t(
+                "Clover did not answer in time. Apply again: RF-One first looks for the employee by its RF-One code, so it is never created twice.",
+                "Clover non ha risposto in tempo. Applica di nuovo: RF-One cerca prima il dipendente con il suo codice RF-One, quindi non viene mai creato due volte."))
+        existing = result.employee_id
+    link = db.scalar(select(m.EmployeeCloverLink).where(m.EmployeeCloverLink.merchant_id == site.merchant_id,
+                                                        m.EmployeeCloverLink.external_employee_id == existing))
+    if link is None:
+        db.add(m.EmployeeCloverLink(employee_id=card_id, location_id=site.location_id, merchant_id=site.merchant_id,
+                                    external_employee_id=existing, snapshot={"id": existing, "name": name, "source": "RF1_REGISTRY"},
+                                    last_seen_at=datetime.now(timezone.utc), state="PRESENT"))
+    elif link.employee_id is None:
+        link.employee_id = card_id
+    elif link.employee_id != card_id:
+        return "VERIFY", dict(name=name, clover_id=existing, reason=_t("This Clover employee belongs to another card",
+                                                                      "Questo dipendente Clover appartiene a un'altra scheda"))
+    db.flush()
+    directory._event(db, "CLOVER_EMPLOYEE_FROM_REGISTRY", employee_id=card_id, details={
+        "merchant_id": site.merchant_id, "clover_employee_id": existing, "custom_id": code, "roles": roles})
+    state, detail = sync_person(db, card_id, site, writer, employee_id=existing)
+    detail = dict(detail, before=[], removed=[])
+    if state in ("DONE", "UNCHANGED"):
+        return "CREATED", dict(detail, added=detail.get("after") or roles)
+    return state, detail
 
 
 def _plan_person(db, card_id, site, writer, links, renames=None):

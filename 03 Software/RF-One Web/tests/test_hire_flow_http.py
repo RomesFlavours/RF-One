@@ -376,6 +376,45 @@ class HireFlowHttpTest(unittest.TestCase):
             self.assertEqual(sorted(l.external_employee_id for l in db.scalars(select(m.EmployeeCloverLink).where(
                 m.EmployeeCloverLink.employee_id == card_id))), ["MDNORA01", "WPNORA01"])
 
+    def test_site_sync_creates_registry_person_missing_on_clover(self):
+        """Pino, 14 Dec 2026: Sophie was entered directly in Registry (Server at MD) and never got a Clover
+        employee. Apply to Clover creates her once; a same-name unlinked Clover employee is reported instead."""
+        import clover_role_sync_cli as cli
+        with self.factory() as db:
+            sophie = fx.add_card(db, name="Sophie Diretta", email="sophie.d@example.invalid", jobs=[(self.sites["MD"], self.roles["Server"])])
+            garrett = fx.add_card(db, name="Garrett Doppio", jobs=[(self.sites["MD"], self.roles["Server"])])
+            gone = fx.add_card(db, name="Ex Dipendente", jobs=[(self.sites["MD"], self.roles["Host"])])
+            db.flush()
+            for member in db.scalars(select(profiles.CompanyMembership).where(profiles.CompanyMembership.employee_id == gone.id)):
+                member.valid_to = hf.now()                                                     # left: never created
+            fired = fx.add_card(db, name="Brandon Licenziato", jobs=[(self.sites["MD"], self.roles["Server"])])
+            fired.active = False                                                               # dismissed, role still open
+            db.commit(); sophie_id, garrett_id = sophie.id, garrett.id
+        fx.write_simulated_clover(self.clover_file, [(fx.MD_MERCHANT, "MDGARR01", "Garrett Doppio", ["Server"])])
+        md_count = len(self.clover()["merchants"][fx.MD_MERCHANT]["employees"])
+        plan = cli.run(["--site", "Rome's Flavours - MD"])
+        self.assertEqual(len(self.clover()["merchants"][fx.MD_MERCHANT]["employees"]), md_count)  # plan writes nothing
+        planned = {p["name"]: p for p in plan["people"]}
+        self.assertEqual(planned["Sophie Diretta"]["state"], "TO_CREATE")
+        self.assertNotIn("Ex Dipendente", planned)
+        self.assertNotIn("Brandon Licenziato", planned)
+        self.assertNotIn("Garrett Doppio", planned)
+        self.assertIn("Garrett Doppio", [v["name"] for v in plan["to_verify"]])
+        done = cli.run(["--site", "Rome's Flavours - MD", "--apply"])
+        self.assertEqual(next(p for p in done["people"] if p["name"] == "Sophie Diretta")["state"], "CREATED")
+        employees = self.clover()["merchants"][fx.MD_MERCHANT]["employees"]
+        self.assertEqual(len(employees), md_count + 1)
+        new_id, new = next((k, v) for k, v in employees.items() if v["name"] == "Sophie Diretta")
+        self.assertEqual(new["customId"], f"RF1-{sophie_id}")
+        self.assertEqual(self.clover_roles(fx.MD_MERCHANT, new_id), ["Server"])
+        with self.factory() as db:
+            self.assertEqual([l.external_employee_id for l in db.scalars(select(m.EmployeeCloverLink).where(
+                m.EmployeeCloverLink.employee_id == sophie_id))], [new_id])
+            self.assertEqual(db.scalars(select(m.EmployeeCloverLink).where(m.EmployeeCloverLink.employee_id == garrett_id)).all(), [])
+        again = cli.run(["--site", "Rome's Flavours - MD", "--apply"])                          # nothing twice
+        self.assertEqual(len(self.clover()["merchants"][fx.MD_MERCHANT]["employees"]), md_count + 1)
+        self.assertNotIn("TO_CREATE", [p["state"] for p in again["people"]])
+
     def test_failed_invitation_is_resumed_alone(self):
         with patch.object(account_email, "send_email", side_effect=account_email.EmailSendError("not_configured")):
             pc = self.candidate(self.md_job, "Hugo Mail", "hugo@example.invalid")
