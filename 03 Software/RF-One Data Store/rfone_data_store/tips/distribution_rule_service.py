@@ -182,6 +182,12 @@ def _apply_temporal_replacement(
     effective_from = _aware_utc(effective_from)
     effective_to = _aware_utc(effective_to)
     for version in existing_versions:
+        if version.status == m.TIP_RULE_VERSION_STATUS_CANCELLED:
+            # Cancelled is final: it never governs anything. Without this, a later
+            # version re-marked it OLD and gave it back a window, so two or three
+            # versions claimed the same days (rule saved twice with the same date,
+            # then changed again from a later date).
+            continue
         version_from = _aware_utc(version.effective_from)
         version_to = _aware_utc(version.effective_to)
         if version_from < effective_from:

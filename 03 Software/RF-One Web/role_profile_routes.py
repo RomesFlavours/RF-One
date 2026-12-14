@@ -57,6 +57,34 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
         browser_session['rfone_company_context']=identity
         return redirect(url_for('home'))
 
+    def add_training_contacts(db, people_rows):
+        """People entered in Training: when the Registry has no email or phone of its own, show the ones
+        Training holds (login email of the linked account, phone of the Training profile). Read only: they
+        become Registry data when the person is saved from Edit."""
+        from rfone_data_store.training import workspace as training_ws
+        links={l.rfone_account_id:l.training_account_id for l in db.scalars(select(m.RFOneTrainingIdentityLink))}
+        accounts_of={row['key']:row.pop('training_accounts',None) or [] for row in people_rows}
+        if not links:return
+        profiles_by_training={p.training_account_id:p for p in db.scalars(select(training_ws.TrainingStudentProfile))}
+        account_of_training={t:a for a,t in links.items()}
+        accounts_by_card=defaultdict(list)
+        for p in profiles_by_training.values():
+            if p.employee_id is not None and p.training_account_id in account_of_training:accounts_by_card[p.employee_id].append(account_of_training[p.training_account_id])
+        emails={a.id:(a.email or '').strip() for a in db.scalars(select(m.RFOneAccount).where(m.RFOneAccount.id.in_(list(links))))}
+        def training_contact(account_id):
+            if account_id not in links:return '',''
+            profile=profiles_by_training.get(links[account_id])
+            return emails.get(account_id,''),((profile.phone if profile else '') or '').strip()
+        for row in people_rows:
+            kind,_,identity=row['key'].partition(':')
+            if not identity.isdigit() or kind not in ('employee','account'):continue
+            identity=int(identity)
+            found=[training_contact(aid) for aid in dict.fromkeys(accounts_of[row['key']]+accounts_by_card[identity])] if kind=='employee' else [training_contact(identity)]
+            email=next((e for e,_ in found if e),'')
+            phone=next((p for _,p in found if p),'')
+            if not (row.get('email') or '').strip() and email:row['email']=email
+            if not (row.get('phone') or '').strip() and phone:row['phone']=phone[:64]
+
     def add_registry_status(db, people_rows):
         """Status from the one Registry: Employee, or Trainee (the STUDENT qualification Selection
         or Training gives). Trainees not yet activated have no account, so they are listed too."""
@@ -266,9 +294,10 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
             access_url=url_for('admin_account_access',account_id=account_ids[0],from_person=key) if len(account_ids)==1 else None
             linked_account=account_by_id[account_ids[0]] if len(account_ids)==1 else None
             account_label=f'{linked_account.username} · {linked_account.status}' if linked_account else 'No unique RF1 account linked'
-            people_rows.append({'key':key,'account_label':account_label,'email':target.email if kind=='employee' else target.contact_email,'phone':target.phone if kind=='employee' else target.contact_phone,'access_url':access_url,'name':target.display_name or 'Name to complete','companies':sorted({v.company_id for v in current}),
+            people_rows.append({'key':key,'account_label':account_label,'email':target.email if kind=='employee' else target.contact_email,'phone':target.phone if kind=='employee' else target.contact_phone,'access_url':access_url,'training_accounts':related,'name':target.display_name or 'Name to complete','companies':sorted({v.company_id for v in current}),
                 'assignments':[role_row(db,company_map[a.membership_id],a) for a in current_roles]})
         if load_people:
+            add_training_contacts(db, people_rows)
             add_registry_status(db, people_rows)
         dismissed_rows=[]
         dismissal_dates={}
