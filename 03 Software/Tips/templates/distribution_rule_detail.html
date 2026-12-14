@@ -30,8 +30,10 @@
     <thead><tr><th>{{ ui("Version") }}</th><th>{{ ui("Source Role") }}</th><th>{{ ui("Recipient Role") }}</th><th>{{ ui("Calculation Base") }}</th><th>{{ ui("Rate") }}</th><th>{{ ui("Aggregation / eligibility / split") }}</th><th>{{ ui("Effective From") }}</th><th>{{ ui("Effective To") }}</th><th>{{ ui("Created by") }}</th><th>{{ ui("Created at") }}</th></tr></thead>
     <tbody>
     {% for v in versions|reverse %}
-      <tr>
-        <td>{{ v.version_number }}{% if v.effective_to is none %} <span class="badge ok">{{ ui("current") }}</span>{% endif %}</td>
+      {# Only a version still in force is "current". A CANCELLED version was replaced before it ever
+         applied (e.g. the rule saved again with the same Effective From) and governs nothing. #}
+      <tr{% if v.status == "CANCELLED" %} style="opacity:.55;"{% endif %}>
+        <td>{{ v.version_number }}{% if v.status == "CANCELLED" %} <span class="badge">{{ ui("cancelled (replaced, never applied)") }}</span>{% elif v.status == "OLD" %} <span class="badge">{{ ui("old") }}</span>{% elif v.effective_to is none %} <span class="badge ok">{{ ui("current") }}</span>{% endif %}</td>
         <td>{{ v.source_role.name if v.source_role else "Service Owner (Order owner)" }}</td>
         <td>{{ v.recipient_role.name }}</td>
         <td>{{ v.calculation_base }}</td>
