@@ -42,6 +42,7 @@ from sqlalchemy import (
     Text,
     Time,
     UniqueConstraint,
+    false,
     func,
     text,
 )
@@ -4893,6 +4894,31 @@ class ApprovedCompensationSnapshot(Base):
     )
 
 
+class JointEmploymentGroup(Base):
+    """An explicitly confirmed grouping for one Registry employee."""
+
+    __tablename__ = "joint_employment_groups"
+    __table_args__ = (
+        UniqueConstraint("employee_id", "effective_from"),
+        CheckConstraint("effective_until IS NULL OR effective_until > effective_from",
+                        name="ck_joint_employment_effective_dates"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
+    effective_from: Mapped[date] = mapped_column(Date)
+    effective_until: Mapped[date | None] = mapped_column(Date)
+    confirmed_by: Mapped[str] = mapped_column(String(255))
+    members: Mapped[list["JointEmploymentMember"]] = relationship(lazy="selectin")
+
+
+class JointEmploymentMember(Base):
+    __tablename__ = "joint_employment_members"
+
+    group_id: Mapped[int] = mapped_column(ForeignKey("joint_employment_groups.id"), primary_key=True)
+    legal_entity_id: Mapped[int] = mapped_column(ForeignKey("legal_entities.id"), primary_key=True)
+
+
 class ApprovedEmployeeCompensationResult(Base):
     """One Employee's immutable, approved compensation totals within an
     `ApprovedCompensationSnapshot` — a VALUE copy of the corresponding
@@ -4944,6 +4970,10 @@ class ApprovedEmployeeCompensationResult(Base):
         ForeignKey("employee_payroll_calculations.id"), nullable=True
     )
 
+    overtime_hours: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
+    joint_employment: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    joint_workweeks: Mapped[list[dict[str, str]] | None] = mapped_column(JSON)
+    straight_time_rates: Mapped[list[str] | None] = mapped_column(JSON)
     regular_hours: Mapped[Decimal] = mapped_column(Numeric(12, 4), nullable=False)
     regular_pay: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     tips_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)

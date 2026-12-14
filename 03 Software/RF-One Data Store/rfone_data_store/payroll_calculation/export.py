@@ -53,7 +53,7 @@ class ExportRow:
     period_start: datetime
     period_end: datetime
     provider_external_employee_key: str | None
-    provider_mapping_status: str  # RESOLVED | MISSING
+    provider_mapping_status: str  # RESOLVED | MISSING | AMBIGUOUS
     regular_hours: Decimal
     regular_pay: Decimal
     tips_amount: Decimal
@@ -61,24 +61,36 @@ class ExportRow:
     tip_credit_makeup_amount: Decimal | None  # None = to be completed by the Payroll Provider
     bonus_amount: Decimal
     gross_pay: Decimal
+    overtime_hours: Decimal | None = None
+    joint_employment: bool = False
+    joint_workweeks: list[dict[str, str]] | None = None
+    straight_time_rates: list[str] | None = None
 
 
-def _resolve_provider_mapping(session: Session, *, employee_id: int) -> tuple[str | None, str]:
-    """Looks up any RESOLVED `PayrollProviderEmployeeIdentity` row for this
-    Employee. That mapping is provider+Restaurant-scoped, not Legal-Entity-
-    scoped (an Employee may be mapped through any Restaurant they work at)
-    — this reports the first RESOLVED mapping found and flags the row as
-    MISSING when none exists, never inventing one."""
+def _resolve_provider_mapping(
+    session: Session, *, employee_id: int, joint_legal_entity_id: int | None = None,
+) -> tuple[str | None, str]:
+    """For joint payroll require an unambiguous key under the run's Legal Entity.
 
-    mapping = session.scalars(
-        select(m.PayrollProviderEmployeeIdentity).where(
-            m.PayrollProviderEmployeeIdentity.employee_id == employee_id,
-            m.PayrollProviderEmployeeIdentity.mapping_status == "RESOLVED",
-        )
-    ).first()
-    if mapping is None:
-        return None, "MISSING"
-    return mapping.external_employee_key, "RESOLVED"
+    Existing single-employer exports retain their first resolved mapping behavior.
+    """
+
+    query = select(m.PayrollProviderEmployeeIdentity).where(
+        m.PayrollProviderEmployeeIdentity.employee_id == employee_id,
+        m.PayrollProviderEmployeeIdentity.mapping_status == "RESOLVED",
+    )
+    if joint_legal_entity_id is None:
+        mapping = session.scalars(query).first()
+        return (mapping.external_employee_key, "RESOLVED") if mapping is not None else (None, "MISSING")
+
+    # A jointly employed person can have a different provider key at each employer.
+    query = query.join(m.Restaurant, m.Restaurant.id == m.PayrollProviderEmployeeIdentity.restaurant_id).where(
+        m.Restaurant.legal_entity_id == joint_legal_entity_id,
+    )
+    keys = {mapping.external_employee_key for mapping in session.scalars(query)}
+    if len(keys) == 1:
+        return keys.pop(), "RESOLVED"
+    return None, "AMBIGUOUS" if keys else "MISSING"
 
 
 def build_export_rows(session: Session, *, snapshot_id: int) -> list[ExportRow]:
@@ -97,7 +109,10 @@ def build_export_rows(session: Session, *, snapshot_id: int) -> list[ExportRow]:
         employee_display_name = (
             employee.display_name if employee is not None else f"Employee {result.employee_id}"
         )
-        provider_key, mapping_status = _resolve_provider_mapping(session, employee_id=result.employee_id)
+        provider_key, mapping_status = _resolve_provider_mapping(
+            session, employee_id=result.employee_id,
+            joint_legal_entity_id=snapshot.legal_entity_id if result.joint_employment else None,
+        )
         rows.append(
             ExportRow(
                 employee_id=result.employee_id,
@@ -109,6 +124,10 @@ def build_export_rows(session: Session, *, snapshot_id: int) -> list[ExportRow]:
                 provider_external_employee_key=provider_key,
                 provider_mapping_status=mapping_status,
                 regular_hours=result.regular_hours,
+                overtime_hours=result.overtime_hours,
+                joint_employment=result.joint_employment,
+                joint_workweeks=result.joint_workweeks,
+                straight_time_rates=result.straight_time_rates,
                 regular_pay=result.regular_pay,
                 tips_amount=result.tips_amount,
                 incentive_recognized_amount=result.incentive_recognized_amount,

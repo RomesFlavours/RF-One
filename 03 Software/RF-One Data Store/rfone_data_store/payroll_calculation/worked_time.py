@@ -28,6 +28,7 @@ stays with the Payroll Provider (`OVERTIME_RULE_MATRIX_001.md`,
 
 from __future__ import annotations
 
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
@@ -206,19 +207,35 @@ def count_hours(
     worked = sum(overlap_seconds(s, e, period_start, period_end) for s, e in intervals)
     if weeks is None:
         return worked, 0.0
-    overtime = 0.0
-    for week_start, week_end in weeks:
-        cumulative = 0.0
-        for start, end in intervals:
-            piece_start, piece_end = max(start, week_start), min(end, week_end)
-            if piece_end <= piece_start:
-                continue
-            duration = (piece_end - piece_start).total_seconds()
-            regular = max(0.0, min(duration, threshold_seconds - cumulative))
-            overtime_start = piece_start + timedelta(seconds=regular)
-            overtime += overlap_seconds(overtime_start, piece_end, period_start, period_end)
-            cumulative += duration
+    overtime = sum(
+        overlap_seconds(overtime_start, piece_end, period_start, period_end)
+        for week_start, week_end in weeks
+        for _, overtime_start, piece_end in weekly_overtime(
+            intervals, week_start=week_start, week_end=week_end, threshold_seconds=threshold_seconds,
+        )
+    )
     return worked, overtime
+
+
+def weekly_overtime(
+    intervals: Sequence[tuple[datetime, datetime]], *,
+    week_start: datetime, week_end: datetime, threshold_seconds: float,
+) -> Iterator[tuple[int, datetime, datetime]]:
+    """Yield the original interval index and its overtime portion in this week.
+
+    Intervals must be ordered and non-overlapping. The index lets callers
+    keep the overtime attached to the shift's Legal Entity.
+    """
+    cumulative = 0.0
+    for index, (start, end) in enumerate(intervals):
+        piece_start, piece_end = max(start, week_start), min(end, week_end)
+        if piece_end <= piece_start:
+            continue
+        duration = (piece_end - piece_start).total_seconds()
+        regular = max(0.0, min(duration, threshold_seconds - cumulative))
+        if regular < duration:
+            yield index, piece_start + timedelta(seconds=regular), piece_end
+        cumulative += duration
 
 
 # ---------------------------------------------------------------------------
@@ -272,6 +289,7 @@ class Coverage:
     `history_starts_late` means real hours may be missing; `period_open`
     only means more hours may still come. `messages` is the human wording,
     in a stable order."""
+    first_shift_start: datetime | None = None
     no_history: bool = False
     history_starts_late: bool = False
     # True when the history starts after the period itself, not merely
@@ -286,8 +304,8 @@ def coverage(
     session: Session, *, location: m.Location, window_start: datetime,
     period_start: datetime, period_end: datetime, now: datetime,
 ) -> Coverage:
-    result = Coverage()
     history_first, history_last = shift_history_bounds(session, location.id)
+    result = Coverage(first_shift_start=history_first)
     if history_first is None:
         result.no_history = True
         result.messages.append("No Clover Shift has been acquired for this Location.")
