@@ -472,6 +472,7 @@ def register_compensation_routes(
             try:
                 snapshot = approval_service.approve_compensation_preparation(
                     db, calculation_run_id=run_id, approved_by=_actor_label(account),
+                    confirm_without_tips=request.form.get("confirm_without_tips") == "yes",
                 )
                 db.commit()
             except (approval_service.CompensationPreparationNotFoundError, approval_service.CompensationPreparationNotReadyError) as exc:

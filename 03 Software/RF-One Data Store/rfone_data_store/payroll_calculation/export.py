@@ -56,7 +56,7 @@ class ExportRow:
     provider_mapping_status: str  # RESOLVED | MISSING | AMBIGUOUS (always of the snapshot's Legal Entity)
     regular_hours: Decimal
     regular_pay: Decimal
-    tips_amount: Decimal
+    tips_amount: Decimal | None
     incentive_recognized_amount: Decimal
     tip_credit_makeup_amount: Decimal | None  # None = to be completed by the Payroll Provider
     bonus_amount: Decimal

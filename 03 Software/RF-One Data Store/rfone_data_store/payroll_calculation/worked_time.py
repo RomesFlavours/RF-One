@@ -93,12 +93,32 @@ def official_interval(shift: m.Shift) -> tuple[datetime | None, datetime | None]
     return start, end
 
 
+def _clover_origin_location():
+    """One proven Location for this Clover shift, including legacy imports."""
+    return (
+        select(func.min(m.IngestionRun.location_id))
+        .select_from(m.SourceRecord)
+        .join(m.IngestionRun, m.IngestionRun.id == m.SourceRecord.ingestion_run_id)
+        .join(m.SourceSystem, m.SourceSystem.id == m.SourceRecord.source_system_id)
+        .where(
+            m.SourceSystem.code == "CLOVER",
+            m.SourceRecord.entity_type == "shift",
+            m.SourceRecord.source_system_id == m.Shift.source_system_id,
+            m.SourceRecord.source_id == m.Shift.source_shift_id,
+            m.IngestionRun.source_system_id == m.SourceRecord.source_system_id,
+        )
+        .having(func.count(func.distinct(m.IngestionRun.location_id)) == 1)
+        .correlate(m.Shift)
+        .scalar_subquery()
+    )
+
+
 def _location_filter(location_id: int, include_unassigned: bool):
     if include_unassigned:
         return (m.Shift.location_id == location_id) | (
             m.Shift.location_id.is_(None) & (m.Employee.location_id == location_id)
         )
-    return m.Shift.location_id == location_id
+    return func.coalesce(m.Shift.location_id, _clover_origin_location()) == location_id
 
 
 def _window_filter(window_start: datetime, window_end: datetime):
@@ -122,10 +142,8 @@ def load_location_shifts(
     interval happens in Python.
 
     `include_unassigned=False` (COMPENSATION_PER_LOCATION_001, used by the
-    per-Location Compensation run): only Shifts that CARRY this Location —
-    a Shift without Location is never attributed to the Employee's home
-    Location; it is read apart by `load_unassigned_shifts` and reported as a
-    Shift whose Location is uncertain."""
+    per-Location Compensation run): use the Shift’s recorded Location or its uniquely documented Clover
+    acquisition Location."""
     margin = timedelta(days=1)
     if not include_unassigned:
         return list(session.scalars(
@@ -156,7 +174,10 @@ def load_unassigned_shifts(
     be counted at a Location by default (COMPENSATION_PER_LOCATION_001)."""
     return list(session.scalars(
         select(m.Shift)
-        .where(m.Shift.location_id.is_(None), *_window_filter(window_start, window_end))
+        .where(
+            m.Shift.location_id.is_(None), _clover_origin_location().is_(None),
+            *_window_filter(window_start, window_end),
+        )
         .order_by(m.Shift.employee_id, m.Shift.id)
     ).all())
 

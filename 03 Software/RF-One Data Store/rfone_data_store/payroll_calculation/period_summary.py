@@ -141,6 +141,7 @@ class PeriodSummary:
     # Why the overtime column is unavailable (no Workweek configured, ...).
     overtime_unavailable_reason: str = ""
     tips_status: str = TIPS_NOT_AVAILABLE
+    no_final_tips_in_range: bool = False
     tips_unavailable_reason: str = ""
     tip_runs_used: list[TipRunReference] = field(default_factory=list)
     tip_runs_not_used: list[TipRunReference] = field(default_factory=list)
@@ -234,6 +235,7 @@ def _resolve_finalized_tips(
             m.TipDistributionCalculationRun.last_business_date >= first,
         ).order_by(m.TipDistributionCalculationRun.first_business_date, m.TipDistributionCalculationRun.id)
     ).all())
+    summary.no_final_tips_in_range = not runs
     inside = [r for r in runs if r.first_business_date >= first and r.last_business_date <= last]
     straddling = [r for r in runs if r not in inside]
     summary.tip_runs_not_used = [_run_reference(r) for r in straddling]

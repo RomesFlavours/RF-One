@@ -363,7 +363,7 @@ def calculate_employee_payroll(
     *,
     employee_id: int,
     earning_lines: Sequence[EarningLineInput],
-    tips_amount: Decimal = Decimal("0"),
+    tips_amount: Decimal | None = Decimal("0"),
     bonus_amount: Decimal = Decimal("0"),
     tip_credit_makeup_amount: Decimal | None = None,
     overtime_hours: Decimal | None = None,
@@ -439,7 +439,7 @@ def calculate_employee_payroll(
     )
     incentive_recognized_amount = incentive_helpers.calculate_recognized_incentive(contributions)
 
-    gross_pay = total_regular_pay + tips_amount + bonus_amount + incentive_recognized_amount
+    gross_pay = total_regular_pay + (tips_amount or Decimal("0")) + bonus_amount + incentive_recognized_amount
 
     existing = session.scalars(
         select(m.EmployeePayrollCalculation).where(

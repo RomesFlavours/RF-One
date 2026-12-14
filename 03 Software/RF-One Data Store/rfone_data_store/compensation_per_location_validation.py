@@ -63,6 +63,7 @@ def run_validation(session_factory: sessionmaker[Session]) -> ValidationResult:
         _test_same_person_two_sites_same_day,
         _test_partial_week_counts_only_the_same_site,
         _test_shift_without_location_is_uncertain,
+        _test_clover_turn_uses_acquisition_location,
         _test_incomplete_run_is_never_approved,
         _test_missing_tips_never_become_zero,
         _test_provider_mapping_only_of_the_run_llc,
@@ -405,26 +406,55 @@ def _test_missing_tips_never_become_zero(session: Session, result: ValidationRes
     _term(session, person, wp, 2000)
     support.add_worked_hours(session, wp, person.id, D("10"), first_day=WP_FIRST)
     run = _run(session, wp, WP_FIRST, WP_LAST, WP_PAY)   # no FINAL Tips run for the period
-    row = _row(cp.build_run_hours(session, run), person)
-    result.check("5 Tips NOT AVAILABLE (None), never 0, and compensation data INCOMPLETE",
-                 row.tips is None and row.data_status == cp.DATA_INCOMPLETE, (row.tips, row.data_reasons))
-    ok, why = _raises(lambda: cp.calculate_from_hours(session, run, employee_id=person.id),
-                      cp.CompensationFromHoursError)
-    result.check("5 calculation from hours refuses missing Tips", ok and "Tips not available" in why, why)
-    result.check("5 ... and saves nothing", _calc(session, run, person) is None)
-    # A calculation typed in by hand with Tips 0 is still refused at approval.
-    term = session.scalars(select(m.EmployeeCompensationTerm).where(
-        m.EmployeeCompensationTerm.employee_id == person.id)).one()
-    engine.calculate_employee_payroll(
-        session, run, employee_id=person.id, overtime_hours=D("0"),
-        earning_lines=[engine.EarningLineInput(compensation_term_id=term.id, hours=D("10"))],
-    )
+    hours = cp.build_run_hours(session, run)
+    row = _row(hours, person)
+    result.check("5 missing FINAL Tips may only be omitted after confirmation",
+                 row.tips is None and hours.tips_can_be_omitted)
+    calc = cp.calculate_from_hours(session, run, employee_id=person.id)
+    result.check("5 draft calculation preserves missing Tips as NULL", calc.tips_amount is None)
     run.status = approval.STATUS_CALCULATED
     session.flush()
     ok, why = _raises(lambda: approval.approve_compensation_preparation(
-        session, calculation_run_id=run.id, approved_by="synthetic"), approval.CompensationPreparationBlockedError)
-    result.check("5 a hand-made calculation with Tips 0 cannot be approved while Tips are unavailable",
-                 ok and "Tips not available" in why, why)
+        session, calculation_run_id=run.id, approved_by="synthetic",
+        confirm_without_tips=False,
+    ), approval.CompensationPreparationBlockedError)
+    result.check("5 approval without Yes is refused", ok and "confirm explicitly" in why, why)
+    snapshot = approval.approve_compensation_preparation(
+        session, calculation_run_id=run.id, approved_by="synthetic", confirm_without_tips=True,
+    )
+    result.check("5 omission stays NULL in the immutable snapshot and export",
+                 snapshot.employee_results[0].tips_amount is None
+                 and export.build_export_rows(session, snapshot_id=snapshot.id)[0].tips_amount is None)
+
+    support.add_final_tips(session, wp, {person.id: D("10.00")}, first=WP_FIRST, last=WP_LAST)
+    shorter = _run(session, wp, WP_FIRST, WP_LAST - timedelta(days=1), WP_PAY)
+    hours = cp.build_run_hours(session, shorter)
+    result.check("5 existing FINAL Tips crossing the range cannot be skipped",
+                 not hours.tips_available and not hours.tips_can_be_omitted)
+
+
+def _test_clover_turn_uses_acquisition_location(session: Session, result: ValidationResult) -> None:
+    wp, md, person, run_wp, run_md = _scenario_one(session, "Clover")
+    source = session.scalar(select(m.SourceSystem).where(m.SourceSystem.code == "CLOVER"))
+    if source is None:
+        source = _source(session, "CLOVER")
+    shift = _shift(session, person, None, date(2026, 9, 14), 9, 7)
+    shift.source_system_id, shift.source_shift_id = source.id, "source-shift-audit"
+    for site in (md, md):
+        ingestion = m.IngestionRun(source_system_id=source.id, location_id=site.location.id,
+                                   started_at=shift.clock_in, status="COMPLETE")
+        session.add(ingestion)
+        session.flush()
+        session.add(m.SourceRecord(ingestion_run_id=ingestion.id, source_system_id=source.id,
+                                   entity_type="shift", source_id=shift.source_shift_id,
+                                   retrieved_at=shift.clock_in))
+    session.flush()
+    hours_wp = cp.build_run_hours(session, run_wp)
+    hours_md = cp.build_run_hours(session, run_md)
+    result.check("Clover provenance attributes 7 hours to MD only, even after repeat retrieval",
+                 _row(hours_wp, person).total_hours == D("42.00")
+                 and _row(hours_md, person).total_hours == D("20.00")
+                 and not hours_wp.uncertain_shifts and not hours_md.uncertain_shifts)
 
 
 # ---------------------------------------------------------------------------

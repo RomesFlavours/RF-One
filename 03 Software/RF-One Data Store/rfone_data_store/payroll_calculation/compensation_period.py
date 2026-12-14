@@ -176,6 +176,7 @@ class RunHours:
     hours_warnings: list[str] = field(default_factory=list)
     unattributed: list[UnattributedHours] = field(default_factory=list)
     tips_available: bool = False
+    tips_can_be_omitted: bool = False
     tips_unavailable_reason: str = ""
     location_names: list[str] = field(default_factory=list)
     # COMPENSATION_PER_LOCATION_001: the run's one Location.
@@ -478,7 +479,7 @@ def build_run_hours(
                 "More than one hourly rate applies, and Clover Shifts do not say which hours belong to "
                 "which function."
             )
-        if not result.tips_available:
+        if not result.tips_available and not result.tips_can_be_omitted:
             row.data_reasons.append(f"Tips not available: {result.tips_unavailable_reason}")
 
     result.rows = sorted(
@@ -503,6 +504,7 @@ def _resolve_tips(
     amounts = period_summary_service.resolve_finalized_tips(session, stub, ctx.location)
     result.hours_warnings.extend(f"{ctx.location.name}: {w}" for w in stub.hours_warnings)
     if stub.tips_status != period_summary_service.TIPS_AVAILABLE:
+        result.tips_can_be_omitted = stub.no_final_tips_in_range
         result.tips_unavailable_reason = f"{ctx.location.name}: {stub.tips_unavailable_reason}"
         return
     result.tips_available = True
@@ -553,8 +555,6 @@ def calculate_from_hours(
             f"Employee {employee_id} has no hours at this run's Location in this period"
         )
     reasons = row.hours_reasons + row.data_reasons
-    if row.tips is None and not any(r.startswith("Tips not available") for r in reasons):
-        reasons.append("Tips not available")
     if row.overtime_hours is None and not any(r.startswith("Overtime hours not available") for r in reasons):
         reasons.append("Overtime hours not available")
     if reasons:
@@ -577,7 +577,7 @@ def calculate_from_hours(
 
 def approval_blockers(
     session: Session, run: m.CompensationPreparationRun, *, now: datetime | None = None,
-    run_hours: RunHours | None = None,
+    run_hours: RunHours | None = None, confirm_without_tips: bool = False,
 ) -> list[str]:
     """Why this run cannot be approved yet; empty when it can
     (COMPENSATION_PER_LOCATION_001). Checks, against the run's own hours:
@@ -594,6 +594,8 @@ def approval_blockers(
     blockers.extend(run_hours.problems)
     if run.location_id is None or run_hours.problems:
         return blockers
+    if run_hours.tips_can_be_omitted and not confirm_without_tips:
+        blockers.append("Tips not available: confirm explicitly to approve without FINAL Tips.")
     if run_hours.provisional:
         blockers.append("The period has not ended yet: hours are still accruing.")
     blockers.extend(f"Shift coverage: {g}" for g in run_hours.coverage_gaps)
@@ -626,7 +628,7 @@ def approval_blockers(
             row.overtime_hours is not None and Decimal(calc.overtime_hours) != row.overtime_hours
         ):
             blockers.append(f"{who}: saved Overtime Hours {calc.overtime_hours} differ from the hours ({row.overtime_hours}).")
-        if row.tips is not None and Decimal(calc.tips_amount) != row.tips:
+        if calc.tips_amount != row.tips:
             blockers.append(f"{who}: saved Tips {calc.tips_amount} differ from FINAL Tips ({row.tips}).")
     in_rows = {row.employee_id for row in run_hours.rows}
     for employee_id in sorted(set(calculations) - in_rows):

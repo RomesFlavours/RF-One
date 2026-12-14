@@ -325,7 +325,8 @@ def reconcile(
         rfone_components: dict[str, Decimal] = {}
         if rfone_result is not None:
             rfone_components["Regular Pay"] = rfone_result.regular_pay
-            rfone_components["Tips"] = rfone_result.tips_amount
+            if rfone_result.tips_amount is not None:
+                rfone_components["Tips"] = rfone_result.tips_amount
             rfone_components["Recognized Incentive"] = rfone_result.incentive_recognized_amount
 
         provider_components: dict[str, Decimal] = {}

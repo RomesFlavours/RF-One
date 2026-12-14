@@ -4728,7 +4728,7 @@ class EmployeePayrollCalculation(Base):
     # this column, or a direct engine call without it).
     overtime_hours: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
     regular_pay: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
-    tips_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    tips_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2).evaluates_none(), nullable=True, default=0)
     bonus_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0)
     incentive_recognized_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0)
     tip_credit_makeup_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
@@ -4980,7 +4980,7 @@ class ApprovedEmployeeCompensationResult(Base):
     # snapshots approved before this column existed.
     overtime_hours: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
     regular_pay: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
-    tips_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    tips_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     bonus_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     # Value-copied at approval time from `EmployeePayrollCalculation`, same
     # as every other column here — see that model's own docstring for what

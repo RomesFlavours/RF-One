@@ -135,6 +135,7 @@ class CompensationPreparationBlockedError(CompensationPreparationNotReadyError):
 
 def approve_compensation_preparation(
     session: Session, *, calculation_run_id: int, approved_by: str, now: datetime | None = None,
+    confirm_without_tips: bool = False,
 ) -> m.ApprovedCompensationSnapshot:
     """Approves one `CompensationPreparationRun`, creating its immutable
     `ApprovedCompensationSnapshot` (Product Owner decision: one canonical
@@ -228,7 +229,9 @@ def approve_compensation_preparation(
 
     # COMPENSATION_PER_LOCATION_001: a snapshot is approved only when the run's
     # own hours prove it complete — never with a person or an amount missing.
-    blockers = compensation_period.approval_blockers(session, run, now=now)
+    blockers = compensation_period.approval_blockers(
+        session, run, now=now, confirm_without_tips=confirm_without_tips,
+    )
     if blockers:
         raise CompensationPreparationBlockedError(blockers)
 

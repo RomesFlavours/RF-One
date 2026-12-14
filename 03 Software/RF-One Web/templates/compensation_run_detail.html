@@ -83,6 +83,13 @@
     <form method="post" action="{{ url_for('compensation_approve_run', run_id=run.id) }}"
           onsubmit="return confirm('Approve this compensation? An immutable Approved Compensation Snapshot will be created.');">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if run_hours.tips_can_be_omitted %}
+        <fieldset>
+          <legend>Proceed without FINAL Tips?</legend>
+          <label><input type="radio" name="confirm_without_tips" value="yes" required> Yes</label>
+          <label><input type="radio" name="confirm_without_tips" value="no"> No</label>
+        </fieldset>
+      {% endif %}
       <button type="submit">Approve</button>
     </form>
   {% endif %}
@@ -217,7 +224,7 @@
               <td>{{ calc.regular_hours }}</td>
               <td>{{ calc.overtime_hours if calc.overtime_hours is not none else 'NOT COMPUTED' }}</td>
               <td>${{ calc.regular_pay }}</td>
-              <td>${{ calc.tips_amount }}</td>
+              <td>{{ ('$' ~ calc.tips_amount) if calc.tips_amount is not none else 'Omitted' }}</td>
               <td>${{ calc.bonus_amount }}</td>
               <td>${{ calc.incentive_recognized_amount }}</td>
               <td>{{ ('$' ~ calc.tip_credit_makeup_amount) if calc.tip_credit_makeup_amount is not none else 'To complete (Payroll Provider)' }}</td>
@@ -280,7 +287,7 @@
         {% if row.person.hours_reasons or row.person.data_reasons %}
           <p class="muted">Cannot be calculated yet: the hours or the compensation data above are INCOMPLETE. Nothing is saved with a missing figure.</p>
         {% else %}
-          <p class="muted">Regular Hours {{ row.person.regular_hours }} at ${{ row.person.hourly_wage }}/hr, Overtime Hours {{ row.person.overtime_hours }} (hours only), FINAL Tips ${{ row.person.tips }}.</p>
+          <p class="muted">Regular Hours {{ row.person.regular_hours }} at ${{ row.person.hourly_wage }}/hr, Overtime Hours {{ row.person.overtime_hours }} (hours only), {% if row.person.tips is not none %}FINAL Tips ${{ row.person.tips }}.{% else %}FINAL Tips unavailable.{% endif %}</p>
           <form method="post" action="{{ url_for('compensation_calculate_employee', run_id=run.id, employee_id=row.employee_id) }}" class="compact-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="line-slot-grid">

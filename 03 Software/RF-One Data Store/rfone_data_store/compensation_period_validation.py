@@ -371,8 +371,8 @@ def _test_complete_data_when_wage_and_tips_are_known(session: Session, result: V
     _week(session, emp, WEEK1, [8])
     run = _run(session, site.legal_entity, WEEK1, WEEK1 + timedelta(days=6))
     before = _row(_hours(session, run), emp)
-    result.check("no FINAL Tips run: Tips NOT AVAILABLE, data INCOMPLETE, hours still COMPLETE",
-                 before is not None and before.tips is None and before.data_status == cp.DATA_INCOMPLETE
+    result.check("no FINAL Tips run: Tips NOT AVAILABLE, wage and hours complete",
+                 before is not None and before.tips is None and before.data_status == cp.DATA_COMPLETE
                  and before.hours_status == cp.HOURS_COMPLETE, before and before.data_reasons)
     _final_tips(session, site, WEEK1, WEEK1 + timedelta(days=6), {emp.id: 12345})
     after = _row(_hours(session, run), emp)
