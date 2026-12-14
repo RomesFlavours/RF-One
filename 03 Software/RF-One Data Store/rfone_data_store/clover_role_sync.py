@@ -36,7 +36,9 @@ from .technical.connectors.clover.employee_writer import same_name_key
 TRAINEE = "Trainee"
 # Clover roles that already exist with another name (2026-12-03 read of both merchants).
 ROLE_ALIASES = {"Cook": ("Line Cook",), "Dishwasher": ("Dishwashers",), "Team Leader": ("Team Leade",),
-                "Server Assistant": ("Server Help",)}
+                "Server Assistant": ("Server Help",),
+                # Mount Dora's Clover spells it "Tainee" (Shelbi, 14 Dec 2026: "Trainee" everywhere).
+                TRAINEE: ("Tainee",)}
 # Registry roles carried by an existing Clover role of another name, never created or renamed on Clover
 # (Product Owner 2026-12-03): the role with that name in the merchant of the site is used.
 ROLE_MAP = {"General Manager": "Admin"}

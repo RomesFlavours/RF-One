@@ -176,11 +176,14 @@ def identity_hold_blockers(
     if not any(held[key] for key in ("orders", "payments", "refunds", "shifts")):
         return []
     days = ", ".join(held["business_dates"]) or f"{run.first_business_date} to {run.last_business_date}"
+    orders = held.get("order_ids") or []
+    listed = (" Orders: " + ", ".join(str(i) for i in orders[:20]) + (" ..." if len(orders) > 20 else "") + ".") if orders else ""
     return [
-        f"Business Dates {days} still have Clover work waiting for an employee identity to be confirmed "
-        f"in Registry (orders {held['orders']}, payments {held['payments']}, refunds "
+        f"Business Dates {days} have Clover work with no person in RF-One "
+        f"(orders {held['orders']}, payments {held['payments']}, refunds "
         f"{held['refunds']}, shifts {held['shifts']}). Tips would allocate them to nobody, so these days "
-        "cannot be final yet. Confirm the identity; the work is attributed automatically."
+        "cannot be final yet. Link the Clover employee to a person in Registry; the work is attributed "
+        "automatically." + listed
     ]
 
 

@@ -184,27 +184,33 @@ def reattribute_untraced_confirmations(session: Session, merchant_id: str) -> li
 
 def unattributed_work(session: Session, *, location_ids: Iterable[int], first_business_date, last_business_date,
                       window_start: datetime | None = None, window_end: datetime | None = None) -> dict[str, Any]:
-    """Work in these Business Dates still waiting for a pending Clover identity.
+    """Work in these Business Dates with no RF-One person: waiting for a pending Clover identity, or
+    (TIPS_NO_WORK_WITHOUT_PERSON_001, Shelbi 14 Dec 2026) an order/payment that has a Clover employee
+    but lost or never got its person while that Clover employee is linked (the Kitchen Board case of
+    7-14 Dec: $352.56 of Mount Dora tips counted for nobody).
 
     Orders/Payments/Refunds are matched by Business Date; held Shifts by
     clock-in inside `[window_start, window_end)` when that window is given."""
     location_ids = list(location_ids)
     merchant_ids = list(session.scalars(select(m.Location.source_location_id).where(m.Location.id.in_(location_ids))))
     external_ids = pending_external_ids(session, merchant_ids)
-    result: dict[str, Any] = {"orders": 0, "payments": 0, "refunds": 0, "shifts": 0, "business_dates": []}
-    if not external_ids:
-        return result
+    result: dict[str, Any] = {"orders": 0, "payments": 0, "refunds": 0, "shifts": 0, "business_dates": [],
+                              "order_ids": []}
     held_orders = list(session.execute(select(m.Order.id, m.Order.business_date).where(
         m.Order.location_id.in_(location_ids), m.Order.business_date >= first_business_date,
         m.Order.business_date <= last_business_date, m.Order.employee_id.is_(None),
-        m.Order.source_employee_id.in_(external_ids))))
+        m.Order.source_employee_id.is_not(None))))
     period_orders = select(m.Order.id).where(
         m.Order.location_id.in_(location_ids), m.Order.business_date >= first_business_date,
         m.Order.business_date <= last_business_date)
     result["orders"] = len(held_orders)
+    result["order_ids"] = sorted(order_id for order_id, _day in held_orders)
     result["payments"] = len(list(session.scalars(select(m.Payment.id).where(
         m.Payment.order_id.in_(period_orders), m.Payment.employee_id.is_(None),
-        m.Payment.source_employee_id.in_(external_ids)))))
+        m.Payment.source_employee_id.is_not(None)))))
+    if not external_ids:
+        result["business_dates"] = sorted({str(day) for _id, day in held_orders if day is not None})
+        return result
     period_order_ids = set(session.scalars(period_orders))
     for source_id, (raw, _loc) in _latest_mirrored(
             session, entity_type="refund", external_ids=external_ids, location_ids=location_ids).items():
