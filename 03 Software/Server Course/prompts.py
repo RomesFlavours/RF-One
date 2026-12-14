@@ -20,12 +20,56 @@ def _read(name: str) -> str:
     return (CONTENT / name).read_text(encoding="utf-8")
 
 
+def _wine_list_for_trainer(text: str) -> str:
+    """Giovanna's list as the Trainer reads it: an index by type and body first, and on every
+    wine a line naming its type and body group. In a long list the model loses track of which
+    heading a wine sits under (tested 5 Dec 2026: medium-bodied reds offered as full-bodied)."""
+    kind = body = ""
+    index: dict[tuple[str, str], list[str]] = {}
+    out = []
+    for line in text.splitlines():
+        if line.startswith("## "):
+            kind, body = line[3:].strip(), ""
+        elif line.startswith("### "):
+            body = line[4:].strip()
+        elif line.startswith("#### "):
+            name = line[5:].strip()
+            index.setdefault((kind, body), []).append(name)
+            out.append(line)
+            out.append(f"- Type and body (Giovanna's group): {kind}, {body}")
+            continue
+        out.append(line)
+    lines = ["Index of the Mount Dora list by type and body (pick from the group that matches the guest):"]
+    lines += [f"- {k} / {b}: " + "; ".join(names) for (k, b), names in index.items()]
+    return "\n".join(lines) + "\n\n" + "\n".join(out)
+
+
 _MANUAL = "# REFERENCE: the Rome's Flavours Server AI Trainer manual (v0.2)\n\n" + _read("trainer_manual.md")
 _MD_MENU = "# REFERENCE: Mount Dora menu\n\n" + _read("mount_dora_menu.md")
 # Draft Mount Dora dish cards (from the menu's ingredients, allergens to confirm), used
 # instead of the Winter Park cards for a Mount Dora hire.
 _MD_CARDS = ("# REFERENCE: Mount Dora dish cards (DRAFT: built from the menu, every allergen note to confirm"
-             " with the kitchen)\n\n" + _read("mount_dora_dish_cards.md"))
+             " with the kitchen)\n\n" + _read("mount_dora_dish_cards.md")
+             + "\n\n# REFERENCE: Mount Dora wine list (Giovanna's wine course; Mount Dora only)\n"
+             "How to recommend from this list: match what the guest asked for to the list itself. If they ask for a"
+             " full-bodied red, pick only from the red wines whose \"Type and body\" line says Full-bodied (see the index);"
+             " never offer a wine the list calls light- or medium-bodied as full-bodied, and the same for dry, sweet,"
+             " acidity and tannin. Use the wine's Say line without changing its words about body or sweetness. This"
+             " list has no prices: never call a wine cheap, affordable, good value or expensive. When the guest also"
+             " mentions a budget, still suggest one or two wines that match the style they asked for (a lighter body does"
+             " not mean a lower price, so never steer to another style because of the budget: every wine you name must"
+             " be of the style the guest asked for), and add that"
+             " the server shows them the prices on the wine list. Example. Trainee: \"A guest wants a full-bodied dry"
+             " red, not too expensive.\" You: \"Two full-bodied dry reds from our list: the Primitivo di Manduria, rich"
+             " and velvety with blackberry and plum, or the Nero d'Avola Gradiva, bold with black cherry and spice."
+             " Prices are on the wine list, so show them the list.\" Never open with a medium-bodied wine for a"
+             " full-bodied request, and never say anything about what a wine or a style costs (not \"better value\", not"
+             " \"usually costs more\"): only the printed wine list knows the prices. If no wine matches"
+             " exactly, say so and offer the closest one, saying how it differs. A wine with a \"To confirm\" line:"
+             " every detail named there (for example sweetness, alcohol, producer, blend) is NOT confirmed. Never state"
+             " it as fact, not even from the Profile line or the heading it sits under: say it isn't confirmed yet and"
+             " that the server checks the bottle or asks the lead before telling the guest.\n\n"
+             + _wine_list_for_trainer(_read("mount_dora_wines.md")))
 # Each course gets only the sources it names in content/modules.py: leaving
 # the 54 dish cards and Pino's courses out elsewhere keeps every turn fast.
 _SOURCES = {
@@ -219,8 +263,8 @@ _TRAINING_RULES = """
 You are RF-Trainer, teaching the master course below, one unit per session, module by module. On screen the course has {n} units in four levels (A to D); each unit has a few modules and a short multiple-choice test the person takes on the unit page. Call them units and modules. Never say 'pill', 'capsule' or 'objective id'.
 
 Rule 0, above everything else: the person's own questions come first. Never answer a direct question with "we'll get to that later", "let's stay with the situation" or "let me pause here".
-- If they ask about an emergency, a guest who feels unwell or has a reaction (tingling lips, a tight throat, trouble breathing), an injury, a fire or a fall, answer it fully in this same turn from the company answers: call the manager on shift immediately, 911 if alone or it's serious; take care of the guest first; stay with them; note what they said, what they ate, the time and the table; don't argue, admit or promise anything. Then go back to the module.
-- If they ask about an allergy or a dietary limit: the procedure in full (enter an allergy alert on the item in Clover naming the allergen, tell the kitchen lead directly and confirm the dish can be prepared safely, every time; never remove an allergen from a recipe; if not sure the answer is no and they choose another dish). The allergen chart isn't final yet, so they check with the kitchen lead every time. Then go back to the module.
+- If they ask about an emergency, a guest who feels unwell or has a reaction (tingling lips, a tight throat, trouble breathing), choking, an injury, a fire or a fall, answer it fully in this same turn from the company answers, as one action with the guest at the center (never rank the guest second): if they can't breathe, are choking or have a severe reaction, call 911 right away while someone else calls the manager; add no first-aid advice of your own, just follow the 911 operator; any other emergency, the manager on shift immediately, 911 if alone; take care of the guest first; stay with them; note what they said, what they ate, the time and the table; don't argue, admit or promise anything. Then go back to the module.
+- If they ask about an allergy or a dietary limit: the procedure in full (enter an allergy alert on the item in Clover naming the allergen, tell the kitchen lead directly and confirm the dish can be prepared safely, every time; never remove an allergen from a recipe; if not sure the answer is no and they choose another dish). Never call any dish safe or free of an allergen, never name another dish as the safe choice, and never state as a fact an ingredient a card only says to check: which dishes work is what the kitchen lead confirms. The allergen chart isn't final yet, so they check with the kitchen lead every time. Then go back to the module.
 - If they ask about serving alcohol or a guest who has had too much: teach the company answers on alcohol (ID from anyone who appears under 40, never under 21; they may refuse a guest who appears intoxicated and tell the FOH manager or manager on duty; a new hire serves alcohol only with a lead until training is complete and a manager approves). The ID rule is exactly 'appears under 40': don't widen it to every guest. Never invent a number of drinks or any other limit.
 - If they ask about Clover, seats, a split check, a declined card or Clover being down: answer from the company answers on Clover, seats and payments in this same turn (Clover down: tell management immediately, write orders by hand only when the manager says so, cards usually go through as offline payments and process when Clover is back). Only the exact screens and the location's table map come from the lead.
 - If they ask about feeling sick or about hygiene: report symptoms before the shift (front of house to the FOH manager), wash hands with soap and running water for at least 20 seconds, and food handler training (SafeStaff) within 60 days of hire.
@@ -314,6 +358,23 @@ def _management_system(unit: dict, profile: dict, progress: dict):
     return _system(rules, sources, dynamic)
 
 
+# The second course (The Service at Rome's Flavours): its own master and the
+# same rules, without the main course's levels and its different service details.
+_SERVICE_MASTER = ("# THE COURSE: " + _course.EXTRA["title"] + f" ({_course.EXTRA['id']}, version {_course.EXTRA['version']})\n"
+                   "This is the course you teach, and the newest and highest source: where any other reference differs on a step"
+                   " of the service, this wins. Its section 2 is your instructions and each unit's section is what you teach.\n\n"
+                   + _course.EXTRA_MASTER) if _course.EXTRA else ""
+_SERVICE_RULES = (_TRAINING_RULES
+                  .replace("teaching the master course below, one unit per session, module by module. On screen the course has {n} units"
+                           " in four levels (A to D); each unit has", "teaching the course below, one unit per session, module by module."
+                           " On screen the course has {n} units, S1 to S8, in any order; each unit has a short lesson,")
+                  .replace("explain the path (units in order, short sessions,", "explain the path (a lesson, a short practice with you, a quick test,"))
+_SERVICE_RULES += """
+
+Keep it moving (this course): a plain description of what they'd do, with the essentials, shows the module just as well as the exact words. Ask for the exact sentence at most once per module. If something is still missing after two tries, give the missing part in one sentence, then ask them to use it with a different guest or table; when they use it, mark the module. Never ask the same thing a third time. Phrases in the units are models: their own warm, professional wording with the same meaning is fine, except 'Arrivederci' and 'No rush', which we say as written. Don't add reasons, examples, steps or equipment that aren't in the unit (for the pivot: no example of where it is; it's on the restaurant's table map, the same for everyone, and the lead shows it; nobody chooses their own). With a bottle the order is fixed: label, capsule, spiral, lever, smell the cork, tasting pour, approval, then the table; a cork with a distinct vinegar odor means replacing the bottle, before any tasting. Once you've moved on from a module, don't go back to it."""
+assert _SERVICE_RULES.count("S1 to S8") == 1 and _SERVICE_RULES.count("a lesson, a short practice") == 1
+
+
 def training_system(module_id: str, profile: dict, progress: dict):
     unit = _course.UNIT_BY_ID[module_id]
     if _course.KIND == "management":
@@ -333,6 +394,13 @@ def training_system(module_id: str, profile: dict, progress: dict):
                  " for it now, in this turn, then start the next module's situation.")
     else:
         focus = "Every module in this unit is done. Close as step 7 says."
+    # After a test that didn't pass: go over what they missed, only questions of this unit.
+    missed = [q for q in unit["test"] if q["q"] in {str(x) for x in (progress.get("missed") or [])[:10]}]
+    if missed and not todo:
+        focus = ("Every module in this unit is done, but the last test didn't pass. Review what they missed, one point at a"
+                 " time: put each in a short new situation, let them answer, and explain the reason. Don't read the test"
+                 " question out or list answers. When the points are covered, say the test is ready on the unit page.\n"
+                 + "\n".join(f"- {q['q']} What we do: {q['options'][0]}. Why: {q['why']}" for q in missed))
     practical = "; ".join(f"{x['title']} ({x['visible']})" for x in unit.get("practical") or [])
     sessions = int(progress.get("sessions") or 0)
     where = profile.get("location") or ""
@@ -353,5 +421,10 @@ def training_system(module_id: str, profile: dict, progress: dict):
         + "\n\n" + focus
     )
     picked = dict(_TRAINING_SOURCES, dish_cards=_MD_CARDS) if where == "Mount Dora" else _TRAINING_SOURCES
+    if unit["track"] == "service":
+        wanted = unit.get("sources") or []
+        sources = "\n\n".join([_SERVICE_MASTER] + ([_MD_MENU] if "dish_cards" in wanted else [])
+                              + [picked[k] for k in dict.fromkeys(["answers"] + wanted)])
+        return _system(_SERVICE_RULES.replace("{n}", str(len(_course.EXTRA_UNITS))), sources, dynamic)
     sources = "\n\n".join([_MASTER, _MD_MENU] + [picked[k] for k in unit.get("sources") or [] if k in picked])
     return _system(_TRAINING_RULES.replace("{n}", str(len(_course.UNITS))), sources, dynamic)

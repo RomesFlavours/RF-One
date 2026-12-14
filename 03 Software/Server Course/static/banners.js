@@ -9,6 +9,70 @@ window.RF_BANNERS = (function () {
     return s;
   }
   return {
+    // The Service at Rome's Flavours: eight illustrations of its own, used nowhere else.
+    // The Management Course: five of its own.
+    w1: wrap("#e8e4d4", `<rect x="0" y="126" width="400" height="24" fill="${INK}"/><path d="M200 22 V118 M166 124 h68" stroke="${O}" stroke-width="7" stroke-linecap="round"/><path d="M112 46 L288 34" stroke="${O}" stroke-width="6" stroke-linecap="round"/><path d="M112 46 l-26 44 h52z M288 34 l-26 44 h52z" fill="none" stroke="${O2}" stroke-width="3"/><path d="M80 90 h64 q-8 20 -32 20 q-24 0 -32 -20z" fill="${G}"/><path d="M256 78 h64 q-8 20 -32 20 q-24 0 -32 -20z" fill="${T}"/>`),
+    w2: wrap("#dce6e3", `<circle cx="200" cy="75" r="62" fill="${W}" stroke="${INK}" stroke-width="5"/><circle cx="200" cy="75" r="46" fill="none" stroke="${O2}" stroke-width="2" stroke-dasharray="3 8"/><path d="M200 75 L232 34 L212 84z" fill="${T}"/><path d="M200 75 L168 116 L188 66z" fill="${O}"/><circle cx="200" cy="75" r="6" fill="${INK}"/><path d="M60 110 q30 -40 60 -10 M280 50 q40 30 70 -10" stroke="${G}" stroke-width="4" fill="none" stroke-dasharray="8 8"/>`),
+    w3: wrap("#f0dfcf", `<rect x="0" y="128" width="400" height="22" fill="#8a5a36"/>` + [[84, 88], [150, 70], [216, 50], [282, 28]].map(([x, y], i) => `<rect x="${x}" y="${y}" width="52" height="${128 - y}" rx="4" fill="${[O2, G, T, O][i]}"/>`).join("") + `<path d="M74 70 L140 50 L206 30 L262 14" stroke="${INK}" stroke-width="4" fill="none" stroke-linecap="round" stroke-dasharray="10 8"/>`),
+    w4: wrap("#e4e0ee", `<path d="M200 16 a42 42 0 0 1 24 76 q-6 6 -6 16 h-36 q0 -10 -6 -16 a42 42 0 0 1 24 -76z" fill="${G}"/><path d="M184 114 h32 M186 124 h28 M192 134 h16" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><path d="M186 92 l-6 -26 l12 8 l8 -10 l8 10 l12 -8 l-6 26" stroke="${W}" stroke-width="4" fill="none" stroke-linejoin="round"/><path d="M110 58 h26 M264 58 h26 M128 18 l18 14 M272 18 l-18 14" stroke="${T}" stroke-width="5" stroke-linecap="round"/>`),
+    w5: wrap("#d9dfe8", `<path d="M0 150 L90 60 L150 112 L230 34 L330 128 L360 100 L400 140 V150z" fill="${O2}"/><path d="M230 34 l26 24 l-18 8 l-10 -10 l-16 12 l-6 -8z" fill="${W}"/><path d="M230 34 V10 l26 8 l-26 8" fill="${T}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M20 146 q70 -10 90 -30 q30 -20 70 0 q40 10 46 -50" stroke="${CREAM}" stroke-width="4" fill="none" stroke-dasharray="9 8"/>`),
+    // S1 Welcome the guests: a hanging trattoria sign with olive branches.
+    s1: wrap("#f2ead9",
+      `<path d="M0 26 H400" stroke="${INK}" stroke-width="7"/><path d="M142 26 V50 M258 26 V50" stroke="${INK}" stroke-width="3"/>` +
+      `<rect x="92" y="48" width="216" height="64" rx="14" fill="${O}"/><rect x="99" y="55" width="202" height="50" rx="9" fill="none" stroke="${G}" stroke-width="2"/>` +
+      `<text x="200" y="90" font-family="Georgia,serif" font-style="italic" font-size="31" fill="${CREAM}" text-anchor="middle">Benvenuti</text>` +
+      [[50, 1], [350, -1]].map(([x, d]) => `<g transform="translate(${x},84) scale(${d},1)"><path d="M-22 42 Q0 4 26 -30" stroke="${O2}" stroke-width="3" fill="none"/>` +
+        [[-14, 28, 40], [-4, 10, 30], [8, -8, 25], [18, -22, 20]].map(([a, b, r]) => `<ellipse cx="${a + 9}" cy="${b + 6}" rx="11" ry="4.5" fill="${O2}" transform="rotate(${r} ${a + 9} ${b + 6})"/><ellipse cx="${a - 9}" cy="${b - 3}" rx="11" ry="4.5" fill="${O2}" transform="rotate(-70 ${a - 9} ${b - 3})"/>`).join("") + `</g>`).join("")),
+    // S2 Help guests choose: an open menu and a pepper mill.
+    s2: wrap("#eadfd0",
+      `<rect x="0" y="126" width="400" height="24" fill="#8a5a36"/>` +
+      `<path d="M190 34 Q136 14 78 30 V120 Q136 104 190 124z" fill="${W}" stroke="${T}" stroke-width="4" stroke-linejoin="round"/><path d="M190 34 Q244 14 302 30 V120 Q244 104 190 124z" fill="${CREAM}" stroke="${T}" stroke-width="4" stroke-linejoin="round"/>` +
+      `<text x="134" y="56" font-family="Georgia,serif" font-style="italic" font-size="20" fill="${T}" text-anchor="middle">Menù</text><path d="M98 70 h72 M98 82 h58 M98 94 h68" stroke="${O2}" stroke-width="3" stroke-linecap="round"/>` +
+      `<path d="M212 52 h68 M212 64 h50 M212 76 h64 M212 88 h44 M212 100 h60" stroke="${O2}" stroke-width="3" stroke-linecap="round"/>` +
+      `<circle cx="346" cy="30" r="8" fill="${INK}"/><path d="M330 42 q16 -10 32 0 l-6 22 q-10 6 -20 0z" fill="${INK}"/><path d="M337 66 q9 4 18 0 l8 60 h-34z" fill="#5b3a22"/>` +
+      [[318, 118], [310, 124], [374, 120], [382, 125]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3" fill="${INK}"/>`).join("")),
+    // S3 Take and enter the order: the table from above with numbered seats, and the POS.
+    s3: wrap("#dfe6ea",
+      `<circle cx="128" cy="76" r="44" fill="${W}" stroke="${O}" stroke-width="4"/>` +
+      [[128, 16], [186, 76], [128, 136], [70, 76]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="13" fill="${O}"/><circle cx="${128 + (x - 128) * .48}" cy="${76 + (y - 76) * .48}" r="9" fill="none" stroke="${O2}" stroke-width="3"/>`).join("") +
+      `<path d="M206 76 h34 m-9 -8 l9 8 l-9 8" stroke="${INK}" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<rect x="258" y="24" width="106" height="78" rx="8" fill="${INK}"/><rect x="266" y="32" width="90" height="62" rx="3" fill="${SKY}"/>` +
+      [0, 1, 2].map(i => [0, 1].map(j => `<rect x="${272 + i * 28}" y="${38 + j * 26}" width="22" height="20" rx="3" fill="${[O2, G, T, CREAM, O2, O][i + j * 3]}"/>`).join("")).join("") +
+      `<path d="M300 102 h22 l8 26 h-38z" fill="${O}"/><rect x="274" y="126" width="74" height="8" rx="4" fill="${INK}"/>`),
+    // S4 Serve water and drinks: a carafe pouring water.
+    s4: wrap("#d8e8ea",
+      `<rect x="0" y="130" width="400" height="20" fill="${W}"/><path d="M0 130 h400" stroke="#9fc3c9" stroke-width="3"/>` +
+      `<g transform="rotate(-58 170 50)"><path d="M156 6 h28 v24 q24 18 24 46 v26 q0 8 -8 8 h-60 q-8 0 -8 -8 v-26 q0 -28 24 -46z" fill="${W}" stroke="#4f8791" stroke-width="3"/><path d="M133 74 h74 v26 q0 7 -8 7 h-58 q-8 0 -8 -7z" fill="#8cc4cf"/></g>` +
+      `<path d="M128 26 Q112 34 111 104" stroke="#8cc4cf" stroke-width="7" fill="none" stroke-linecap="round"/>` +
+      `<path d="M84 66 h54 l-6 62 q-21 6 -42 0z" fill="${W}" fill-opacity=".75" stroke="#4f8791" stroke-width="3"/><path d="M87 84 h48 l-4 42 q-20 5 -40 0z" fill="#8cc4cf" opacity=".8"/>` +
+      `<circle cx="306" cy="64" r="32" fill="${G}"/><circle cx="306" cy="64" r="25" fill="#f7e39a"/>` + [0, 45, 90, 135].map(a => `<path d="M306 40 V88" stroke="${G}" stroke-width="3" transform="rotate(${a} 306 64)"/>`).join("") +
+      `<path d="M342 110 q18 -22 34 -4 q-12 20 -34 4z" fill="${O2}"/><path d="M262 114 q-16 -14 -26 2 q14 12 26 -2z" fill="${O2}"/>`),
+    // S5 Present, open and serve wine: the corkscrew and the cork.
+    s5: wrap("#3f1a22",
+      `<path d="M70 44 Q126 22 196 38 L236 46 Q244 54 234 60 L190 58 Q126 50 78 64 Q62 58 70 44z" fill="${T}"/><circle cx="216" cy="50" r="5" fill="${CREAM}"/>` +
+      `<path d="M216 52 l36 26 l-6 14 l-36 -26z" fill="#c9ccd1"/><path d="M246 84 l10 12" stroke="#c9ccd1" stroke-width="6" stroke-linecap="round"/>` +
+      `<path d="M138 50 v8 q18 6 0 14 q-18 8 0 14 q18 6 0 14 q-18 8 0 14 q10 4 2 16" stroke="#d9dce0" stroke-width="6" fill="none" stroke-linecap="round"/>` +
+      `<g transform="rotate(-14 316 100)"><rect x="290" y="62" width="50" height="74" rx="6" fill="#d8b384"/><ellipse cx="315" cy="64" rx="25" ry="8" fill="#e8cba2"/><path d="M292 112 h46 v18 q0 6 -6 6 h-34 q-6 0 -6 -6z" fill="#8c2f3f"/><path d="M302 80 h10 M318 92 h12 M300 100 h8" stroke="#a9814f" stroke-width="3" stroke-linecap="round"/></g>`),
+    // S6 Prepare the table and serve the plates: a silver cloche on a folded napkin.
+    s6: wrap("#e3e1ec",
+      `<path d="M0 116 H400 V150 H0z" fill="${W}"/><path d="M0 116 h400" stroke="#b9b3cf" stroke-width="3"/><path d="M40 150 l20 -34 M150 150 l6 -34 M250 150 l-6 -34 M360 150 l-20 -34" stroke="#d5d1e2" stroke-width="3"/>` +
+      `<ellipse cx="200" cy="112" rx="108" ry="12" fill="#c3c6cf"/><path d="M108 106 a92 78 0 0 1 184 0z" fill="#aeb3bf"/><path d="M130 98 a76 64 0 0 1 62 -56" stroke="${W}" stroke-width="7" fill="none" stroke-linecap="round" opacity=".8"/><circle cx="200" cy="24" r="9" fill="#8b909d"/>` +
+      `<path d="M48 70 q-8 -10 0 -20 q8 -10 0 -20 M352 70 q-8 -10 0 -20 q8 -10 0 -20" stroke="${T}" stroke-width="4" fill="none" stroke-linecap="round" opacity=".5"/>`),
+    // S7 Read the room: the kitchen pass with its lamps, a ready dish and the clock.
+    s7: wrap("#f7dfb8",
+      `<rect x="28" y="18" width="242" height="92" rx="4" fill="#5a4632"/><rect x="36" y="26" width="226" height="84" fill="#fbeecf"/>` +
+      [86, 149, 212].map(x => `<path d="M${x} 26 v12" stroke="${INK}" stroke-width="3"/><path d="M${x - 18} 54 q0 -16 18 -16 q18 0 18 16z" fill="${T}"/><path d="M${x - 16} 56 l-10 44 h52 l-10 -44z" fill="${G}" opacity=".35"/>`).join("") +
+      `<rect x="18" y="108" width="262" height="12" rx="3" fill="#8a5a36"/><rect x="0" y="134" width="400" height="16" fill="${O}"/>` +
+      `<path d="M62 100 h48 q-6 9 -24 9 q-18 0 -24 -9z" fill="${W}" stroke="${O}" stroke-width="2"/><path d="M188 100 h48 q-6 9 -24 9 q-18 0 -24 -9z" fill="${W}" stroke="${O}" stroke-width="2"/><path d="M72 99 q14 -14 28 0z" fill="${O2}"/><path d="M198 99 q14 -14 28 0z" fill="${T}"/>` +
+      `<circle cx="336" cy="62" r="38" fill="${W}" stroke="${INK}" stroke-width="5"/>` + [0, 90, 180, 270].map(a => `<path d="M336 30 v7" stroke="${INK}" stroke-width="4" transform="rotate(${a} 336 62)"/>`).join("") +
+      `<path d="M336 62 V42 M336 62 l15 9" stroke="${T}" stroke-width="5" stroke-linecap="round"/>`),
+    // S8 Arrivederci: Rome at night, the dome, the moon and a scooter heading home.
+    s8: wrap("#28384f",
+      `<circle cx="330" cy="36" r="20" fill="#f4e7b5"/><circle cx="339" cy="30" r="17" fill="#28384f"/>` + [[40, 24], [92, 44], [150, 18], [250, 28], [380, 70], [284, 62]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.2" fill="#f4e7b5"/>`).join("") +
+      `<path d="M0 124 V96 h34 V84 h30 v12 h26 V124z M250 124 V92 h40 v-10 h36 v14 h74 V124z" fill="#1c2940"/>` +
+      `<path d="M104 124 V92 h22 a36 40 0 0 1 72 0 h22 V124z" fill="#b8a57d"/><rect x="154" y="38" width="16" height="16" fill="#b8a57d"/><path d="M162 22 v18 M156 28 h12" stroke="#b8a57d" stroke-width="3"/>` + [116, 138, 160, 182, 204].map(x => `<path d="M${x} 122 v-14 a5 5 0 0 1 10 0 v14z" fill="#28384f" transform="translate(-5 0)"/>`).join("") +
+      `<rect x="0" y="124" width="400" height="26" fill="#121b2b"/>` +
+      `<g transform="translate(268,78)"><circle cx="14" cy="50" r="12" fill="${INK}" stroke="${W}" stroke-width="3"/><circle cx="82" cy="50" r="12" fill="${INK}" stroke="${W}" stroke-width="3"/><path d="M2 46 q2 -24 28 -24 h16 l6 22 h12 l10 -42 l8 4 l-4 18 q8 8 6 26 l-14 2 H30 q-2 -12 -16 -12 q-8 0 -12 6z" fill="${T}"/><path d="M8 18 h38" stroke="${CREAM}" stroke-width="7" stroke-linecap="round"/><path d="M68 0 h16" stroke="${W}" stroke-width="4" stroke-linecap="round"/><path d="M92 14 l34 -8 v24z" fill="${G}" opacity=".45"/></g>`),
     // Hands, glasses and the table: a tray carried on an open hand, glasses held low, the table edge below.
     m13: wrap("#edf1e7",
       `<circle cx="64" cy="38" r="16" fill="${G}" opacity=".55"/>` +

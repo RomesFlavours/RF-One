@@ -67,24 +67,29 @@ def _header(tag: str, title: str, intro: str):
     return [t, Spacer(1, 4), Paragraph(_esc(intro), _S["intro"])]
 
 
-def _footer(label: str):
+def course_name(uid: str) -> str:
+    from content import course as _course
+    return "Service Course" if _course.UNIT_BY_ID[uid]["track"] == "service" else "Server Course"
+
+
+def _footer(label: str, course_title: str = "The Server Course"):
     def draw(canvas, doc):
         canvas.saveState()
         canvas.setStrokeColor(OLIVE_SOFT)
         canvas.line(doc.leftMargin, 0.6 * inch, doc.pagesize[0] - doc.rightMargin, 0.6 * inch)
         canvas.setFont("Helvetica", 8)
         canvas.setFillColor(MUTED)
-        canvas.drawString(doc.leftMargin, 0.42 * inch, f"{ACADEMY} · The Server Course · {label}")
+        canvas.drawString(doc.leftMargin, 0.42 * inch, f"{ACADEMY} · {course_title} · {label}")
         canvas.drawRightString(doc.pagesize[0] - doc.rightMargin, 0.42 * inch, f"Page {doc.page}")
         canvas.restoreState()
     return draw
 
 
-def _build(story, label: str, title: str) -> bytes:
+def _build(story, label: str, title: str, course_title: str = "The Server Course") -> bytes:
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=letter, leftMargin=0.8 * inch, rightMargin=0.8 * inch,
                             topMargin=0.7 * inch, bottomMargin=0.85 * inch, title=title, author=ACADEMY)
-    doc.build(story, onFirstPage=_footer(label), onLaterPages=_footer(label))
+    doc.build(story, onFirstPage=_footer(label, course_title), onLaterPages=_footer(label, course_title))
     return buf.getvalue()
 
 
@@ -118,7 +123,7 @@ def _inline(text: str) -> str:
 def unit_guide(uid: str) -> bytes:
     from content import course as _course
     u = _course.UNIT_BY_ID[uid]
-    story = _header(f"Unit {uid} guide · Level {u['level']}, {u['level_title']}", u["title"],
+    story = _header(f"Unit {uid} guide · " + (u["level_title"] if u["track"] == "service" else f"Level {u['level']}, {u['level_title']}"), u["title"],
                     f"{u['objective']} Essential evidence: {u['evidence']}")
     # For the new hire first: what they'll be able to do, and the situations.
     story.append(Paragraph("What you'll be able to do", _S["h2"]))
@@ -126,10 +131,13 @@ def unit_guide(uid: str) -> bytes:
                                for m in u["pills"]], bulletType="bullet", start="•", bulletColor=OLIVE, leftIndent=12, bulletFontSize=9))
     story.append(Paragraph("Situations to think through", _S["h2"]))
     story.append(_bullets([m["scenario"] for m in u["pills"]]))
-    if "answers" in (u.get("sources") or []):
+    service = u["track"] == "service"
+    if service:
+        story += _lesson(u)
+    if not service and "answers" in (u.get("sources") or []):
         story.append(Paragraph("Rome's Flavours answers: safety, allergies, alcohol, hygiene, Clover", _S["h2"]))
         _markdown(story, (BASE / "content" / "courses" / "server-company-answers.md").read_text(encoding="utf-8"), skip_intro=True)
-    story.append(Paragraph("From the master course (the instructor's text)", _S["h2"]))
+    story.append(Paragraph("The full text" if service else "From the master course (the instructor's text)", _S["h2"]))
     lines = _course.unit_text(uid).splitlines()[1:]  # the heading is the title above
     bullets, header_row = [], None
 
@@ -167,7 +175,78 @@ def unit_guide(uid: str) -> bytes:
         story.append(_bullets([f"{x['title']}: {x['visible']}" for x in u["practical"]]))
     if u.get("safety_critical"):
         story += [Spacer(1, 10), Paragraph("Allergen and emergency answers are confirmed by the kitchen and the manager on shift, every time.", _S["warn"])]
-    return _build(story, f"Unit {uid}: {u['title']}", f"Unit {uid} guide: {u['title']}")
+    return _build(story, f"Unit {uid}" if service else f"Unit {uid}: {u['title']}", f"Unit {uid} guide: {u['title']}",
+                  _course.EXTRA["title"] if service else "The Server Course")
+
+
+def _lesson(u: dict) -> list:
+    """The photo lesson's cards, as on the phone: the step, the words to say and the photo."""
+    out = [Paragraph("Step by step", _S["h2"])]
+    for card in u["lesson"]:
+        text = [Paragraph(f"<b>{_inline(card['title'])}</b>", _S["body"]), Paragraph(_inline(card["text"]), _S["body"])]
+        if card.get("say"):
+            text.append(Paragraph(f"<i>\u201c{_inline(card['say'])}\u201d</i>", _S["body"]))
+        text += [Paragraph(_inline(card[k]), _S["body" if k == "after" else "small"]) for k in ("after", "note") if card.get(k)]
+        photo = ""
+        if card.get("photo"):
+            photo = Image(str(BASE / "static" / "service" / f"{card['photo']}.jpg"))
+            scale = min(1.9 * inch / photo.imageWidth, 1.4 * inch / photo.imageHeight)
+            photo.drawWidth, photo.drawHeight = photo.imageWidth * scale, photo.imageHeight * scale
+            photo = [photo, Paragraph(_inline(card["caption"]), _S["small"])]
+            if card.get("photo2"):
+                second = Image(str(BASE / "static" / "service" / f"{card['photo2']}.jpg"), width=1.4 * inch, height=1.4 * inch)
+                photo += [second, Paragraph(_inline(card["caption2"]), _S["small"])]
+        row = Table([[text, photo]], colWidths=[4.7 * inch, 2.1 * inch]) if photo else Table([[text]], colWidths=[6.8 * inch])
+        row.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                                 ("BOTTOMPADDING", (0, 0), (-1, -1), 7), ("LINEBELOW", (0, 0), (-1, -1), 0.5, OLIVE_SOFT)]
+                                + ([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#fffaf0"))] if card.get("house") else [])))
+        out.append(row)
+    return out
+
+
+@lru_cache(maxsize=None)
+def service_card() -> bytes:
+    """The whole service on one sheet, to keep in the order book."""
+    from content import course as _course
+    title = ParagraphStyle("pc", parent=_S["h3"], fontSize=11, leading=13.5, textColor=OLIVE_DARK, spaceBefore=7, spaceAfter=1)
+    line = ParagraphStyle("pl", parent=_S["body"], fontSize=9.6, leading=12)
+    cols = [[], []]
+    for i, (head, items) in enumerate(SERVICE_CARD):
+        cols[0 if i < 4 else 1] += [Paragraph(f"{i + 1}. {_esc(head)}", title)] + [Paragraph("\u2022 " + _esc(x), line) for x in items]
+    cols[1] += [Paragraph("House rules", title)] + [Paragraph("\u2022 " + _esc(x), ParagraphStyle("pw", parent=line, textColor=TOMATO)) for x in (
+        "Allergy: kitchen lead every time, alert on the item in Clover. Not sure means no.",
+        "Alcohol: ID from anyone who appears under 40. Nobody under 21. New hires only with a lead until approved.")]
+    grid = Table([cols], colWidths=[3.45 * inch, 3.45 * inch])
+    grid.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 6)]))
+    return _build(_header("Service pocket card", _course.EXTRA["title"], "From welcome to arrivederci, on one page.") + [grid],
+                  "Service pocket card", "Service pocket card", _course.EXTRA["title"])
+
+
+SERVICE_CARD = [
+    ("Welcome", ["Welcome before your name.", "Not sure? \u201cWelcome to Rome\u2019s Flavours. Have you dined with us before?\u201d",
+                 "Mixed table: the regular first, then the newcomers."]),
+    ("Introduce and guide", ["First visit: our Italian home-cooking tradition, dishes from scratch. Mention extra time while they choose.",
+                             "Your name with a question: \u201cWhat kind of dish are you in the mood for?\u201d",
+                             "Check the current menu. Wine: its flavor and how it goes with the dish."]),
+    ("Order", ["The pivot on our table map, seats in sequence, the same all meal.", "Directly to the POS. Sign out, sign in as you, home screen. Table and guests.",
+               "Items on seats. Shared starter or bottle under the table; on the guest, if one is treating.",
+               "Beverages entered before preparing. Starter marked First.", "Kitchen first, no beverages. Then the complete FOH order.",
+               "Mains: include the starters and mark any already served. Still pending? Tell the kitchen which updated order to follow."]),
+    ("Water and drinks", ["Above the plate, slightly right, water closest to the plate.", "Stem held, two filled at most. Stemless low.",
+                          "Bottled drinks opened at the table.", "Label visible. Water refill: leave a quarter empty."]),
+    ("Bottle of wine", ["Present it closed to the person who ordered.", "Capsule off, knife closed. Spiral centered, stop before the final turn.",
+                        "First notch: half an inch. Second notch: draw out gently.", "Smell the cork: distinct vinegar, replace the bottle.",
+                        "Tasting pour: one inch. Wait for approval.", "Women, then men, oldest to youngest. From the right, label visible.",
+                        "Finish over the glass: slight counterclockwise turn, or napkin."]),
+    ("Plates", ["Table cleared, space, utensils, small plates first for a shared dish.", "Two plates; up to three in a rush if steady. Thumb along the edge.",
+                "Children, women, men. Announce the dish. From the right, right hand.", "Booth or wall: from the left, left hand. Don\u2019t reach across a guest."]),
+    ("Read the room", ["See the dining room and the pass. Keep scanning.", "Ready dish, server occupied: deliver it.",
+                       "Waiting and uneasy: a realistic time from the kitchen, before they ask.",
+                       "Room filling, few orders: drinks and starters together. Backlog: one course at a time."]),
+    ("Clear, check, arrivederci", ["Wait for everyone, unless a guest asks. Ask permission. From the left. Stacks of three at most.",
+                                   "Check printed and ready; presented when requested.", "Table urgently needed: clear dessert, leave it, \u201cNo rush.\u201d",
+                                   "Payment promptly, close the table, receipts and cash tips in your bank bag.", "Thank them: \u201cArrivederci\u201d (see you again)."]),
+]
 
 
 def _markdown(story, text: str, skip_intro: bool = False) -> None:
@@ -211,7 +290,7 @@ def safety_card() -> bytes:
     story = _header("Rome's Flavours · keep it with you", "Safety card",
                     "What we do every time, from the restaurant's own answers. Roles, not names: the leads on each shift are told at the start of the shift.")
     _markdown(story, (BASE / "content" / "courses" / "server-company-answers.md").read_text(encoding="utf-8"), skip_intro=True)
-    story += [Spacer(1, 8), Paragraph("Not sure? Stop, say you'll check, and ask the lead on shift. In an emergency: the manager on shift now, 911 if you're alone.", _S["warn"])]
+    story += [Spacer(1, 8), Paragraph("Not sure? Stop, say you'll check, and ask the lead on shift. Can't breathe, choking or a severe reaction: 911 now, while someone else calls the manager. Any other emergency: the manager on shift now, 911 if you're alone.", _S["warn"])]
     return _build(story, "Safety card", "Rome's Flavours safety card")
 
 
@@ -355,7 +434,67 @@ def wine_list() -> bytes:
     story += [Spacer(1, 8), Paragraph(
         "How to suggest: red or white? For red, dry or fruity, and light, medium or full-bodied? For white, sweeter "
         "or more acidic? Then suggest two or three wines.", _S["body"])]
+    _wine_basics(story)
     return _build(story, "Our wine list", "Our wine list")
+
+
+WINE_BASICS = BASE / "content" / "wine_basics.md"
+MD_WINES = BASE / "content" / "mount_dora_wines.md"
+
+
+def _wine_basics(story) -> None:
+    """Giovanna's words to describe a wine (both restaurants), at the end of each wine list."""
+    story.append(Paragraph("Words to describe a wine", _S["h2"]))
+    _markdown(story, WINE_BASICS.read_text(encoding="utf-8"), skip_intro=True)
+
+
+def mount_dora_wines() -> list[dict]:
+    """Giovanna's Mount Dora wine list: kind (## ), body (### ), wine (#### ) and its '- Key: value' lines."""
+    out, kind, body = [], "", ""
+    for line in MD_WINES.read_text(encoding="utf-8").splitlines():
+        if line.startswith("#### "):
+            out.append({"kind": kind, "body": body, "name": line[5:].strip()})
+        elif line.startswith("### "):
+            body = line[4:].strip()
+        elif line.startswith("## "):
+            kind = line[3:].strip()
+        elif out and (m := re.match(r"- (\w[\w ]*?): (.*)", line)):
+            out[-1][m.group(1).lower()] = m.group(2).strip()
+    return out
+
+
+_BODY_LABEL = ParagraphStyle("bodylabel", fontName="Helvetica-Bold", fontSize=8, leading=11, textColor=OLIVE,
+                             spaceBefore=10, spaceAfter=2)
+
+
+@lru_cache(maxsize=1)
+def mount_dora_wine_list() -> bytes:
+    story = _header("Support document", "Mount Dora wine list",
+                    "Every wine on the Mount Dora list, by type and body, with what to tell the guest. From Giovanna's "
+                    "wine course. Simple sales descriptions: check the bottle or the technical sheet before stating an "
+                    "exact figure, and the list in the restaurant for what's open.")
+    kind = body = None
+    for w in mount_dora_wines():
+        if w["kind"] != kind:
+            kind, body = w["kind"], None
+            story.append(Paragraph(_esc(kind), _S["h2"]))
+        if w["body"] != body:
+            body = w["body"]
+            story.append(Paragraph(_esc(body.upper()), _BODY_LABEL))
+        head = _esc(w["name"]) + f' <font color="#5b655b" size="9">· {_esc(w.get("producer", ""))} · {_esc(w.get("region", ""))}</font>'
+        block = [Paragraph(head, _S["h3"]), Paragraph("<b>Grapes:</b> " + _esc(w.get("grapes", "")), _S["small"]),
+                 Paragraph(_esc(w.get("say", "")), _S["body"]),
+                 Paragraph(_esc(w.get("profile", "")[:1].upper() + w.get("profile", "")[1:]) + ".", _S["small"])]
+        if w.get("note"):
+            block.append(Paragraph(_esc(w["note"]), _S["small"]))
+        if w.get("to confirm"):
+            block.append(Paragraph("Still to confirm: " + _esc(w["to confirm"]) + ". Don't state it as certain.", _S["warn"]))
+        story.append(KeepTogether(block))
+    story += [Spacer(1, 8), Paragraph(
+        "How to suggest: red or white? For red, dry or fruity, and light, medium or full-bodied? For white, sweeter "
+        "or more acidic? Then suggest two or three wines.", _S["body"])]
+    _wine_basics(story)
+    return _build(story, "Mount Dora wine list", "Mount Dora wine list")
 
 
 MD_DISH_CARDS = BASE / "content" / "mount_dora_dish_cards.md"
@@ -389,19 +528,23 @@ def mount_dora_menu_guide() -> bytes:
             if d["allergens"]:
                 block.append(Paragraph("<b>Allergen notes, to confirm:</b> " + _esc(d["allergens"]), _S["small"]))
             story.append(KeepTogether(block))
-    story += [Spacer(1, 8), Paragraph("Desserts and wines for Mount Dora aren't on the menu yet.", _S["small"])]
+    story += [Spacer(1, 8), Paragraph("Desserts for Mount Dora aren't on the menu yet. The wines are in the Mount Dora wine list.", _S["small"])]
     return _build(story, "Mount Dora menu guide", "Mount Dora menu guide")
 
 
 def extra_guide(key: str, location: str = "") -> bytes:
     if key == "menu" and location == "Mount Dora":
         return mount_dora_menu_guide()
-    return {"menu": menu_guide, "wines": wine_list, "safety": safety_card}[key]()
+    if key == "wines" and location == "Mount Dora":
+        return mount_dora_wine_list()
+    return {"menu": menu_guide, "wines": wine_list, "safety": safety_card, "service-card": service_card}[key]()
 
 
 def extra_title(key: str, location: str = "") -> str:
     if key == "menu" and location == "Mount Dora":
         return "Mount Dora menu guide"
+    if key == "wines" and location == "Mount Dora":
+        return "Mount Dora wine list"
     return EXTRA_TITLES[key]
 
 

@@ -239,7 +239,7 @@ def card(name, section, sig, ingredients, present, phrase, wp):
              f"**Ingredients:** {ingredients}", "",
              f"**How to present it:** {present}", "",
              f"**Phrases:** \"{phrase}\"", "",
-             "**Wines:** The Mount Dora wine list isn't set yet: suggest from the list open in the restaurant.", "",
+             "**Wines:** No pairing on this card yet: suggest from the Mount Dora wine list, by what the guest likes.", "",
              "**Allergen notes (to confirm with the kitchen):** " + ("; ".join(notes) if notes else "none listed on the menu, still confirm"), "",
              f"**Kitchen checks:** {checks}", "",
              "**Dietary restrictions:** " + (("; ".join(diet) + ".")[:1].upper() + ("; ".join(diet) + ".")[1:]
@@ -250,8 +250,8 @@ def card(name, section, sig, ingredients, present, phrase, wp):
 def main():
     out = ["# Mount Dora dish cards (draft)", "",
            f"{len(D)} dishes from the Mount Dora menu received 27 October 2026. DRAFT: built only from the ingredients "
-           "the menu lists, with notes where Winter Park has a related card. No prices yet; desserts and wines aren't on "
-           "the menu yet. Every allergen note and dietary line is to confirm with the kitchen: never present them as "
+           "the menu lists, with notes where Winter Park has a related card. No prices yet; desserts aren't on "
+           "the menu yet. The wines are in the Mount Dora wine list (mount_dora_wines.md). Every allergen note and dietary line is to confirm with the kitchen: never present them as "
            "confirmed. A star (*) marks a Rome's Flavours signature dish. To be replaced by the kitchen's approved recipes.", "", ""]
     current = None
     for d in D:

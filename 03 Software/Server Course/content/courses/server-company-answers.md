@@ -38,7 +38,8 @@ Rome's Flavours' current answers on allergies, emergencies, mistakes, alcohol, h
 ## Emergencies and a guest who's been harmed
 
 - Safety is the first goal.
-- In an emergency or accident, to you or anyone else, call the manager on shift immediately. If you're alone, call 911.
+- If someone can't breathe, is choking or has a severe allergic reaction, call 911 right away while someone else calls the manager on shift.
+- In any other emergency or accident, to you or anyone else, call the manager on shift immediately. If you're alone, call 911.
 - If a guest has been harmed or has an allergic reaction: take care of the guest first, write down what they say with the date, time, table and what they ate, don't argue, don't admit anything and don't promise anything. Tell the manager on shift immediately; the manager informs the owner right away. Never reply anywhere public.
 
 ## Mistakes and problems
@@ -69,6 +70,6 @@ Roles, not names: the leads on each shift are told at the start of the shift.
 | A declined card that can't be solved, Clover down | The FOH manager or the manager on duty |
 | A change to an order already sent | The lead on shift, with the kitchen |
 | Any gesture or compensation for a guest | Only the person with that authority, through the lead on shift. The Server never grants it. Amounts and levels: to be confirmed, never stated. |
-| An injury, a guest harmed, an allergic reaction, a food safety problem, an alcohol problem | The manager on shift, immediately. If you're alone in an emergency, 911. |
+| An injury, a guest harmed, an allergic reaction, a food safety problem, an alcohol problem | The manager on shift, immediately. Can't breathe, choking or a severe reaction: 911 right away while someone else calls the manager. Alone in any emergency: 911. |
 
 Every gesture for a guest is recorded. Recording it and approving it are two separate things.
