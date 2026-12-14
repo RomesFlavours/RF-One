@@ -645,6 +645,7 @@ def _fetch_reference_catalogs(
     employee_by_source_id, _pending = import_snapshot(
         session, location_id=location_id, merchant_id=client.merchant_id, records=records,
         observed_at=retrieved_at, run_id=ingestion_run_id,
+        auto_file=True,  # CLOVER_AUTO_FILE_001: people added straight in Clover are filed in RF-One
     )
     for raw in records:
         source_id = raw["id"]

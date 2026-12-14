@@ -220,6 +220,9 @@ class EmployeeDirectoryTest(unittest.TestCase):
         self.assertEqual(self.db.get(m.Employee, self.legacy.id).custom_id, "INTERNAL")
 
     def test_pending_md_identity_does_not_block_wp_poller(self):
+        from rfone_data_store import clover_auto_file  # an identity RF-One cannot file by itself
+        clover_auto_file.ENABLED = False
+        self.addCleanup(setattr, clover_auto_file, "ENABLED", True)
         from rfone_data_store.clover_correction_sync_validation import _CorrectionFakeCloverClient
         from rfone_data_store.technical.connectors.clover.correction_sync import run_correction_cycle
         md_client = _CorrectionFakeCloverClient("MD")

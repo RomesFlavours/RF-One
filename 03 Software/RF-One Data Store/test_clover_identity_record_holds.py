@@ -44,6 +44,10 @@ class IdentityRecordHoldTest(unittest.TestCase):
             run_migrations_to_head(cls.POSTGRES_URL)
 
     def setUp(self):
+        # These tests are about work held for an identity RF-One cannot file by itself.
+        from rfone_data_store import clover_auto_file
+        clover_auto_file.ENABLED = False
+        self.addCleanup(setattr, clover_auto_file, "ENABLED", True)
         if self.POSTGRES_URL:
             self.engine = create_configured_engine(self.POSTGRES_URL)
             tables = ", ".join(f'"{t.name}"' for t in m.Base.metadata.sorted_tables)

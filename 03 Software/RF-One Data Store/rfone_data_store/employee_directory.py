@@ -290,11 +290,13 @@ def ensure_legacy_links(db):
             db.flush()
 
 
-def import_snapshot(db, *, location_id, merchant_id, records, observed_at=None, run_id=None, complete=True):
+def import_snapshot(db, *, location_id, merchant_id, records, observed_at=None, run_id=None, complete=True,
+                    auto_file=False):
     """Apply one complete, validated employee collection atomically in caller's transaction.
 
     Incomplete reads are rejected BEFORE any write, including legacy seeding.
-    Every unknown external identity stays unlinked until explicit approval.
+    An unknown external identity is filed by clover_auto_file when it matches exactly one person or
+    nobody (CLOVER_AUTO_FILE_001, Shelbi 14 Dec 2026); an ambiguous one stays unlinked for Registry.
     """
     if not complete:
         raise ValueError("Incomplete employee collection; existing site states preserved.")
@@ -371,6 +373,10 @@ def import_snapshot(db, *, location_id, merchant_id, records, observed_at=None, 
                    details={"run_id": run_id})
             link.state = "MISSING_REVIEW"
     db.flush()
+    if pending and auto_file:
+        # CLOVER_AUTO_FILE_001: people added straight in Clover are filed in RF-One now (clover_auto_file).
+        from .clover_auto_file import file_pending
+        _filed, pending = file_pending(db, pending)
     # Historical work can still refer to people absent from today's roster.
     resolved.update({l.external_employee_id: l.employee_id for l in db.scalars(
         select(m.EmployeeCloverLink).where(m.EmployeeCloverLink.merchant_id == merchant_id,
@@ -405,6 +411,26 @@ def attach_link(db, *, link_id, employee_id=None, create_new=False, account_id=N
     _event(db, "LINK", employee_id=employee.id, link=link, account_id=account_id,
            details={"create_new": create_new})
     db.flush()
+    _reattribute(db, link, employee, account_id)
+    return employee
+
+
+def auto_attach_link(db, *, link, employee_id):
+    """CLOVER_AUTO_FILE_001 (Shelbi, 14 Dec 2026): the Clover import puts a new Clover profile on the one
+    card it matches exactly (clover_auto_file). Recorded as AUTO_LINK, with no account."""
+    if link.employee_id is not None:
+        raise ValueError("This link is already confirmed.")
+    employee = db.scalar(select(m.Employee).where(m.Employee.id == resolve_employee_id(db, employee_id)).with_for_update())
+    if employee is None:
+        raise ValueError("Card not found.")
+    link.employee_id = employee.id
+    _event(db, "AUTO_LINK", employee_id=employee.id, link=link, details={"by": "Clover auto-filing"})
+    db.flush()
+    _reattribute(db, link, employee, None)
+    return employee
+
+
+def _reattribute(db, link, employee, account_id):
     # EMPLOYEE_DIRECTORY_RECORD_HOLD_001 — work acquired while this identity
     # was pending is attributed now, through its Clover ID, in the same
     # transaction as the confirmation.
@@ -413,7 +439,6 @@ def attach_link(db, *, link_id, employee_id=None, create_new=False, account_id=N
     _event(db, "REATTRIBUTE", employee_id=employee.id, link=link, account_id=account_id,
            details={"external_employee_id": link.external_employee_id, "counts": counts})
     db.flush()
-    return employee
 
 
 def observe_historical_employee(db, *, location_id, merchant_id, raw, available, observed_at, run_id):

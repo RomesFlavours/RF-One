@@ -231,7 +231,7 @@ def _refresh_employees(session, client, *, location_id, merchant_id, run_id):
                                            extra_params={"expand": "role"}), "Employees")
         with session.begin_nested():
             import_snapshot(session, location_id=location_id, merchant_id=merchant_id,
-                            records=records, run_id=run_id)
+                            records=records, run_id=run_id, auto_file=True)  # CLOVER_AUTO_FILE_001
         session.commit()
         # Pending identities are not an error: they hold only their own
         # records (EMPLOYEE_DIRECTORY_RECORD_HOLD_001), reported per cycle.
