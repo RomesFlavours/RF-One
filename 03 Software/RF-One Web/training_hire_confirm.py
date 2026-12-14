@@ -113,6 +113,37 @@ def entry_summary(db, entry):
 
 
 def install(app, *, SessionFactory, auth, trainer):
+    @app.post('/training/manage/students/<int:student_id>/release')
+    @trainer
+    def tw_release_student(student_id):
+        """Release from Training (Pino, 14 Dec 2026): one action, two outcomes. Hire is Confirm hire with all
+        its rules; Archive closes the Training position and records why."""
+        outcome = request.form.get('outcome')
+        if outcome == 'hire':
+            return tw_confirm_hire(student_id)          # same rules as before: course signed, or owner with a reason
+        if outcome != 'archive':
+            flash('Choose the outcome: Hire or Archive.', 'error')
+            return redirect(url_for('tw_students') + f'#student-{student_id}')
+        auth.require_csrf()
+        with SessionFactory() as db:
+            actor = auth.load_current_account(db)
+            training = db.get(m.TrainingAccount, student_id)
+            if training is None or training.role != 'student':
+                abort(404)
+            account = ws.linked_account(db, student_id)
+            card = hf.card_for_account(db, account.id) if account else None
+            try:
+                hf.release_not_hired(db, card_id=card, account_id=account.id if account else None, training_account_id=student_id,
+                                     reason_code=request.form.get('reason_code', ''), note=request.form.get('reason', ''),
+                                     do_not_rehire=request.form.get('do_not_rehire') == '1', actor=actor)
+                ws.archive_student(db, student_id, True)
+                db.commit()
+            except ValueError as exc:
+                db.rollback(); flash(str(exc), 'error')
+                return redirect(url_for('tw_students') + f'#student-{student_id}')
+        flash('Released from Training: archived, reason recorded. History is preserved; Restore is in Archive.', 'info')
+        return redirect(url_for('tw_students'))
+
     @app.post('/training/manage/students/<int:student_id>/confirm-hire')
     @trainer
     def tw_confirm_hire(student_id):

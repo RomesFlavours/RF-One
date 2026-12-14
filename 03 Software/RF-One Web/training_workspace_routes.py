@@ -211,7 +211,7 @@ def install(app, *, SessionFactory, auth):
             elif error and request.form.get('action')=='save':
                 draft=request.form
             return render('students',students=rows,archived=archived,q=request.args.get('q',''),error=error,
-                          hires=hire_rows(db,app.secret_key,current,rows),is_owner=bool(current and current.is_owner),
+                          hires=hire_rows(db,app.secret_key,current,rows),is_owner=bool(current and current.is_owner),release_reasons=__import__('rfone_data_store.hire_flow',fromlist=['x']).RELEASE_REASONS,
                           entries=open_entries(db),may_link_card=may_choose_identity(db,current),
                           draft=draft,card_options=card_options,
                           matches=matches,pills=service.list_all_pills(db),submission=session['tw_submission']),status

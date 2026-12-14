@@ -629,5 +629,53 @@ class HireFlowHttpTest(unittest.TestCase):
             self.assertEqual(len(db.scalars(select(hf.HireFlowEntry).where(hf.HireFlowEntry.employee_id == linked)).all()), 1)
 
 
+    # -- Pino, 14 Dec 2026: Release from Training, outcome Hire or Archive (with the reason) --
+
+    def _trainee_from_selection(self, email, first, last):
+        pc = self.candidate(self.md_job, f"{first} {last}", email)
+        status, data = self.send_to_training(pc)
+        self.assertEqual(status, 200, data)
+        self.activate(self.last_token(), first, last)
+        student, account_id = self.student_id(email)
+        return pc, student, account_id, self.entry(pc)
+
+    def release(self, student, **data):
+        return self.client.post(f"/training/manage/students/{student}/release", data={"csrf_token": self.csrf(), **data})
+
+    def test_release_archive_records_the_reason(self):
+        pc, student, account_id, entry = self._trainee_from_selection("rita.out@example.invalid", "Rita", "Out")
+        page = self.client.get("/training/manage/students").get_data(as_text=True)
+        self.assertIn(f'data-release="{student}"', page)
+        self.assertNotIn(">Archive student<", page)                               # one place to release
+        self.assertEqual(self.release(student, outcome="archive").status_code, 302)  # no reason: refused
+        self.assertEqual(self.entry(pc).status, "TRAINEE")
+        self.assertEqual(self.release(student, outcome="archive", reason_code="OTHER", reason="no").status_code, 302)
+        self.assertEqual(self.entry(pc).status, "TRAINEE")                         # Other needs a real note
+        r = self.release(student, outcome="archive", reason_code="NOT_SUITABLE", reason="Could not keep up at lunch", do_not_rehire="1")
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.entry(pc).status, "RELEASED")
+        self.assertEqual(self.decisions(pc), ["TRAINING", "NOT_SELECTED"])
+        md = self.sites["MD"]["company_id"]
+        with self.factory() as db:
+            last = db.scalars(select(ws.WorkspaceDecision).where(ws.WorkspaceDecision.position_candidate_id == pc)
+                              .order_by(ws.WorkspaceDecision.id.desc())).first()
+            self.assertEqual(last.reason_code, "OTHER")
+            self.assertIn("Not suitable for the role", last.note); self.assertIn("Do not consider again", last.note)
+            self.assertIsNone(db.scalar(select(profiles.CompanyMembership.id).where(profiles.CompanyMembership.employee_id == entry.employee_id,
+                profiles.CompanyMembership.company_id == md, profiles.CompanyMembership.valid_to.is_(None))))   # Trainee closed
+            self.assertEqual(db.scalar(select(func.count()).select_from(profiles.CompanyMembership).where(
+                profiles.CompanyMembership.employee_id == entry.employee_id)), 1)                              # kept, not deleted
+            ev = db.scalars(select(profiles.ProfileEvent).where(profiles.ProfileEvent.action == "TRAINING_RELEASED_NOT_HIRED")).all()
+            self.assertEqual([(e.details["reason"], e.details["do_not_rehire"]) for e in ev], [("NOT_SUITABLE", True)])
+        archived = self.client.get("/training/manage/students?archived=1").get_data(as_text=True)
+        self.assertIn("Rita Out", archived)
+        self.assertEqual(self.clover_roles(self.sites["MD"]["merchant"], entry.clover_employee_id), ["Trainee"])   # Clover untouched
+
+    def test_release_hire_is_confirm_hire(self):
+        pc, student, account_id, entry = self._trainee_from_selection("hugo.in@example.invalid", "Hugo", "In")
+        self.assertEqual(self.release(student, outcome="hire").status_code, 302)
+        self.assertEqual(self.entry(pc).status, "EMPLOYEE")
+        self.assertEqual(self.decisions(pc), ["TRAINING", "HIRED"])
+
 if __name__ == "__main__":
     unittest.main()

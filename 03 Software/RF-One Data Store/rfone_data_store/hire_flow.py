@@ -35,6 +35,18 @@ from .technical.connectors.clover import employee_writer as clover
 S_IDENTITY = "IDENTITY_REQUIRED"         # the card must be chosen by the person in charge
 S_TRAINEE = "TRAINEE"
 S_EMPLOYEE = "EMPLOYEE"
+S_RELEASED = "RELEASED"                   # released from Training without a hire (Archive), reason recorded
+
+# Pino, 14 Dec 2026: Release from Training -> Archive records why. Kept structured so Selection can later
+# recognise a person released for these reasons when they apply again.
+RELEASE_REASONS = {
+    "NO_SHOW": ("Stopped coming or did not show up", "Non si è più presentato"),
+    "QUIT": ("Left on their own", "Ha lasciato di sua scelta"),
+    "NOT_SUITABLE": ("Not suitable for the role", "Non adatto al ruolo"),
+    "CONDUCT": ("Conduct or reliability", "Comportamento o affidabilità"),
+    "NO_POSITION": ("No position available", "Nessuna posizione disponibile"),
+    "OTHER": ("Other (explain in the note)", "Altro (spiega nella nota)"),
+}
 
 # Step outcomes
 PENDING, DONE, FAILED = "PENDING", "DONE", "FAILED"
@@ -644,6 +656,52 @@ def role_area(db, company_id, role_id):
         m.OperationalAreaRole.restaurant_role_id == role_id))
            if (db.get(m.OperationalArea, a) is not None and db.get(m.OperationalArea, a).active is not False)]
     return ids[0] if len(ids) == 1 else None
+
+
+def release_reason_label(code):
+    en, it = RELEASE_REASONS.get(code, (code, code))
+    return _t(en, it)
+
+
+def release_not_hired(db, *, card_id, account_id, training_account_id, reason_code, note, do_not_rehire, actor):
+    """Release from Training with outcome Archive (Pino, 14 Dec 2026). Records the reason; the open hire record
+    (if any) becomes RELEASED; a Trainee-only site membership (no role) is closed, never deleted; Selection gets
+    a Not selected decision with the reason in the note. Nothing on Clover is changed."""
+    note = " ".join((note or "").split())[:500]
+    if reason_code not in RELEASE_REASONS:
+        raise ValueError(_t("Choose the reason.", "Scegli il motivo."))
+    if reason_code == "OTHER" and len(note) < 5:
+        raise ValueError(_t("Explain the reason in the note.", "Spiega il motivo nella nota."))
+    entry = None
+    if card_id is not None:
+        entry = db.scalar(select(HireFlowEntry).where(HireFlowEntry.employee_id == card_id,
+            HireFlowEntry.status.in_((S_IDENTITY, S_TRAINEE))).order_by(HireFlowEntry.id.desc()).limit(1))
+    closed = None
+    if entry is not None:
+        entry.status, entry.updated_at = S_RELEASED, now()
+        the_site = site(db, entry.restaurant_id)
+        if the_site and the_site.company_id:
+            member = db.scalar(select(profiles.CompanyMembership).where(profiles.CompanyMembership.employee_id == card_id,
+                profiles.CompanyMembership.company_id == the_site.company_id, profiles.CompanyMembership.valid_to.is_(None)))
+            has_role = member is not None and db.scalar(select(profiles.RoleProfileAssignment.id).where(
+                profiles.RoleProfileAssignment.membership_id == member.id, profiles.RoleProfileAssignment.valid_to.is_(None)).limit(1))
+            if member is not None and not has_role:
+                member.valid_to, closed = now(), member.id
+        if entry.selection_id:
+            from . import rfone_web_session as shared
+            label = RELEASE_REASONS[reason_code][0]
+            db.add(selection.WorkspaceDecision(position_candidate_id=entry.selection_id, decision=selection.D_NOT_SELECTED,
+                reason_code="OTHER", note=f"Released from Training: {label}." + (f" {note}" if note else "")
+                + (" Do not consider again." if do_not_rehire else ""),
+                actor_account_id=actor.id, actor_name=shared.account_display_name(actor)))
+    details = dict(reason=reason_code, note=note, do_not_rehire=bool(do_not_rehire), account_id=account_id,
+                   training_account_id=training_account_id, entry_id=entry.id if entry else None,
+                   trainee_membership_closed=closed)
+    profiles.event(db, "TRAINING_RELEASED_NOT_HIRED", actor=actor.id, employee_id=card_id, **details)
+    if card_id is not None:
+        _event(db, "TRAINING_RELEASED", card_id, actor.id, **details)
+    db.flush()
+    return entry
 
 
 def confirm_hire(db, entry, *, actor):
