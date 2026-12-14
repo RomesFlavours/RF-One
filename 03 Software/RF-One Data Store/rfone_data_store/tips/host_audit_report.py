@@ -372,13 +372,13 @@ def _minor_to_str(minor: int) -> str:
 
 def report_to_csv_rows(report: HostAuditReport, *, tz_name: str | None = None) -> list[dict]:
     """One CSV row per displayed line. Presentation only (RF-One UI Rules,
-    UI_OFFICIAL_ENTRY_AND_LOCAL_DAYS_001): people as "Surname I." like the
+    UI_OFFICIAL_ENTRY_AND_LOCAL_DAYS_001): people with their full name like the
     screen, instants as ISO-8601 in the Location's local time with their
     offset (`tz_name`; None keeps UTC). Amounts, columns and rows unchanged."""
     def when(value):
         return display_format.to_local(value, tz_name).isoformat() if value is not None else ""
 
-    host = display_format.employee_short_name(report.host_employee_name, empty="")
+    host = display_format.employee_full_name(report.host_employee_name, empty="")
     rows: list[dict] = []
     for group in report.shift_groups:
         for line in group.lines:
@@ -388,7 +388,7 @@ def report_to_csv_rows(report: HostAuditReport, *, tz_name: str | None = None) -
                 "shift_start": when(group.shift_start),
                 "shift_end": when(group.shift_end),
                 "payment_timestamp": "; ".join(when(t) for t in line.payment_timestamps),
-                "server_employee": display_format.employee_short_name(line.server_employee_name, empty=""),
+                "server_employee": display_format.employee_full_name(line.server_employee_name, empty=""),
                 "clover_order_id": line.clover_order_id or "",
                 "clover_payment_id": "; ".join(line.clover_payment_ids),
                 "original_tip_amount": _minor_to_str(line.original_tip_amount_minor),

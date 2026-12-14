@@ -308,8 +308,10 @@ def _validate_role_belongs_to_restaurant(
     role = session.get(m.RestaurantRole, role_id)
     if role is None:
         raise ValueError(f"{label} {role_id} does not exist.")
-    if role.restaurant_id != restaurant_id:
-        raise ValueError(f"{label} {role_id} does not belong to this Restaurant.")
+    # The Registry has one role catalog for every restaurant; `restaurant_id` on a role predates it and is
+    # not a restriction (restaurant_role_service.registry_roles).
+    if role.active is False:
+        raise ValueError(f"{label} {role_id} is not an active Registry role.")
 
 
 def _validate_calculation_base(calculation_base: str) -> None:

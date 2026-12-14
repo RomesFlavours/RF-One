@@ -199,6 +199,16 @@ DOMAINS: tuple[DomainDefinition, ...] = (
         link="/restaurant/wines",
     ),
     DomainDefinition(
+        code="POS",
+        display_name="POS Mount Dora",
+        description="Prototype: take an order at a Mount Dora table, insert it in Clover and print it in the kitchen.",
+        future_path="/restaurant/pos",
+        # POS_MD_PROTOTYPE_001 (Product Owner, 2026-12-03): prototype opened
+        # account by account (first: the Product Owner's own account).
+        # `pos_routes.py`, gated by `require_domain_access("POS")`.
+        link="/restaurant/pos",
+    ),
+    DomainDefinition(
         code="PROJECTS",
         display_name="Project Management",
         description="Projects with their chapters, tasks and subtasks, prerequisites and a printable Gantt (MyRF).",

@@ -24,8 +24,8 @@
     <td>{{ r.total }}</td>
     <td><div class="selection-table-actions">
       {% if actor.can_edit(p) %}
-      <a id="upload-{{ p.id }}" class="btn btn-small" href="{{ url_for('positions.sp_upload', position_id=p.id) }}" data-job-modal="Carica Resume · {{ ROLE_LABEL.get(p.role_code) }} · {{ p.location_label }}">Carica Resume</a>
-      <a id="edit-{{ p.id }}" class="btn btn-secondary btn-small" href="{{ url_for('positions.job_edit', position_id=p.id) }}" data-job-modal="Modifica · {{ ROLE_LABEL.get(p.role_code) }} · {{ p.location_label }}">Modifica</a>
+      <a id="upload-{{ p.id }}" class="btn btn-small" href="{{ url_for('positions.sp_upload', position_id=p.id) }}" data-job-modal="{{ 'Carica Resume'|ui }} · {{ ROLE_LABEL.get(p.role_code) }} · {{ p.location_label }}">Carica Resume</a>
+      <a id="edit-{{ p.id }}" class="btn btn-secondary btn-small" href="{{ url_for('positions.job_edit', position_id=p.id) }}" data-job-modal="{{ 'Modifica'|ui }} · {{ ROLE_LABEL.get(p.role_code) }} · {{ p.location_label }}">Modifica</a>
       {% endif %}
       <a id="select-{{ p.id }}" class="btn btn-secondary btn-small" href="{{ applications_url(p) }}">Select and set the Job Position</a>
     </div></td>
@@ -36,7 +36,7 @@
   <p class="muted">{% if search %}Change your search.{% else %}Create a Job with <b>New Job</b>: choose the Role and its standard requirements and rules load automatically.{% endif %}</p>
 </div>{% endif %}
 {% if upcoming %}<div class="card"><h2>Upcoming interviews</h2>
-  {% for a, p, c in upcoming %}<div class="small" style="margin:.5rem 0"><b>{{ a.starts_at|local(p.timezone, '%a %d/%m %H:%M') }}</b> · {{ KIND_LABELS[a.kind]|ui }} ·
+  {% for a, p, c in upcoming %}<div class="small" style="margin:.5rem 0"><b>{{ a.starts_at|local(p.timezone, '%a %m/%d %I:%M %p') }}</b> · {{ KIND_LABELS[a.kind]|ui }} ·
     <a href="{{ url_for('positions.candidate_detail', position_id=p.id, pc_id=c.pc.id) }}">{{ c.name }}</a>
     <span class="muted">— {{ ROLE_LABEL.get(p.role_code) }} · {{ p.location_label }}{% if a.place %} · {{ a.place }}{% endif %} ({{ p.timezone }})</span></div>{% endfor %}
 </div>{% endif %}

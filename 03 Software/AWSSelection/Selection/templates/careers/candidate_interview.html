@@ -2,7 +2,7 @@
 {% block title %}Interview{% endblock %}
 {% block content %}
 <h1>{{ position.title }}</h1>
-<div class="muted">{{ position.location_label }} · Short interview, about 5 minutes</div>
+<div class="muted">{{ position.location_label }} · {{ 'A few short questions, about 2 minutes' if link_mode else 'Short interview, about 5 minutes' }}</div>
 {% set done = given|length %}
 <div class="progress"><span style="width:{{ (100 * done / (questions|length or 1))|round|int }}%"></span></div>
 
@@ -38,7 +38,7 @@
 {% endif %}
 
 {% if application.status != 'SUBMITTED' %}
-<div class="note">Your answers are saved after each question. To continue later, return to the position page and sign in again.</div>
+<div class="note">Your answers are saved after each question. To continue later, {% if link_mode %}open the link in our email again.{% else %}return to the position page and sign in again.{% endif %}</div>
 {% endif %}
 <script>
   (function () {

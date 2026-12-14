@@ -416,6 +416,79 @@ def main() -> int:
         check("2 pages per sheet is a download with its own name", resp.headers["Content-Disposition"].startswith("attachment")
               and "2-per-sheet" in resp.headers["Content-Disposition"])
 
+        # ---- Prosecco category (PO 2026-11-28) ------------------------------------
+        with SessionFactory() as s:
+            frappato = s.query(m.Wine).filter(m.Wine.category == m.WINE_CATEGORY_ROSE).first()
+            frappato_id = frappato.id
+            frappato.category = m.WINE_CATEGORY_PROSECCO
+            s.commit()
+        resp = c.post(f"/restaurant/wines/card/{wp}/beers/new", data={"csrf_token": csrf, "name": "Peroni", "beer_type": "Lager",
+                                                                    "size_label": "11.2 oz bottle", "price_usd": "7"})
+        joined = " ".join(pdf_pages(c.get(f"/restaurant/wines/card/{wp}/card.pdf").data))
+        check("a Prosecco wine is printed in its own PROSECCO group, after the wines and before the beers",
+              "PROSECCO" in joined and joined.index("WHITE WINES") < joined.index("PROSECCO") < joined.index("BEERS")
+              and "ROSÉ" not in joined, joined[-400:])
+        check("the wine form offers Prosecco", 'value="PROSECCO"' in c.get(f"/restaurant/wines/availability?site={wp}").data.decode())
+        with SessionFactory() as s:
+            s.get(m.Wine, frappato_id).category = m.WINE_CATEGORY_ROSE
+            for beer in dc.list_beers(s, dc.get_card(s, dc.get_site(s, wp))):
+                s.delete(beer)
+            s.commit()
+
+        # ---- Page-break rules (PO 2026-11-28) ------------------------------------
+        from decimal import Decimal as _D
+        spec = card_pdf.CardSpec(width_in=_D("5.5"), height_in=_D("8.5"), landscape=False, page_count=12, corners=False,
+                                 corner_leg_in=_D("1"), show_glass=True, title="Wine List", heading="H", subheading="S",
+                                 footer_note=None, ink="#000000", accent="#000000", line="#000000")
+        def group(tag, n):
+            return card_pdf.Section(tag, [card_pdf.Entry(name=f"{tag}-{i}", detail="d", description="", bottle=_D("5"))
+                                          for i in range(n)], glass_column=False, column_letters=False)
+        def where(result, text_value):
+            return [k for k, ops in enumerate(result.pages) for op in ops if op[0] == "text" and op[3] == text_value]
+        def natural(groups):
+            saved, card_pdf.MIN_GROUP_ENTRIES = card_pdf.MIN_GROUP_ENTRIES, 0
+            try:
+                return card_pdf.layout(spec, groups)
+            finally:
+                card_pdf.MIN_GROUP_ENTRIES = saved
+        found = {}
+        for n in range(1, 80):
+            for tail in (False, True):
+                groups = [group("A", n), group("B", 6)] + ([group("C", 1)] if tail else [])
+                base = natural(groups)
+                if base.overflow:
+                    continue
+                first_page = [where(base, f"B-{i}")[0] for i in range(6)]
+                on_first = first_page.count(first_page[0])
+                key = (on_first, tail)
+                if 0 < on_first < 6 and key not in found:
+                    found[key] = (groups, base)
+        for start in (1, 2):
+            groups, base = found[(start, False)]
+            ruled = card_pdf.layout(spec, groups)
+            pages_b = {where(ruled, f"B-{i}")[0] for i in range(6)}
+            check(f"a group with only {start} entr{'y' if start == 1 else 'ies'} at the bottom of a page starts on the next page, title included",
+                  len(pages_b) == 1 and where(ruled, "B") == sorted(pages_b), str((pages_b, where(ruled, "B"))))
+        groups, base = found[(3, False)]
+        ruled = card_pdf.layout(spec, groups)
+        check("a group with 3 entries at the bottom of a page still splits as before",
+              [where(ruled, f"B-{i}") for i in range(6)] == [where(base, f"B-{i}") for i in range(6)])
+        for left in (1, 2):
+            groups, base = found[(6 - left, False)]
+            ruled = card_pdf.layout(spec, groups)
+            check(f"the last group never leaves only its last {left} entr{'y' if left == 1 else 'ies'} alone on the next page",
+                  len({where(ruled, f"B-{i}")[0] for i in range(6)}) == 1)
+            groups, base = found[(6 - left, True)]
+            ruled = card_pdf.layout(spec, groups)
+            check(f"a group that is not the last one may leave its last {left} on the next page",
+                  [where(ruled, f"B-{i}") for i in range(6)] == [where(base, f"B-{i}") for i in range(6)])
+        def title_with_entries(groups):
+            ruled = card_pdf.layout(spec, groups)
+            entry_pages = {where(ruled, f"B-{i}")[0] for i in range(6)}
+            return set(where(ruled, "B")) <= entry_pages
+        check("a group title is never left on a page without its entries",
+              all(title_with_entries(groups) for groups, _ in found.values()))
+
         # ---- Deleting a wine removes its card texts -----------------------------
         with SessionFactory() as s:
             catalog.delete_wine(s, s.get(m.Wine, amarone))

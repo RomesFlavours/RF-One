@@ -178,7 +178,9 @@ def install(app):
         original_local = app.jinja_env.filters['local']
         def local_date(value, tz=None, fmt=None):
             if italian() and fmt and ('%b' in fmt or '%B' in fmt):
-                fmt = '%d/%m/%Y' + (' %H:%M' if '%H' in fmt else '')
+                fmt = '%d/%m/%Y' + (' %H:%M' if '%H' in fmt or '%I' in fmt else '')
+            elif italian() and fmt and '%m/%d' in fmt:
+                fmt = fmt.replace('%m/%d', '%d/%m').replace('%I:%M %p', '%H:%M')
             return original_local(value, tz, fmt) if fmt is not None else original_local(value, tz)
         app.jinja_env.filters['local'] = local_date
     import flask

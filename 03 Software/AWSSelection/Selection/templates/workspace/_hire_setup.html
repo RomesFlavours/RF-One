@@ -1,0 +1,16 @@
+{# HIRE_FLOW_001: site and planned role of the hire, set once on the position. Needs position, hire_* and back. #}
+<div class="card" id="sede-ruolo" style="margin:.5rem 0">
+  <h3 style="margin-top:0">Site and planned role of the hire</h3>
+  {% if hire_missing %}<p class="small"><span class="badge bad">To complete</span> Send to Training uses them for the Registry card, Training and Clover: complete them once for this Job.</p>
+  {% else %}<p class="small"><b>{{ hire_labels[0] }}</b> · planned role <b>{{ hire_labels[1] }}</b></p>{% endif %}
+  {% if can_edit %}
+  <form method="post" action="{{ url_for('positions.position_hire_setup', position_id=position.id) }}" class="row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="back" value="{{ back }}">
+    <label style="margin:0">Site <select name="restaurant_id" required><option value="">—</option>
+      {% for id, name in hire_sites %}<option value="{{ id }}" {{ 'selected' if position.restaurant_id == id }}>{{ name }}</option>{% endfor %}</select></label>
+    <label style="margin:0">Planned role <select name="planned_role_id" required><option value="">—</option>
+      {% for id, name in hire_roles %}<option value="{{ id }}" {{ 'selected' if (position.planned_role_id or hire_suggested_role) == id }}>{{ name }}</option>{% endfor %}</select></label>
+    <button class="btn btn-secondary btn-small">Save</button>
+  </form>{% endif %}
+</div>

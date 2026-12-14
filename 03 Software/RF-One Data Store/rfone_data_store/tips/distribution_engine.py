@@ -52,6 +52,7 @@ from ..ingestion.common import utc_now
 from ..technical.connectors.clover.acquisition import get_order_settlement_time, order_settlement_times_subquery
 from . import distribution_rule_service as rule_svc
 from .clover_role_history import CloverRoleHistory
+from . import registry_roles
 
 UTC_TZ = timezone.utc
 from .rounding import equal_split
@@ -467,7 +468,10 @@ class _PeriodEligibility:
 
         for employee, location in self.history.observations:
             if location == location_id:
-                if role_id in self.history.roles_at(employee, location, at):
+                observed = self.history.roles_at(employee, location, at)
+                if observed is None:
+                    continue  # Registry decides from here; assignment rows above already did.
+                if role_id in observed:
                     holders.add(employee)
                 else:
                     holders.discard(employee)
@@ -720,8 +724,10 @@ def _worked_time_weights(session: Session, *, restaurant_id: int, location_id: i
         for employee, location in history.observations:
             if location != location_id:
                 continue
-            coverage.pop(employee, None)
-            spans = history.coverage(employee, location, role_id, start, end)
+            cut = history.registry_from.get(employee)
+            # Before Registry: Clover observations replace legacy rows. From Registry on: Registry rows.
+            kept = [(lo, hi) for lo, hi in coverage.pop(employee, []) if cut is not None and lo >= cut]
+            spans = kept + history.coverage(employee, location, role_id, start, end)
             if spans:
                 coverage[employee] = spans
     if not coverage:
@@ -862,15 +868,17 @@ def calculate_tips(
         settled, settled.c.order_id == m.Order.id).where(m.Order.location_id.in_(location_ids),
         m.Order.created_at <= period_end, settled.c.order_id.is_(None))) or 0
     tips, gratuities = _gross_tip_components_for_orders(session, [o.id for o, _ in rows])
-    assignments = session.scalars(select(m.EmployeeAssignment).where(
-        m.EmployeeAssignment.restaurant_id == restaurant_id)).all()
+    assignments, registry_from = registry_roles.merge(
+        session.scalars(select(m.EmployeeAssignment).where(
+            m.EmployeeAssignment.restaurant_id == restaurant_id)).all(),
+        registry_roles.registry_assignments(session, restaurant_id))
     # Include opening instants of long-open orders as well as complete daily context.
     first_instant = min([context_start] + [_aware_utc(o.created_at) for o, _ in rows])
     shifts = session.scalars(select(m.Shift).where(
         (m.Shift.location_id.is_(None)) | m.Shift.location_id.in_(location_ids),
         m.Shift.clock_in.is_not(None), m.Shift.clock_in < context_end,
         (m.Shift.clock_out.is_(None)) | (m.Shift.clock_out > first_instant))).all()
-    history = CloverRoleHistory(session, restaurant_id, location_ids)
+    history = CloverRoleHistory(session, restaurant_id, location_ids, registry_from)
     eligibility = _PeriodEligibility(assignments, shifts, history)
     tip_roles = {role for items in versions.values() for version in items
                  if version.status != m.TIP_RULE_VERSION_STATUS_CANCELLED

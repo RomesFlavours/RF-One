@@ -253,6 +253,9 @@ def _entry_height(entry: Entry, width: float) -> tuple[float, list[str]]:
     return height, lines
 
 
+MIN_GROUP_ENTRIES = 2   # fewest entries of a group left alone at a page break
+
+
 def layout(spec: CardSpec, sections: list[Section]) -> Layout:
     g = _Geometry(spec)
     b_right = g.right
@@ -282,12 +285,35 @@ def layout(spec: CardSpec, sections: list[Section]) -> Layout:
         page.append(("rule", g.left, g.right, y - SECTION_SIZE - 7, "line", 0.6))
         y -= SECTION_HEAD
 
+    def fitting_here(section: Section) -> int:
+        """How many entries of `section` would fit on the current page if the
+        section started here (title and gap included)."""
+        room = y - SECTION_GAP - SECTION_HEAD
+        count = 0
+        for entry in section.entries:
+            room -= _entry_height(entry, text_width)[0]
+            if room < g.text_bottom:
+                break
+            count += 1
+        return count
+
+    filled = [section for section in sections if section.entries]
     new_page()
     first_on_page = True
-    for section in sections:
-        if not section.entries:
-            continue
+    for section in filled:
         glass = section.glass_column and spec.show_glass
+        if not first_on_page:
+            # Page-break rules (Product Owner, 2026-11-28): a group never starts
+            # at the bottom of a page with only 1 or 2 entries there, and the
+            # last group of the card never leaves only its last 1 or 2 entries
+            # alone on the next page; in both cases the whole group, title
+            # included, starts on the next page.
+            here = fitting_here(section)
+            left = len(section.entries) - here
+            if left > 0 and (0 < here <= MIN_GROUP_ENTRIES
+                             or (section is filled[-1] and left <= MIN_GROUP_ENTRIES)):
+                new_page()
+                first_on_page = True
         for index, entry in enumerate(section.entries):
             height, lines = _entry_height(entry, text_width)
             if len(lines) > MAX_DESCRIPTION_LINES:

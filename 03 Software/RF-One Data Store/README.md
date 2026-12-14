@@ -54,9 +54,6 @@ python test_tips_engine.py     # Tips engine synthetic-fixture tests (TASK_TIPS_
 python validate_tips_readiness.py       # read-only Tips readiness report against the configured (real) DB
 python calculate_tips.py --restaurant-id N --period-start ... --period-end ... [--persist]
                                 # post-hoc Tip calculation entry point — dry-run by default
-python bootstrap_restaurant_profile.py --restaurant-id N [--use-snapshot] [--persist]
-                                # Restaurant Profile bootstrap/sync from Clover source configuration
-                                # (TASK_RESTAURANT_003) — dry-run by default
 python test_restaurant_profile_bootstrap.py     # bootstrap engine synthetic-fixture tests — run against a fresh/staging DB
 python import_payroll_results.py --file <PayrollDetail.xlsx> --restaurant-id N \
         --period-start ... --period-end ... --run-type REGULAR [--persist]
@@ -106,9 +103,8 @@ The migration scripts live in `migrations/versions/`. `migrations/env.py` resolv
 | `calculate_tips.py` | Entry point: post-hoc Tip calculation for a Restaurant/period, dry-run by default. |
 | `validate_tips_readiness.py` | Entry point: read-only Tips readiness report against the configured database. |
 | `test_tips_engine.py` | Entry point: run the Tips engine synthetic-fixture tests. |
-| `rfone_data_store/profile/` | Restaurant Profile bootstrap/sync engine — `bootstrap.py` (T0, SourceRole→RestaurantRole mapping, root Operational Area, prospective EmployeeAssignments, reconciliation issues), `source_snapshot.py` (loads the optional fresh, read-only Clover snapshot from disk). TASK_RESTAURANT_003 — see `RESTAURANT_PROFILE.md` §6. |
+| `rfone_data_store/profile/` | Restaurant Profile bootstrap engine, kept for its tests only: its command-line entry point and `sync_winter_park_employee_roles.py` were removed on 2026-12-04 so nothing writes roles from Clover into RF-One (Registry -> Clover is one-way). Original description: Restaurant Profile bootstrap/sync engine — `bootstrap.py` (T0, SourceRole→RestaurantRole mapping, root Operational Area, prospective EmployeeAssignments, reconciliation issues), `source_snapshot.py` (loads the optional fresh, read-only Clover snapshot from disk). TASK_RESTAURANT_003 — see `RESTAURANT_PROFILE.md` §6. |
 | `rfone_data_store/profile_validation.py` | Synthetic-fixture bootstrap engine tests, same pattern as `schema_validation.py`. Always rolled back. |
-| `bootstrap_restaurant_profile.py` | Entry point: Restaurant Profile bootstrap/sync from Clover source configuration, dry-run by default. |
 | `test_restaurant_profile_bootstrap.py` | Entry point: run the bootstrap engine synthetic-fixture tests. |
 | `rfone_data_store/payroll/` | Administration/Payroll — `schedule.py` (PayrollSchedule/Workweek helpers, no overtime logic), `compensation.py` (Compensation Terms temporal/conflict helpers), `adp_importer.py` (ADP Payroll Detail Excel parsing, Employee mapping, idempotent import), `labor_cost.py` (Payroll Employer Cost query). TASK_PAYROLL_001 — see `PAYROLL.md` and `01 Domains/Shared Domains/Administration/Payroll/`. |
 | `rfone_data_store/payroll_validation.py` | Synthetic-fixture Payroll tests, same pattern as `schema_validation.py`. Always rolled back. |

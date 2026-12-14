@@ -40,6 +40,15 @@ def list_roles(session: Session, restaurant_id: int) -> list[m.RestaurantRole]:
     )
 
 
+def registry_roles(session: Session) -> list[m.RestaurantRole]:
+    """The roles of the Registry (Roles & Areas): one catalog for every restaurant, active roles only.
+    `restaurant_id` on a role is older than the Registry (the first Winter Park roles carry it, roles made
+    in Registry do not), so it never limits who a Tips rule can name: Mount Dora servers hold the same
+    Server role as Winter Park (4 Dec 2026, the MD bartender rule found "no configured Roles")."""
+    return list(session.scalars(select(m.RestaurantRole).where(m.RestaurantRole.active.is_not(False))
+                                .order_by(m.RestaurantRole.name, m.RestaurantRole.id)).all())
+
+
 def get_role(session: Session, role_id: int) -> m.RestaurantRole | None:
     return session.get(m.RestaurantRole, role_id)
 

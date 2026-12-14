@@ -10,7 +10,9 @@ import hashlib
 import hmac
 import json
 import os
+import logging
 import secrets
+import threading
 import time
 from datetime import timedelta
 from urllib.parse import urlencode
@@ -29,6 +31,40 @@ from . import careers
 from .routes import _cfg
 
 VERSION = 'rmaed-selection-bridge-3'
+log = logging.getLogger(__name__)
+# Gmail files the rmaed.it code email as spam (test 7 Dec 2026: SPF/DKIM/DMARC pass, still Spam), so
+# candidates wait for a code that never shows up and give up. Selection also sends the same code from
+# rfone@romesflavours.com (the sender of every other RF-One email, which lands in the inbox).
+# Off with RFONE_SELECTION_CODE_EMAIL_COPY=0.
+CODE_COPY_SWITCH = 'RFONE_SELECTION_CODE_EMAIL_COPY'
+
+
+def code_copy_enabled():
+    return (os.environ.get(CODE_COPY_SWITCH) or '1').strip() != '0'
+
+
+COPY_WAIT_SECONDS = 8
+
+
+def send_code_copy(to_address, full_name, code):
+    """Sends the code from rfone@romesflavours.com and returns True once the mail server accepted it.
+    Waits at most COPY_WAIT_SECONDS so the Aruba request is never held up; on False (switched off,
+    failed or still pending) the Aruba page sends its own rmaed.it email as before.
+    Never logs the code or the address."""
+    if not code_copy_enabled():
+        return False
+    done = {}
+
+    def run():
+        try:
+            careers.deliver_code(to_address=to_address, full_name=full_name, code=code)
+            done['ok'] = True
+        except Exception as exc:
+            log.warning('Selection code email copy not sent (%s)', type(exc).__name__)
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    worker.join(COPY_WAIT_SECONDS)
+    return bool(done.get('ok'))
 RETURN_URL = 'https://www.rmaed.it/index.php'
 
 
@@ -116,8 +152,10 @@ def install():
                         full_name=str(data.get('full_name', ''))[:255], email=str(data.get('email', ''))[:320],
                         secret_key=current_app.secret_key, request_ip=str(data.get('ip', ''))[:64])
                     db.commit()
-                    # This response goes only to the authenticated PHP server.
-                    return jsonify(ok=True, delivery_code=code, email=target)
+                    sent = send_code_copy(target, account.full_name, code)
+                    # This response goes only to the authenticated PHP server. email_sent=True: the code
+                    # already went out from rfone@romesflavours.com, so Aruba does not send its own copy.
+                    return jsonify(ok=True, delivery_code=code, email=target, email_sent=sent)
                 if action == 'withdraw':
                     account = identity.get_account_by_email(db, str(data.get('email', '')))
                     if account is not None:

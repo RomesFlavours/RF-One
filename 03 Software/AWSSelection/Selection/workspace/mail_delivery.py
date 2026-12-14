@@ -16,7 +16,8 @@ from rfone_data_store.selection import persistence, workspace_models as ws
 
 STATUS_LABELS = {'QUEUED': 'Queued', 'LEASED': 'Preparing', 'SENDING': 'Sending',
                  'SENT': 'Accepted by mail server', 'FAILED': 'Delivery failed',
-                 'UNKNOWN': 'Outcome uncertain: check before retrying'}
+                 'UNKNOWN': 'Outcome uncertain: check before retrying',
+                 'CANCELLED': 'Cancelled'}
 EMAIL = re.compile(r'^[^\s@<>\r\n]+@[^\s@<>\r\n]+\.[^\s@<>\r\n]+$')
 
 
@@ -143,6 +144,8 @@ def install():
     @careers.bp.route('/candidate/bridge/mail/claim', methods=['POST'])
     def mail_claim():
         relay_payload()
+        from . import staff_alerts
+        staff_alerts.run_daily_reminder(_cfg.SessionFactory)   # once a day; never blocks mail delivery
         with _cfg.SessionFactory() as db:
             item = claim(db)
             db.commit()

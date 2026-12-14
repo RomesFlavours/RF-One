@@ -31,6 +31,11 @@ def now():
     return datetime.now(timezone.utc)
 
 
+def aware(value):
+    """Stored timestamps are timezone-aware on PostgreSQL; SQLite (tests, local preview) returns them naive UTC."""
+    return value if value is None or value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
 def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -64,7 +69,7 @@ def confirmed_candidates(db, actor):
         .join(selection.WorkspacePosition, selection.WorkspacePosition.id == selection.WorkspacePositionCandidate.position_id)
         .join(latest, latest.c.position_candidate_id == selection.WorkspacePositionCandidate.id)
         .join(selection.WorkspaceDecision, selection.WorkspaceDecision.id == latest.c.id)
-        .where(selection.WorkspaceDecision.decision == selection.D_HIRED)).all()
+        .where(selection.WorkspaceDecision.decision == selection.D_TRAINING)).all()
     result = []
     for pc, position in rows:
         if not selection_position_allowed(db, actor, position):
@@ -143,7 +148,7 @@ def issue(db, *, actor, email, name='', phone='', selection_id=None, confirmatio
         raise ValueError('Use the email of the existing active account. No credentials will be changed.')
     stamp = now()
     prior = list(db.scalars(select(EnrollmentInvitation).where(EnrollmentInvitation.email == email).with_for_update()))
-    if any(r.created_at > stamp - timedelta(seconds=60) for r in prior) or sum(r.created_at > stamp - timedelta(hours=1) for r in prior) >= 5:
+    if any(aware(r.created_at) > stamp - timedelta(seconds=60) for r in prior) or sum(aware(r.created_at) > stamp - timedelta(hours=1) for r in prior) >= 5:
         raise ValueError('Wait at least one minute before creating another invitation (up to five per hour).')
     for row in prior:
         if not row.consumed_at and not row.revoked_at: row.revoked_at = stamp
@@ -160,7 +165,7 @@ def lookup(db, token, *, lock=False):
         return None
     query = select(EnrollmentInvitation).where(EnrollmentInvitation.token_digest == digest(token))
     row = db.scalar(query.with_for_update() if lock else query)
-    if not row or row.consumed_at or row.revoked_at or row.expires_at <= now() or row.failed_attempts >= 5:
+    if not row or row.consumed_at or row.revoked_at or aware(row.expires_at) <= now() or row.failed_attempts >= 5:
         return None
     return row
 

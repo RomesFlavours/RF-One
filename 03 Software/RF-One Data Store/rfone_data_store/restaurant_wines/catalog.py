@@ -25,7 +25,8 @@ DEFAULT_BOTTLE_SIZE_ML = 750
 MIN_VINTAGE_YEAR = 1900
 MAX_VINTAGE_YEAR = 2100
 
-CATEGORY_LABELS = {m.WINE_CATEGORY_RED: "Red", m.WINE_CATEGORY_WHITE: "White", m.WINE_CATEGORY_ROSE: "Rosé"}
+CATEGORY_LABELS = {m.WINE_CATEGORY_RED: "Red", m.WINE_CATEGORY_WHITE: "White", m.WINE_CATEGORY_ROSE: "Rosé",
+                   m.WINE_CATEGORY_PROSECCO: "Prosecco"}
 STYLE_LABELS = {m.WINE_STYLE_STILL: "Still", m.WINE_STYLE_FRIZZANTE: "Frizzante", m.WINE_STYLE_SPARKLING: "Sparkling"}
 AVAILABILITY_LABELS = {
     m.WINE_AVAILABILITY_AVAILABLE: "Available",
@@ -105,7 +106,7 @@ def _validated(session: Session, data: WineInput) -> dict:
     else:
         vintage_year = data.vintage_year
     if data.category not in m.WINE_CATEGORIES:
-        errors.append("Category is required (red, white or rosé).")
+        errors.append("Category is required (red, white, rosé or prosecco).")
     if data.style not in m.WINE_STYLES:
         errors.append("Style is required (still, frizzante or sparkling).")
     if data.availability not in m.WINE_AVAILABILITIES:

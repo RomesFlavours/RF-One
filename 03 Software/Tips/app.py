@@ -68,6 +68,7 @@ from rfone_data_store.technical.connectors.clover import acquisition_jobs as clo
 from rfone_data_store.tips import calculation_run_service as run_svc  # noqa: E402
 from rfone_data_store.tips import distribution_engine as engine_svc  # noqa: E402
 from rfone_data_store.tips import distribution_rule_service as rule_svc  # noqa: E402
+from rfone_data_store.tips import registry_roles as registry_roles_svc  # noqa: E402
 from rfone_data_store.tips import host_audit_report as audit_svc  # noqa: E402
 from rfone_data_store.tips import review_mode_service as review_mode_svc  # noqa: E402
 from rfone_data_store.tips import payment_connector as connector_svc  # noqa: E402
@@ -213,6 +214,9 @@ def _central_training_entry():
 # "Surname I." — the same shared formatter RF-One Web registers.
 app.jinja_env.filters["local_dt"] = display_format.local_datetime
 app.jinja_env.filters["short_name"] = display_format.employee_short_name
+# TIPS_FULL_NAMES_001 (Product Owner, 2026-12-11): Tips shows people with the full
+# name kept in Registry, spelled as saved; "Surname I." stays for other modules.
+app.jinja_env.filters["full_name"] = display_format.employee_full_name
 app.jinja_env.globals["zone_label"] = display_format.zone_label
 app.jinja_env.globals["rfone_web_home_url"] = rfone_web_link.home_url
 app.jinja_env.globals["rfone_home_url"] = rfone_web_link.home_url
@@ -424,7 +428,7 @@ def _employee_names(session, employee_ids) -> dict:
     canonical = {i: resolve_employee_id(session, i) for i in ids}
     employees = {e.id: e for e in session.scalars(
         select(m.Employee).where(m.Employee.id.in_(set(canonical.values()))))}
-    return {original: display_format.employee_short_name(employees[target].display_name)
+    return {original: display_format.employee_full_name(employees[target].display_name)
             for original, target in canonical.items() if target in employees}
 
 
@@ -754,6 +758,7 @@ def calculate_tips_home():
 
         result = None
         review_rows = []
+        registry_roles_by_employee = {}
         period_error = None
         # §2 — refuse before computing anything when the Branch has no
         # Business Day configuration. No guessed timezone, no guessed cutoff.
@@ -775,6 +780,8 @@ def calculate_tips_home():
                 result = None
             else:
                 review_rows = engine_svc.build_employee_review(session, result)
+                registry_roles_by_employee = _registry_role_names(
+                    session, restaurant, period[0], period[1], {row.employee_id for row in review_rows})
 
         review_mode = (
             review_mode_svc.get_review_mode(session, restaurant_id=restaurant.id)
@@ -807,6 +814,7 @@ def calculate_tips_home():
             from_date=first.isoformat() if first else "", through_date=last.isoformat() if last else "",
             first_business_date=first, last_business_date=last,
             result=result, review_rows=review_rows, period_error=period_error, totals=totals,
+            registry_roles_by_employee=registry_roles_by_employee,
             fingerprint=fingerprint, consolidated_run=consolidated_run,
             tz_name=tz_name, tz_configured=tz_configured,
             cutoff=cutoff.strftime("%H:%M") if cutoff else None,
@@ -814,6 +822,32 @@ def calculate_tips_home():
             audit_mode=(review_mode == m.TIPS_REVIEW_MODE_AUDIT),
             active_nav="calculate-tips",
         )
+
+
+def _registry_role_names(session, restaurant, period_start, period_end, employee_ids):
+    """Display only (TIPS_ROLE_COLUMN_001): the roles each person holds in Registry for this
+    site, valid at any moment of [period_start, period_end). Reads the same assignment facts
+    the engine reads (Registry rows plus older rows before a person's Registry start), never
+    Clover observations, and changes nothing in the calculation. Missing person = no role."""
+    location_ids = engine_svc._restaurant_location_ids(session, restaurant.id)
+    legacy = session.scalars(select(m.EmployeeAssignment).where(
+        m.EmployeeAssignment.restaurant_id == restaurant.id,
+        m.EmployeeAssignment.employee_id.in_(employee_ids))).all()
+    registry = [row for row in registry_roles_svc.registry_assignments(session, restaurant.id)
+                if row.employee_id in employee_ids]
+    assignments, _ = registry_roles_svc.merge(legacy, registry)
+    role_ids = {row.restaurant_role_id for row in assignments}
+    names = dict(session.execute(select(m.RestaurantRole.id, m.RestaurantRole.name)
+                                 .where(m.RestaurantRole.id.in_(role_ids))).all()) if role_ids else {}
+    held = {}
+    for row in assignments:
+        if row.location_id not in (None, *location_ids):
+            continue
+        start = engine_svc._aware_utc(row.valid_from)
+        end = engine_svc._aware_utc(row.valid_to) if row.valid_to is not None else None
+        if start < period_end and (end is None or end > period_start) and row.restaurant_role_id in names:
+            held.setdefault(row.employee_id, set()).add(names[row.restaurant_role_id])
+    return {employee: sorted(roles, key=str.casefold) for employee, roles in held.items()}
 
 
 @app.route("/calculate-tips/run", methods=["POST"])
@@ -962,10 +996,10 @@ def calculate_tips_order_drilldown(order_id: int):
 
         # `get_order_drilldown` returns a dict (the template reads it with
         # Jinja's attribute syntax, which falls back to keys; Python does not).
-        # RF-One UI Rules §2: people as "Surname I.", never an id.
+        # TIPS_FULL_NAMES_001: people with their full Registry name, never an id.
         recipient_ids = {a.recipient_employee_id for a in drilldown["allocations"] if a.recipient_employee_id}
         recipient_names = {
-            e.id: display_format.employee_short_name(e.display_name)
+            e.id: display_format.employee_full_name(e.display_name)
             for e in (session.scalars(select(m.Employee).where(m.Employee.id.in_(recipient_ids))).all()
                       if recipient_ids else [])
         }
@@ -1472,11 +1506,7 @@ def _distribution_rules_base_context(session, restaurant) -> dict:
     rules_rows = []
     roles = []
     if restaurant is not None:
-        roles = list(
-            session.scalars(
-                select(m.RestaurantRole).where(m.RestaurantRole.restaurant_id == restaurant.id).order_by(m.RestaurantRole.name)
-            )
-        )
+        roles = role_svc.registry_roles(session)   # one Registry catalog for every restaurant
         for rule in rule_svc.list_rules(session, restaurant.id):
             versions = rule_svc.list_versions(session, rule.id)
             current = versions[-1] if versions else None
@@ -1662,11 +1692,7 @@ def distribution_rule_detail(rule_id: int):
         if rule is None:
             return redirect(url_for("configuration_home", _anchor="distribution-rules"))
         versions = rule_svc.list_versions(session, rule_id)
-        roles = list(
-            session.scalars(
-                select(m.RestaurantRole).where(m.RestaurantRole.restaurant_id == rule.restaurant_id).order_by(m.RestaurantRole.name)
-            )
-        )
+        roles = role_svc.registry_roles(session)   # one Registry catalog for every restaurant
         return render_template(
             "distribution_rule_detail.html", rule=rule, versions=versions, roles=roles,
             calculation_bases=m.TIP_DISTRIBUTION_CALCULATION_BASES, active_nav="configuration",
@@ -1808,14 +1834,14 @@ def host_audit_export_csv():
         writer = csv.DictWriter(buffer, fieldnames=audit_svc.CSV_FIELDNAMES)
         writer.writeheader()
         # RF-One UI Rules: the export mirrors the screen — local times,
-        # "Surname I." — in the Restaurant's Clover Location timezone.
+        # full names (TIPS_FULL_NAMES_001) — in the Restaurant's Clover Location timezone.
         location_id = _resolve_clover_location_id(session, restaurant.id)
         location = session.get(m.Location, location_id) if location_id else None
         for row in audit_svc.report_to_csv_rows(report, tz_name=location.timezone if location else None):
             writer.writerow(row)
 
         filename = (
-            f"host-tip-audit-{display_format.employee_short_name(report.host_employee_name)}-"
+            f"host-tip-audit-{display_format.employee_full_name(report.host_employee_name)}-"
             f"{request.args.get('start_at')}_{request.args.get('end_at')}.csv"
         ).replace(":", "")
         return Response(
