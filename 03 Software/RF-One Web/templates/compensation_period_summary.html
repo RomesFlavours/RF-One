@@ -50,7 +50,7 @@
             {{ weekday_names[summary.workweek_start_weekday] }} &rarr; {{ weekday_names[(summary.workweek_start_weekday + 6) % 7] }}, starting at the cutoff (Restaurant setting since {{ summary.workweek_valid_from.date() }})
           {% else %}<span class="badge warn">not configured</span>{% endif %}
         </td></tr>
-        <tr><th>Overtime hours</th><td>hours past {{ '%g' % summary.overtime_threshold_hours }} in each Workweek, in chronological order; weeks are never netted; earlier hours of a partial first week count towards the {{ '%g' % summary.overtime_threshold_hours }}</td></tr>
+        <tr><th>Overtime hours</th><td>hours past {{ '%g' % summary.overtime_threshold_hours }} in each Workweek, allocated to this Location. For Locations with a Legal Entity, hours at the same employer and any confirmed joint employers count toward the shared threshold.</td></tr>
         <tr><th>Location attribution</th><td>
           {% if summary.home_location_fallback_shifts %}
             <span class="badge warn">home Location</span>
@@ -106,7 +106,7 @@
           <tr>
             <td>{{ row.display_name|first_name_initial }}{% if not row.hours_complete %} <span class="badge warn" title="{% for i in row.issues %}{{ i.detail }} {% endfor %}">check shifts</span>{% endif %}{% if row.home_location_fallback_shifts %} <span class="badge warn" title="{{ row.home_location_fallback_shifts }} Shift(s) without their own Location, attributed through the home Location">home Location &times;{{ row.home_location_fallback_shifts }}</span>{% endif %}</td>
             <td>{{ row.worked_hours }}</td>
-            <td>{% if summary.overtime_available %}{{ row.overtime_hours }}{% else %}<span class="muted">n/a</span>{% endif %}</td>
+            <td>{% if summary.overtime_available and row.overtime_hours is not none %}{{ row.overtime_hours }}{% else %}<span class="muted">n/a</span>{% endif %}</td>
             <td>{% if row.tips_payable is not none %}${{ row.tips_payable }}{% else %}<span class="muted">not available</span>{% endif %}</td>
             <td><span class="muted">to be defined</span></td>
           </tr>
@@ -116,7 +116,7 @@
           <tr>
             <th>Total</th>
             <th>{{ summary.total_worked_hours }}</th>
-            <th>{% if summary.overtime_available %}{{ summary.total_overtime_hours }}{% else %}n/a{% endif %}</th>
+            <th>{% if summary.overtime_available and summary.total_overtime_hours is not none %}{{ summary.total_overtime_hours }}{% else %}n/a{% endif %}</th>
             <th>{% if summary.total_tips_payable is not none %}${{ summary.total_tips_payable }}{% else %}not available{% endif %}</th>
             <th></th>
           </tr>

@@ -166,10 +166,24 @@
       if (id === 'assignment-dialog') { assignmentAreas(); field(f, 'area_id', (data.reopen.area_id || [''])[0]); }
       if (id === 'person-dialog') { systemAuthorizations(people.get(editor.elements.person.value)); document.getElementById('person-dialog-title').textContent=action==='person_create'?'Add person':'Edit person'; document.getElementById('person-dismissal').hidden=action==='person_create'||editor.elements.person.value.indexOf('employee:')!==0;dismissButton.disabled=!dismissalDate.value||!dismissalDate.validity.valid; roleRows.replaceChildren();companyGroups(); try { JSON.parse((data.reopen.person_roles || ['[]'])[0]).forEach(roleRow); } catch (e) {} }
       if (data.error) { var error = document.createElement('p'); error.className = 'profile-form-error'; error.setAttribute('role', 'alert'); error.textContent = data.error; f.prepend(error); }
+      // New person with the same name as a Clover record without a card: the manager answers, nothing is guessed.
+      if (id === 'person-dialog' && data.reopen.ask_same_clover && error) {
+        var it = document.documentElement.lang === 'it', row = document.createElement('span'); row.className = 'profile-same-clover';
+        [['yes', it ? 'Sì, è la stessa persona' : 'Yes, same person'], ['no', it ? 'No, è un\'altra persona' : 'No, a different person']].forEach(function (answer) {
+          var b = document.createElement('button'); b.type = 'button'; b.textContent = answer[1]; b.className = 'button'; b.style.marginRight = '.5rem'; b.style.marginTop = '.5rem';
+          b.addEventListener('click', function () { var h = f.querySelector('[name=same_clover_record]'); if (!h) { h = document.createElement('input'); h.type = 'hidden'; h.name = 'same_clover_record'; f.append(h); } h.value = answer[0]; f.requestSubmit ? f.requestSubmit() : f.submit(); });
+          row.append(b);
+        });
+        error.append(document.createElement('br'), row);
+      }
       dialogs[id].open();
     }
   }
   if (!data.reopen && (location.hash === '#roles-manager' || location.hash === '#areas-manager')) dialogs[location.hash.slice(1)].open();
+  if (location.hash === '#people-table') {
+    var peopleTable = document.getElementById('people-table');
+    if (peopleTable) peopleTable.open = true;
+  }
   if (!data.reopen && data.returnPerson) {
     var returnPerson=people.get(data.returnPerson);
     if(returnPerson){

@@ -739,7 +739,52 @@ def save_person_profile(db,target,*,name,company_ids,assignments,actor=None,emai
     return [text_ for text_ in (closed_period_notice(db,c,w) for c,w in sorted(earliest.items())) if text_]
 
 
-def create_profile_person(db,*,name,company_ids,assignments,actor=None,email=_CONTACT_UNSET,phone=_CONTACT_UNSET):
+def clover_record_without_card(db,name):
+    """The Clover record of a person who has no Registry card yet, found by name (also the name Clover shows).
+    New person must use it: a second record has no Clover login, so Tips cannot see the role on the shifts
+    (Giulia Pagliaro, 10 Dec 2026). None when no such record exists; more than one same-name record is refused."""
+    key=directory._normalized(name)
+    if not key:return None
+    tokens=' '.join(sorted(key.split()))
+    names=defaultdict(set)
+    for link in db.scalars(select(m.EmployeeCloverLink).where(m.EmployeeCloverLink.employee_id.is_not(None))):
+        names[link.employee_id].add(directory._normalized((link.snapshot or {}).get('name')))
+    if not names:return None
+    carded=set(db.scalars(select(CompanyMembership.employee_id).where(CompanyMembership.employee_id.is_not(None))))
+    found=[]
+    for person in db.scalars(directory.canonical_employees().where(m.Employee.id.in_(list(names)))):
+        if person.id in carded:continue
+        own={directory._normalized(person.display_name),*names[person.id]}-{''}
+        if any(other==key or ' '.join(sorted(other.split()))==tokens for other in own):found.append(person)
+    if len(found)>1:
+        raise ValueError(f'More than one Clover record is named {_name(name)}. Link the right one from Clover identities instead of creating a new person.')
+    return found[0] if found else None
+
+
+class SameCloverRecordQuestion(ValueError):
+    """New person found one Clover record with the same name and no card. A name alone never decides
+    (HIRE_FLOW_001: on a name-only match the person in charge chooses), so the manager answers."""
+
+
+def create_profile_person(db,*,name,company_ids,assignments,actor=None,email=_CONTACT_UNSET,phone=_CONTACT_UNSET,same_clover_record=None):
+    existing=clover_record_without_card(db,name)
+    if existing is not None and same_clover_record not in ('yes','no'):
+        import os
+        it=os.environ.get('RFONE_UI_LANGUAGE')=='it'
+        raise SameCloverRecordQuestion(
+            f'In Clover c\'è già {_name(name)}, senza scheda Registry. È la stessa persona? Sì: la scheda va su quel record Clover. No: si crea una persona nuova.' if it else
+            f'{_name(name)} is already in Clover, with no Registry card. Is this the same person? Yes: the card goes on that Clover record. No: a new person is created.')
+    if existing is not None and same_clover_record=='no':
+        # The manager said it is someone else with the same name: a new person, and the answer is recorded.
+        directory._event(db,'REGISTRY_NEW_PERSON_NOT_CLOVER_RECORD',employee_id=existing.id,account_id=actor,details={'name':_name(name)})
+        existing=None
+    if existing is not None:
+        # The manager confirmed it is the same person: the card goes on that Clover record, never on a second one.
+        ensure_profile_account(db,f'employee:{existing.id}',actor)
+        directory._event(db,'REGISTRY_CARD_ON_CLOVER_RECORD',employee_id=existing.id,account_id=actor,details={'name':_name(name)})
+        notices=save_person_profile(db,f'employee:{existing.id}',name=name,company_ids=company_ids,assignments=assignments,actor=actor,email=email,phone=phone)
+        existing.registry_notices=[f'{_name(name)} was already in Clover: the card was added to that record, not created twice.',*(notices or [])]
+        return existing
     person=directory.create_person(db,display_name=_name(name),account_id=actor)
     if hasattr(directory,'ensure_employee_account'):
         directory.ensure_employee_account(db,person)

@@ -44,6 +44,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import models as m
+from . import compensation_period, joint_employment
 
 UTC = timezone.utc
 
@@ -207,6 +208,36 @@ def approve_compensation_preparation(
 
     _reject_if_any_calculation_incomplete(session, employee_calculations)
 
+    run_hours = compensation_period.build_run_hours(session, run)
+    hours_by_employee = {row.employee_id: row for row in run_hours.rows}
+    calculated_ids = {calc.employee_id for calc in employee_calculations}
+    missing = [row.display_name or str(row.employee_id) for row in run_hours.rows
+               if row.joint_employment and row.employee_id not in calculated_ids]
+    if missing:
+        raise CompensationPreparationIncompleteDataError(
+            "Calculate Compensation for these Employees with confirmed joint employment: " + ", ".join(missing)
+        )
+    configured_ids = {
+        group.employee_id for group in joint_employment.groups_in_window(
+            session, run_hours.first_business_date, run_hours.last_business_date,
+        ) if any(member.legal_entity_id == run.legal_entity_id for member in group.members)
+    }
+    approved_hours = {}
+    for calc in employee_calculations:
+        row = hours_by_employee.get(calc.employee_id)
+        applicable = calc.employee_id in configured_ids or (
+            row is not None and row.joint_employment
+        )
+        if row is None or row.hours_reasons or row.regular_hours != calc.regular_hours:
+            if applicable:
+                name = row.display_name if row is not None else str(calc.employee_id)
+                raise CompensationPreparationIncompleteDataError(
+                    f"Cannot approve overtime for {name}: resolve incomplete worked hours and "
+                    "match the run's calculated Regular Hours before approving."
+                )
+        else:
+            approved_hours[calc.employee_id] = row
+
     approved_at = datetime.now(UTC)
 
     snapshot = m.ApprovedCompensationSnapshot(
@@ -221,11 +252,17 @@ def approve_compensation_preparation(
     session.flush()
 
     for calc in employee_calculations:
+        hours = approved_hours.get(calc.employee_id)
         approved_result = m.ApprovedEmployeeCompensationResult(
             snapshot_id=snapshot.id,
             employee_id=calc.employee_id,
             source_employee_calculation_id=calc.id,
             regular_hours=calc.regular_hours,
+            overtime_hours=hours.overtime_hours if hours is not None else None,
+            joint_employment=hours.joint_employment if hours is not None else False,
+            joint_workweeks=hours.joint_workweeks if hours is not None and hours.joint_employment else None,
+            straight_time_rates=sorted({f"{line.hourly_rate_used:.2f}" for line in calc.earning_lines})
+            if hours is not None and hours.joint_employment else None,
             regular_pay=calc.regular_pay,
             tips_amount=calc.tips_amount,
             bonus_amount=calc.bonus_amount,
