@@ -91,6 +91,49 @@ class BoardTest(unittest.TestCase):
         with self.factory() as db:
             return run_cycle(db,1,self.clover)
 
+    def _server(self, clover_id, *, link=True):
+        """A person known to RF-One only through the Registry's Clover link (no old per-person ID)."""
+        with self.factory() as db:
+            person = m.Employee(display_name='Linked server')
+            db.add(person); db.flush()
+            if link:
+                db.add(m.EmployeeCloverLink(employee_id=person.id, location_id=1, merchant_id='merchant',
+                                            external_employee_id=clover_id, state='PRESENT'))
+            db.commit()
+            return person.id
+
+    def _order_server(self):
+        with self.factory() as db:
+            return db.scalars(select(m.Order.employee_id).where(m.Order.source_order_id == 'order-1')).one()
+
+    def test_server_found_through_the_registry_clover_link(self):
+        # KITCHEN_BOARD_KEEPS_SERVER_001 (Pino, 14 Dec 2026: $352.56 of Mount Dora tips without a person).
+        person = self._server('CLOVER-EMP-1')
+        self.clover.orders[0]['employee'] = {'id': 'CLOVER-EMP-1', 'name': 'Linked server'}
+        self.sync()
+        self.assertEqual(self._order_server(), person)
+
+    def test_board_never_erases_the_server_set_by_the_main_import(self):
+        person = self._server('CLOVER-EMP-2', link=False)
+        self.clover.orders[0]['employee'] = {'id': 'CLOVER-EMP-2', 'name': 'Linked server'}
+        self.sync()
+        with self.factory() as db:  # the main Clover import attributed the order meanwhile
+            order = db.scalars(select(m.Order).where(m.Order.source_order_id == 'order-1')).one()
+            order.employee_id = person; db.commit()
+        self.sync()
+        self.assertEqual(self._order_server(), person)
+
+    def test_a_different_clover_server_is_not_kept_from_before(self):
+        person = self._server('CLOVER-EMP-3', link=False)
+        self.clover.orders[0]['employee'] = {'id': 'CLOVER-EMP-3', 'name': 'First server'}
+        self.sync()
+        with self.factory() as db:
+            order = db.scalars(select(m.Order).where(m.Order.source_order_id == 'order-1')).one()
+            order.employee_id = person; db.commit()
+        self.clover.orders[0]['employee'] = {'id': 'CLOVER-EMP-4', 'name': 'Someone else'}
+        self.sync()
+        self.assertIsNone(self._order_server())
+
     def test_order_only_sync_and_guest_details(self):
         self.sync()
         data = self.client.get('/api/locations/1/orders',headers=self.api).json

@@ -104,9 +104,16 @@ def _process(session, client, raw, *, location_id, source_system_id, employees, 
     """Ingest one Clover order and refresh its kitchen ticket."""
     if not raw.get('id') or raw.get('createdTime') is None:
         raise ValueError('Clover order is missing its identifier or creation time')
+    before = session.execute(select(m.Order.employee_id, m.Order.source_employee_id).where(
+        m.Order.source_system_id == source_system_id, m.Order.source_order_id == raw['id'])).first()
     order, _ = a._ingest_order(session, raw, location_id=location_id,
         source_system_id=source_system_id, employee_by_source_id=employees,
         ingestion_run_id=lock.id, retrieved_at=end)
+    # KITCHEN_BOARD_KEEPS_SERVER_001: the board never erases who served an order. If the same
+    # Clover employee could not be found here, the person the main Clover import set stays.
+    if order.employee_id is None and before is not None and before.employee_id is not None \
+            and before.source_employee_id == order.source_employee_id:
+        order.employee_id = before.employee_id
     capture = DetailCapture(client)
     ingest_order_item_and_modifier_detail(session, capture, raw, order,
         source_system_id=source_system_id, ingestion_run_id=lock.id,
@@ -192,6 +199,19 @@ def _clear_crashed_kitchen_lock(session, location_id):
     return True
 
 
+def server_ids(session, location_id, merchant_id, source_system_id):
+    """Clover employee ID -> RF-One person, the same way the main Clover import finds people:
+    the Registry's Clover links for this site's merchant (employee_clover_links), on top of the
+    old per-person Clover ID kept for people never linked that way."""
+    ids = a._existing_ids_by_source(session, m.Employee,
+        source_system_id=source_system_id, source_id_column='source_employee_id')
+    ids.update({external: employee for external, employee in session.execute(select(
+        m.EmployeeCloverLink.external_employee_id, m.EmployeeCloverLink.employee_id).where(
+        m.EmployeeCloverLink.location_id == location_id, m.EmployeeCloverLink.merchant_id == merchant_id,
+        m.EmployeeCloverLink.employee_id.is_not(None)))})
+    return ids
+
+
 def run_cycle(session, location_id, client=None, check_deleted=True):
     board = session.get(Board, location_id)
     if board is None:
@@ -237,8 +257,7 @@ def run_cycle(session, location_id, client=None, check_deleted=True):
             'expand': 'employee,lineItems',
         })
         orders = require_complete(result, 'Kitchen orders')
-        employees = a._existing_ids_by_source(session, m.Employee,
-            source_system_id=source_system_id, source_id_column='source_employee_id')
+        employees = server_ids(session, location_id, merchant_id, source_system_id)
         since = a._aware_utc(board.since)
 
         def process(raw):
