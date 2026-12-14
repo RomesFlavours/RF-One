@@ -15,7 +15,9 @@ def utc(value):
 
 
 class CloverRoleHistory:
-    def __init__(self, session, restaurant_id, locations):
+    def __init__(self, session, restaurant_id, locations, registry_from=None):
+        # employee_id -> instant from which Registry decides the role (TIPS_FROM_REGISTRY_001).
+        self.registry_from = dict(registry_from or {})
         self.observations = defaultdict(dict)
         self.mappings = defaultdict(list)
         self.confirmed = defaultdict(list)
@@ -79,7 +81,10 @@ class CloverRoleHistory:
                    for source_id in observed for mapping in self.mappings[source_id])
 
     def roles_at(self, employee, location, instant):
-        """None means legacy assignment; empty means the tracked role is uncertain."""
+        """None means assignment rows decide (legacy or Registry); empty means the tracked role is uncertain."""
+        cut = self.registry_from.get(employee)
+        if cut is not None and instant >= cut:
+            return None
         points = self.observations.get((employee, location))
         if not points:
             return None
@@ -109,6 +114,11 @@ class CloverRoleHistory:
         points = self.observations.get((employee, location))
         if not points:
             return False
+        cut = self.registry_from.get(employee)
+        if cut is not None:
+            end = min(end, cut)
+            if start >= end:
+                return False
         boundaries = {start, *(at for at, _ in points if start <= at < end)}
         for _, roles in points:
             for role in roles:
@@ -123,6 +133,11 @@ class CloverRoleHistory:
                    for at in (left, left + (right - left) / 2))
 
     def coverage(self, employee, location, role, start, end):
+        cut = self.registry_from.get(employee)
+        if cut is not None:
+            end = min(end, cut)
+            if start >= end:
+                return []
         points = self.observations[(employee, location)]
         cutoffs = {start, end, *(at for at, _ in points if start < at < end)}
         cutoffs.update(utc(at) for row in self.confirmed[employee]

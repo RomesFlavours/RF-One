@@ -573,6 +573,11 @@ register_restaurant_wines_routes(
     load_current_account=load_current_account, require_csrf=require_csrf,
 )
 
+# POS Mount Dora prototype (POS_MD_PROTOTYPE_001).
+from pos_routes import register_pos_routes  # noqa: E402
+register_pos_routes(app, SessionFactory=SessionFactory, require_domain_access=require_domain_access,
+                    load_current_account=load_current_account, require_csrf=require_csrf)
+
 register_employee_directory_routes(
     app, require_domain_access=require_domain_access, SessionFactory=SessionFactory,
     load_current_account=load_current_account, require_csrf=require_csrf,

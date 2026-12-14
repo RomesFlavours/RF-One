@@ -83,10 +83,10 @@ def main() -> int:
         check("with no choice yet, the first site (WP) is selected",
               f'<option value="{wp}" selected' in page)
 
-        # Winter Park: its own roles and a 10% rule.
+        # Winter Park: roles and a 10% rule.
         client.post("/roles/new", data={"name": "Server", "active": "on"})
         client.post("/roles/new", data={"name": "Host", "active": "on"})
-        # Mount Dora: chosen with ?site=, its own roles and a 5% rule.
+        # Mount Dora: chosen with ?site=, roles and a 5% rule.
         resp = client.get(f"/configuration?site={md}")
         page = resp.get_data(as_text=True)
         check("?site=<MD> selects Mount Dora", f'<option value="{md}" selected' in page)
@@ -104,12 +104,8 @@ def main() -> int:
             "calculation_base": "VOLUNTARY_TIP", "rate": "5.0000", "effective_from": "2026-01-01",
         })
         check("a Mount Dora rule is saved while Mount Dora is selected", resp.status_code in (302, 303))
-        resp = client.post("/distribution-rules/new", data={
-            "source_role_id": str(wp_roles["Server"]), "recipient_role_id": str(wp_roles["Host"]),
-            "calculation_base": "VOLUNTARY_TIP", "rate": "10.0000", "effective_from": "2026-01-01",
-        }, follow_redirects=True)
-        check("a Winter Park role cannot be used for a Mount Dora rule",
-              resp.status_code in (200, 400) and "does not belong to this Restaurant" in resp.get_data(as_text=True))
+        # Since 4 Dec 2026 (ba103243) roles are one Registry catalog for every site, so a rule no longer
+        # refuses a role by site; what stays per site is the rule itself (checked below: one rule per site).
 
         client.get(f"/configuration?site={wp}")
         resp = client.post("/distribution-rules/new", data={

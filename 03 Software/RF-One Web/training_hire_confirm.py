@@ -12,6 +12,12 @@ Passing everything unlocks the hire, and a person confirms it.
   (rfone_access_profile_events, action 'registry.hire_confirmed').
 - Before that, only the owner sees the button, and must write a reason.
 - The employee record for payroll and scheduling stays a separate step.
+
+HIRE_FLOW_001 (Product Owner 2026-12-03): the checks above are unchanged. For a person sent to Training from
+Selection (a hire-flow entry) the click also records Hired in Selection and makes the same Registry card an
+Employee at the entry's site with the planned role (area from the role); then, as a separate outcome, the same
+Clover employee in that site's merchant only gets the planned role in place of Trainee. A trainee without a
+Registry card shows "Link to Registry card" first.
 """
 import json
 import time
@@ -22,7 +28,7 @@ from datetime import datetime, timezone
 from flask import abort, flash, redirect, request, url_for
 from sqlalchemy import inspect, select
 
-from rfone_data_store import models as m, people_registry as people
+from rfone_data_store import models as m, people_registry as people, hire_flow as hf
 from rfone_data_store import access_profiles as profiles
 from rfone_data_store.training import workspace as ws
 from rfone_data_store import rfone_web_session as shared
@@ -71,7 +77,10 @@ def confirmations(db, person_ids):
 def hire_rows(db, secret, trainer_account, students):
     """The Hire column for Training -> Students."""
     persons = {s['id']: person_for(db, s.get('account_id')) for s in students}
-    employees = {p for p in persons.values() if p and 'EMPLOYEE' in people.company_statuses(db, p)}
+    cards = {s['id']: hf.card_for_account(db, s.get('account_id')) for s in students}
+    entries = {sid: hf.entry_for_card(db, card) for sid, card in cards.items()}
+    training_entries = {sid for sid, e in entries.items() if e is not None and e.status == hf.S_TRAINEE}
+    employees = {p for sid, p in persons.items() if p and sid not in training_entries and 'EMPLOYEE' in people.company_statuses(db, p)}
     confirmed = confirmations(db, employees)
     asked = [s['account_id'] for s in students if not s['archived'] and persons[s['id']] and persons[s['id']] not in employees]
     status = course_status(secret, trainer_account, asked) if asked else {}
@@ -89,7 +98,18 @@ def hire_rows(db, secret, trainer_account, students):
         else:
             c = status.get(s['account_id'])
             out[s['id']] = dict(state='ready' if c and c.get('signed') else 'training' if c else 'not_started', course=c or {})
+    for s in students:
+        entry = entries[s['id']]
+        out[s['id']].update(card=cards[s['id']], entry=entry_summary(db, entry) if entry else None)
     return out
+
+
+def entry_summary(db, entry):
+    the_site = hf.site(db, entry.restaurant_id)
+    role = db.get(m.RestaurantRole, entry.planned_role_id)
+    return dict(id=entry.id, status=entry.status, site=the_site.name if the_site else '', role=role.name if role else '',
+                invite=entry.invite_state, clover_entry=entry.clover_entry_state, clover_hire=entry.clover_hire_state,
+                clover_employee_id=entry.clover_employee_id)
 
 
 def install(app, *, SessionFactory, auth, trainer):
@@ -106,7 +126,10 @@ def install(app, *, SessionFactory, auth, trainer):
             if person is None:
                 flash('This trainee is not in the Registry yet, so the hire cannot be confirmed here.', 'error')
                 return redirect(url_for('tw_students'))
-            if 'EMPLOYEE' in people.company_statuses(db, person):
+            entry = hf.entry_for_card(db, hf.card_for_account(db, account.id))
+            entry = entry if entry is not None and entry.status == hf.S_TRAINEE else None
+            already = 'EMPLOYEE' in people.company_statuses(db, person)
+            if already and entry is None:
                 flash('Already an employee in the Registry.', 'info')
                 return redirect(url_for('tw_students'))
             if not inspect(db.connection()).has_table('person_company_statuses'):
@@ -119,11 +142,28 @@ def install(app, *, SessionFactory, auth, trainer):
             if override and len(reason) < 5:
                 flash('Write the reason for confirming before the course is complete.', 'error')
                 return redirect(url_for('tw_students'))
-            db.add(people.PersonCompanyStatus(person_id=person, code='EMPLOYEE', assigned_at=datetime.now(timezone.utc)))
+            if entry is not None:
+                try:
+                    hf.confirm_hire(db, entry, actor=actor)
+                except ValueError as exc:
+                    db.rollback()
+                    flash(str(exc), 'error')
+                    return redirect(url_for('tw_students') + f'#student-{student_id}')
+            if not already:
+                db.add(people.PersonCompanyStatus(person_id=person, code='EMPLOYEE', assigned_at=datetime.now(timezone.utc)))
             profiles.event(db, ACTION, actor=actor.id, person_id=person, training_account_id=student_id,
                            rfone_account_id=account.id, by_name=shared.account_display_name(actor),
-                           override=override, reason=reason, course=c)
+                           override=override, reason=reason, course=c, entry_id=entry.id if entry else None)
             db.commit()
-        flash('Hire confirmed: now an Employee in the Registry. Create their employee record for payroll and '
-              'scheduling as usual.', 'info')
-        return redirect(url_for('tw_students'))
+            entry_id, actor_id = (entry.id if entry else None), actor.id
+        if entry_id is None:
+            flash('Hire confirmed: now an Employee in the Registry. Create their employee record for payroll and '
+                  'scheduling as usual.', 'info')
+            return redirect(url_for('tw_students'))
+        from training_hire_flow_routes import run_clover_hire, tr
+        flash(tr('Hire confirmed: Hired in Selection, Employee in the Registry with the planned role at the site.',
+                 'Assunzione confermata: Hired in Selection, Employee in Anagrafica con il ruolo previsto nella sede.'), 'info')
+        state, message = run_clover_hire(SessionFactory, entry_id, actor_id=actor_id)
+        flash((tr('Clover: role updated.', 'Clover: ruolo aggiornato.') if state == hf.DONE else
+               tr('Clover: ', 'Clover: ') + (message or state)), 'info' if state == hf.DONE else 'error')
+        return redirect(url_for('tw_hire_entry', entry_id=entry_id))

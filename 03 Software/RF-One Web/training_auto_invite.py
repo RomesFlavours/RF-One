@@ -1,24 +1,23 @@
-"""Automatic Training invitation when Selection records a candidate as Hired.
+"""Send to Training: Selection hands the person to Training (HIRE_FLOW_001, Product Owner 2026-12-03).
 
-Selection calls this server to server right after it saves a HIRED decision.
-The request is signed with a key derived from the RFONE_FLASK_SECRET_KEY that
-every RF-One app already shares, so no new secret or configuration is needed.
+Selection calls this server to server right after it saves the Send to Training decision, which it allows
+only after an approved practical test and with the site and the planned role set on the position. The
+request is signed with a key derived from the RFONE_FLASK_SECRET_KEY every RF-One app already shares.
 
-The invitation is the same one a trainer creates by hand on Training -> Students
--> Invite student, from the "Selection" source: same enroll.issue(), same
-48-hour single-use link, same email text. Nothing else is created; the person,
-login and Training access still come into existence only when the recipient
-completes activation.
+What happens here, each step with its own outcome (returned to Selection and kept on the entry):
 
-Rules:
-- The person who recorded Hired must have Selection rights on that position
-  (checked by enroll.issue through confirmed_candidates, unchanged).
-- The invitation must be issued by a Training trainer, because activation
-  checks the issuer: the person who recorded Hired if they are one, otherwise
-  the position's manager, the RF-One owner, an administrator, or any active
-  trainer, in that order. No configuration is needed.
-- One invitation per hire: if an unexpired pending or a completed invitation
-  already exists for that Selection candidate, nothing new is sent.
+1. Card: the Registry card is reused (already bridged to the Selection person, or the only card with the
+   same email or phone) or created when nobody matches. When several cards could be the person, or only a
+   name matches, nothing is guessed: the person in charge chooses on Training -> Students.
+   The card becomes Trainee at the position's site (company membership); the planned role is kept for the
+   hire. Hired is recorded only at Confirm hire.
+2. Invitation: one Training invitation per entry, issued by a Training trainer (the person who sent to
+   Training if a trainer, otherwise the position's manager, the owner, an administrator, any trainer).
+3. Clover: in the site's merchant the card's employee keeps its ID (or is created when the card has none and no
+   unlinked Clover employee could be the same person) and gets its Registry roles for the site plus Trainee
+   (`rfone_data_store.hire_flow.clover_entry`).
+
+A repeated call never creates a second entry, card or invitation: it reports the current outcomes.
 """
 import hashlib
 import hmac
@@ -30,7 +29,7 @@ from flask import jsonify, request, url_for
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from rfone_data_store import models as m
+from rfone_data_store import models as m, hire_flow as hf
 from rfone_data_store.training import enrollment as enroll
 from rfone_data_store.technical import account_email
 import training_integration as integration
@@ -57,10 +56,10 @@ def _is_trainer(db, account):
 
 def _issuer(db, hirer, selection_id):
     """The trainer the invitation is issued by, chosen in this order: the person who
-    recorded Hired, the position's manager, the RF-One owner, an RF-One administrator,
+    sent to Training, the position's manager, the RF-One owner, an RF-One administrator,
     then any active trainer. Every candidate is re-checked as a current Training trainer."""
     from rfone_data_store.selection import workspace_models as selection
-    pc = db.get(selection.WorkspacePositionCandidate, selection_id)
+    pc = db.get(selection.WorkspacePositionCandidate, selection_id) if selection_id else None
     position = db.get(selection.WorkspacePosition, pc.position_id) if pc else None
     first = [hirer]
     if position and position.manager_account_id:
@@ -85,14 +84,83 @@ def default_trainer(db, first=()):
     return None
 
 
-def _already_invited(db, selection_id):
-    rows = db.scalars(select(enroll.EnrollmentInvitation)
-                      .where(enroll.EnrollmentInvitation.selection_id == selection_id)).all()
-    stamp = enroll.now()
+def entry_url(entry_id):
+    return url_for('tw_hire_entry', entry_id=entry_id)
 
-    def aware(value):
-        return value if value.tzinfo else value.replace(tzinfo=stamp.tzinfo)
-    return any(r.consumed_at or (not r.revoked_at and aware(r.expires_at) > stamp) for r in rows)
+
+def outcomes(entry):
+    """The three step outcomes of an entry, for Selection and for the entry page."""
+    card = ('DONE' if entry.employee_id else 'CHOOSE')
+    return dict(card=card, invitation=entry.invite_state, invitation_message=entry.invite_message,
+                clover=entry.clover_entry_state, clover_message=entry.clover_entry_message,
+                clover_roles=entry.clover_entry_roles or [])
+
+
+def run_invitation(SessionFactory, entry_id, *, hirer_id):
+    """Issue the entry's invitation and email it. Returns (state, message)."""
+    with SessionFactory() as db:
+        entry = db.get(hf.HireFlowEntry, entry_id)
+        if not hf.invitation_needed(db, entry):
+            return entry.invite_state, entry.invite_message
+        hirer = db.get(m.RFOneAccount, hirer_id)
+        issuer = _issuer(db, hirer, entry.selection_id)
+        if not issuer:
+            entry.invite_state = hf.FAILED
+            entry.invite_message = hf._t('No Training trainer is set to send invitations.',
+                                         'Nessun trainer del Training è impostato per inviare gli inviti.')
+            db.commit()
+            return entry.invite_state, entry.invite_message
+        try:
+            invitation, token = hf.issue_invitation(db, entry, issuer_id=issuer.id)
+            email, name = invitation.email, invitation.name
+            link = public_base() + url_for('tw_enrollment_link', token=token)
+            db.commit()
+        except (ValueError, IntegrityError) as exc:
+            db.rollback()
+            entry = db.get(hf.HireFlowEntry, entry_id)
+            entry.invite_state = hf.FAILED
+            entry.invite_message = str(exc) if isinstance(exc, ValueError) else 'Another session updated this invitation.'
+            db.commit()
+            return entry.invite_state, entry.invite_message
+    try:
+        from training_enrollment_routes import invitation_email
+        subject, body = invitation_email(name, link)
+        account_email.send_email(to_address=email, subject=subject, text_body=body)
+        sent, message = True, hf._t(f'Training invitation emailed to {email}.', f'Invito al Training inviato a {email}.')
+    except account_email.EmailSendError:
+        sent, message = False, hf._t('Invitation created but the email could not be sent. Resend it from the entry after one minute.',
+                                     "Invito creato ma l'email non è partita. Rinvialo dalla pagina dell'ingresso dopo un minuto.")
+    with SessionFactory() as db:
+        entry = db.get(hf.HireFlowEntry, entry_id)
+        hf.record_delivery(db, entry, sent, message)
+        db.commit()
+    return (hf.DONE if sent else hf.FAILED), message
+
+
+def run_clover_entry(SessionFactory, entry_id, *, actor_id):
+    with SessionFactory() as db:
+        entry = db.get(hf.HireFlowEntry, entry_id)
+        try:
+            state = hf.clover_entry(db, entry, actor_id=actor_id, commit=db.commit)
+        except ValueError as exc:
+            db.rollback()
+            return hf.FAILED, str(exc)
+        message = entry.clover_entry_message
+        db.commit()
+    return state, message
+
+
+def continue_entry(SessionFactory, entry_id, *, actor_id):
+    """Run the steps still open after the card is known: invitation, then Clover at entry."""
+    with SessionFactory() as db:
+        entry = db.get(hf.HireFlowEntry, entry_id)
+        ready, hirer_id = entry.status == hf.S_TRAINEE, entry.created_by_id
+        clover_open = entry.clover_entry_state in (hf.PENDING, hf.FAILED, hf.UNCERTAIN, hf.WORKING)
+    if not ready:
+        return
+    run_invitation(SessionFactory, entry_id, hirer_id=hirer_id)
+    if clover_open:
+        run_clover_entry(SessionFactory, entry_id, actor_id=actor_id)
 
 
 def install(app, *, SessionFactory, secret=None):
@@ -116,39 +184,27 @@ def install(app, *, SessionFactory, secret=None):
         with SessionFactory() as db:
             hirer = db.get(m.RFOneAccount, hirer_id)
             if not hirer or hirer.status != 'ACTIVE':
-                return jsonify(status='refused', message='The account that recorded Hired is not active.'), 403
-            if _already_invited(db, selection_id):
-                return jsonify(status='already', message='A Training invitation already exists for this person.')
+                return jsonify(status='refused', message='The account that sent to Training is not active.'), 403
             source = {r['id']: r for r in enroll.confirmed_candidates(db, hirer)}.get(selection_id)
             if not source:
-                return jsonify(status='skipped', message='Not currently Hired, or not a position you manage.'), 409
-            # Sent to Training: a trainee in the Registry now, whether or not an invitation can go out.
-            enroll.mark_trainee(db, source['person_id'])
-            db.commit()
-            if not source['email']:
-                return jsonify(status='skipped', message='No email on the application, so no invitation was sent. '
-                               'Invite them from Training, Students, Invite student.'), 422
-            if enroll.is_forwarding_email(source['email']):
-                return jsonify(status='skipped', message=enroll.FORWARDING_EMAIL_MESSAGE), 422
-            issuer = _issuer(db, hirer, selection_id)
-            if not issuer:
-                return jsonify(status='skipped', message='No Training trainer is set to send automatic invitations. '
-                               'Invite them from Training, Students, Invite student.'), 422
+                return jsonify(status='skipped', message='Not currently sent to Training, or not a position you manage.'), 409
+            from rfone_data_store.selection import workspace_models as selection
+            pc = db.get(selection.WorkspacePositionCandidate, selection_id)
+            position = db.get(selection.WorkspacePosition, pc.position_id)
             try:
-                invitation, token = enroll.issue(db, actor=hirer, email=source['email'], selection_id=selection_id)
-                invitation.created_by_id = issuer.id
-                email, name = invitation.email, invitation.name
-                link = public_base() + url_for('tw_enrollment_link', token=token)
+                entry, created = hf.start_from_selection(db, source=source, position=position, hirer_id=hirer.id)
                 db.commit()
             except (ValueError, IntegrityError) as exc:
                 db.rollback()
-                message = str(exc) if isinstance(exc, ValueError) else 'Another session updated this invitation.'
-                return jsonify(status='skipped', message=message + ' Invite them from Training, Students, Invite student.'), 409
-        try:
-            from training_enrollment_routes import invitation_email
-            subject, body = invitation_email(name, link)
-            account_email.send_email(to_address=email, subject=subject, text_body=body)
-        except account_email.EmailSendError:
-            return jsonify(status='created', message='Invitation created but the email could not be sent. '
-                           'Create a new one from Training, Students, Invite student after one minute.'), 502
-        return jsonify(status='sent', message=f'Training invitation emailed to {email}.')
+                return jsonify(status='skipped', message=str(exc) if isinstance(exc, ValueError) else
+                               'Another session updated this person. Try again.'), 409
+            entry_id = entry.id
+        if created:
+            continue_entry(SessionFactory, entry_id, actor_id=hirer_id)
+        with SessionFactory() as db:
+            entry = db.get(hf.HireFlowEntry, entry_id)
+            steps = outcomes(entry)
+        link = public_base() + entry_url(entry_id)
+        status = 'sent' if created else 'already'
+        return jsonify(status=status, entry_url=link, steps=steps,
+                       message='' if created else hf._t('This person was already sent to Training.', 'Questa persona è già stata mandata al Training.'))

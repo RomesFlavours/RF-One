@@ -1,0 +1,29 @@
+{% extends "workspace/base.html" %}
+{% block title %}Hiring videos{% endblock %}
+{% block head %}
+<style>
+  .help-videos h1{margin-bottom:.3rem}
+  .help-videos-nav{display:flex;flex-wrap:wrap;gap:.4rem 1rem;margin:.8rem 0 1.2rem}
+  .help-video{margin-bottom:1.4rem}
+  .help-video h2{margin:0 0 .25rem}
+  .help-video p{margin:0 0 .7rem}
+  .help-video video{width:100%;max-width:960px;display:block;border-radius:6px;background:#000}
+</style>
+{% endblock %}
+{% block content %}
+<div class="help-videos">
+  <h1>Hiring videos</h1>
+  <p class="muted">Six short videos, in order, that follow one sample candidate from the application to the hire. Watch them all, or jump to the one you need.</p>
+  <nav class="help-videos-nav" aria-label="Videos">
+    {% for v in videos %}<a href="#video-{{ v.number }}">{{ v.number }}. {{ v.title }}</a>{% endfor %}
+  </nav>
+  {% for v in videos %}
+  <section class="card help-video" id="video-{{ v.number }}">
+    <h2>{{ v.number }}. {{ v.title }}</h2>
+    <p class="small muted">{{ v.text }}</p>
+    <video controls preload="metadata" playsinline src="{{ url_for('positions.help_video_file', number=v.number) }}"></video>
+  </section>
+  {% endfor %}
+  <p class="small"><a href="{{ url_for('positions.how_it_works') }}">Prefer to read? How Selection works</a></p>
+</div>
+{% endblock %}

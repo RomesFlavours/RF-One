@@ -234,7 +234,7 @@ def register_employee_directory_routes(app, *, require_domain_access, SessionFac
                 raw_id = request.form.get("employee_id", "")
                 employee = directory.attach_link(
                     db, link_id=link_id, employee_id=int(raw_id) if raw_id else None,
-                    create_new=request.form.get("create_new") == "yes", account_id=account.id,
+                    create_new=False, account_id=account.id,   # Registry to Clover one-way: never a person from Clover
                 )
                 db.commit()
                 flash("Clover identity linked. To recover pending work records, use Clover Acquisition.", "info")

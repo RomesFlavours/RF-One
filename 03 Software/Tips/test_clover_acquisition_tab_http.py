@@ -13,7 +13,7 @@ Tips and RF-One Web are published on ONE host (RF-One Web at `/`, Tips at
   3. without the access, or signed out, there is no button (a sign-in link
      coming back to the Tips tab instead);
   4. a job in progress shows "Sync in progress" and disables the button;
-  5. employees are shown as "Surname I.", never as Clover ids;
+  5. employees are shown with their full Registry name, never as Clover ids;
   6. the breadcrumb RF-One > Tips > <tab> [> detail], each level clickable,
      replaces the generic back links;
   7. served under `/tips/`, every link carries the prefix, and the session
@@ -182,9 +182,9 @@ def main() -> int:
     check("7. the service's own address (no prefix) still serves the tab",
           client.get("/", base_url=HOST).status_code == 200)
 
-    # ---- 5: employees as "Surname I." ---------------------------------------
+    # ---- 5: employees with their full Registry name -------------------------
     data = client.get("/tips/?from_date=2026-09-26&through_date=2026-09-27", base_url=HOST).get_data(as_text=True)
-    check("5. employees shown as 'Ceban T.'", data.count("<td>Ceban T.</td>") >= 2)
+    check("5. employees shown as 'Tatiana Ceban'", data.count("<td>Tatiana Ceban</td>") >= 2)
     check("5. the Clover employee id is never shown", "CLOVEREMP9XYZ" not in data)
     check("5. Order/Payment times shown in local time (18:40, not 22:40)",
           "2026-09-26 18:40" in data and "22:40" not in data)

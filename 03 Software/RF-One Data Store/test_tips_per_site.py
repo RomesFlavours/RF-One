@@ -14,6 +14,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from rfone_data_store import models as m
+from rfone_data_store import kitchen  # noqa: F401  (registers kitchen_recipes, needed by create_all since the Wines drink card)
 from rfone_data_store.tips import distribution_engine as engine, distribution_rule_service as rules
 
 UTC = timezone.utc

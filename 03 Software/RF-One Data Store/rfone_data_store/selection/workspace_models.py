@@ -70,20 +70,24 @@ SOURCE_LABELS = {SOURCE_RULES: "Existing rule-based engines", SOURCE_AI: "AI"}
 # Manager decisions: preselection steps, then the final outcome.
 D_INTERVIEW = "INTERVIEW"
 D_DEEPEN = "DEEPEN"
-D_HIRED = "HIRED"
+D_TRAINING = "TRAINING"   # Send to Training (HIRE_FLOW_001): the person enters Training as a Trainee
+D_HIRED = "HIRED"         # recorded by Training at Confirm hire only, never chosen in Selection
 D_NOT_SELECTED = "NOT_SELECTED"
 D_ON_HOLD = "ON_HOLD"
 D_UNDECIDED = "UNDECIDED"
 DECISION_LABELS = {
     D_INTERVIEW: "To interview",
     D_DEEPEN: "Needs clarification",
+    D_TRAINING: "Send to Training",
     D_HIRED: "Hired",
     D_NOT_SELECTED: "Not selected",
     D_ON_HOLD: "On hold",
     D_UNDECIDED: "Clear decision (return to proposal)",
 }
 PRESELECTION_DECISIONS = (D_INTERVIEW, D_DEEPEN)
-FINAL_DECISIONS = (D_HIRED, D_NOT_SELECTED, D_ON_HOLD)
+FINAL_DECISIONS = (D_TRAINING, D_NOT_SELECTED, D_ON_HOLD)
+# Decisions a manager may record in Selection; Hired comes only from Confirm hire in Training.
+MANAGER_DECISIONS = (D_INTERVIEW, D_DEEPEN, D_TRAINING, D_NOT_SELECTED, D_ON_HOLD, D_UNDECIDED)
 NOT_SELECTED_REASONS = {
     "ESSENTIAL_VERIFIED_MISSING": "Must-have requirement verified as unmet",
     "OTHER_CANDIDATE_CHOSEN": "Another candidate selected",
@@ -196,6 +200,10 @@ class WorkspacePosition(Base):
     organization_context_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # HIRE_FLOW_001: the site (restaurant) and the role planned for the hire. Set once on the position;
+    # Send to Training carries them to the Registry card, Training and Clover.
+    restaurant_id: Mapped[int | None] = mapped_column(ForeignKey("restaurants.id"), nullable=True)
+    planned_role_id: Mapped[int | None] = mapped_column(ForeignKey("restaurant_roles.id"), nullable=True)
 
     @property
     def questions(self) -> list[str]:

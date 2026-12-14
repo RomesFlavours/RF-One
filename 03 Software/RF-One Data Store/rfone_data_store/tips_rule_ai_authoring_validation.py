@@ -304,21 +304,46 @@ def _build_fixture_and_assert(session: Session, result: ValidationResult) -> Non
     )
 
     # =====================================================================
-    # No roles configured at all — deterministic clarification, no AI call.
+    # A second restaurant with no roles of its own (Mount Dora, 4 Dec 2026): it uses the one Registry
+    # catalog, so the AI is asked with the same roles, Host included.
     # =====================================================================
     bare_restaurant = m.Restaurant(name="Synthetic AI Rule Authoring Test Restaurant (no roles)", default_currency="USD")
     session.add(bare_restaurant)
     session.flush()
+    seen_prompts: list[str] = []
 
+    def _capture(prompt: str) -> dict:
+        seen_prompts.append(prompt)
+        return {"outcome": "CLARIFICATION_NEEDED", "question": "Which date?"}
+
+    ai_svc.interpret_rule_statement(
+        session, restaurant_id=bare_restaurant.id, statement="Give 10% of tips to the Host.",
+        ai_generate_json_fn=_capture,
+    )
+    result.check(
+        "A restaurant with no roles of its own reads the shared Registry roles (the AI sees Host)",
+        len(seen_prompts) == 1 and "Host" in seen_prompts[0],
+    )
+
+    # =====================================================================
+    # No active role in the whole Registry — deterministic clarification, no AI call.
+    # =====================================================================
     def _fail_if_called(prompt: str) -> dict:
         raise AssertionError("AI must not be called when no Roles are configured yet.")
 
+    active_roles = [r for r in session.scalars(select(m.RestaurantRole)) if r.active is not False]
+    for r in active_roles:
+        r.active = False
+    session.flush()
     result_no_roles = ai_svc.interpret_rule_statement(
         session, restaurant_id=bare_restaurant.id, statement="Give 10% of tips to the Host.",
         ai_generate_json_fn=_fail_if_called,
     )
+    for r in active_roles:
+        r.active = True
+    session.flush()
     result.check(
-        "No Roles configured: deterministic clarification without ever calling the AI",
+        "No active Roles in the Registry: deterministic clarification without ever calling the AI",
         result_no_roles.outcome == ai_svc.OUTCOME_CLARIFICATION_NEEDED,
     )
 

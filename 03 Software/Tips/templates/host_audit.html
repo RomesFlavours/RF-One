@@ -27,7 +27,7 @@
         <select id="employee_id" name="employee_id" required {{ 'disabled' if not employees else '' }}>
           <option value="">{{ ui("Select...") }}</option>
           {% for e in employees %}
-          <option value="{{ e.id }}" {{ 'selected' if e.id == employee_id else '' }}>{{ e.display_name|short_name(empty='Employee #' ~ e.id) }}{% if e.location_names %} · {{ e.location_names|join(', ') }}{% endif %}{% if not e.is_active %} {{ ui("· Inactive") }}{% endif %}</option>
+          <option value="{{ e.id }}" {{ 'selected' if e.id == employee_id else '' }}>{{ e.display_name|full_name(empty='Employee #' ~ e.id) }}{% if e.location_names %} · {{ e.location_names|join(', ') }}{% endif %}{% if not e.is_active %} {{ ui("· Inactive") }}{% endif %}</option>
           {% endfor %}
         </select>
       </div>
@@ -54,7 +54,7 @@
 {% if report %}
 
 <div class="card">
-  <h2>{{ report.host_employee_name|short_name }} {{ ui("— Period Summary") }}</h2>
+  <h2>{{ report.host_employee_name|full_name }} {{ ui("— Period Summary") }}</h2>
   <p>{{ ui("Total Host Tips this period:") }} <strong>${{ "%.2f"|format(report.period_total_host_tips_minor / 100) }}</strong></p>
   {% if report.period_reconciliation_ok %}
     <p class="muted" style="font-size:.85rem;">{{ ui("Reconciliation OK — the sum of every line shown below matches the Tip Distribution Engine's own independently-computed total for this period.") }}</p>
@@ -86,7 +86,7 @@
     {% if group.shift_end %} – {{ group.shift_end|local_dt(tz, '%H:%M') }}{% elif group.shift_start %} {{ ui("– (still open)") }}{% endif %}
   </h3>
   <table style="margin-bottom:.75rem;">
-    <tr><td class="muted">{{ ui("Host") }}</td><td>{{ report.host_employee_name|short_name }}</td></tr>
+    <tr><td class="muted">{{ ui("Host") }}</td><td>{{ report.host_employee_name|full_name }}</td></tr>
     <tr><td class="muted">{{ ui("Business Date") }}</td><td>{{ group.business_date or '-' }}</td></tr>
     <tr><td class="muted">{{ ui("Role") }}</td><td>{{ group.role_name }}</td></tr>
     <tr><td class="muted">{{ ui("RuleVersion(s) used") }}</td><td>{{ group.rule_version_ids|join(', ') }}</td></tr>
@@ -99,14 +99,14 @@
     <thead>
       <tr>
         <th>{{ ui("Payment Time") }}</th><th>{{ ui("Server") }}</th><th>{{ ui("Order") }}</th><th>{{ ui("Payment") }}</th><th>{{ ui("Tip") }}</th>
-        <th>{{ ui("Host Pool") }}</th><th>{{ ui("Eligible Hosts") }}</th><th>{{ report.host_employee_name|short_name }} {{ ui("Allocation") }}</th>
+        <th>{{ ui("Host Pool") }}</th><th>{{ ui("Eligible Hosts") }}</th><th>{{ report.host_employee_name|full_name }} {{ ui("Allocation") }}</th>
       </tr>
     </thead>
     <tbody>
       {% for line in group.lines %}
       <tr>
         <td>{{ line.settlement_time|local_dt(tz) }}</td>
-        <td>{{ line.server_employee_name|short_name }}</td>
+        <td>{{ line.server_employee_name|full_name }}</td>
         <td><a href="{{ url_for('calculate_tips_order_drilldown', order_id=line.order_id, start_at=start_at, end_at=end_at) }}">{{ line.clover_order_id or ('#' ~ line.order_id) }}</a></td>
         <td>{{ line.clover_payment_ids|join(', ') or '-' }}</td>
         <td>${{ "%.2f"|format(line.original_tip_amount_minor / 100) }}</td>
