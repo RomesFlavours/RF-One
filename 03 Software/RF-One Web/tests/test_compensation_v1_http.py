@@ -109,8 +109,17 @@ def main() -> int:
             def add_shifts(emp, days, hours):
                 for day in days:  # 10:00 local, on the week of Monday 7 September 2026
                     start = datetime(2026, 9, day, 10, tzinfo=ZoneInfo("America/New_York")).astimezone(timezone.utc)
-                    s.add(m.Shift(employee_id=emp.id, clock_in=start, clock_out=start + timedelta(hours=hours)))
+                    s.add(m.Shift(employee_id=emp.id, location_id=location.id, clock_in=start,
+                                  clock_out=start + timedelta(hours=hours)))
 
+            # COMPENSATION_PER_LOCATION_001: Shifts carry the Location; the
+            # acquired Shift history at the Location covers the period.
+            anchor = m.Employee(location_id=location.id, display_name="History Anchor")
+            s.add(anchor)
+            s.flush()
+            for anchor_day in (datetime(2026, 8, 3, 14, tzinfo=timezone.utc), datetime(2026, 12, 1, 14, tzinfo=timezone.utc)):
+                s.add(m.Shift(employee_id=anchor.id, location_id=location.id, clock_in=anchor_day,
+                              clock_out=anchor_day + timedelta(hours=1)))
             add_shifts(employee, (7, 8, 9, 10, 11), 9)  # 45 h -> 40 Regular + 5 Overtime
             term = m.EmployeeCompensationTerm(
                 employee_id=employee.id, legal_entity_id=legal_entity.id, function_label="Server",
@@ -148,9 +157,36 @@ def main() -> int:
                 compensation_basis="HOURLY", hourly_rate_minor=1500,
                 valid_from=datetime(2026, 1, 1, tzinfo=timezone.utc),
             ))
+            # FINAL Tips of the Restaurant covering exactly 1-14 September.
+            from datetime import date as _date
+            tips_run = m.TipDistributionCalculationRun(
+                restaurant_id=restaurant.id, period_start=datetime(2026, 9, 1, 8, tzinfo=timezone.utc),
+                period_end=datetime(2026, 9, 15, 8, tzinfo=timezone.utc), status="COMPLETE",
+                state=m.TIPS_RUN_STATE_FINAL, first_business_date=_date(2026, 9, 1),
+                last_business_date=_date(2026, 9, 14), timezone_name="America/New_York",
+                operating_day_cutoff_time=time(4, 0), control_difference_minor=0,
+                finalized_at=datetime(2026, 9, 15, tzinfo=timezone.utc),
+            )
+            s.add(tips_run)
+            s.flush()
+            s.add(m.TipEntitlement(
+                calculation_run_id=tips_run.id, restaurant_id=restaurant.id, employee_id=employee.id,
+                gross_amount_minor=10000, outbound_amount_minor=0, inbound_amount_minor=0,
+                payable_amount_minor=10000,
+            ))
+            # A legacy run created before per-Location runs: no Location, no pay date.
+            legacy_run = m.CompensationPreparationRun(
+                legal_entity_id=legal_entity.id, period_start=datetime(2026, 8, 17, tzinfo=timezone.utc),
+                period_end=datetime(2026, 8, 30, tzinfo=timezone.utc), status="OPEN",
+            )
+            s.add(legacy_run)
             s.commit()
 
             legal_entity_id = legal_entity.id
+            location_id = location.id
+            restaurant_id = restaurant.id
+            no_term_employee_id = no_term_employee.id
+            legacy_run_id = legacy_run.id
             employee_id = employee.id
             term_id = term.id
             salaried_employee_id = salaried_employee.id
@@ -217,12 +253,28 @@ def main() -> int:
         resp = operator_client.post(
             "/compensation/runs/new",
             data={
-                "legal_entity_id": str(legal_entity_id), "period_start": "2026-09-01",
+                "location_id": str(location_id), "period_start": "2026-09-01",
                 "period_end": "2026-09-14", "csrf_token": csrf,
+            },
+        )
+        check("creating a run without the expected pay date is refused (400)", resp.status_code == 400)
+        resp = operator_client.post(
+            "/compensation/runs/new",
+            data={
+                "location_id": str(location_id), "period_start": "2026-09-01",
+                "period_end": "2026-09-14", "expected_pay_date": "2026-09-18", "csrf_token": csrf,
             },
         )
         check("creating a run redirects to its detail page", resp.status_code in (302, 303))
         run_id = int(resp.headers["Location"].rstrip("/").rsplit("/", 1)[-1])
+
+        with SessionFactory() as s:
+            created = s.get(m.CompensationPreparationRun, run_id)
+            check(
+                "the run keeps its Location, the Legal Entity derived from it, and the expected pay date",
+                created.location_id == location_id and created.legal_entity_id == legal_entity_id
+                and str(created.expected_pay_date) == "2026-09-18",
+            )
 
         resp = operator_client.get(f"/compensation/runs/{run_id}")
         check("run detail page shows the eligible Employee", b"Alex Verification" in resp.data)
@@ -270,12 +322,9 @@ def main() -> int:
         csrf = extract_csrf(resp.data)
         resp = operator_client.post(
             f"/compensation/runs/{run_id}/employees/{employee_id}/calculate",
-            data={
-                "term_0": str(term_id), "hours_0": "40", "tips_amount": "100.00", "bonus_amount": "0",
-                "csrf_token": csrf,
-            },
+            data={"bonus_amount": "0", "csrf_token": csrf},
         )
-        check("calculating the Employee redirects", resp.status_code in (302, 303))
+        check("calculating the Employee from the hours redirects", resp.status_code in (302, 303))
 
         with SessionFactory() as s:
             from rfone_data_store import models as m2
@@ -286,9 +335,10 @@ def main() -> int:
                 )
             ).one()
             check(
-                "the persisted calculation reflects the entered hours/tips and the Recognized "
-                "Incentive (MAX(0, 200-75) = 125)",
+                "the persisted calculation reflects the hours (40 Regular, 5 Overtime not priced), the "
+                "FINAL Tips and the Recognized Incentive (MAX(0, 200-75) = 125)",
                 calc.regular_hours == Decimal("40.0000")
+                and calc.overtime_hours == Decimal("5.0000")
                 and calc.regular_pay == Decimal("800.00")
                 and calc.tips_amount == Decimal("100.00")
                 and calc.incentive_recognized_amount == Decimal("125.00")
@@ -307,6 +357,31 @@ def main() -> int:
         check("marking the run CALCULATED redirects", resp.status_code in (302, 303))
 
         resp = operator_client.get(f"/compensation/runs/{run_id}")
+        check("the run lists what blocks approval: Nina has no hourly wage",
+              b"Before approval" in resp.data and b"Nina Noterm" in resp.data.split(b"approval-blockers", 1)[-1][:4000])
+        csrf = extract_csrf(resp.data)
+        resp = operator_client.post(
+            f"/compensation/runs/{run_id}/approve", data={"csrf_token": csrf},
+        )
+        check("approval is refused while a person with hours is incomplete (never silently excluded)",
+              resp.status_code in (302, 303) and f"/compensation/runs/{run_id}" in resp.headers["Location"])
+        with SessionFactory() as s:
+            check("no snapshot was created for the incomplete run",
+                  s.scalars(select(m.ApprovedCompensationSnapshot).where(
+                      m.ApprovedCompensationSnapshot.compensation_preparation_run_id == run_id)).first() is None)
+            s.add(m.EmployeeCompensationTerm(
+                employee_id=no_term_employee_id, legal_entity_id=legal_entity_id, function_label="Server",
+                compensation_basis="HOURLY", hourly_rate_minor=1500,
+                valid_from=datetime(2026, 1, 1, tzinfo=timezone.utc),
+            ))
+            s.commit()
+
+        resp = operator_client.get(f"/compensation/runs/{run_id}")
+        csrf = extract_csrf(resp.data)
+        resp = operator_client.post(f"/compensation/runs/{run_id}/calculate-all", data={"csrf_token": csrf})
+        check("calculating everyone from the hours redirects", resp.status_code in (302, 303))
+        resp = operator_client.get(f"/compensation/runs/{run_id}")
+        check("once everyone is calculated the run is ready for approval", b"approval-ready" in resp.data)
         csrf = extract_csrf(resp.data)
         resp = operator_client.post(
             f"/compensation/runs/{run_id}/approve", data={"csrf_token": csrf},
@@ -340,6 +415,14 @@ def main() -> int:
         resp = operator_client.get(f"/compensation/snapshots/{snapshot_id}/export.csv")
         check("CSV export responds 200 with text/csv", resp.status_code == 200 and "text/csv" in resp.content_type)
         check("CSV export contains the Employee name and the Recognized Incentive", b"Alex Verification" in resp.data and b"125.00" in resp.data.replace(b"\r\n", b"\n"))
+        csv_text = resp.data.decode("utf-8")
+        alex_line = next((line for line in csv_text.splitlines() if line.startswith("Alex Verification")), "")
+        check(
+            "CSV export keeps Location, expected pay date and Overtime Hours distinguishable",
+            "Overtime Hours (not priced)" in csv_text.splitlines()[0] and "Location" in csv_text.splitlines()[0]
+            and "Verification Location" in alex_line and "2026-09-18" in alex_line and ",5.0000," in alex_line,
+            detail=alex_line,
+        )
 
         # -----------------------------------------------------------------
         # 4. Conferma comunicazione manuale.
@@ -386,6 +469,16 @@ def main() -> int:
         )
         check("recording the Provider result redirects to the reconciliation", resp.status_code in (302, 303))
         reconciliation_id = int(resp.headers["Location"].rstrip("/").rsplit("/", 1)[-1])
+        with SessionFactory() as s:
+            recon_row = s.get(m.CompensationReconciliation, reconciliation_id)
+            payroll_row = s.get(m.PayrollRun, recon_row.payroll_run_id)
+            check(
+                "the Provider result is recorded for the snapshot's Location and its Restaurant, and the "
+                "expected and actual pay dates are kept apart (MATCH)",
+                payroll_row.location_id == location_id and payroll_row.restaurant_id == restaurant_id
+                and str(recon_row.expected_pay_date) == "2026-09-18"
+                and str(recon_row.actual_pay_date) == "2026-09-18" and recon_row.pay_date_status == "MATCH",
+            )
 
         resp = operator_client.get(f"/compensation/reconciliations/{reconciliation_id}")
         check("reconciliation detail page opens (200)", resp.status_code == 200)
@@ -400,6 +493,7 @@ def main() -> int:
                 select2(m.CompensationReconciliationLine).where(
                     m.CompensationReconciliationLine.reconciliation_id == reconciliation_id,
                     m.CompensationReconciliationLine.component_label == "Regular Pay",
+                    m.CompensationReconciliationLine.employee_id == employee_id,
                 )
             ).one()
             diff_line_id = diff_line.id
@@ -428,7 +522,8 @@ def main() -> int:
         with SessionFactory() as s:
             approved_result = s.scalars(
                 select(m.ApprovedEmployeeCompensationResult).where(
-                    m.ApprovedEmployeeCompensationResult.snapshot_id == snapshot_id
+                    m.ApprovedEmployeeCompensationResult.snapshot_id == snapshot_id,
+                    m.ApprovedEmployeeCompensationResult.employee_id == employee_id,
                 )
             ).one()
             check(
@@ -436,6 +531,22 @@ def main() -> int:
                 "different reported value (800.00, never overwritten to 790.00)",
                 approved_result.regular_pay == Decimal("800.00"),
             )
+
+        # -----------------------------------------------------------------
+        # A legacy run (no Location, no pay date): explicit selection first.
+        # -----------------------------------------------------------------
+        resp = operator_client.get(f"/compensation/runs/{legacy_run_id}")
+        check("a legacy run without Location asks for an explicit Location and pay date",
+              resp.status_code == 200 and b"run-setup" in resp.data and b"No Location is selected" in resp.data)
+        csrf = extract_csrf(resp.data)
+        resp = operator_client.post(
+            f"/compensation/runs/{legacy_run_id}/setup",
+            data={"location_id": str(location_id), "expected_pay_date": "2026-09-04", "csrf_token": csrf},
+        )
+        with SessionFactory() as s:
+            legacy = s.get(m.CompensationPreparationRun, legacy_run_id)
+            check("the explicit selection saves the Location and the expected pay date",
+                  legacy.location_id == location_id and str(legacy.expected_pay_date) == "2026-09-04")
 
     finally:
         for suffix in ("", "-wal", "-shm", "-journal"):

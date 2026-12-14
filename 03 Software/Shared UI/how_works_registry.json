@@ -87,7 +87,12 @@
       "templates": "03 Software/RF-One Web/templates",
       "pages": {
         "pos_tables.html": "help/pos_tables.html#pos-tables",
-        "pos_order.html": "help/pos_order.html#pos-order"
+        "pos_order.html": "help/pos_order.html#pos-order",
+        "compensation_home.html": "help/compensation_home.html#compensation-home",
+        "compensation_run_new.html": "help/compensation_run_new.html#compensation-run-new",
+        "compensation_run_detail.html": "help/compensation_run_detail.html#compensation-run-detail",
+        "compensation_snapshot_detail.html": "help/compensation_snapshot_detail.html#compensation-snapshot-detail",
+        "compensation_reconciliation_detail.html": "help/compensation_reconciliation_detail.html#compensation-reconciliation-detail"
       },
       "not_operational": {
         "base.html": "layout of RF-One Web",
@@ -130,12 +135,7 @@
         "bank_export.html": "Bank Reconciliation",
         "bank_instructions.html": "Bank Reconciliation (has its own instructions page, not linked as How Works per page)",
         "clover_acquisition.html": "Clover Acquisition",
-        "compensation_home.html": "Administration / Compensation",
         "compensation_period_summary.html": "Administration / Compensation",
-        "compensation_reconciliation_detail.html": "Administration / Compensation",
-        "compensation_run_detail.html": "Administration / Compensation",
-        "compensation_run_new.html": "Administration / Compensation",
-        "compensation_snapshot_detail.html": "Administration / Compensation",
         "tips_validation_runs.html": "Tips validation",
         "tips_validation_run.html": "Tips validation",
         "dev_journal_list.html": "Dev Journal",
@@ -236,8 +236,11 @@
         "employee_directory.html": "help/employee_directory.html#employee-directory",
         "employee_directory_detail.html": "help/employee_directory_detail.html#employee-directory-detail",
         "registry_clover_sync.html": "help/registry_clover_sync.html#registry-clover-sync",
-        "pos_tables.html": "help/pos_tables.html#pos-tables",
-        "pos_order.html": "help/pos_order.html#pos-order"
+        "compensation_home.html": "help/compensation_home.html#compensation-home",
+        "compensation_run_new.html": "help/compensation_run_new.html#compensation-run-new",
+        "compensation_run_detail.html": "help/compensation_run_detail.html#compensation-run-detail",
+        "compensation_snapshot_detail.html": "help/compensation_snapshot_detail.html#compensation-snapshot-detail",
+        "compensation_reconciliation_detail.html": "help/compensation_reconciliation_detail.html#compensation-reconciliation-detail"
       },
       "not_operational": {},
       "help_missing": {
@@ -271,12 +274,7 @@
         "bank_sources.html": "Inherited unchanged page outside this Registry/Training release overlay; baseline coverage not certified here.",
         "base.html": "Inherited unchanged page outside this Registry/Training release overlay; baseline coverage not certified here.",
         "clover_acquisition.html": "Inherited unchanged page outside this Registry/Training release overlay; baseline coverage not certified here.",
-        "compensation_home.html": "Inherited unchanged page outside this Registry/Training release overlay; baseline coverage not certified here.",
         "compensation_period_summary.html": "Inherited unchanged page outside this Registry/Training release overlay; baseline coverage not certified here.",
-        "compensation_reconciliation_detail.html": "Inherited unchanged page outside this Registry/Training release overlay; baseline coverage not certified here.",
-        "compensation_run_detail.html": "Inherited unchanged page outside this Registry/Training release overlay; baseline coverage not certified here.",
-        "compensation_run_new.html": "Inherited unchanged page outside this Registry/Training release overlay; baseline coverage not certified here.",
-        "compensation_snapshot_detail.html": "Inherited unchanged page outside this Registry/Training release overlay; baseline coverage not certified here.",
         "dev_journal_entry_form.html": "Inherited unchanged page outside this Registry/Training release overlay; baseline coverage not certified here.",
         "dev_journal_entry_versions.html": "Inherited unchanged page outside this Registry/Training release overlay; baseline coverage not certified here.",
         "dev_journal_list.html": "Inherited unchanged page outside this Registry/Training release overlay; baseline coverage not certified here.",

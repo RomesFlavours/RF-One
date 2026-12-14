@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from . import models as m
 from .payroll_calculation import compensation_period as cp
+from .payroll_calculation import engine
 from .payroll_calculation import incentives as incentives_service
 from .payroll_calculation import workweek as ww
 
@@ -120,7 +121,8 @@ def _site(session: Session, name: str = "Winter Park", *, linked: bool = True, w
         session.flush()
         for day in (date(2026, 8, 3), date(2026, 12, 1)):
             start = _local(day, 10)
-            session.add(m.Shift(employee_id=anchor.id, clock_in=start, clock_out=start + timedelta(hours=1)))
+            session.add(m.Shift(employee_id=anchor.id, location_id=location.id, clock_in=start,
+                                clock_out=start + timedelta(hours=1)))
         session.flush()
     return _Site(location, restaurant, legal_entity)
 
@@ -137,6 +139,10 @@ def _local(day: date, hour: int, minute: int = 0) -> datetime:
 
 
 def _shift(session: Session, employee: m.Employee, start: datetime, hours: float | None, **extra) -> m.Shift:
+    # COMPENSATION_PER_LOCATION_001: a Shift counts only at the Location it
+    # carries. The fixture states it explicitly (the Employee's own site by
+    # default); `location_id=None` must be passed to build an uncertain Shift.
+    extra.setdefault("location_id", employee.location_id)
     shift = m.Shift(
         employee_id=employee.id, clock_in=start,
         clock_out=start + timedelta(hours=hours) if hours is not None else None, **extra,
@@ -151,9 +157,16 @@ def _week(session: Session, employee: m.Employee, monday: date, daily_hours: lis
         _shift(session, employee, _local(monday + timedelta(days=offset), 10), hours)
 
 
-def _run(session: Session, legal_entity: m.LegalEntity, first: date, last: date) -> m.CompensationPreparationRun:
+def _run(session: Session, legal_entity: m.LegalEntity, first: date, last: date,
+         location: m.Location | None = None) -> m.CompensationPreparationRun:
+    # A run is for one Location (COMPENSATION_PER_LOCATION_001): the Legal
+    # Entity's only Location unless one is given.
+    if location is None:
+        candidates = engine.locations_of_legal_entity(session, legal_entity.id)
+        location = candidates[0] if len(candidates) == 1 else None
     run = m.CompensationPreparationRun(
-        legal_entity_id=legal_entity.id,
+        legal_entity_id=legal_entity.id, location_id=location.id if location else None,
+        expected_pay_date=last + timedelta(days=5),
         period_start=datetime(first.year, first.month, first.day, tzinfo=UTC),
         period_end=datetime(last.year, last.month, last.day, tzinfo=UTC),
         status="OPEN",
@@ -388,9 +401,10 @@ def _test_restaurant_without_legal_entity_is_reported(session: Session, result: 
     unlinked = _site(session, "Unlinked", linked=False)
     emp = _employee(session, unlinked, "Paolo Verdi")
     _week(session, emp, WEEK1, [8, 8])
-    hours = _hours(session, _run(session, unlinked.legal_entity, WEEK1, WEEK1 + timedelta(days=6)))
+    hours = _hours(session, _run(session, unlinked.legal_entity, WEEK1, WEEK1 + timedelta(days=6),
+                                 location=unlinked.location))
     result.check("Restaurant without Legal Entity: the run states the problem, no hours are invented",
-                 not hours.rows and any("No Restaurant is linked" in p for p in hours.problems), hours.problems)
+                 not hours.rows and any("has no Legal Entity" in p for p in hours.problems), hours.problems)
     found = [u for u in hours.unattributed if u.location_id == unlinked.location.id]
     result.check("... and its 2 Shifts of 1 Employee are reported as not attributable, never silently dropped",
                  len(found) == 1 and found[0].shifts == 2 and found[0].employees == 1

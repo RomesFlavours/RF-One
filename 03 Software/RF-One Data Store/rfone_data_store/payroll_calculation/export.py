@@ -15,7 +15,7 @@ for recording and comparing what the Provider actually returned."""
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -53,7 +53,7 @@ class ExportRow:
     period_start: datetime
     period_end: datetime
     provider_external_employee_key: str | None
-    provider_mapping_status: str  # RESOLVED | MISSING
+    provider_mapping_status: str  # RESOLVED | MISSING | AMBIGUOUS (always of the snapshot's Legal Entity)
     regular_hours: Decimal
     regular_pay: Decimal
     tips_amount: Decimal
@@ -61,24 +61,48 @@ class ExportRow:
     tip_credit_makeup_amount: Decimal | None  # None = to be completed by the Payroll Provider
     bonus_amount: Decimal
     gross_pay: Decimal
+    # COMPENSATION_PER_LOCATION_001. None on snapshots approved before it
+    # (never back-filled, never invented).
+    location_id: int | None = None
+    location_name: str | None = None
+    expected_pay_date: date | None = None
+    # Hours only, never priced: the monetary treatment of overtime stays with
+    # the Payroll Provider. None = not computed (legacy snapshot).
+    overtime_hours: Decimal | None = None
 
 
-def _resolve_provider_mapping(session: Session, *, employee_id: int) -> tuple[str | None, str]:
-    """Looks up any RESOLVED `PayrollProviderEmployeeIdentity` row for this
-    Employee. That mapping is provider+Restaurant-scoped, not Legal-Entity-
-    scoped (an Employee may be mapped through any Restaurant they work at)
-    — this reports the first RESOLVED mapping found and flags the row as
-    MISSING when none exists, never inventing one."""
+MAPPING_RESOLVED = "RESOLVED"
+MAPPING_MISSING = "MISSING"
+MAPPING_AMBIGUOUS = "AMBIGUOUS"
 
-    mapping = session.scalars(
-        select(m.PayrollProviderEmployeeIdentity).where(
+
+def _resolve_provider_mapping(
+    session: Session, *, employee_id: int, legal_entity_id: int,
+) -> tuple[str | None, str]:
+    """The Payroll Provider employee key of this Employee FOR THIS LEGAL
+    ENTITY (COMPENSATION_PER_LOCATION_001: each Location has its own LLC and
+    its own payroll, so the same person may hold one key per LLC).
+
+    Only RESOLVED `PayrollProviderEmployeeIdentity` rows whose Restaurant
+    belongs to the snapshot's Legal Entity are used. A mapping of another
+    LLC, or with no Restaurant (whose LLC cannot be proved), is never used.
+    Two different keys for the same LLC are AMBIGUOUS (no key shown); none
+    is MISSING. Nothing is ever invented."""
+
+    keys = set(session.scalars(
+        select(m.PayrollProviderEmployeeIdentity.external_employee_key)
+        .join(m.Restaurant, m.Restaurant.id == m.PayrollProviderEmployeeIdentity.restaurant_id)
+        .where(
             m.PayrollProviderEmployeeIdentity.employee_id == employee_id,
             m.PayrollProviderEmployeeIdentity.mapping_status == "RESOLVED",
+            m.Restaurant.legal_entity_id == legal_entity_id,
         )
-    ).first()
-    if mapping is None:
-        return None, "MISSING"
-    return mapping.external_employee_key, "RESOLVED"
+    ).all())
+    if not keys:
+        return None, MAPPING_MISSING
+    if len(keys) > 1:
+        return None, MAPPING_AMBIGUOUS
+    return next(iter(keys)), MAPPING_RESOLVED
 
 
 def build_export_rows(session: Session, *, snapshot_id: int) -> list[ExportRow]:
@@ -91,13 +115,17 @@ def build_export_rows(session: Session, *, snapshot_id: int) -> list[ExportRow]:
         f"Legal Entity {snapshot.legal_entity_id}"
     )
 
+    location = session.get(m.Location, snapshot.location_id) if snapshot.location_id else None
+
     rows: list[ExportRow] = []
     for result in sorted(snapshot.employee_results, key=lambda r: r.employee_id):
         employee = session.get(m.Employee, result.employee_id)
         employee_display_name = (
             employee.display_name if employee is not None else f"Employee {result.employee_id}"
         )
-        provider_key, mapping_status = _resolve_provider_mapping(session, employee_id=result.employee_id)
+        provider_key, mapping_status = _resolve_provider_mapping(
+            session, employee_id=result.employee_id, legal_entity_id=snapshot.legal_entity_id,
+        )
         rows.append(
             ExportRow(
                 employee_id=result.employee_id,
@@ -115,6 +143,10 @@ def build_export_rows(session: Session, *, snapshot_id: int) -> list[ExportRow]:
                 tip_credit_makeup_amount=result.tip_credit_makeup_amount,
                 bonus_amount=result.bonus_amount,
                 gross_pay=result.gross_pay,
+                location_id=snapshot.location_id,
+                location_name=location.name if location is not None else None,
+                expected_pay_date=snapshot.expected_pay_date,
+                overtime_hours=result.overtime_hours,
             )
         )
     return rows

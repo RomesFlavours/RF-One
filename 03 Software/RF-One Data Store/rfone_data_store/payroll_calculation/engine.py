@@ -214,25 +214,141 @@ def calculate_earning_line(*, hours: Decimal, hourly_rate: Decimal) -> Decimal:
     return (hours * hourly_rate).quantize(_CENTS)
 
 
+class RunLocationError(ValueError):
+    """Raised when a run's Location cannot be used for its Legal Entity
+    (COMPENSATION_PER_LOCATION_001): the Location does not exist, is linked
+    to no Restaurant of that Legal Entity, or is linked to more than one —
+    RF-One never guesses which payroll a Location belongs to."""
+
+
+def location_restaurant_links(session: Session, location_id: int) -> list[m.RestaurantLocation]:
+    """The currently open Restaurant links of one Location."""
+    return list(session.scalars(
+        select(m.RestaurantLocation).where(
+            m.RestaurantLocation.location_id == location_id,
+            m.RestaurantLocation.valid_to.is_(None),
+        ).order_by(m.RestaurantLocation.id)
+    ).all())
+
+
+def legal_entity_for_location(session: Session, location_id: int) -> tuple[int, int]:
+    """(legal_entity_id, restaurant_id) of a Location, through
+    Location -> RestaurantLocation (open) -> Restaurant.legal_entity_id.
+    Raises `RunLocationError` unless exactly one Restaurant with a Legal
+    Entity answers: the payroll of a Location is never inferred from its
+    name or from the Employee's home Location."""
+    if session.get(m.Location, location_id) is None:
+        raise RunLocationError(f"Location {location_id} does not exist")
+    restaurants = {}
+    for link in location_restaurant_links(session, location_id):
+        restaurant = session.get(m.Restaurant, link.restaurant_id) if link.restaurant_id else None
+        if restaurant is not None:
+            restaurants[restaurant.id] = restaurant
+    if not restaurants:
+        raise RunLocationError(f"Location {location_id} is linked to no Restaurant: its Legal Entity is unknown")
+    if len(restaurants) > 1:
+        raise RunLocationError(
+            f"Location {location_id} is linked to more than one Restaurant "
+            f"({sorted(restaurants)}): its Legal Entity is ambiguous"
+        )
+    restaurant = next(iter(restaurants.values()))
+    if restaurant.legal_entity_id is None:
+        raise RunLocationError(
+            f"Restaurant {restaurant.name!r} of Location {location_id} has no Legal Entity on file"
+        )
+    return restaurant.legal_entity_id, restaurant.id
+
+
+def locations_of_legal_entity(session: Session, legal_entity_id: int) -> list[m.Location]:
+    """Every Location whose open Restaurant link resolves, unambiguously, to
+    this Legal Entity — the only Locations a run of this LLC may use."""
+    candidates = session.scalars(
+        select(m.Location)
+        .join(m.RestaurantLocation, m.RestaurantLocation.location_id == m.Location.id)
+        .join(m.Restaurant, m.Restaurant.id == m.RestaurantLocation.restaurant_id)
+        .where(m.Restaurant.legal_entity_id == legal_entity_id, m.RestaurantLocation.valid_to.is_(None))
+        .order_by(m.Location.name, m.Location.id)
+    ).unique().all()
+    result = []
+    for location in candidates:
+        try:
+            if legal_entity_for_location(session, location.id)[0] == legal_entity_id:
+                result.append(location)
+        except RunLocationError:
+            continue
+    return result
+
+
 def create_calculation_run(
     session: Session,
     *,
-    legal_entity_id: int,
+    legal_entity_id: int | None = None,
     period_start: datetime,
     period_end: datetime,
     status: str = "OPEN",
+    location_id: int | None = None,
+    expected_pay_date: date | None = None,
 ) -> m.CompensationPreparationRun:
     """Creates one `CompensationPreparationRun` — RF-One's own expected-payroll
     calculation cycle, never the Administration/Payroll domain's
-    provider-facing `PayrollRun`. `legal_entity_id` is the required Legal
-    Entity this run belongs to; results for different Legal Entities are
-    never combined into one run."""
+    provider-facing `PayrollRun`. Results for different Legal Entities are
+    never combined into one run.
+
+    COMPENSATION_PER_LOCATION_001: a run is for ONE Location, and its Legal
+    Entity is derived from that Location (`legal_entity_for_location`). When
+    both are given they must agree (`RunLocationError` otherwise). A run
+    without a Location can still be created for backward compatibility, but
+    it cannot be approved (`compensation_period.approval_blockers`).
+    `expected_pay_date` is entered by hand: no payroll calendar generates it."""
+
+    if period_end < period_start:
+        raise ValueError("period_end cannot be before period_start")
+    if location_id is not None:
+        derived, _restaurant_id = legal_entity_for_location(session, location_id)
+        if legal_entity_id is not None and legal_entity_id != derived:
+            raise RunLocationError(
+                f"Location {location_id} belongs to Legal Entity {derived}, not {legal_entity_id}"
+            )
+        legal_entity_id = derived
+    if legal_entity_id is None:
+        raise ValueError("create_calculation_run requires a Location (or, for legacy callers, a Legal Entity)")
 
     run = m.CompensationPreparationRun(
-        legal_entity_id=legal_entity_id, period_start=period_start, period_end=period_end,
-        status=status,
+        legal_entity_id=legal_entity_id, location_id=location_id, period_start=period_start,
+        period_end=period_end, expected_pay_date=expected_pay_date, status=status,
     )
     session.add(run)
+    session.flush()
+    return run
+
+
+def set_run_location(
+    session: Session, run: m.CompensationPreparationRun, *, location_id: int,
+    expected_pay_date: date | None = None,
+) -> m.CompensationPreparationRun:
+    """Explicit selection of the Location (and, optionally, the expected pay
+    date) of an existing OPEN/CALCULATED run — the path for legacy runs whose
+    Location could not be recovered unambiguously. The Location must resolve
+    to the run's own Legal Entity; an already-set different Location is never
+    overwritten silently (its saved calculations would belong to the other
+    site), so it is refused."""
+    if run.status not in _EDITABLE_STATUSES:
+        raise CalculationRunNotEditableError(
+            f"CompensationPreparationRun {run.id} is not editable (status={run.status!r})"
+        )
+    derived, _restaurant_id = legal_entity_for_location(session, location_id)
+    if derived != run.legal_entity_id:
+        raise RunLocationError(
+            f"Location {location_id} belongs to Legal Entity {derived}, not to this run's "
+            f"Legal Entity {run.legal_entity_id}"
+        )
+    if run.location_id is not None and run.location_id != location_id:
+        raise RunLocationError(
+            f"CompensationPreparationRun {run.id} already belongs to Location {run.location_id}"
+        )
+    run.location_id = location_id
+    if expected_pay_date is not None:
+        run.expected_pay_date = expected_pay_date
     session.flush()
     return run
 
@@ -250,6 +366,7 @@ def calculate_employee_payroll(
     tips_amount: Decimal = Decimal("0"),
     bonus_amount: Decimal = Decimal("0"),
     tip_credit_makeup_amount: Decimal | None = None,
+    overtime_hours: Decimal | None = None,
 ) -> m.EmployeePayrollCalculation:
     """Validates each requested earning line's selected compensation term,
     persists one `EmployeePayrollCalculationEarningLine` per line, and
@@ -259,6 +376,11 @@ def calculate_employee_payroll(
     `tip_credit_makeup_amount` is an optional caller-supplied input; left
     `None` ("to be completed by the Payroll Provider") when not given —
     never defaulted to zero.
+
+    `overtime_hours` (COMPENSATION_PER_LOCATION_001) is stored as an HOURS
+    figure only, distinguishable in the export: it is never priced, never part
+    of `regular_pay`/`gross_pay` — its monetary treatment stays with the
+    Payroll Provider. `None` means "not computed" (legacy/manual entry).
 
     `incentive_recognized_amount` is never a caller-supplied argument — it
     is always resolved from this Employee/run's already-persisted
@@ -286,6 +408,8 @@ def calculate_employee_payroll(
 
     if not earning_lines:
         raise ValueError("calculate_employee_payroll requires at least one earning line")
+    if overtime_hours is not None and overtime_hours < 0:
+        raise ValueError("overtime_hours cannot be negative")
     if calculation_run.status not in _EDITABLE_STATUSES:
         raise CalculationRunNotEditableError(
             f"CompensationPreparationRun {calculation_run.id} is not editable "
@@ -337,6 +461,7 @@ def calculate_employee_payroll(
         calculation_run_id=calculation_run.id,
         employee_id=employee_id,
         regular_hours=total_regular_hours,
+        overtime_hours=overtime_hours,
         regular_pay=total_regular_pay,
         tips_amount=tips_amount,
         bonus_amount=bonus_amount,
@@ -360,3 +485,30 @@ def calculate_employee_payroll(
         )
     session.flush()
     return summary
+
+
+def remove_employee_calculation(
+    session: Session, calculation_run: m.CompensationPreparationRun, *, employee_id: int,
+) -> bool:
+    """Removes one Employee's saved calculation (summary and earning lines)
+    from an OPEN/CALCULATED run — e.g. a calculation saved for someone who has
+    no hours at the run's Location (COMPENSATION_PER_LOCATION_001), which
+    blocks approval. Never touches an approved run. True when one existed."""
+    if calculation_run.status not in _EDITABLE_STATUSES:
+        raise CalculationRunNotEditableError(
+            f"CompensationPreparationRun {calculation_run.id} is not editable "
+            f"(status={calculation_run.status!r})"
+        )
+    existing = session.scalars(
+        select(m.EmployeePayrollCalculation).where(
+            m.EmployeePayrollCalculation.calculation_run_id == calculation_run.id,
+            m.EmployeePayrollCalculation.employee_id == employee_id,
+        )
+    ).first()
+    if existing is None:
+        return False
+    for line in existing.earning_lines:
+        session.delete(line)
+    session.delete(existing)
+    session.flush()
+    return True

@@ -24,6 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from . import models as m
+from . import compensation_test_support as support
 from .payroll_calculation import approval, engine
 
 UTC = timezone.utc
@@ -97,23 +98,15 @@ def _make_hourly_term(
 def _build_calculated_run(
     session: Session, *, legal_entity_id: int, employee_ids_and_terms: list[tuple[int, int, Decimal]],
 ) -> m.CompensationPreparationRun:
-    """Creates a run, adds one `EmployeePayrollCalculation` per
-    (employee_id, compensation_term_id, hours) tuple via the real engine,
-    then marks the run `CALCULATED` — the caller-responsibility transition
-    `approval.py`'s own docstring documents."""
-    run = engine.create_calculation_run(
+    """A run of the Legal Entity's one Location (COMPENSATION_PER_LOCATION_001)
+    with Shifts of `hours` per Employee and FINAL Tips of 50.00 each,
+    calculated from its own hours, then marked `CALCULATED` — the
+    caller-responsibility transition `approval.py`'s own docstring documents.
+    The Employee's single HOURLY term is the one `term_id` names."""
+    return support.calculated_run(
         session, legal_entity_id=legal_entity_id,
-        period_start=datetime(2026, 9, 1, tzinfo=UTC), period_end=datetime(2026, 9, 14, tzinfo=UTC),
+        entries=[(employee_id, hours, Decimal("50.00")) for employee_id, _term_id, hours in employee_ids_and_terms],
     )
-    for employee_id, term_id, hours in employee_ids_and_terms:
-        engine.calculate_employee_payroll(
-            session, run, employee_id=employee_id,
-            earning_lines=[engine.EarningLineInput(compensation_term_id=term_id, hours=hours)],
-            tips_amount=Decimal("50.00"),
-        )
-    run.status = approval.STATUS_CALCULATED
-    session.flush()
-    return run
 
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,11 @@
+<section id="compensation-snapshot-detail">
+{% if config.get('RFONE_LOCAL_OPERATOR') %}
+<p>Lo snapshot approvato conserva Location, Legal Entity, periodo lavorato e data di pagamento prevista. Gli snapshot approvati prima di questa regola non hanno Location né data prevista: restano invariati e non vengono mai completati a posteriori.</p>
+<p><strong>Export.</strong> Il CSV riporta per ogni persona Location, periodo, data prevista, Regular Hours, Overtime Hours (solo ore, non valorizzate) e gli importi approvati. Il Provider ID viene preso solo dalle mappature della Legal Entity dello snapshot: MISSING se non ce n’è, AMBIGUOUS se ce n’è più di una.</p>
+<p><strong>Risultato del Provider.</strong> Il Restaurant è quello della Location dello snapshot. Inserisci la data di pagamento effettiva e i valori riportati. Un risultato di un’altra Location, Legal Entity o periodo viene rifiutato. La data effettiva è conservata accanto a quella prevista e una differenza viene segnalata.</p>
+{% else %}
+<p>The approved snapshot keeps the Location, Legal Entity, worked period and expected pay date. Snapshots approved before this rule have no Location or expected pay date: they stay unchanged and are never completed afterwards.</p>
+<p><strong>Export.</strong> The CSV gives, per person, the Location, period, expected pay date, Regular Hours, Overtime Hours (hours only, not priced) and the approved amounts. The Provider ID is taken only from mappings of the snapshot's Legal Entity: MISSING when there is none, AMBIGUOUS when there is more than one.</p>
+<p><strong>Provider result.</strong> The Restaurant is the one of the snapshot's Location. Enter the actual pay date and the reported values. A result of another Location, Legal Entity or period is refused. The actual pay date is kept next to the expected one, and a difference is flagged.</p>
+{% endif %}
+</section>

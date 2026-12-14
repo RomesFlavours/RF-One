@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from . import models as m
+from . import compensation_test_support as support
 from .payroll_calculation import approval, engine, export, incentives, reconciliation
 
 UTC = timezone.utc
@@ -123,19 +124,12 @@ def _make_hourly_term(
 def _build_calculated_run(
     session: Session, *, legal_entity_id: int, employee_ids_and_terms: list[tuple[int, int, Decimal]],
 ) -> m.CompensationPreparationRun:
-    run = engine.create_calculation_run(
+    # COMPENSATION_PER_LOCATION_001: a run of the Legal Entity's one Location,
+    # calculated from its own Shifts and FINAL Tips (50.00 each).
+    return support.calculated_run(
         session, legal_entity_id=legal_entity_id,
-        period_start=datetime(2026, 9, 1, tzinfo=UTC), period_end=datetime(2026, 9, 14, tzinfo=UTC),
+        entries=[(employee_id, hours, Decimal("50.00")) for employee_id, _term_id, hours in employee_ids_and_terms],
     )
-    for employee_id, term_id, hours in employee_ids_and_terms:
-        engine.calculate_employee_payroll(
-            session, run, employee_id=employee_id,
-            earning_lines=[engine.EarningLineInput(compensation_term_id=term_id, hours=hours)],
-            tips_amount=Decimal("50.00"),
-        )
-    run.status = approval.STATUS_CALCULATED
-    session.flush()
-    return run
 
 
 # ---------------------------------------------------------------------------
@@ -433,9 +427,8 @@ def _test_approval_copies_incentive_detail_lines(session: Session, result: Valid
         session, employee.id, legal_entity_id=legal_entity.id, function_label="Server",
         hourly_rate_minor=1500, valid_from=datetime(2026, 9, 1, tzinfo=UTC),
     )
-    run = engine.create_calculation_run(
-        session, legal_entity_id=legal_entity.id,
-        period_start=datetime(2026, 9, 1, tzinfo=UTC), period_end=datetime(2026, 9, 14, tzinfo=UTC),
+    run = support.ready_run(
+        session, legal_entity_id=legal_entity.id, entries=[(employee.id, Decimal("10"), Decimal("0"))],
     )
     incentives.add_incentive_contribution(
         session, calculation_run_id=run.id, employee_id=employee.id,
@@ -445,12 +438,7 @@ def _test_approval_copies_incentive_detail_lines(session: Session, result: Valid
         session, calculation_run_id=run.id, employee_id=employee.id,
         label="Performance Contribution", amount=Decimal("-75"), created_by="manager@romesflavours.com",
     )
-    engine.calculate_employee_payroll(
-        session, run, employee_id=employee.id,
-        earning_lines=[engine.EarningLineInput(compensation_term_id=term.id, hours=Decimal("10"))],
-    )
-    run.status = approval.STATUS_CALCULATED
-    session.flush()
+    support.calculate_all(session, run)
 
     snapshot = approval.approve_compensation_preparation(
         session, calculation_run_id=run.id, approved_by="approver@romesflavours.com",
@@ -612,21 +600,15 @@ def _test_export_requires_approved_run(session: Session, result: ValidationResul
 def _approve_run_with_tips_and_incentive(
     session: Session, *, legal_entity_id: int, employee_id: int, term_id: int,
 ) -> m.ApprovedCompensationSnapshot:
-    run = engine.create_calculation_run(
-        session, legal_entity_id=legal_entity_id,
-        period_start=datetime(2026, 9, 1, tzinfo=UTC), period_end=datetime(2026, 9, 14, tzinfo=UTC),
+    # 40 h at the Legal Entity's one Location, FINAL Tips 100.00, Incentive 50.
+    run = support.ready_run(
+        session, legal_entity_id=legal_entity_id, entries=[(employee_id, Decimal("40"), Decimal("100.00"))],
     )
     incentives.add_incentive_contribution(
         session, calculation_run_id=run.id, employee_id=employee_id,
         label="Wine Sales Contribution", amount=Decimal("50"), created_by="manager@romesflavours.com",
     )
-    engine.calculate_employee_payroll(
-        session, run, employee_id=employee_id,
-        earning_lines=[engine.EarningLineInput(compensation_term_id=term_id, hours=Decimal("40"))],
-        tips_amount=Decimal("100.00"),
-    )
-    run.status = approval.STATUS_CALCULATED
-    session.flush()
+    support.calculate_all(session, run)
     return approval.approve_compensation_preparation(
         session, calculation_run_id=run.id, approved_by="approver@romesflavours.com",
     )
@@ -880,6 +862,8 @@ def _test_two_legal_entities_never_mixed_in_reconciliation(session: Session, res
         session, employee_b.id, legal_entity_id=legal_entity_b.id, function_label="Server",
         hourly_rate_minor=2000, valid_from=datetime(2026, 9, 1, tzinfo=UTC),
     )
+    # Legal Entity B's Restaurant exists before its run, so B's Location is linked to it.
+    restaurant_b = _make_restaurant(session, "Two-Entity B Restaurant", legal_entity_id=legal_entity_b.id)
     snapshot_b = _approve_run_with_tips_and_incentive(
         session, legal_entity_id=legal_entity_b.id, employee_id=employee_b.id, term_id=term_b.id,
     )
@@ -921,7 +905,6 @@ def _test_two_legal_entities_never_mixed_in_reconciliation(session: Session, res
 
     # The correctly-paired reconciliation (B's snapshot against a B-scoped
     # PayrollRun) still works normally.
-    restaurant_b = _make_restaurant(session, "Two-Entity B Restaurant", legal_entity_id=legal_entity_b.id)
     payroll_run_b = reconciliation.record_manual_provider_result(
         session, source_system_id=source_system.id, restaurant_id=restaurant_b.id,
         period_start=datetime(2026, 9, 1, tzinfo=UTC), period_end=datetime(2026, 9, 14, tzinfo=UTC),

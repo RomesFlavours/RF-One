@@ -2,7 +2,15 @@
 
 Product Owner decision (Compensation from real hours): a person is in a
 `CompensationPreparationRun` when they worked — when they have Clover Shifts
-in the run's period at a Location belonging to the run's Legal Entity. An
+in the run's period at the run's Location.
+
+COMPENSATION_PER_LOCATION_001 (Product Owner, 2026-12-13): each Location has
+its own Legal Entity and its own payroll. A run is for ONE Location; its
+Legal Entity is derived from it; the hours, overtime hours and FINAL Tips of
+the same person at two Locations stay in two runs, never merged. A Shift
+without Location is never imputed to the home Location: it is reported as
+uncertain and blocks approval. `approval_blockers` states, before approval,
+everything that keeps the run from being complete. An
 `EmployeeCompensationTerm` is NEVER a condition for being in the run: it is
 only the source of the hourly wage, and a missing wage is shown as MISSING,
 never a reason to drop the person.
@@ -56,6 +64,7 @@ from sqlalchemy.orm import Session
 from .. import models as m
 from ..tips.distribution_engine import business_date_window_utc
 from . import compensation as compensation_helpers
+from . import engine
 from . import incentives as incentives_service
 from . import period_summary as period_summary_service
 from . import worked_time as wt
@@ -101,6 +110,7 @@ class PersonRow:
     bonus: Decimal | None = None           # Recognized Incentive; None: nothing entered
     tips: Decimal | None = None            # None: not available
     data_reasons: list[str] = field(default_factory=list)
+    uncertain_shifts: int = 0              # Shifts without Location (never counted)
 
     @property
     def total_hours(self) -> Decimal:
@@ -168,6 +178,17 @@ class RunHours:
     tips_available: bool = False
     tips_unavailable_reason: str = ""
     location_names: list[str] = field(default_factory=list)
+    # COMPENSATION_PER_LOCATION_001: the run's one Location.
+    location_id: int | None = None
+    location_name: str | None = None
+    restaurant_id: int | None = None
+    # Shifts without Location of people of this Location: never counted here
+    # or elsewhere, and blocking approval until resolved.
+    uncertain_shifts: int = 0
+    uncertain_employees: int = 0
+    # Coverage the acquired Shift history cannot vouch for (no history, latest
+    # Shift too old): blocking approval.
+    coverage_gaps: list[str] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -253,78 +274,26 @@ class _LocationContext:
         return (self.period_start, self.period_end, weeks)
 
 
-def _merge(intervals: list[tuple[datetime, datetime]]) -> tuple[list[tuple[datetime, datetime]], bool]:
-    """Union of intervals from several Locations; True when two overlapped."""
-    merged: list[tuple[datetime, datetime]] = []
-    overlapped = False
-    for start, end in sorted(intervals):
-        if merged and start < merged[-1][1]:
-            overlapped = True
-            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
-        else:
-            merged.append((start, end))
-    return merged, overlapped
-
-
 def build_run_hours(
     session: Session, run: m.CompensationPreparationRun, *, now: datetime | None = None,
 ) -> RunHours:
-    """Never raises for a data condition: every gap is stated on the result."""
+    """The run's people and hours, at the run's ONE Location
+    (COMPENSATION_PER_LOCATION_001). Never raises for a data condition:
+    every gap is stated on the result.
+
+    * Only Shifts that carry the run's Location are counted. A Shift without
+      Location is never attributed to the Employee's home Location: it is
+      reported as a Shift whose Location is uncertain (`uncertain_shifts`),
+      and the hours of its Employee are INCOMPLETE until it is resolved.
+    * A partial first Workweek counts the earlier hours of that week at the
+      SAME Location only, so overtime hours at another Location (another
+      Legal Entity, another payroll) never spill into this run.
+    * FINAL Tips are those of the run's Restaurant only."""
     first, last = run_business_dates(run)
-    result = RunHours(run.id, run.legal_entity_id, first, last)
+    result = RunHours(run.id, run.legal_entity_id, first, last, location_id=run.location_id)
     now = wt.aware_utc(now) or datetime.now(UTC)
 
-    # --- Which Locations belong to this Legal Entity -----------------------
-    restaurants = list(session.scalars(
-        select(m.Restaurant).where(m.Restaurant.legal_entity_id == run.legal_entity_id).order_by(m.Restaurant.name)
-    ).all())
-    links = list(session.scalars(
-        select(m.RestaurantLocation).where(m.RestaurantLocation.restaurant_id.in_([r.id for r in restaurants]))
-        .order_by(m.RestaurantLocation.id)
-    ).all()) if restaurants else []
-    if not restaurants:
-        result.problems.append(
-            "No Restaurant is linked to this Legal Entity (Restaurant.legal_entity_id), so no Shift can be "
-            "attributed to it. Link the Restaurant to its Legal Entity; RF-One never guesses it."
-        )
-    for restaurant in restaurants:
-        if not any(link.restaurant_id == restaurant.id for link in links):
-            result.problems.append(f"Restaurant {restaurant.name!r} has no Location: no Shift can be read for it.")
-
-    contexts: list[_LocationContext] = []
-    seen_locations: set[int] = set()
-    for link in links:
-        if link.location_id in seen_locations:
-            continue
-        seen_locations.add(link.location_id)
-        location = session.get(m.Location, link.location_id)
-        result.location_names.append(location.name)
-        missing = [n for n, v in (("timezone", location.timezone),
-                                  ("operating-day cutoff", location.operating_day_cutoff_time)) if not v]
-        if missing:
-            result.problems.append(
-                f"Location {location.name!r} has no {' and no '.join(missing)} configured: its Shifts cannot "
-                "be turned into Business Dates and are not counted. No default is ever assumed."
-            )
-            continue
-        period_start, period_end = business_date_window_utc(location, first, last)
-        windows = wt.workweek_windows(
-            session, restaurant_id=link.restaurant_id, location=location,
-            first_business_date=first, last_business_date=last, period_start=period_start,
-        )
-        coverage = wt.coverage(
-            session, location=location, window_start=windows.window_start,
-            period_start=period_start, period_end=period_end, now=now,
-        )
-        # A period still open is stated once for the whole run (PROVISIONAL),
-        # never as a per-Location or per-person hours problem.
-        result.provisional = result.provisional or coverage.period_open
-        result.hours_warnings.extend(
-            f"{location.name}: {w}" for w in coverage.messages if not w.startswith("The period has not ended yet")
-        )
-        contexts.append(_LocationContext(location, link.restaurant_id, period_start, period_end, windows, coverage))
-
-    # --- Hours that no Legal Entity can claim -------------------------------
+    # --- Hours that no Legal Entity can claim (informational) ----------------
     for restaurant in session.scalars(select(m.Restaurant).where(m.Restaurant.legal_entity_id.is_(None))).all():
         for link in session.scalars(
             select(m.RestaurantLocation).where(m.RestaurantLocation.restaurant_id == restaurant.id)
@@ -337,99 +306,146 @@ def build_run_hours(
             if found:
                 result.unattributed.append(found)
     linked_locations = select(m.RestaurantLocation.location_id)
-    for location in session.scalars(select(m.Location).where(m.Location.id.not_in(linked_locations))).all():
+    for other in session.scalars(select(m.Location).where(m.Location.id.not_in(linked_locations))).all():
         found = _unattributed(
-            session, location=location, restaurant=None, reason="Location is linked to no Restaurant",
+            session, location=other, restaurant=None, reason="Location is linked to no Restaurant",
             first=first, last=last,
         )
         if found:
             result.unattributed.append(found)
 
-    # --- Per Employee, per Location ----------------------------------------
-    per_employee: dict[int, list[tuple[_LocationContext, list, list]]] = {}
-    for ctx in contexts:
-        by_employee: dict[int, list[m.Shift]] = {}
-        for shift in wt.load_location_shifts(
-            session, location_id=ctx.location.id, window_start=ctx.windows.window_start, window_end=ctx.period_end,
-        ):
-            by_employee.setdefault(shift.employee_id, []).append(shift)
-        for employee_id, shifts in by_employee.items():
-            intervals, issues = wt.employee_intervals(
-                shifts, window_start=ctx.windows.window_start, window_end=ctx.period_end,
-            )
-            per_employee.setdefault(employee_id, []).append((ctx, intervals, issues))
+    if run.location_id is None:
+        result.problems.append(
+            "No Location is selected for this run. Each Location has its own Legal Entity and payroll: "
+            "select the Location explicitly; RF-One never guesses it."
+        )
+        return result
+
+    location = session.get(m.Location, run.location_id)
+    result.location_name = location.name if location else None
+    result.location_names = [location.name] if location else []
+    try:
+        legal_entity_id, restaurant_id = engine.legal_entity_for_location(session, run.location_id)
+    except engine.RunLocationError as exc:
+        result.problems.append(f"{exc}. Hours cannot be attributed to this run's payroll.")
+        return result
+    if legal_entity_id != run.legal_entity_id:
+        result.problems.append(
+            f"Location {location.name!r} belongs to Legal Entity {legal_entity_id}, not to this run's "
+            f"Legal Entity {run.legal_entity_id}."
+        )
+        return result
+    result.restaurant_id = restaurant_id
+
+    missing = [n for n, v in (("timezone", location.timezone),
+                              ("operating-day cutoff", location.operating_day_cutoff_time)) if not v]
+    if missing:
+        result.problems.append(
+            f"Location {location.name!r} has no {' and no '.join(missing)} configured: its Shifts cannot "
+            "be turned into Business Dates and are not counted. No default is ever assumed."
+        )
+        return result
+
+    period_start, period_end = business_date_window_utc(location, first, last)
+    windows = wt.workweek_windows(
+        session, restaurant_id=restaurant_id, location=location,
+        first_business_date=first, last_business_date=last, period_start=period_start,
+    )
+    cov = wt.coverage(
+        session, location=location, window_start=windows.window_start,
+        period_start=period_start, period_end=period_end, now=now, include_unassigned=False,
+    )
+    result.provisional = cov.period_open
+    result.hours_warnings.extend(
+        f"{location.name}: {w}" for w in cov.messages if not w.startswith("The period has not ended yet")
+    )
+    if cov.no_history or cov.latest_shift_stale:
+        result.coverage_gaps.extend(
+            f"{location.name}: {w}" for w in cov.messages if not w.startswith("The period has not ended yet")
+            and not w.startswith("Acquired Shifts start at")
+        )
+    ctx = _LocationContext(location, restaurant_id, period_start, period_end, windows, cov)
+
+    # --- Shifts at this Location only ----------------------------------------
+    by_employee: dict[int, list[m.Shift]] = {}
+    for shift in wt.load_location_shifts(
+        session, location_id=location.id, window_start=windows.window_start, window_end=period_end,
+        include_unassigned=False,
+    ):
+        by_employee.setdefault(shift.employee_id, []).append(shift)
+
+    # --- Shifts without Location: uncertain, never imputed --------------------
+    connected = set(by_employee)
+    connected.update(session.scalars(select(m.Employee.id).where(m.Employee.location_id == location.id)).all())
+    connected.update(e for e in session.scalars(
+        select(m.EmployeeCloverLink.employee_id).where(m.EmployeeCloverLink.location_id == location.id)
+    ).all() if e is not None)
+    uncertain_by_employee: dict[int, int] = {}
+    for shift in wt.load_unassigned_shifts(session, window_start=windows.window_start, window_end=period_end):
+        if shift.employee_id not in connected:
+            continue
+        start, end = wt.official_interval(shift)
+        if start is None or start >= period_end or (end is not None and end <= windows.window_start):
+            continue
+        uncertain_by_employee[shift.employee_id] = uncertain_by_employee.get(shift.employee_id, 0) + 1
+    result.uncertain_shifts = sum(uncertain_by_employee.values())
+    result.uncertain_employees = len(uncertain_by_employee)
 
     rows: dict[int, PersonRow] = {}
-    for employee_id, parts in per_employee.items():
-        issues = [i for _, _, part_issues in parts for i in part_issues]
-        worked_parts = []
-        for ctx, intervals, _ in parts:
-            worked, _ = wt.count_hours(
-                intervals, period_start=ctx.period_start, period_end=ctx.period_end,
-                weeks=None, threshold_seconds=_THRESHOLD_SECONDS,
-            )
-            worked_parts.append((ctx, intervals, worked))
-        active = [p for p in worked_parts if p[2] > 0]
-        if not active and not issues:
-            continue  # only a week-context Shift before the period: not in the run
-
+    for employee_id, shifts in by_employee.items():
+        intervals, issues = wt.employee_intervals(
+            shifts, window_start=windows.window_start, window_end=period_end,
+        )
+        worked, overtime = wt.count_hours(
+            intervals, period_start=period_start, period_end=period_end,
+            weeks=windows.weeks, threshold_seconds=_THRESHOLD_SECONDS,
+        )
+        if worked <= 0 and not issues:
+            continue  # only earlier hours of the first Workweek: not in the run
         row = PersonRow(employee_id=employee_id, display_name=None, hours_issues=issues)
         row.hours_reasons.extend(i.detail for i in issues)
-        involved = active or worked_parts[:1]
-        row.location_names = sorted({ctx.location.name for ctx, _, _ in involved})
-
-        if len({ctx.key for ctx, _, _ in involved}) == 1:
-            ctx = involved[0][0]
-            intervals, overlapped = _merge([iv for _, part, _ in involved for iv in part])
-            if overlapped:
-                row.hours_reasons.append(
-                    "Shifts at two Locations overlap in time: the overlapping time is counted once."
-                )
-            worked, overtime = wt.count_hours(
-                intervals, period_start=ctx.period_start, period_end=ctx.period_end,
-                weeks=ctx.windows.weeks, threshold_seconds=_THRESHOLD_SECONDS,
-            )
-            row.worked_seconds = worked
-            if ctx.windows.weeks is None:
-                row.overtime_seconds = None
-                row.hours_reasons.append(f"Overtime hours not available: {ctx.windows.unavailable_reason}")
-            else:
-                row.overtime_seconds = overtime
-        else:
-            row.worked_seconds = sum(worked for _, _, worked in involved)
+        row.location_names = [location.name]
+        row.worked_seconds = worked
+        if windows.weeks is None:
             row.overtime_seconds = None
+            row.hours_reasons.append(f"Overtime hours not available: {windows.unavailable_reason}")
+        else:
+            row.overtime_seconds = overtime
+        if cov.history_starts_after_period:
+            row.hours_reasons.append(f"Shift history starts after the beginning of the period ({location.name}).")
+        elif cov.history_starts_late:
             row.hours_reasons.append(
-                "Overtime hours not available: this person worked at Locations of this Legal Entity with "
-                "different Business Date or Workweek settings, so one Workweek cannot be applied."
+                f"Shift history starts after the beginning of the period's first Workweek "
+                f"({location.name}): overtime hours may be understated."
             )
-        # The acquired Shift history starts too late at a Location this person
-        # worked at: real hours of theirs may be missing.
-        for ctx, _, _ in involved:
-            if ctx.coverage.history_starts_after_period:
-                row.hours_reasons.append(
-                    f"Shift history starts after the beginning of the period ({ctx.location.name})."
-                )
-            elif ctx.coverage.history_starts_late:
-                row.hours_reasons.append(
-                    f"Shift history starts after the beginning of the period's first Workweek "
-                    f"({ctx.location.name}): overtime hours may be understated."
-                )
         rows[employee_id] = row
 
-    # --- Names --------------------------------------------------------------
+    for employee_id, count in uncertain_by_employee.items():
+        row = rows.get(employee_id)
+        if row is None:
+            row = rows[employee_id] = PersonRow(
+                employee_id=employee_id, display_name=None, location_names=[location.name],
+            )
+        row.uncertain_shifts = count
+        row.hours_reasons.append(
+            f"{count} Shift(s) without Location in this period or its first Workweek: their Location is "
+            "uncertain, so they are not counted here or at any other Location. Resolve their Location first."
+        )
+
+    # --- Compensation data: wage, bonus, tips --------------------------------
+    _resolve_tips(session, result, ctx, rows)
+
     if rows:
         for employee in session.scalars(select(m.Employee).where(m.Employee.id.in_(list(rows)))).all():
             rows[employee.id].display_name = employee.display_name
 
-    # --- Compensation data: wage, bonus, tips --------------------------------
     employee_ids = list(rows)
     if employee_ids:
         for term in effective_terms(session, run, compensation_basis=compensation_helpers.HOURLY,
                                     employee_ids=employee_ids):
             rows[term.employee_id].hourly_terms.append(term)
-    # SALARIED: listed from the Compensation Term, with or without Shifts,
-    # separately from the hourly logic. A person holding only SALARIED terms
-    # is not an hourly row; Shift hours, if any, are informational.
+    # SALARIED: listed from the Compensation Term, separately from the hourly
+    # logic. A person holding only SALARIED terms is not an hourly row.
     salaried: dict[int, SalariedRow] = {}
     for term in effective_terms(session, run, compensation_basis=compensation_helpers.SALARIED):
         entry = salaried.setdefault(term.employee_id, SalariedRow(term.employee_id, None))
@@ -452,8 +468,6 @@ def build_run_hours(
         if contributions:
             row.bonus = incentives_service.calculate_recognized_incentive(contributions)
 
-    _resolve_tips(session, result, contexts, rows)
-
     for row in rows.values():
         if not row.hourly_terms:
             row.data_reasons.append(
@@ -475,31 +489,148 @@ def build_run_hours(
 
 
 def _resolve_tips(
-    session: Session, result: RunHours, contexts: list[_LocationContext], rows: dict[int, PersonRow],
+    session: Session, result: RunHours, ctx: _LocationContext, rows: dict[int, PersonRow],
 ) -> None:
-    """FINAL Tips per Restaurant of this Legal Entity, through the Period
-    Summary's own rule (whole FINAL runs covering every date exactly once;
-    otherwise not available — never zero, never prorated)."""
-    if not contexts:
-        result.tips_unavailable_reason = "no configured Location of this Legal Entity to read them for."
+    """FINAL Tips of the run's Restaurant, through the Period Summary's own
+    rule (whole FINAL runs covering every date exactly once; otherwise not
+    available — never zero, never prorated). A person with FINAL Tips at
+    this Location but no Shift hours here is added to the run with INCOMPLETE
+    hours: the Tips are never dropped and never moved to another site."""
+    stub = period_summary_service.PeriodSummary(
+        location_id=ctx.location.id, location_name=ctx.location.name, restaurant_id=ctx.restaurant_id,
+        first_business_date=result.first_business_date, last_business_date=result.last_business_date,
+    )
+    amounts = period_summary_service.resolve_finalized_tips(session, stub, ctx.location)
+    result.hours_warnings.extend(f"{ctx.location.name}: {w}" for w in stub.hours_warnings)
+    if stub.tips_status != period_summary_service.TIPS_AVAILABLE:
+        result.tips_unavailable_reason = f"{ctx.location.name}: {stub.tips_unavailable_reason}"
         return
-    payable: dict[int, int] = {}
-    seen_restaurants: set[int] = set()
-    for ctx in contexts:
-        if ctx.restaurant_id in seen_restaurants:
-            continue
-        seen_restaurants.add(ctx.restaurant_id)
-        stub = period_summary_service.PeriodSummary(
-            location_id=ctx.location.id, location_name=ctx.location.name, restaurant_id=ctx.restaurant_id,
-            first_business_date=result.first_business_date, last_business_date=result.last_business_date,
-        )
-        amounts = period_summary_service.resolve_finalized_tips(session, stub, ctx.location)
-        result.hours_warnings.extend(f"{ctx.location.name}: {w}" for w in stub.hours_warnings)
-        if stub.tips_status != period_summary_service.TIPS_AVAILABLE:
-            result.tips_unavailable_reason = f"{ctx.location.name}: {stub.tips_unavailable_reason}"
-            return
-        for employee_id, amount in amounts.items():
-            payable[employee_id] = payable.get(employee_id, 0) + amount
     result.tips_available = True
+    for employee_id, amount in amounts.items():
+        if employee_id not in rows and amount:
+            row = rows[employee_id] = PersonRow(
+                employee_id=employee_id, display_name=None, location_names=[ctx.location.name],
+            )
+            row.hours_reasons.append(
+                "FINAL Tips at this Location but no Shift hours here in this period: check the Shifts."
+            )
     for row in rows.values():
-        row.tips = (Decimal(payable.get(row.employee_id, 0)) / 100).quantize(Decimal("0.01"))
+        row.tips = (Decimal(amounts.get(row.employee_id, 0)) / 100).quantize(Decimal("0.01"))
+
+
+# ---------------------------------------------------------------------------
+# Calculation from the hours, and readiness for approval
+# ---------------------------------------------------------------------------
+
+
+class CompensationFromHoursError(ValueError):
+    """Raised when one person's calculation cannot be produced from the
+    run's hours: hours incomplete, overtime split unavailable, hourly wage
+    missing or ambiguous, Tips not available. Nothing is persisted, and no
+    missing figure is ever replaced by zero."""
+
+
+def _row_for(run_hours: RunHours, employee_id: int) -> PersonRow | None:
+    return next((r for r in run_hours.rows if r.employee_id == employee_id), None)
+
+
+def calculate_from_hours(
+    session: Session, run: m.CompensationPreparationRun, *, employee_id: int,
+    run_hours: RunHours | None = None, now: datetime | None = None,
+    bonus_amount: Decimal = Decimal("0"), tip_credit_makeup_amount: Decimal | None = None,
+) -> m.EmployeePayrollCalculation:
+    """Saves one person's `EmployeePayrollCalculation` from the run's own
+    hours (COMPENSATION_PER_LOCATION_001): Regular Hours priced at the one
+    hourly wage of this Legal Entity, Overtime Hours stored as hours only,
+    FINAL Tips of this Location. Raises `CompensationFromHoursError` when any
+    of these is not complete."""
+    run_hours = run_hours or build_run_hours(session, run, now=now)
+    if run_hours.problems:
+        raise CompensationFromHoursError("; ".join(run_hours.problems))
+    row = _row_for(run_hours, employee_id)
+    if row is None:
+        raise CompensationFromHoursError(
+            f"Employee {employee_id} has no hours at this run's Location in this period"
+        )
+    reasons = row.hours_reasons + row.data_reasons
+    if row.tips is None and not any(r.startswith("Tips not available") for r in reasons):
+        reasons.append("Tips not available")
+    if row.overtime_hours is None and not any(r.startswith("Overtime hours not available") for r in reasons):
+        reasons.append("Overtime hours not available")
+    if reasons:
+        raise CompensationFromHoursError(
+            f"{row.display_name or employee_id}: cannot calculate from hours — " + "; ".join(reasons)
+        )
+    wage = row.hourly_wage
+    term = max(
+        (t for t in row.hourly_terms
+         if (Decimal(t.hourly_rate_minor) / 100).quantize(Decimal("0.01")) == wage),
+        key=lambda t: (_naive(t.valid_from), t.id),
+    )
+    return engine.calculate_employee_payroll(
+        session, run, employee_id=employee_id,
+        earning_lines=[engine.EarningLineInput(compensation_term_id=term.id, hours=row.regular_hours)],
+        tips_amount=row.tips, bonus_amount=bonus_amount,
+        tip_credit_makeup_amount=tip_credit_makeup_amount, overtime_hours=row.overtime_hours,
+    )
+
+
+def approval_blockers(
+    session: Session, run: m.CompensationPreparationRun, *, now: datetime | None = None,
+    run_hours: RunHours | None = None,
+) -> list[str]:
+    """Why this run cannot be approved yet; empty when it can
+    (COMPENSATION_PER_LOCATION_001). Checks, against the run's own hours:
+    Location and expected pay date present; no Location/configuration
+    problem; period ended and Shift history acquired; no Shift with uncertain
+    Location; every expected person complete and calculated; saved Regular
+    Hours, Overtime Hours and Tips equal to the hours; no calculation for
+    someone without hours here. SALARIED people stay outside V1 and are
+    listed apart, never blocking."""
+    blockers: list[str] = []
+    if run.expected_pay_date is None:
+        blockers.append("Expected pay date missing: enter it by hand (no payroll calendar generates it).")
+    run_hours = run_hours or build_run_hours(session, run, now=now)
+    blockers.extend(run_hours.problems)
+    if run.location_id is None or run_hours.problems:
+        return blockers
+    if run_hours.provisional:
+        blockers.append("The period has not ended yet: hours are still accruing.")
+    blockers.extend(f"Shift coverage: {g}" for g in run_hours.coverage_gaps)
+    if run_hours.uncertain_shifts:
+        blockers.append(
+            f"{run_hours.uncertain_shifts} Shift(s) without Location for {run_hours.uncertain_employees} "
+            "person(s) of this Location: their Location is uncertain and must be resolved."
+        )
+
+    calculations = {
+        c.employee_id: c for c in session.scalars(
+            select(m.EmployeePayrollCalculation).where(m.EmployeePayrollCalculation.calculation_run_id == run.id)
+        ).all()
+    }
+    if not run_hours.rows:
+        blockers.append("Nobody has hours at this Location in this period.")
+    for row in run_hours.rows:
+        who = row.display_name or f"Employee {row.employee_id}"
+        if row.hours_reasons:
+            blockers.append(f"{who}: hours incomplete — " + "; ".join(row.hours_reasons))
+        if row.data_reasons:
+            blockers.append(f"{who}: compensation data incomplete — " + "; ".join(row.data_reasons))
+        calc = calculations.get(row.employee_id)
+        if calc is None:
+            blockers.append(f"{who}: not calculated.")
+            continue
+        if row.regular_hours is not None and Decimal(calc.regular_hours) != row.regular_hours:
+            blockers.append(f"{who}: saved Regular Hours {calc.regular_hours} differ from the hours ({row.regular_hours}).")
+        if calc.overtime_hours is None or (
+            row.overtime_hours is not None and Decimal(calc.overtime_hours) != row.overtime_hours
+        ):
+            blockers.append(f"{who}: saved Overtime Hours {calc.overtime_hours} differ from the hours ({row.overtime_hours}).")
+        if row.tips is not None and Decimal(calc.tips_amount) != row.tips:
+            blockers.append(f"{who}: saved Tips {calc.tips_amount} differ from FINAL Tips ({row.tips}).")
+    in_rows = {row.employee_id for row in run_hours.rows}
+    for employee_id in sorted(set(calculations) - in_rows):
+        employee = session.get(m.Employee, employee_id)
+        who = employee.display_name if employee else f"Employee {employee_id}"
+        blockers.append(f"{who}: calculated, but has no hours at this Location in this period.")
+    return blockers

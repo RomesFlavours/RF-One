@@ -2,8 +2,10 @@
 {% from "_nav_macros.html" import breadcrumb %}
 {% block page_title %}Compensation · RF-One{% endblock %}
 {% block content %}
-{{ breadcrumb([('RF-One', url_for('home')), ('Compensation', None)]) }}
+{{ breadcrumb([('RF-One', url_for('compensation_home')), ('Compensation', None)]) }}
 <h1>Compensation</h1>
+{% set help_section = 'compensation_home' %}
+<div style="display:flex;justify-content:flex-end">{% include '_how_works.html' %}</div>
 <p class="muted">Prepare, review and approve compensation, then communicate it to the Payroll Provider and record its result — manual handoff in both directions (V1).</p>
 
 <div class="btn-row">
@@ -17,8 +19,10 @@
       <table>
         <thead>
           <tr>
+            <th>Location</th>
             <th>Legal Entity</th>
             <th>Period</th>
+            <th>Expected pay date</th>
             <th>Status</th>
             <th></th>
           </tr>
@@ -26,8 +30,10 @@
         <tbody>
           {% for run in runs %}
             <tr>
+              <td>{% if run.location_id %}{{ locations.get(run.location_id).name if locations.get(run.location_id) else run.location_id }}{% else %}<span class="badge bad">Select Location</span>{% endif %}</td>
               <td>{{ legal_entities.get(run.legal_entity_id).legal_name if legal_entities.get(run.legal_entity_id) else run.legal_entity_id }}</td>
               <td>{{ run.period_start.date() }} &ndash; {{ run.period_end.date() }}</td>
+              <td>{{ run.expected_pay_date or '—' }}</td>
               <td>
                 <span class="badge {{ 'ok' if run.status in ('APPROVED', 'EXPORTED', 'CLOSED') else ('warn' if run.status == 'CALCULATED' else 'bad') }}">{{ run.status }}</span>
               </td>

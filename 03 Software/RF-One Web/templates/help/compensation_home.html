@@ -1,0 +1,11 @@
+<section id="compensation-home">
+{% if config.get('RFONE_LOCAL_OPERATOR') %}
+<p>Questa pagina elenca i run di preparazione dei compensi. Ogni run riguarda una sola Location: ogni Location ha la propria Legal Entity e il proprio payroll. Per ciascun run vedi la Location, la Legal Entity, il periodo lavorato, la data di pagamento prevista e lo stato.</p>
+<p>Un run creato prima di questa regola può mostrare <em>Select Location</em>: aprilo e scegli la Location prima di procedere. RF-One non la deduce mai.</p>
+<p>Con <em>New preparation run</em> crei un nuovo run. Con <em>Approved snapshot</em> apri i dati approvati di un run.</p>
+{% else %}
+<p>This page lists the compensation preparation runs. Each run is for one Location: each Location has its own Legal Entity and its own payroll. For each run you see the Location, the Legal Entity, the worked period, the expected pay date and the status.</p>
+<p>A run created before this rule may show <em>Select Location</em>: open it and select its Location before going on. RF-One never guesses it.</p>
+<p><em>New preparation run</em> creates a run. <em>Approved snapshot</em> opens the approved data of a run.</p>
+{% endif %}
+</section>

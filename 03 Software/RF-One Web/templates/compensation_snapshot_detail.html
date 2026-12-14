@@ -4,9 +4,13 @@
 {% block content %}
 {{ breadcrumb([('RF-One', url_for('home')), ('Compensation', url_for('compensation_home')), ('Run #' ~ run.id, url_for('compensation_run_detail', run_id=run.id)), ('Approved Snapshot #' ~ snapshot.id, None)]) }}
 <h1>Approved Compensation Snapshot #{{ snapshot.id }}</h1>
+{% set help_section = 'compensation_snapshot_detail' %}
+<div style="display:flex;justify-content:flex-end">{% include '_how_works.html' %}</div>
 <p class="muted">
+  Location {{ location.name if location else 'not recorded (approved before per-Location runs)' }} &middot;
   {{ legal_entity.legal_name if legal_entity else snapshot.legal_entity_id }} &middot;
-  {{ snapshot.period_start.date() }} &ndash; {{ snapshot.period_end.date() }} &middot;
+  Worked period {{ snapshot.period_start.date() }} &ndash; {{ snapshot.period_end.date() }} &middot;
+  Expected pay date {{ snapshot.expected_pay_date or 'not recorded' }} &middot;
   Approved by {{ snapshot.approved_by }} on {{ snapshot.approved_at.date() }} &middot;
   Run status <span class="badge {{ 'ok' if run.status in ('EXPORTED', 'CLOSED') else 'warn' }}">{{ run.status }}</span>
 </p>
@@ -20,7 +24,7 @@
     <table>
       <thead>
         <tr>
-          <th>Employee</th><th>Provider ID</th><th>Regular Hours</th><th>Regular Pay</th>
+          <th>Employee</th><th>Provider ID (this Legal Entity)</th><th>Regular Hours</th><th>Overtime Hours (not priced)</th><th>Regular Pay</th>
           <th>Tips</th><th>Recognized Incentive</th><th>Tip Credit Make-Up</th><th>Bonus</th><th>Gross Pay</th>
         </tr>
       </thead>
@@ -32,10 +36,11 @@
               {% if row.provider_mapping_status == 'RESOLVED' %}
                 {{ row.provider_external_employee_key }}
               {% else %}
-                <span class="badge warn">MISSING</span>
+                <span class="badge warn">{{ row.provider_mapping_status }}</span>
               {% endif %}
             </td>
             <td>{{ row.regular_hours }}</td>
+            <td>{{ row.overtime_hours if row.overtime_hours is not none else '—' }}</td>
             <td>${{ row.regular_pay }}</td>
             <td>${{ row.tips_amount }}</td>
             <td>${{ row.incentive_recognized_amount }}</td>
@@ -70,6 +75,7 @@
   {% else %}
     <p class="empty">No communication has been recorded yet.</p>
   {% endif %}
+  <p class="muted">The Provider ID is taken only from mappings of this snapshot's Legal Entity; MISSING or AMBIGUOUS means none, or more than one, exists for it. Overtime Hours are hours only: their amount is determined by the Payroll Provider.</p>
   <p class="muted">Recording a confirmation does not mean payroll was processed or paid — it only records that the approved data was handed to the Payroll Provider.</p>
 
   <form method="post" action="{{ url_for('compensation_confirm_communication', snapshot_id=snapshot.id) }}" class="compact-form">
@@ -88,11 +94,14 @@
   {% if reconciliations %}
     <div class="table-scroll">
       <table>
-        <thead><tr><th>Reconciliation</th><th>Created by</th><th>Created at</th><th></th></tr></thead>
+        <thead><tr><th>Reconciliation</th><th>Expected pay date</th><th>Actual pay date</th><th>Pay date</th><th>Created by</th><th>Created at</th><th></th></tr></thead>
         <tbody>
           {% for recon in reconciliations %}
             <tr>
               <td>#{{ recon.id }}</td>
+              <td>{{ recon.expected_pay_date or '—' }}</td>
+              <td>{{ recon.actual_pay_date or '—' }}</td>
+              <td>{% if recon.pay_date_status %}<span class="badge {{ 'ok' if recon.pay_date_status == 'MATCH' else 'warn' }}">{{ recon.pay_date_status }}</span>{% else %}—{% endif %}</td>
               <td>{{ recon.created_by }}</td>
               <td>{{ recon.created_at }}</td>
               <td><a href="{{ url_for('compensation_reconciliation_detail', reconciliation_id=recon.id) }}">View</a></td>
@@ -107,7 +116,7 @@
 
   <h2>Record the Payroll Provider's result</h2>
   {% if not restaurants %}
-    <p class="muted">No Restaurant is on file for this Legal Entity yet — a Restaurant is required to record a Provider result.</p>
+    <p class="muted">No Restaurant is linked to this snapshot's Location (or Legal Entity) — it is required to record a Provider result.</p>
   {% elif not source_systems %}
     <p class="muted">No source system is on file yet.</p>
   {% else %}
@@ -138,7 +147,7 @@
       <div class="line-slot-grid">
         <div><label>Period start</label><input type="date" name="period_start" value="{{ snapshot.period_start.date() }}"></div>
         <div><label>Period end</label><input type="date" name="period_end" value="{{ snapshot.period_end.date() }}"></div>
-        <div><label>Pay date</label><input type="date" name="pay_date" required></div>
+        <div><label>Actual pay date</label><input type="date" name="pay_date" required></div>
         <div><label>Provider reference</label><input type="text" name="provider_reference"></div>
       </div>
 
@@ -162,6 +171,7 @@
           </tbody>
         </table>
       </div>
+      <p class="muted">The result must be for this snapshot's Location, Legal Entity and period: any other is refused. The actual pay date is kept apart from the expected one, and a difference is flagged.</p>
       <p class="muted">Leave fields blank for values not reported by the Provider. Reconciliation compares only matching components — never the Provider's net pay against a Compensation total.</p>
       <button type="submit">Record result and reconcile</button>
     </form>

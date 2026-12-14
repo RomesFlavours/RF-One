@@ -1,0 +1,9 @@
+<section id="compensation-run-new">
+{% if config.get('RFONE_LOCAL_OPERATOR') %}
+<p>Scegli la Location. La Legal Entity viene ricavata dal collegamento Location → Restaurant → Legal Entity. Sono elencate solo le Location con un collegamento univoco; quelle con Legal Entity sconosciuta o ambigua sono indicate a parte e non si possono scegliere.</p>
+<p>Inserisci a mano il primo e l’ultimo giorno lavorato (Business Date) e la data di pagamento prevista, presa dal calendario payroll di quella Location. RF-One non genera il calendario. Due Location possono avere periodi sovrapposti e date di pagamento diverse.</p>
+{% else %}
+<p>Select the Location. The Legal Entity is derived from the Location → Restaurant → Legal Entity link. Only Locations with an unambiguous link are listed; those whose Legal Entity is unknown or ambiguous are named apart and cannot be selected.</p>
+<p>Enter by hand the first and last worked Business Date and the expected pay date, taken from that Location's payroll calendar. RF-One does not generate the calendar. Two Locations may have overlapping periods and different pay dates.</p>
+{% endif %}
+</section>

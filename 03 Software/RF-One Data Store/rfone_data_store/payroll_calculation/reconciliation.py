@@ -39,6 +39,12 @@ STATUS_DIFFERENT = "DIFFERENT"
 STATUS_MISSING_IN_PROVIDER = "MISSING_IN_PROVIDER"
 STATUS_MISSING_IN_RFONE = "MISSING_IN_RFONE"
 
+# Pay date (COMPENSATION_PER_LOCATION_001): expected (entered on the run) vs
+# actual (the Provider's result), kept apart and never overwritten.
+PAY_DATE_MATCH = "MATCH"
+PAY_DATE_DIFFERENT = "DIFFERENT"
+PAY_DATE_NO_EXPECTED = "NO_EXPECTED_DATE"
+
 _RESOLUTION_STATUSES = ("OPEN", "EXPLAINED", "ACCEPTED")
 
 # Which RF-One component each Provider `earning_type` bucket is compared
@@ -98,6 +104,7 @@ def record_manual_provider_result(
     created_by: str,
     provider_reference: str | None = None,
     supersedes_payroll_run_id: int | None = None,
+    location_id: int | None = None,
 ) -> m.PayrollRun:
     """Persists one manually-keyed-in Provider result, reusing exactly the
     same tables an automated import would write. Employee identity is
@@ -127,6 +134,8 @@ def record_manual_provider_result(
                 m.PayrollRun.period_end == period_end,
                 m.PayrollRun.pay_date == pay_date,
                 m.PayrollRun.run_type == run_type,
+                (m.PayrollRun.location_id == location_id) if location_id is not None
+                else m.PayrollRun.location_id.is_(None),
                 m.PayrollRun.status != "SUPERSEDED",
             )
         ).first()
@@ -139,6 +148,7 @@ def record_manual_provider_result(
 
     run = m.PayrollRun(
         restaurant_id=restaurant_id,
+        location_id=location_id,
         source_system_id=source_system_id,
         period_start=period_start,
         period_end=period_end,
@@ -182,15 +192,74 @@ def record_manual_provider_result(
 
 
 class LegalEntityMismatchError(ValueError):
-    """Raised when the requested `PayrollRun`'s own Restaurant belongs to a
-    DIFFERENT `LegalEntity` than the `ApprovedCompensationSnapshot` being
-    reconciled — reconciling across Legal Entities would either silently
-    compare unrelated employees or spuriously flag every component as
-    missing, neither of which is a meaningful reconciliation. Never
-    reconciled automatically; the operator must pick the matching Provider
-    result explicitly. A `PayrollRun` whose Restaurant has no `legal_entity_id`
-    on file yet is not rejected here (a data-readiness gap, not a proven
-    mismatch) — never guessed either way."""
+    """Raised when the requested `PayrollRun`'s Restaurant does not belong to
+    the Legal Entity of the `ApprovedCompensationSnapshot` being reconciled
+    — including a Restaurant with no `legal_entity_id` on file, whose Legal
+    Entity cannot be proved (COMPENSATION_PER_LOCATION_001: each LLC has its
+    own payroll, so a result is never reconciled across, or without, a
+    proven Legal Entity). The operator must pick the matching result."""
+
+
+class LocationMismatchError(ValueError):
+    """Raised when the Provider result is for another Location than the
+    snapshot's (COMPENSATION_PER_LOCATION_001), or when its Location cannot be
+    proved: no Location recorded and its Restaurant not linked to exactly the
+    snapshot's Location."""
+
+
+class PeriodMismatchError(ValueError):
+    """Raised when the Provider result covers another period than the
+    snapshot (first or last Business Date differ)."""
+
+
+def _day(value):
+    if value is None:
+        return None
+    return value.date() if isinstance(value, datetime) else value
+
+
+def _check_compatible(
+    session: Session, snapshot: m.ApprovedCompensationSnapshot, payroll_run: m.PayrollRun,
+) -> None:
+    restaurant = session.get(m.Restaurant, payroll_run.restaurant_id) if payroll_run.restaurant_id else None
+    if restaurant is None or restaurant.legal_entity_id is None:
+        raise LegalEntityMismatchError(
+            f"PayrollRun {payroll_run.id}'s Restaurant has no Legal Entity on file — its payroll cannot "
+            f"be proved to be Snapshot {snapshot.id}'s Legal Entity {snapshot.legal_entity_id}"
+        )
+    if restaurant.legal_entity_id != snapshot.legal_entity_id:
+        raise LegalEntityMismatchError(
+            f"PayrollRun {payroll_run.id}'s Restaurant belongs to Legal Entity "
+            f"{restaurant.legal_entity_id}, not Snapshot {snapshot.id}'s Legal Entity "
+            f"{snapshot.legal_entity_id} — refusing to reconcile across Legal Entities"
+        )
+    if snapshot.location_id is not None:
+        if payroll_run.location_id is not None:
+            if payroll_run.location_id != snapshot.location_id:
+                raise LocationMismatchError(
+                    f"PayrollRun {payroll_run.id} is for Location {payroll_run.location_id}, not Snapshot "
+                    f"{snapshot.id}'s Location {snapshot.location_id}"
+                )
+        else:
+            linked = set(session.scalars(
+                select(m.RestaurantLocation.location_id).where(
+                    m.RestaurantLocation.restaurant_id == restaurant.id,
+                    m.RestaurantLocation.valid_to.is_(None),
+                )
+            ).all())
+            if linked != {snapshot.location_id}:
+                raise LocationMismatchError(
+                    f"PayrollRun {payroll_run.id} records no Location and its Restaurant is not linked to "
+                    f"exactly Snapshot {snapshot.id}'s Location {snapshot.location_id}"
+                )
+    if (_day(payroll_run.period_start), _day(payroll_run.period_end)) != (
+        _day(snapshot.period_start), _day(snapshot.period_end)
+    ):
+        raise PeriodMismatchError(
+            f"PayrollRun {payroll_run.id} covers {_day(payroll_run.period_start)} to "
+            f"{_day(payroll_run.period_end)}, Snapshot {snapshot.id} covers {_day(snapshot.period_start)} "
+            f"to {_day(snapshot.period_end)} — refusing to reconcile different periods"
+        )
 
 
 def reconcile(
@@ -199,7 +268,14 @@ def reconcile(
     """Idempotent per (snapshot, run) pair — a repeated call returns the
     existing reconciliation pass unchanged (its lines, and any
     note/resolution already recorded on them, are never recreated or
-    reopened). Does not commit."""
+    reopened). Does not commit.
+
+    COMPENSATION_PER_LOCATION_001: refuses a Provider result of another (or
+    unproved) Legal Entity, Location or period; stores the expected pay
+    date (from the snapshot) and the actual one (from the Provider result)
+    side by side, with `pay_date_status` MATCH / DIFFERENT /
+    NO_EXPECTED_DATE (a snapshot approved before the expected pay date
+    existed — never invented)."""
 
     if not created_by or not created_by.strip():
         raise ValueError("reconcile requires a non-empty created_by actor reference")
@@ -211,17 +287,7 @@ def reconcile(
     if payroll_run is None:
         raise ValueError(f"PayrollRun {payroll_run_id} does not exist")
 
-    restaurant = session.get(m.Restaurant, payroll_run.restaurant_id)
-    if (
-        restaurant is not None
-        and restaurant.legal_entity_id is not None
-        and restaurant.legal_entity_id != snapshot.legal_entity_id
-    ):
-        raise LegalEntityMismatchError(
-            f"PayrollRun {payroll_run_id}'s Restaurant belongs to Legal Entity "
-            f"{restaurant.legal_entity_id}, not Snapshot {snapshot_id}'s Legal Entity "
-            f"{snapshot.legal_entity_id} — refusing to reconcile across Legal Entities"
-        )
+    _check_compatible(session, snapshot, payroll_run)
 
     existing = session.scalars(
         select(m.CompensationReconciliation).where(
@@ -232,8 +298,18 @@ def reconcile(
     if existing is not None:
         return existing
 
+    expected_pay_date = snapshot.expected_pay_date
+    actual_pay_date = _day(payroll_run.pay_date)
+    if expected_pay_date is None:
+        pay_date_status = PAY_DATE_NO_EXPECTED
+    elif expected_pay_date == actual_pay_date:
+        pay_date_status = PAY_DATE_MATCH
+    else:
+        pay_date_status = PAY_DATE_DIFFERENT
     reconciliation = m.CompensationReconciliation(
         snapshot_id=snapshot_id, payroll_run_id=payroll_run_id, created_by=created_by,
+        expected_pay_date=expected_pay_date, actual_pay_date=actual_pay_date,
+        pay_date_status=pay_date_status,
     )
     session.add(reconciliation)
     session.flush()

@@ -4,32 +4,45 @@
 {% block content %}
 {{ breadcrumb([('RF-One', url_for('home')), ('Compensation', url_for('compensation_home')), ('New run', None)]) }}
 <h1>New compensation preparation run</h1>
+{% set help_section = 'compensation_run_new' %}
+<div style="display:flex;justify-content:flex-end">{% include '_how_works.html' %}</div>
+
+<p class="muted">One run per Location: each Location has its own Legal Entity and its own payroll. The Legal Entity is derived from the Location. Periods of different Locations may overlap and their pay dates may differ.</p>
 
 <div class="card">
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
     <div class="field-row">
-      <label for="legal_entity_id">Legal Entity</label>
-      <select id="legal_entity_id" name="legal_entity_id" required>
-        <option value="">Select a Legal Entity&hellip;</option>
-        {% for legal_entity in legal_entities %}
-          <option value="{{ legal_entity.id }}">{{ legal_entity.legal_name }}</option>
+      <label for="location_id">Location</label>
+      <select id="location_id" name="location_id" required>
+        <option value="">Select a Location&hellip;</option>
+        {% for choice in location_choices %}
+          <option value="{{ choice.location.id }}" {{ 'selected' if form.get('location_id') == choice.location.id|string }}>{{ choice.location.name }} &mdash; {{ choice.legal_entity_name }}</option>
         {% endfor %}
       </select>
-      {% if not legal_entities %}
-        <p class="muted">No active Legal Entity is on file yet.</p>
+      {% if not location_choices %}
+        <p class="muted">No Location is linked, unambiguously, to a Restaurant with a Legal Entity: a run cannot be created until that link exists.</p>
+      {% endif %}
+      {% if unresolved_locations %}
+        <p class="muted">Not selectable (Legal Entity unknown or ambiguous): {{ unresolved_locations | join(', ') }}.</p>
       {% endif %}
     </div>
 
     <div class="field-row">
-      <label for="period_start">Period start</label>
-      <input type="date" id="period_start" name="period_start" required>
+      <label for="period_start">First worked Business Date</label>
+      <input type="date" id="period_start" name="period_start" value="{{ form.get('period_start', '') }}" required>
     </div>
 
     <div class="field-row">
-      <label for="period_end">Period end</label>
-      <input type="date" id="period_end" name="period_end" required>
+      <label for="period_end">Last worked Business Date</label>
+      <input type="date" id="period_end" name="period_end" value="{{ form.get('period_end', '') }}" required>
+    </div>
+
+    <div class="field-row">
+      <label for="expected_pay_date">Expected pay date</label>
+      <input type="date" id="expected_pay_date" name="expected_pay_date" value="{{ form.get('expected_pay_date', '') }}" required>
+      <p class="muted">Entered by hand from this Location's payroll calendar; RF-One does not generate it.</p>
     </div>
 
     <button type="submit">Create run</button>

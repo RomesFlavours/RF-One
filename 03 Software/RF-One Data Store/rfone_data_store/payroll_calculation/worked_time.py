@@ -93,15 +93,46 @@ def official_interval(shift: m.Shift) -> tuple[datetime | None, datetime | None]
     return start, end
 
 
+def _location_filter(location_id: int, include_unassigned: bool):
+    if include_unassigned:
+        return (m.Shift.location_id == location_id) | (
+            m.Shift.location_id.is_(None) & (m.Employee.location_id == location_id)
+        )
+    return m.Shift.location_id == location_id
+
+
+def _window_filter(window_start: datetime, window_end: datetime):
+    margin = timedelta(days=1)
+    return (
+        (func.coalesce(m.Shift.override_in_time, m.Shift.clock_in) < window_end + margin),
+        (func.coalesce(m.Shift.override_out_time, m.Shift.clock_out).is_(None)
+         & (func.coalesce(m.Shift.override_in_time, m.Shift.clock_in) >= window_start - margin))
+        | (func.coalesce(m.Shift.override_out_time, m.Shift.clock_out) > window_start - margin),
+    )
+
+
 def load_location_shifts(
     session: Session, *, location_id: int, window_start: datetime, window_end: datetime,
+    include_unassigned: bool = True,
 ) -> list[m.Shift]:
     """Shifts that may touch [window_start, window_end) at this Location.
 
     The SQL filter is deliberately wide (a day of margin on the raw
     clock-in, open Shifts included); the exact test on the official
-    interval happens in Python."""
+    interval happens in Python.
+
+    `include_unassigned=False` (COMPENSATION_PER_LOCATION_001, used by the
+    per-Location Compensation run): only Shifts that CARRY this Location —
+    a Shift without Location is never attributed to the Employee's home
+    Location; it is read apart by `load_unassigned_shifts` and reported as a
+    Shift whose Location is uncertain."""
     margin = timedelta(days=1)
+    if not include_unassigned:
+        return list(session.scalars(
+            select(m.Shift).join(m.Employee, m.Employee.id == m.Shift.employee_id)
+            .where(_location_filter(location_id, False), *_window_filter(window_start, window_end))
+            .order_by(m.Shift.employee_id, m.Shift.id)
+        ).all())
     return list(session.scalars(
         select(m.Shift)
         .join(m.Employee, m.Employee.id == m.Shift.employee_id)
@@ -117,14 +148,26 @@ def load_location_shifts(
     ).all())
 
 
-def shift_history_bounds(session: Session, location_id: int) -> tuple[datetime | None, datetime | None]:
+def load_unassigned_shifts(
+    session: Session, *, window_start: datetime, window_end: datetime,
+) -> list[m.Shift]:
+    """Shifts WITHOUT a Location that may touch [window_start, window_end),
+    whoever the Employee is: their Location is uncertain and they must never
+    be counted at a Location by default (COMPENSATION_PER_LOCATION_001)."""
+    return list(session.scalars(
+        select(m.Shift)
+        .where(m.Shift.location_id.is_(None), *_window_filter(window_start, window_end))
+        .order_by(m.Shift.employee_id, m.Shift.id)
+    ).all())
+
+
+def shift_history_bounds(
+    session: Session, location_id: int, *, include_unassigned: bool = True,
+) -> tuple[datetime | None, datetime | None]:
     first, last = session.execute(
         select(func.min(m.Shift.clock_in), func.max(m.Shift.clock_in))
         .join(m.Employee, m.Employee.id == m.Shift.employee_id)
-        .where(
-            (m.Shift.location_id == location_id)
-            | (m.Shift.location_id.is_(None) & (m.Employee.location_id == location_id)),
-        )
+        .where(_location_filter(location_id, include_unassigned))
     ).one()
     return aware_utc(first), aware_utc(last)
 
@@ -285,9 +328,12 @@ class Coverage:
 def coverage(
     session: Session, *, location: m.Location, window_start: datetime,
     period_start: datetime, period_end: datetime, now: datetime,
+    include_unassigned: bool = True,
 ) -> Coverage:
     result = Coverage()
-    history_first, history_last = shift_history_bounds(session, location.id)
+    history_first, history_last = shift_history_bounds(
+        session, location.id, include_unassigned=include_unassigned,
+    )
     if history_first is None:
         result.no_history = True
         result.messages.append("No Clover Shift has been acquired for this Location.")

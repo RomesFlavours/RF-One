@@ -4153,6 +4153,12 @@ class PayrollRun(Base):
     payroll_schedule_id: Mapped[int | None] = mapped_column(
         ForeignKey("payroll_schedules.id"), nullable=True
     )
+    # COMPENSATION_PER_LOCATION_001: the Location this Provider result is
+    # for, when recorded against a Location-scoped Compensation snapshot.
+    # NULL for imports and results recorded before this column.
+    location_id: Mapped[int | None] = mapped_column(
+        ForeignKey("locations.id"), nullable=True, index=True
+    )
 
     period_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -4617,9 +4623,22 @@ class CompensationPreparationRun(Base):
     legal_entity_id: Mapped[int] = mapped_column(
         ForeignKey("legal_entities.id"), nullable=False, index=True
     )
+    # COMPENSATION_PER_LOCATION_001 (Product Owner, 2026-12-13; Conoscenza
+    # 204): a run belongs to ONE Location; its Legal Entity is derived from
+    # the Location -> Restaurant -> LegalEntity link when the run is created.
+    # Nullable only for runs created before this column: an OPEN/CALCULATED
+    # one gets it from the migration when that link is unique, otherwise
+    # an explicit selection is required before it can proceed.
+    location_id: Mapped[int | None] = mapped_column(
+        ForeignKey("locations.id"), nullable=True, index=True
+    )
 
     period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # The pay date the operator expects for this run, entered by hand (no
+    # payroll calendar generates it). NULL only for runs created before this
+    # column — never invented for them.
+    expected_pay_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False)
 
     created_at: Mapped[datetime] = mapped_column(
@@ -4702,6 +4721,12 @@ class EmployeePayrollCalculation(Base):
     # hours follow this schema's existing fractional-quantity convention
     # (`Numeric(12, 4)` — see module docstring, "Quantity").
     regular_hours: Mapped[Decimal] = mapped_column(Numeric(12, 4), nullable=False)
+    # COMPENSATION_PER_LOCATION_001: hours past 40 in a Workweek at the run's
+    # Location, kept apart from Regular Hours. Their monetary treatment stays
+    # with the Payroll Provider: they are never priced here and never part
+    # of `regular_pay`/`gross_pay`. NULL = not recorded (rows saved before
+    # this column, or a direct engine call without it).
+    overtime_hours: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
     regular_pay: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     tips_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0)
     bonus_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0)
@@ -4872,9 +4897,14 @@ class ApprovedCompensationSnapshot(Base):
         ForeignKey("payroll_calculation_runs.id"), nullable=False, index=True
     )
     legal_entity_id: Mapped[int] = mapped_column(ForeignKey("legal_entities.id"), nullable=False)
+    # COMPENSATION_PER_LOCATION_001: copied from the run at approval time.
+    # NULL only on snapshots approved before these columns existed — they
+    # are preserved exactly as approved, never back-filled.
+    location_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id"), nullable=True)
 
     period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expected_pay_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     # The authorized actor/reference supplied to the approval operation
     # (Product Owner decision: no Identity & Access authorization rules are
@@ -4945,6 +4975,10 @@ class ApprovedEmployeeCompensationResult(Base):
     )
 
     regular_hours: Mapped[Decimal] = mapped_column(Numeric(12, 4), nullable=False)
+    # COMPENSATION_PER_LOCATION_001: value copy of the calculation's
+    # overtime hours (priced by the Payroll Provider, never here). NULL on
+    # snapshots approved before this column existed.
+    overtime_hours: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
     regular_pay: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     tips_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     bonus_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
@@ -5130,6 +5164,15 @@ class CompensationReconciliation(Base):
         ForeignKey("approved_compensation_snapshots.id"), nullable=False, index=True
     )
     payroll_run_id: Mapped[int] = mapped_column(ForeignKey("payroll_runs.id"), nullable=False, index=True)
+
+    # COMPENSATION_PER_LOCATION_001: the pay date RF-One expected (from the
+    # snapshot) and the one the Provider reports (from the PayrollRun), kept
+    # side by side; `pay_date_status` is MATCH, DIFFERENT or NO_EXPECTED_DATE
+    # (snapshot approved before the expected date existed). NULL on
+    # reconciliations created before these columns.
+    expected_pay_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    actual_pay_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    pay_date_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
 
     created_by: Mapped[str] = mapped_column(String(255), nullable=False)
     created_at: Mapped[datetime] = mapped_column(

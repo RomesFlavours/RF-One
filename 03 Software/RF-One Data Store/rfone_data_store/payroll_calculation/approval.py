@@ -44,6 +44,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import models as m
+from . import compensation_period
 
 UTC = timezone.utc
 
@@ -119,8 +120,21 @@ def _reject_if_any_calculation_incomplete(
         )
 
 
+class CompensationPreparationBlockedError(CompensationPreparationNotReadyError):
+    """Raised when the run's own hours say it is not complete
+    (COMPENSATION_PER_LOCATION_001, `compensation_period.approval_blockers`):
+    no Location or expected pay date, people expected at this Location not
+    calculated or incomplete, saved hours/Tips differing from the hours,
+    Shifts with uncertain Location, period not ended. `blockers` lists every
+    reason; nothing is persisted."""
+
+    def __init__(self, blockers: list[str]):
+        self.blockers = list(blockers)
+        super().__init__("Cannot approve — " + " | ".join(self.blockers))
+
+
 def approve_compensation_preparation(
-    session: Session, *, calculation_run_id: int, approved_by: str,
+    session: Session, *, calculation_run_id: int, approved_by: str, now: datetime | None = None,
 ) -> m.ApprovedCompensationSnapshot:
     """Approves one `CompensationPreparationRun`, creating its immutable
     `ApprovedCompensationSnapshot` (Product Owner decision: one canonical
@@ -152,9 +166,14 @@ def approve_compensation_preparation(
       Compensation Term must exist and be HOURLY
       (`CompensationPreparationIncompleteDataError`, naming every affected
       Employee) — re-checked here regardless of whether the caller went
-      through `payroll_calculation.engine.calculate_employee_payroll`.
+      through `payroll_calculation.engine.calculate_employee_payroll`;
+    - the run's own hours must prove it complete
+      (`CompensationPreparationBlockedError`, COMPENSATION_PER_LOCATION_001):
+      Location and expected pay date set, every person with hours at the
+      Location calculated, saved Regular/Overtime Hours and Tips equal to the
+      hours, no Shift with uncertain Location, period ended.
 
-    Copies, per `EmployeePayrollCalculation` currently persisted for the
+    Copies the run's Location and expected pay date, and, per `EmployeePayrollCalculation` currently persisted for the
     run, exactly the aggregate values that model already produces today
     (`regular_hours`, `regular_pay`, `tips_amount`, `bonus_amount`,
     `incentive_recognized_amount`, `tip_credit_makeup_amount`, `gross_pay`)
@@ -207,11 +226,19 @@ def approve_compensation_preparation(
 
     _reject_if_any_calculation_incomplete(session, employee_calculations)
 
+    # COMPENSATION_PER_LOCATION_001: a snapshot is approved only when the run's
+    # own hours prove it complete — never with a person or an amount missing.
+    blockers = compensation_period.approval_blockers(session, run, now=now)
+    if blockers:
+        raise CompensationPreparationBlockedError(blockers)
+
     approved_at = datetime.now(UTC)
 
     snapshot = m.ApprovedCompensationSnapshot(
         compensation_preparation_run_id=run.id,
         legal_entity_id=run.legal_entity_id,
+        location_id=run.location_id,
+        expected_pay_date=run.expected_pay_date,
         period_start=run.period_start,
         period_end=run.period_end,
         approved_by=approved_by,
@@ -226,6 +253,7 @@ def approve_compensation_preparation(
             employee_id=calc.employee_id,
             source_employee_calculation_id=calc.id,
             regular_hours=calc.regular_hours,
+            overtime_hours=calc.overtime_hours,
             regular_pay=calc.regular_pay,
             tips_amount=calc.tips_amount,
             bonus_amount=calc.bonus_amount,

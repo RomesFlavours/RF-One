@@ -1,0 +1,9 @@
+<section id="compensation-reconciliation-detail">
+{% if config.get('RFONE_LOCAL_OPERATOR') %}
+<p>La riconciliazione confronta, per persona, i componenti comparabili approvati da RF-One con quelli riportati dal Payroll Provider: Regular Pay, Tips e Recognized Incentive. Il netto del Provider non viene mai confrontato con un totale dei compensi.</p>
+<p>In alto vedi la data di pagamento prevista (dallo snapshot) e quella effettiva (dal Provider): MATCH se coincidono, DIFFERENT se no, NO_EXPECTED_DATE per gli snapshot approvati prima che la data prevista esistesse. Per ogni riga puoi annotare una spiegazione e segnarla EXPLAINED o ACCEPTED.</p>
+{% else %}
+<p>Reconciliation compares, per person, the comparable components approved by RF-One with those reported by the Payroll Provider: Regular Pay, Tips and Recognized Incentive. The Provider's net pay is never compared with a compensation total.</p>
+<p>At the top you see the expected pay date (from the snapshot) and the actual one (from the Provider): MATCH when equal, DIFFERENT otherwise, NO_EXPECTED_DATE for snapshots approved before the expected pay date existed. On each line you can record an explanation and mark it EXPLAINED or ACCEPTED.</p>
+{% endif %}
+</section>
