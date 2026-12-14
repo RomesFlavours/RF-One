@@ -56,7 +56,7 @@ class RegistryCloverTest(unittest.TestCase):
         app.add_url_rule('/account/<int:account_id>', 'admin_account_access',lambda account_id:'access')
         app.add_url_rule('/account/<int:account_id>/edit', 'admin_account_edit',lambda account_id:'edit')
         register_role_profile_routes(app,SessionFactory=self.factory,require_admin=admin_required,load_current_account=load,require_csrf=csrf,domains=[])
-        self.client=app.test_client()
+        self.client=app.test_client(); self.app=app
     def tearDown(self):
         self.engine.dispose(); self.tmp.cleanup()
     def post(self,**extra):
@@ -85,12 +85,21 @@ class RegistryCloverTest(unittest.TestCase):
         # create_new is refused: nothing linked, nobody created, the held shifts stay held.
         page=self.client.get('/admin/roles?tab=people').get_data(as_text=True)
         self.assertNotIn('Confirm this is a new person',page)
-        self.assertIn('A person is never created from Clover',page)
+        self.assertIn('People added in Clover are filed in RF-One by themselves',page)
         with self.factory() as db: before=db.query(m.Employee).count()
         self.assertEqual(self.post(create_new='yes',employee_id='').status_code,422)
         with self.factory() as db:
             self.assertIsNone(db.get(m.EmployeeCloverLink,self.link).employee_id)
             self.assertEqual(db.query(m.Employee).count(),before); self.assertEqual(self.held(db),7)
+    def test_clover_trainee_shows_as_trainee_on_the_card(self):
+        # CLOVER_AUTO_FILE_001: "Tainee" (Mount Dora's Clover spelling) shows as Trainee in Registry.
+        with self.factory() as db:
+            link=db.get(m.EmployeeCloverLink,self.link); link.employee_id=self.person
+            link.snapshot={**(link.snapshot or {}),'roles':[{'id':'R1','name':'Tainee'}]}; db.commit()
+        from flask import render_template_string
+        with self.app.test_request_context():
+            page=render_template_string("{{ person_profile_summary('employee', pid).roles|join(';') }}", pid=self.person)
+        self.assertIn('Trainee · ',page)
     def test_csrf_and_access(self):
         self.assertEqual(self.post(csrf_token='bad').status_code,400)
         self.actor=None

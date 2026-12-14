@@ -14,8 +14,9 @@ employee that no RF-One person is linked to, RF-One files it at once, with nobod
    yet (Registry stays the source: a role already in Registry is never changed). Clover's trainee role
    (spelled "Tainee" at Mount Dora) means Trainee: no job role is set until Training ends.
 
-It does not guess. Two possible cards, or two Training accounts / two applications with that name, and the
-profile stays in Registry's "to link" list; Tips will not finalize a day with work that has no person.
+It does not guess. Two possible cards, two Training accounts / two applications with that name, or (no exact
+match but) a card with a similar name or the same email (Pino, 4 Dec: the second Brooke), and the profile
+stays in Registry's "to link" list; Tips will not finalize a day with work that has no person.
 Every step is written to the Registry history as done by "Clover auto-filing".
 """
 from __future__ import annotations
@@ -128,6 +129,12 @@ def file_link(db, link):
         return None
     if cards:
         card_id, how = next(iter(cards)), "existing card"
+    elif directory.candidates(db, snapshot):
+        # Pino, 4 Dec 2026 (the second Brooke): a new card is never made while a person with a similar
+        # name or the same email exists. That one waits in Registry for a human to choose.
+        directory._event(db, "AUTO_FILE_WAIT", link=link, details={
+            "reason": "a similar person exists", "similar": [c["employee"].id for c in directory.candidates(db, snapshot)]})
+        return None
     else:
         card = directory.create_person(db, display_name=snapshot["name"].strip(), email=snapshot.get("email"))
         directory._event(db, "AUTO_FILE_CREATE", employee_id=card.id, link=link,

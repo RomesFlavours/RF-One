@@ -38,6 +38,13 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                         profiles.CompanyMembership.valid_to.is_(None),profiles.RoleProfileAssignment.valid_to.is_(None))):
                         target=('employee' if member.employee_id is not None else 'account',member.employee_id or member.account_id)
                         summaries[target]['roles'].add(f'{role} · {area} · {company}')
+                    # CLOVER_AUTO_FILE_001 (Shelbi, 14 Dec 2026): a trainee added in Clover ("Tainee" at Mount
+                    # Dora) shows as Trainee on the card until Registry gives a job role.
+                    for link,site in db.execute(select(m.EmployeeCloverLink,m.Location.name).join(m.Location,
+                            m.Location.id==m.EmployeeCloverLink.location_id).where(m.EmployeeCloverLink.employee_id.is_not(None),
+                            m.EmployeeCloverLink.state=='PRESENT')):
+                        if any((r.get('name') or '').strip().casefold() in ('trainee','tainee') for r in ((link.snapshot or {}).get('roles') or [])):
+                            summaries[('employee',link.employee_id)]['roles'].add(f'Trainee · {site}')
                 summaries_loaded = True
             return summaries[(kind, identity)]
         return {'registry_it':os.environ.get('RFONE_UI_LANGUAGE') == 'it',

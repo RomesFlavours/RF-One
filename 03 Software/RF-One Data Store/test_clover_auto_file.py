@@ -101,6 +101,13 @@ class CloverAutoFileTest(unittest.TestCase):
         self.assertEqual(self.count(m.Employee), 2)
         self.assertIn("AUTO_FILE_WAIT", set(self.db.scalars(select(m.EmployeeDirectoryEvent.action))))
 
+    def test_similar_name_waits_instead_of_making_a_second_card(self):
+        directory.create_person(self.db, display_name="Brooke Lankford")
+        result, pending = self.sync([{"id": "B2", "name": "Brooke Lankfort"}])
+        self.assertNotIn("B2", result)
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(self.count(m.Employee), 1)
+
     def test_clover_trainee_is_a_trainee_without_a_job_role(self):
         self.sync([{"id": "T1", "name": "New Trainee", "roles": {"elements": [{"id": "R1", "name": "Tainee"}]}}])
         event = self.db.scalar(select(m.EmployeeDirectoryEvent).where(m.EmployeeDirectoryEvent.action == "AUTO_FILE"))
