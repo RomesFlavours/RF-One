@@ -100,6 +100,7 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
 <div class="sent" id="sent" hidden></div>
 <div class="bar" id="bar">
   <button class="pos-btn" type="button" id="btn-release" style="flex:0 0 auto">{{ t.release }}</button>
+  <button class="pos-btn" type="button" id="btn-close" style="flex:0 0 auto" hidden>{{ t.close_table }}</button>
   <button class="pos-btn primary" type="button" id="btn-view">{{ t.view_order }} (<span id="count">0</span>)</button>
 </div>
 <div class="toast" id="toast" role="status" hidden><span></span><button type="button" id="toast-edit">{{ t.edit }}</button><button type="button" id="toast-undo">{{ t.remove }}</button></div>
@@ -342,9 +343,45 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
 
   // ---------- draft view ----------
   function modNames(l){ return l.modifier_ids.map(id => { for (const g of Object.values(CAT.groups)) { const m = g.modifiers.find(x => x.id === id); if (m) return m.name; } return id; }); }
+  function created(){ return !!(ORDER && ORDER.order_state === 'CREATED'); }
+  function lastRound(){ const rs = (ORDER && ORDER.rounds) || []; return rs.length ? rs[rs.length - 1] : null; }
+  function sentLines(){
+    // What is already on the Clover order: the first send, then every completed addition.
+    const out = [];
+    if (!created()) return out;
+    (ORDER.lines || []).forEach(l => out.push(l));
+    (ORDER.rounds || []).filter(r => r.state === 'CREATED').forEach(r => (r.lines || []).forEach(l => out.push(l)));
+    return out;
+  }
+  function renderSent(box, ls){
+    for (let p = 1; p <= GUESTS; p++) {
+      const mine = ls.filter(l => l.pivot === p); if (!mine.length) continue;
+      const sec = document.createElement('section'); sec.className = 'pv';
+      const h = document.createElement('h3'); h.textContent = fmt(T.pivot_n, {n: p}); sec.appendChild(h);
+      mine.forEach(l => {
+        const row = document.createElement('div'); row.className = 'line'; const d = document.createElement('div'); d.className = 'd';
+        const nm = document.createElement('strong'); nm.textContent = l.name; d.appendChild(nm);
+        [(l.modifier_names || []).join(', '), l.note ? '“' + l.note + '”' : ''].filter(Boolean).forEach(x => { const s = document.createElement('small'); s.textContent = x; d.appendChild(s); });
+        row.appendChild(d); sec.appendChild(row);
+      });
+      box.appendChild(sec);
+    }
+  }
   function renderOrder(){
     const body = $('mo-body'); body.innerHTML = '';
-    if (!draft.lines.length) { body.innerHTML = '<p class="pos-mute">' + T.empty_order + '</p>'; return; }
+    $('mo-send').textContent = created() ? T.send_more : T.send;
+    const done = sentLines();
+    if (done.length) {
+      const h = document.createElement('h3'); h.textContent = T.new_items; h.style.margin = '0 0 6px'; body.appendChild(h);
+    }
+    if (!draft.lines.length) { const p = document.createElement('p'); p.className = 'pos-mute'; p.textContent = T.empty_order; body.appendChild(p); }
+    renderDraft(body);
+    if (done.length) {
+      const h = document.createElement('h3'); h.textContent = T.already_sent; h.style.margin = '18px 0 0'; body.appendChild(h);
+      const box = document.createElement('div'); box.style.opacity = '.75'; renderSent(box, done); body.appendChild(box);
+    }
+  }
+  function renderDraft(body){
     for (let p = 1; p <= GUESTS; p++) {
       const ls = draft.lines.filter(l => l.pivot === p); if (!ls.length) continue;
       const sec = document.createElement('section'); sec.className = 'pv';
@@ -367,7 +404,7 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
   $('btn-view').onclick = () => { if (!CAT) return; hideToast(); renderOrder(); open('m-order'); };
 
   // ---------- send ----------
-  let sending = false;
+  let sending = false, extraSend = {};
   async function post(path, extra){
     const body = new FormData(); body.append('csrf_token', $('csrf').value);
     Object.entries(extra || {}).forEach(([k, v]) => body.append(k, v));
@@ -377,13 +414,16 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
   }
   async function send(){
     if (sending) return;
-    if (!ORDER || ORDER.order_state === 'FAILED') { if (!draft.lines.length) { renderOrder(); open('m-order'); return; } }
+    const more = created();
+    const lr = lastRound(), resuming = more && lr && lr.state !== 'CREATED';
+    if (!ORDER || ORDER.order_state === 'FAILED' || (more && !resuming)) { if (!draft.lines.length) { renderOrder(); open('m-order'); return; } }
     sending = true; setBusy(true); $('mr-msg').textContent = '';
-    close('m-order'); showResult({order_state: 'SUBMITTING', print_state: 'NONE'}); open('m-res');
+    close('m-order'); showResult(more ? Object.assign({}, ORDER, {rounds: (ORDER.rounds || []).concat(resuming ? [] : [{n: '', state: 'SUBMITTING', print_state: 'NONE', lines: []}])}) : {order_state: 'SUBMITTING', print_state: 'NONE'}); open('m-res');
     try {
       const payload = draft.lines.map(l => ({item_id: l.item_id, modifier_ids: l.modifier_ids, note: l.note, pivot: l.pivot}));
-      const j = await post('/restaurant/pos/api/assignments/' + AID + '/submit', {payload: JSON.stringify(payload), submission_key: draft.key});
-      if (j.ok) { applyOrder(j.order); if (j.order.order_state === 'SUBMITTING') poll(); }
+      const j = await post('/restaurant/pos/api/assignments/' + AID + (more ? '/add' : '/submit'), Object.assign({payload: JSON.stringify(payload), submission_key: draft.key}, extraSend));
+      extraSend = {};
+      if (j.ok) { applyOrder(j.order); const r = lastRound(); if (j.order.order_state === 'SUBMITTING' || (more && r && r.state === 'SUBMITTING')) poll(); }
       else { $('mr-msg').textContent = j.error === 'invalid_draft' ? j.detail : (T[j.error] || j.error); showResult(ORDER || {order_state: 'FAILED', print_state: 'NONE'}); }
     } catch (e) { $('mr-msg').textContent = T.network; showResult(ORDER || {order_state: 'UNCERTAIN', print_state: 'NONE', order_message: ''}); }
     sending = false; setBusy(false);
@@ -391,10 +431,10 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
   async function poll(){
     for (let i = 0; i < 30; i++) {
       await new Promise(r => setTimeout(r, 2000));
-      try { const r = await fetch('/restaurant/pos/api/assignments/' + AID + '/order', {credentials: 'same-origin'}); const j = await r.json(); if (j.ok && j.order) { applyOrder(j.order); if (j.order.order_state !== 'SUBMITTING') return; } } catch (e) {}
+      try { const r = await fetch('/restaurant/pos/api/assignments/' + AID + '/order', {credentials: 'same-origin'}); const j = await r.json(); if (j.ok && j.order) { applyOrder(j.order); const lr = lastRound(); if (j.order.order_state !== 'SUBMITTING' && !(lr && lr.state === 'SUBMITTING')) return; } } catch (e) {}
     }
   }
-  function setBusy(b){ $('mo-send').disabled = b; $('btn-release').disabled = b; document.querySelectorAll('#mr-body button').forEach(x => x.disabled = b); }
+  function setBusy(b){ $('mo-send').disabled = b; $('btn-release').disabled = b; $('btn-close').disabled = b; document.querySelectorAll('#mr-body button').forEach(x => x.disabled = b); }
   $('mo-send').onclick = send;
   $('btn-release').onclick = async () => {
     if (sending || !confirm(fmt(T.release_q, {table: {{ table_label|tojson }}}))) return;
@@ -407,20 +447,45 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
     sending = false; setBusy(false);
   };
 
-  async function action(path){
+  $('btn-close').onclick = async () => {
+    if (sending || !confirm(fmt(T.close_q, {table: {{ table_label|tojson }}}))) return;
+    sending = true; setBusy(true);
+    try {
+      const j = await post('/restaurant/pos/api/assignments/' + AID + '/close');
+      if (j.ok) {
+        try { localStorage.removeItem(KEY); } catch (e) {}
+        if (j.clover_order_missing) alert(T.closed_missing);
+        location.href = '/restaurant/pos'; return;
+      }
+      alert(T[j.error] || j.error);
+    } catch (e) { alert(T.network); }
+    sending = false; setBusy(false);
+  };
+
+  async function action(path, extra){
     if (sending) return; sending = true; setBusy(true); $('mr-msg').textContent = '';
-    try { const j = await post(path); if (j.ok) applyOrder(j.order); else $('mr-msg').textContent = T[j.error] || j.error; }
+    try { const j = await post(path, extra); if (j.ok) applyOrder(j.order); else $('mr-msg').textContent = T[j.error] || j.error; }
     catch (e) { $('mr-msg').textContent = T.network; }
     sending = false; setBusy(false);
   }
 
+  function freshKey(){ return crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random(); }
   function applyOrder(o){
+    const wasCreated = created(), before = ((ORDER && ORDER.rounds) || []).filter(r => r.state === 'CREATED').length;
     ORDER = o;
-    if (o && o.order_state === 'CREATED') { try { localStorage.removeItem(KEY); } catch (e) {} draft = {key: draft.key, lines: []}; updateCount(); }
+    const after = ((o && o.rounds) || []).filter(r => r.state === 'CREATED').length;
+    // The draft on this tablet is emptied once Clover has it: the first send, then each addition. Every
+    // send has its own key, so a later addition is never mistaken for a retry of the previous one.
+    if (o && o.order_state === 'CREATED' && (!wasCreated || after > before)) {
+      try { localStorage.removeItem(KEY); } catch (e) {}
+      draft = {key: freshKey(), lines: []}; save(); CAT && document.querySelectorAll('.item').forEach(b => refreshTile(b.dataset.id));
+    }
     showResult(o); lockIfSent();
   }
   function cls(s){ return {CREATED: 'ok', PRINTED: 'ok', REQUESTED: 'warn', SUBMITTING: 'warn', SENDING: 'warn', UNCERTAIN: 'warn', FAILED: 'bad', NONE: ''}[s] || ''; }
   function showResult(o){
+    const rs = (o && o.rounds) || [];
+    if (o && o.order_state === 'CREATED' && rs.length) { showRound(o, rs[rs.length - 1]); return; }
     const b = $('mr-body'); b.innerHTML = '';
     const r1 = document.createElement('div'); r1.className = 'row';
     r1.innerHTML = '<h3></h3><div class="st"></div><p class="m"></p><div class="acts"></div>';
@@ -459,35 +524,63 @@ textarea{width:100%;min-height:70px;font:inherit;padding:10px;border:1px solid v
     }
     b.appendChild(r2);
   }
+  function showRound(o, r){
+    const b = $('mr-body'); b.innerHTML = '';
+    const r1 = document.createElement('div'); r1.className = 'row';
+    r1.innerHTML = '<h3></h3><div class="st"></div><p class="m"></p><div class="acts"></div>';
+    r1.querySelector('h3').textContent = r.n ? fmt(T.round_n, {n: r.n - 1}) : T.send_more;
+    const st = r1.querySelector('.st'); st.textContent = (r.state === 'CREATED' ? T.round_CREATED : T['st_' + r.state]) || r.state; st.classList.add(cls(r.state));
+    const ps = [T.order_id + ': ' + o.clover_order_id];
+    if (r.state === 'UNCERTAIN') ps.push(T.uncertain_help);
+    if ((r.state === 'FAILED' || r.state === 'UNCERTAIN') && r.message) ps.push(r.message);
+    if (r.dropped && r.dropped.length) ps.push(fmt(T.dropped, {items: r.dropped.join(', ')}));
+    if (r.state === 'CREATED' && r.total_state === 'FAILED') ps.push(T.total_FAILED);
+    if (r.state === 'CREATED') ps.push(T.sent_more_help);
+    r1.querySelector('.m').textContent = ps.join(' · ');
+    const acts = r1.querySelector('.acts');
+    const btn = (label, primary, fn) => { const a = document.createElement('button'); a.type = 'button'; a.className = 'pos-btn' + (primary ? ' primary' : ''); a.textContent = label; a.onclick = fn; acts.appendChild(a); };
+    if (r.state === 'UNCERTAIN' || (r.state === 'FAILED' && r.partial)) btn(T.retry_send, true, send);
+    if (r.state === 'FAILED' && r.partial) btn(T.drop_rest, false, () => { extraSend = {drop_rest: '1'}; send(); });
+    if (r.state === 'FAILED' && !r.partial) btn(T.send_more, true, () => { close('m-res'); renderOrder(); open('m-order'); });
+    b.appendChild(r1);
+    if (r.state !== 'CREATED') return;
+    const r2 = document.createElement('div'); r2.className = 'row';
+    r2.innerHTML = '<h3></h3><div class="st"></div><p class="m"></p><div class="acts"></div>';
+    r2.querySelector('h3').textContent = T.print;
+    const s2 = r2.querySelector('.st'); s2.textContent = T['pr_' + r.print_state] || r.print_state; s2.classList.add(cls(r.print_state));
+    const m2 = [];
+    if (r.print_state === 'REQUESTED') m2.push(T.requested_help);
+    if ((r.print_state === 'FAILED' || r.print_state === 'UNCERTAIN') && r.print_message) m2.push(r.print_message);
+    r2.querySelector('.m').textContent = m2.join(' ');
+    if (['FAILED', 'UNCERTAIN', 'SENDING'].includes(r.print_state)) {
+      const a = document.createElement('button'); a.type = 'button'; a.className = 'pos-btn primary'; a.textContent = T.retry_print;
+      a.onclick = () => action('/restaurant/pos/api/assignments/' + AID + '/round-print', {n: r.n}); r2.querySelector('.acts').appendChild(a);
+    }
+    b.appendChild(r2);
+  }
+  function pending(){
+    if (!ORDER) return false;
+    if (ORDER.order_state !== 'CREATED') return ['UNCERTAIN', 'SUBMITTING'].includes(ORDER.order_state);
+    const r = lastRound(); return !!(r && (r.state === 'UNCERTAIN' || r.state === 'SUBMITTING' || (r.state === 'FAILED' && r.partial)));
+  }
   function lockIfSent(){
-    const sent = ORDER && ['CREATED', 'UNCERTAIN', 'SUBMITTING'].includes(ORDER.order_state);
+    const sent = pending();
     $('menu').hidden = !!sent; $('bar').hidden = !!sent; $('find').hidden = !!sent; if (bar) bar.hidden = !!sent;
-    $('btn-release').hidden = !!ORDER; if (sent) hideToast();
+    $('btn-release').hidden = !!ORDER; $('btn-close').hidden = !created(); if (sent) hideToast();
     const box = $('sent'); box.hidden = !sent;
     if (sent) {
       box.innerHTML = '<p style="margin:0 0 10px;font-weight:700"></p><button class="pos-btn primary" type="button"></button>';
-      box.querySelector('p').textContent = ORDER.order_state === 'CREATED' ? T.sent_locked : T.uncertain_help;
+      box.querySelector('p').textContent = T.uncertain_help;
       const btn = box.querySelector('button'); btn.textContent = T.result_title; btn.onclick = () => { showResult(ORDER); open('m-res'); };
-      // What was sent stays readable, pivot by pivot.
-      const ls = ORDER.lines || [];
-      for (let p = 1; p <= GUESTS; p++) {
-        const mine = ls.filter(l => l.pivot === p); if (!mine.length) continue;
-        const sec = document.createElement('section'); sec.className = 'pv';
-        const h = document.createElement('h3'); h.textContent = fmt(T.pivot_n, {n: p}); sec.appendChild(h);
-        mine.forEach(l => {
-          const row = document.createElement('div'); row.className = 'line'; const d = document.createElement('div'); d.className = 'd';
-          const nm = document.createElement('strong'); nm.textContent = l.name; d.appendChild(nm);
-          [(l.modifier_names || []).join(', '), l.note ? '“' + l.note + '”' : ''].filter(Boolean).forEach(x => { const s = document.createElement('small'); s.textContent = x; d.appendChild(s); });
-          row.appendChild(d); sec.appendChild(row);
-        });
-        box.appendChild(sec);
-      }
+      // What is being sent stays readable, pivot by pivot.
+      const r = created() ? lastRound() : null;
+      renderSent(box, r ? (r.lines || []) : (ORDER.lines || []));
     }
   }
 
   updateCount();
   lockIfSent();
-  if (ORDER && ORDER.order_state !== 'FAILED') { showResult(ORDER); open('m-res'); }
+  if (ORDER && ORDER.order_state !== 'FAILED' && (!created() || pending())) { showResult(ORDER); open('m-res'); }
   loadCatalog(false);
 })();
 </script>

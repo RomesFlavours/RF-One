@@ -17,6 +17,7 @@ Submit (one order per assignment in this version):
 """
 from __future__ import annotations
 
+import copy
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -77,7 +78,8 @@ def table_label(table: m.PhysicalTable) -> str:
 
 
 def _natural(text: str):
-    return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", text or "")]
+    # Spaces are ignored: Mount Dora's Clover names mix "In 01" and "In09", which must sort as one series.
+    return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", (text or "").replace(" ", ""))]
 
 
 def waiter_label(account) -> str:
@@ -480,11 +482,254 @@ def refresh_print(db, client, order: PosOrder) -> PosOrder:
     return order
 
 
+# ---------------------------------------------------------------------------
+# Add to order (rounds) and Close table
+# ---------------------------------------------------------------------------
+#
+# A round is a later send for a table whose order is already on Clover (second drinks, dessert). The lines go
+# onto the SAME Clover order, one at a time, then their modifiers. Rounds live in the order row's payload
+# ("rounds"), so no table changes; every step runs with the assignment row locked (one send per table at a
+# time) and records its progress before and after each Clover write:
+#   * a line's Clover id is saved as soon as Clover returns it, so a retry never adds that line again;
+#   * after an unclear answer the round is UNCERTAIN and "Check and send again" first reads the Clover order:
+#     a line that appeared since the round started, with the same item and note, is adopted, not re-added;
+#   * modifiers are compared with the ones already on the Clover line before any is applied;
+#   * the order total is raised by Clover's own price of the new lines (atomic checkout) and written as an
+#     absolute amount computed once, so a repeated step cannot add it twice.
+# The table closes only when Clover reports the order paid, after every round is settled.
+
+ROUND_LIMIT = 30
+
+
+def _rounds(order: PosOrder) -> list[dict]:
+    return copy.deepcopy((order.payload or {}).get("rounds") or [])
+
+
+def _store_rounds(db, order: PosOrder, rounds: list[dict]) -> None:
+    payload = copy.deepcopy(order.payload or {})
+    # A copy: the caller keeps changing `rounds`, and a change made in place to the value already stored
+    # would look like no change, so the next write would be skipped.
+    payload["rounds"] = copy.deepcopy(rounds)
+    order.payload = payload            # a new object, so the JSON column is written
+    order.updated_at = _now()
+    db.commit()
+
+
+def _clover_lines(order_body: dict) -> list[dict]:
+    return ((order_body or {}).get("lineItems") or {}).get("elements", []) or []
+
+
+def _is_paid(order_body: dict) -> bool:
+    return str((order_body or {}).get("paymentState") or "").upper() == "PAID"
+
+
+def _add_line_body(ln: dict) -> dict:
+    body = {"item": {"id": ln["item_id"]}, "note": line_note(ln)}
+    if ln.get("unit_qty"):
+        body["unitQty"] = int(ln["unit_qty"])
+    return body
+
+
+def add_round(db, client, *, assignment: PosTableAssignment, lines: list[dict], submission_key: str,
+              drop_rest: bool = False) -> PosOrder:
+    """Sends `lines` (validated) as a new round, or continues the round started with the same
+    `submission_key` (double tap, retry after an unclear answer). `assignment` must be locked.
+    A refused round with nothing on Clover takes the new `lines` (the server fixed the draft). A refused
+    round with some lines already on Clover can be ended with `drop_rest`: it keeps only those lines."""
+    order = order_for_assignment(db, assignment.id)
+    if order is None or order.order_state != ORDER_CREATED or not order.clover_order_id:
+        raise PosError("no_order")
+    key = (submission_key or "")[:64]
+    rounds = _rounds(order)
+    now = _now()
+    idx = next((i for i, r in enumerate(rounds) if key and r.get("key") == key), None)
+    if idx is not None:
+        r = rounds[idx]
+        if r["state"] == ORDER_CREATED:
+            db.commit()
+            return order
+        started = _aware(datetime.fromisoformat(r["started_at"])) if r.get("started_at") else None
+        if r["state"] == ORDER_SUBMITTING and started and now - started < SUBMIT_LEASE:
+            db.commit()
+            return order                                   # the same send is running right now
+        if r["state"] == ORDER_FAILED and not any(r["line_ids"]):
+            if not lines:
+                raise PosError("empty")
+            r.update(lines=lines, line_ids=[None] * len(lines))
+        elif r["state"] == ORDER_FAILED and drop_rest:
+            kept = [i for i, x in enumerate(r["line_ids"]) if x]
+            dropped = [ln["name"] for i, ln in enumerate(r["lines"]) if not r["line_ids"][i]]
+            r.update(lines=[r["lines"][i] for i in kept], line_ids=[r["line_ids"][i] for i in kept],
+                     attempts=0, state=ORDER_UNCERTAIN, dropped=dropped)
+    else:
+        if any(r["state"] in (ORDER_SUBMITTING, ORDER_UNCERTAIN, ORDER_FAILED) for r in rounds):
+            raise PosError("round_pending")
+        if len(rounds) >= ROUND_LIMIT:
+            raise PosError("too_many_rounds")
+        current = client.get_order(order.clover_order_id)
+        if not current.ok:
+            raise PosError("clover_read")
+        if _is_paid(current.body):
+            raise PosError("order_paid")
+        r = {"n": len(rounds) + 2, "key": key, "lines": lines, "line_ids": [None] * len(lines),
+             "known_ids": [li["id"] for li in _clover_lines(current.body)], "state": ORDER_SUBMITTING,
+             "message": "", "attempts": 0, "total_state": "", "print_state": PRINT_NONE, "print_message": "",
+             "print_event_id": None, "print_requested_at": None}
+        rounds.append(r)
+        idx = len(rounds) - 1
+    resume = r["state"] in (ORDER_SUBMITTING, ORDER_UNCERTAIN) and r.get("attempts")
+    r.update(state=ORDER_SUBMITTING, message="", started_at=now.isoformat(), attempts=int(r.get("attempts") or 0) + 1)
+    _store_rounds(db, order, rounds)                       # SUBMITTING is visible before Clover is called
+
+    def stop(state, message):
+        r.update(state=state, message=message)
+        _store_rounds(db, order, rounds)
+        return order
+
+    oid = order.clover_order_id
+    if resume and None in r["line_ids"]:
+        seen = client.get_order(oid)
+        if not seen.ok:
+            return stop(ORDER_UNCERTAIN, f"Could not check Clover: {seen.message}")
+        claimed = set(r["known_ids"]) | {x for x in r["line_ids"] if x}
+        for i, ln in enumerate(r["lines"]):
+            if r["line_ids"][i]:
+                continue
+            match = next((li for li in _clover_lines(seen.body) if li["id"] not in claimed
+                          and (li.get("item") or {}).get("id") == ln["item_id"] and (li.get("note") or "") == line_note(ln)), None)
+            if match:
+                r["line_ids"][i] = match["id"]
+                claimed.add(match["id"])
+        _store_rounds(db, order, rounds)
+
+    for i, ln in enumerate(r["lines"]):
+        if r["line_ids"][i]:
+            continue
+        res = client.add_line_item(oid, _add_line_body(ln))
+        if res.ok and (res.body or {}).get("id"):
+            r["line_ids"][i] = res.body["id"]
+            _store_rounds(db, order, rounds)
+            continue
+        if res.uncertain or res.ok:
+            return stop(ORDER_UNCERTAIN, res.message or "No clear answer from Clover.")
+        added = sum(1 for x in r["line_ids"] if x)
+        return stop(ORDER_FAILED, f"Clover refused {ln['name']} ({res.status}): {res.message}"
+                    + (f" {added} line(s) of this send are already on the order." if added else ""))
+
+    if any(ln.get("modifiers") for ln in r["lines"]):
+        seen = client.get_order(oid)
+        if not seen.ok:
+            return stop(ORDER_UNCERTAIN, f"Could not check Clover: {seen.message}")
+        on_clover = {li["id"]: li for li in _clover_lines(seen.body)}
+        for i, ln in enumerate(r["lines"]):
+            li = on_clover.get(r["line_ids"][i])
+            if li is None:
+                return stop(ORDER_UNCERTAIN, f"{ln['name']} is not on the Clover order any more.")
+            have = {((mo.get("modifier") or {}).get("id")) for mo in (li.get("modifications") or {}).get("elements", [])}
+            for mo in ln.get("modifiers") or []:
+                if mo["id"] in have:
+                    continue
+                res = client.add_modification(oid, li["id"], {"modifier": {"id": mo["id"]}, "name": mo["name"],
+                                                              "amount": int(mo["price"])})
+                if not res.ok:
+                    if res.uncertain:
+                        return stop(ORDER_UNCERTAIN, res.message or "No clear answer from Clover.")
+                    return stop(ORDER_FAILED, f"Clover refused {mo['name']} on {ln['name']} ({res.status}): {res.message}")
+                have.add(mo["id"])
+
+    r.update(state=ORDER_CREATED, message="")
+    _store_rounds(db, order, rounds)
+    _raise_total(db, client, order, idx)
+    return request_round_print(db, client, order, rounds[idx]["n"])
+
+
+def _raise_total(db, client, order: PosOrder, idx: int) -> None:
+    """Best effort: a failure is recorded (the Clover station recalculates the order when it opens it)."""
+    rounds = _rounds(order)
+    r = rounds[idx]
+    if r.get("total_state") == "SET":
+        return
+    if r.get("total_target") is None:
+        seen = client.get_order(order.clover_order_id)
+        price = client.checkout_total(build_cart(r["lines"], title="", note=""))
+        if not (seen.ok and price.ok and isinstance((price.body or {}).get("total"), int)):
+            r["total_state"] = "FAILED"
+            _store_rounds(db, order, rounds)
+            return
+        r["total_target"] = int((seen.body or {}).get("total") or 0) + int(price.body["total"])
+        _store_rounds(db, order, rounds)
+    res = client.update_order(order.clover_order_id, {"total": r["total_target"]})
+    r["total_state"] = "SET" if res.ok else "FAILED"
+    _store_rounds(db, order, rounds)
+
+
+def request_round_print(db, client, order: PosOrder, n: int, *, retry: bool = False) -> PosOrder:
+    """Kitchen print of a round: same rules as the first send (never re-sent once accepted)."""
+    rounds = _rounds(order)
+    r = next((x for x in rounds if x["n"] == n), None)
+    if r is None or r["state"] != ORDER_CREATED:
+        raise PosError("no_round")
+    now = _now()
+    asked = _aware(datetime.fromisoformat(r["print_requested_at"])) if r.get("print_requested_at") else None
+    if (r["print_state"] == PRINT_SENDING and asked and now - asked < PRINT_LEASE) or \
+            r["print_state"] in (PRINT_REQUESTED, PRINT_PRINTED) or (r["print_state"] != PRINT_NONE and not retry):
+        db.commit()
+        return order
+    r.update(print_state=PRINT_SENDING, print_requested_at=now.isoformat())
+    _store_rounds(db, order, rounds)
+    res = client.print_order(order.clover_order_id)
+    if res.ok:
+        r.update(print_state=PRINT_REQUESTED, print_event_id=(res.body or {}).get("id"),
+                 print_message=str((res.body or {}).get("state") or ""))
+    elif res.uncertain:
+        r.update(print_state=PRINT_UNCERTAIN, print_message=res.message or "No clear answer from Clover.")
+    else:
+        r.update(print_state=PRINT_FAILED, print_message=f"Clover refused the print request ({res.status}): {res.message}")
+    _store_rounds(db, order, rounds)
+    return order
+
+
+def round_for_key(order: PosOrder, submission_key: str) -> dict | None:
+    """The round started with this key, if any (a retry re-uses its lines, never the tablet's new draft)."""
+    for r in _rounds(order):
+        if submission_key and r.get("key") == submission_key[:64]:
+            return r
+    return None
+
+
+def close_table(db, client, *, assignment: PosTableAssignment) -> dict:
+    """Frees a table whose order is on Clover, once Clover reports it paid. `assignment` must be locked.
+    Nothing is deleted: the assignment and its Table Service are closed with the time."""
+    order = order_for_assignment(db, assignment.id)
+    if order is None:
+        raise PosError("no_order")                     # nothing was sent: "Give table back" is the way
+    if order.order_state != ORDER_CREATED or not order.clover_order_id:
+        raise PosError("order_pending")
+    if any(r["state"] != ORDER_CREATED for r in _rounds(order)):
+        raise PosError("round_pending")
+    seen = client.get_order(order.clover_order_id)
+    gone = not seen.ok and seen.status == 404
+    if not seen.ok and not gone:
+        raise PosError("clover_read")
+    if not gone and not _is_paid(seen.body) and int((seen.body or {}).get("total") or 0) != 0:
+        raise PosError("not_paid")
+    now = _now()
+    assignment.status, assignment.closed_at = ASSIGNMENT_CLOSED, now
+    ts = db.get(m.TableService, assignment.table_service_id) if assignment.table_service_id else None
+    if ts is not None:
+        ts.closed_at = now
+    db.commit()
+    return {"closed": True, "clover_order_missing": gone}
+
+
 def order_view(order: PosOrder | None) -> dict | None:
     if order is None:
         return None
+    rounds = [dict({k: r.get(k) for k in ("n", "state", "message", "lines", "print_state", "print_message",
+                                          "total_state", "dropped")}, partial=any(r.get("line_ids") or []))
+              for r in _rounds(order)]
     return {"order_state": order.order_state, "order_message": order.order_message,
             "clover_order_id": order.clover_order_id, "employee_state": order.employee_state,
             "print_state": order.print_state, "print_message": order.print_message,
             "print_event_id": order.print_event_id, "print_device_id": order.print_device_id,
-            "lines": (order.payload or {}).get("lines", []), "attempts": order.attempts}
+            "lines": (order.payload or {}).get("lines", []), "attempts": order.attempts, "rounds": rounds}

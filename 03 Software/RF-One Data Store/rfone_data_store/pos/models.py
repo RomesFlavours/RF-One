@@ -4,8 +4,8 @@
 physical table, so two tablets choosing the same table at the same moment cannot both win: the database
 refuses the second insert, whatever the number of web workers or instances.
 
-`pos_orders`: the order sent to Clover for an assignment (unique per assignment: in this version a table is
-sent once). It keeps the Clover order id, the outcome of the insertion and, separately, of the print
+`pos_orders`: the order sent to Clover for an assignment (unique per assignment: a table has one Clover
+order). Later sends (Add to order) go onto that same Clover order and are kept in `payload["rounds"]`. It keeps the Clover order id, the outcome of the insertion and, separately, of the print
 request, so a print can be retried without creating the order again.
 """
 from __future__ import annotations
