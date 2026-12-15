@@ -143,8 +143,10 @@ def main() -> int:
     check("Anna taps her name", r.status_code == 200 and r.json["current"] == anna, r.data)
     page = tablet.get("/restaurant/pos").data.decode()
     check("then the floor plan under the Ready strip with her name", 'id="kc-ready"' in page and "Anna Friend" in page
-          and "Ready, the kitchen can call you" in page and 'id="tables-root"' in page and 'id="who-root"' not in page)
-    check("Test the beep, Change name and Off shift are there", all(x in page for x in ('id="kc-test"', 'id="not-you"', 'id="kc-off"')))
+          and '<span class="kc-state">Ready</span>' in page and 'id="tables-root"' in page and 'id="who-root"' not in page)
+    check("Test beep, Change name and Off shift are there, in one row", all(x in page for x in ('id="kc-test"', 'id="not-you"', 'id="kc-off"', '>Test beep<', '>Off shift<')))
+    check("the name and Ready share one centred line, no second logo", 'class="kc-line1"' in page and 'class="kc-ring"' not in page)
+    check("the tables size to the screen", "function fitTiles" in page and "--tw" in page)
     check("the screen is kept on", "wakeLock" in page)
     with tablet.session_transaction() as sess:
         sess["pos_server_at"] = sess["pos_server_at"] - 3 * 60 * 60
