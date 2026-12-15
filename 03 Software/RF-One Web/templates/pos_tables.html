@@ -18,7 +18,13 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 .floor{flex:1;min-height:0;position:relative;margin:0;background:#e9ecee;overflow:auto}
 .floor.free-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:22px;align-content:start;padding:26px}
 .tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:96px;height:96px;border:2px solid #9aa3aa;border-radius:4px;background:#f6f7f8;box-shadow:inset 0 0 0 4px #e3e6e8;font-size:16px;color:#333;padding:4px}
-.floor:not(.free-grid) .tile{position:absolute;transform:translate(-50%,-50%);width:clamp(74px,7.4%,120px);height:clamp(74px,15%,120px)}
+/* Table size follows the screen (Shelbi, 15 Dec 2026: a 7-inch tablet held upright squeezed the plan): square tiles that
+   fit between neighbouring tables, set by fitTiles() below; small tiles drop the seat icon and keep the table name. */
+.floor:not(.free-grid) .tile{position:absolute;transform:translate(-50%,-50%);width:var(--tw,96px);height:var(--th,96px);font-size:var(--tf,16px);gap:2px;padding:2px}
+.floor.small .tile>span:first-child{font-weight:700}
+.floor.short .tile .seats{display:none}
+.floor.small .tile .seats{font-size:12px}
+.floor.small .tile .sub,.floor.small .tile .wait{font-size:10px}
 .floor.free-grid .tile{width:auto;height:96px}
 .tile .seats{display:flex;align-items:center;gap:4px;font-size:15px}
 .tile .sub{font-size:12px;line-height:1.1;text-align:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -217,9 +223,26 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
       } else b.setAttribute('aria-label', t.label + ' · ' + T.free);
       areasEl.appendChild(b);
     });
+    fitTiles();
     if (list.length) { const lg = document.createElement('div'); lg.className = 'legend'; lg.innerHTML = '<i style="background:#f6f7f8;border:1px solid #9aa3aa"></i><span></span><i style="background:#2f7bbf"></i><span></span><i style="background:#c9ced2"></i><span></span>';
       const sp = lg.querySelectorAll('span'); sp[0].textContent = T.free; sp[1].textContent = T.mine; sp[2].textContent = T.taken_short; areasEl.appendChild(lg); }
   }
+
+  // Tiles fit between the closest neighbours in the plan: at most 8.5% of the floor's width and 15% of its height,
+  // 40-120 px wide; an upright tablet gets narrower but taller tiles, so the seats still show.
+  function fitTiles(){
+    if (areasEl.classList.contains('free-grid')) return;
+    const w = areasEl.clientWidth, h = areasEl.clientHeight;
+    if (!w || !h) return;
+    const tw = Math.max(40, Math.min(120, Math.floor(w * 0.085)));
+    const th = Math.max(40, Math.min(120, Math.floor(h * 0.15), Math.round(tw * 1.5)));
+    areasEl.style.setProperty('--tw', tw + 'px');
+    areasEl.style.setProperty('--th', th + 'px');
+    areasEl.style.setProperty('--tf', Math.max(12, Math.round(Math.min(tw, th) * 0.18)) + 'px');
+    areasEl.classList.toggle('small', tw < 72);
+    areasEl.classList.toggle('short', th < 62);
+  }
+  if (window.ResizeObserver) new ResizeObserver(fitTiles).observe(areasEl); else window.addEventListener('resize', fitTiles);
 
   areasEl.addEventListener('click', e => {
     const b = e.target.closest('.tile'); if (!b) return;
