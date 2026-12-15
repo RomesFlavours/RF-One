@@ -225,6 +225,14 @@ def main() -> int:
     r = lock.post("/restaurant/pos/tablet", data={"csrf_token": csrf_of(pl), "passcode": "246810"}, environ_base={"REMOTE_ADDR": "10.9.9.9"})
     check("after 5 wrong tries the device waits 15 minutes, even with the right passcode", codes == [401] * 5 and r.status_code == 429, (codes, r.status_code))
 
+    # --- short address (Shelbi, 15 Dec) ---
+    sa = web_app.app.test_client()
+    for path in ("/tablet", "/Tablet", "/TABLET", "/tablet/", "/Restaurant/pos/tablet", "/restaurant/POS/Tablet/"):
+        r = sa.get(path)
+        check(f"{path} opens the passcode screen", r.status_code == 302 and r.headers["Location"].endswith("/restaurant/pos/tablet"), (path, r.status_code))
+    check("the long address itself still opens directly", sa.get("/restaurant/pos/tablet").status_code == 200)
+    check("other pages are not affected", sa.get("/tablets").status_code == 404)
+
     # --- the ring shows the table big (the label parser, run in Node) ---
     node = shutil.which("node")
     tpl = open(os.path.join(APP_DIR, "templates", "_pos_kitchen_call.html"), encoding="utf-8").read()

@@ -512,6 +512,17 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
         sign_in_tablet(tablet_id, version, loc_id)
         return redirect("/restaurant/pos")
 
+    # Short address for the tablets (Shelbi, 15 Dec 2026): rfone.romesflavours.com/tablet, in any capitals, and the
+    # long address typed with capitals (tablet keyboards capitalise the first letter) both open the passcode screen.
+    TABLET_SHORT = ("/tablet", "/restaurant/pos/tablet")
+
+    @app.before_request
+    def tablet_short_address():
+        if request.method in ("GET", "HEAD") and request.path.lower().rstrip("/") in TABLET_SHORT \
+                and request.path != "/restaurant/pos/tablet":
+            return redirect("/restaurant/pos/tablet", code=302)
+        return None
+
     @app.route("/restaurant/pos/tablet", methods=["GET", "POST"])
     def pos_tablet_passcode():
         """A signed-out tablet goes back in service with the manager passcode. No RF-One sign-in needed."""
