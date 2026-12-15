@@ -81,9 +81,8 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 </main>
 {% else %}
 <div class="kc-ready" id="kc-ready">
-  <div class="kc-ring">{% if brand_logo_filename %}<img src="{{ url_for('shared_brand_logo', filename=brand_logo_filename) }}" alt="">{% endif %}</div>
-  <div><div class="kc-who">{{ user_name }}</div><span class="kc-state">{{ t.kc_ready_state }}</span>
-    <p class="kc-note" id="kc-soundoff" hidden>{{ t.kc_sound_off }}</p></div>
+  <div class="kc-line1"><span class="kc-who">{{ user_name }}</span><span class="kc-state">{{ t.kc_ready_state }}</span></div>
+  <p class="kc-note" id="kc-soundoff" hidden>{{ t.kc_sound_off }}</p>
   <div class="kc-tools">
     <button class="kc-link" type="button" id="kc-test">{{ t.kc_test }}</button>
     <button class="kc-link" type="button" id="not-you">{{ t.kc_change }}</button>
@@ -240,7 +239,7 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
     areasEl.style.setProperty('--th', th + 'px');
     areasEl.style.setProperty('--tf', Math.max(12, Math.round(Math.min(tw, th) * 0.18)) + 'px');
     areasEl.classList.toggle('small', tw < 72);
-    areasEl.classList.toggle('short', th < 62);
+    areasEl.classList.toggle('short', th < 46);
   }
   if (window.ResizeObserver) new ResizeObserver(fitTiles).observe(areasEl); else window.addEventListener('resize', fitTiles);
 
