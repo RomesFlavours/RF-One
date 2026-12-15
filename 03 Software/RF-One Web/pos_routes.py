@@ -512,6 +512,25 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
         sign_in_tablet(tablet_id, version, loc_id)
         return redirect("/restaurant/pos")
 
+    # Home-screen icon for the tablets (Shelbi, 15 Dec 2026): the Rome's Flavours logo, named Kitchen Call. Public,
+    # so a signed-out tablet on the passcode screen can be added to the home screen too.
+    @app.route("/restaurant/pos/manifest.webmanifest")
+    def pos_manifest():
+        body = {
+            "name": "Kitchen Call · Rome's Flavours", "short_name": "Kitchen Call",
+            "start_url": "/restaurant/pos", "scope": "/", "display": "standalone",
+            "background_color": "#ffffff", "theme_color": "#ffffff",
+            "icons": [
+                {"src": "/static/pos/kc-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+                {"src": "/static/pos/kc-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+                {"src": "/static/pos/kc-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+            ],
+        }
+        resp = make_response(json.dumps(body, ensure_ascii=False))
+        resp.headers["Content-Type"] = "application/manifest+json; charset=utf-8"
+        resp.headers["Cache-Control"] = "public, max-age=3600"
+        return resp
+
     # Short address for the tablets (Shelbi, 15 Dec 2026): rfone.romesflavours.com/tablet, in any capitals, and the
     # long address typed with capitals (tablet keyboards capitalise the first letter) both open the passcode screen.
     TABLET_SHORT = ("/tablet", "/restaurant/pos/tablet")
