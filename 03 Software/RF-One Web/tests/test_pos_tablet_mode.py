@@ -233,6 +233,18 @@ def main() -> int:
     check("the long address itself still opens directly", sa.get("/restaurant/pos/tablet").status_code == 200)
     check("other pages are not affected", sa.get("/tablets").status_code == 404)
 
+    # --- home-screen icon (Shelbi, 15 Dec) ---
+    ic = web_app.app.test_client()
+    r = ic.get("/restaurant/pos/manifest.webmanifest")
+    man = json.loads(r.data) if r.status_code == 200 else {}
+    check("the tablet icon manifest opens without sign-in", r.status_code == 200 and "manifest" in r.headers.get("Content-Type", ""))
+    check("the home-screen name is Kitchen Call", man.get("short_name") == "Kitchen Call")
+    check("it opens the tables", man.get("start_url") == "/restaurant/pos")
+    check("every icon in the manifest exists", all(ic.get(i["src"]).status_code == 200 for i in man.get("icons", [])) and len(man.get("icons", [])) == 3)
+    pp = ic.get("/restaurant/pos/tablet").data.decode()
+    check("the passcode screen points Android and iPad at the icon", 'rel="manifest"' in pp and 'apple-touch-icon' in pp)
+    check("the tablet's tables page does too", 'rel="manifest"' in out.get("/restaurant/pos").data.decode())
+
     # --- the ring shows the table big (the label parser, run in Node) ---
     node = shutil.which("node")
     tpl = open(os.path.join(APP_DIR, "templates", "_pos_kitchen_call.html"), encoding="utf-8").read()
