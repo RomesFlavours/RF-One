@@ -1,0 +1,16 @@
+{# Server tablet: the screen stays on while the POS is open (Screen Wake Lock, like the pass tablet), so the
+   kitchen's call always reaches the server. The browser only plays sound after a tap: until then a note says so. #}
+<script>
+(() => {
+  let lock = null;
+  async function keepAwake() {
+    try { if ('wakeLock' in navigator && !document.hidden) { lock = await navigator.wakeLock.request('screen'); } } catch (e) {}
+  }
+  keepAwake();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
+  const note = document.getElementById('kc-soundoff');
+  function soundNote() { if (note) note.hidden = !!(window.kcSoundOn && window.kcSoundOn()); }
+  soundNote();
+  document.addEventListener('pointerdown', () => setTimeout(soundNote, 300), {capture: true});
+})();
+</script>

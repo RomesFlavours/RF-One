@@ -1,0 +1,34 @@
+{# The Kitchen Call look (Kitchen Call app, static/style.css) for the server tablet: same colours, type and shapes. #}
+<style>
+.kc-look{--kc-bg:#f6f7f2;--kc-panel:#fff;--kc-ink:#1d221d;--kc-muted:#5b655b;--kc-line:#d9ded3;--kc-basil:#5d6d2f;--kc-basil-dark:#3f4b1e;--kc-basil-soft:#e8edd9;
+  --kc-display:"Instrument Serif",Georgia,"Times New Roman",serif;--kc-body:"Atkinson Hyperlegible","Segoe UI",system-ui,sans-serif}
+.kc-look{background:var(--kc-bg);color:var(--kc-ink);font-family:var(--kc-body)}
+.kc-top{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--kc-bg);border-bottom:1px solid var(--kc-line)}
+.kc-top img{width:42px;height:42px;border-radius:50%}
+.kc-tag{display:block;font-size:.72rem;letter-spacing:.07em;text-transform:uppercase;color:var(--kc-basil);font-weight:700}
+.kc-brand{font-family:var(--kc-display);font-size:1.6rem;line-height:1}
+.kc-place{margin-left:auto;font-size:.85rem;color:var(--kc-muted);border:1px solid var(--kc-line);border-radius:99px;padding:3px 12px;background:var(--kc-panel);white-space:nowrap}
+.kc-look .kc-h{font-family:var(--kc-display);font-weight:400;font-size:2.2rem;line-height:1.1;margin:18px 0 12px}
+.kc-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.kc-cards button{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:96px;padding:18px 20px;border-radius:18px;
+  background:var(--kc-panel);border:1px solid var(--kc-line);color:var(--kc-ink);text-align:left;box-shadow:0 1px 0 rgba(0,0,0,.03)}
+.kc-cards button .nm{font-family:var(--kc-display);font-size:1.9rem;line-height:1.05}
+.kc-cards button .st{font-size:.9rem;color:var(--kc-muted);display:inline-flex;align-items:center;gap:6px}
+.kc-cards button .st::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--kc-basil)}
+.kc-cards button:active,.kc-cards button.on{background:var(--kc-basil);color:#fff;border-color:var(--kc-basil)}
+.kc-cards button:active .st,.kc-cards button.on .st{color:#fff}
+.kc-cards button[disabled]{opacity:.5;border-style:dashed;cursor:not-allowed}
+.kc-cards button[disabled] .st::before{background:var(--kc-line)}
+.kc-ready{display:flex;align-items:center;gap:14px;padding:10px 16px;background:var(--kc-panel);border-bottom:1px solid var(--kc-line)}
+.kc-ring{width:54px;height:54px;flex:none;border-radius:50%;background:var(--kc-basil-soft);display:grid;place-items:center;position:relative}
+.kc-ring::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid var(--kc-basil);opacity:.35;animation:kcbreathe 3s ease-in-out infinite}
+.kc-ring img{width:36px;height:36px;border-radius:50%}
+@keyframes kcbreathe{50%{transform:scale(1.08);opacity:.1}}
+.kc-who{font-family:var(--kc-display);font-size:1.7rem;line-height:1.05}
+.kc-state{display:inline-flex;align-items:center;gap:8px;margin-top:4px;padding:3px 12px;border-radius:99px;background:var(--kc-basil-soft);color:var(--kc-basil-dark);font-weight:700;font-size:.9rem}
+.kc-state::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--kc-basil)}
+.kc-tools{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.kc-link{background:none;border:1px solid var(--kc-line);border-radius:10px;color:var(--kc-ink);font-size:.95rem;padding:8px 12px;min-height:44px}
+.kc-link.stop{border-color:var(--kc-basil);color:var(--kc-basil-dark);font-weight:700}
+.kc-note{font-size:.9rem;color:#b23a26;margin:4px 0 0}
+</style>

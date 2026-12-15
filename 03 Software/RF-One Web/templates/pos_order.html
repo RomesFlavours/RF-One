@@ -630,7 +630,11 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
       go.forEach(l => { for (let i = 0; i < l.qty; i++) payload.push({item_id: l.item_id, modifier_ids: l.modifier_ids, note: l.note, pivot: l.pivot}); });
       const j = await post('/restaurant/pos/api/assignments/' + AID + (more ? '/add' : '/submit'), Object.assign({payload: JSON.stringify(payload), submission_key: draft.key}, extraSend));
       extraSend = {};
-      if (j.ok) { applyOrder(j.order); const r = lastRound(); if (j.order.order_state === 'SUBMITTING' || (more && r && r.state === 'SUBMITTING')) poll(); }
+      if (j.ok) {
+        applyOrder(j.order); const r = lastRound();
+        if (j.order.order_state === 'SUBMITTING' || (more && r && r.state === 'SUBMITTING')) await poll();
+        if (sentOk(more)) backToTables();
+      }
       else { $('mr-msg').textContent = j.error === 'invalid_draft' ? j.detail : (T[j.error] || j.error); showResult(ORDER || {order_state: 'FAILED', print_state: 'NONE'}); }
     } catch (e) { $('mr-msg').textContent = T.network; showResult(ORDER || {order_state: 'UNCERTAIN', print_state: 'NONE', order_message: ''}); }
     sending = false; setBusy(false);
@@ -640,6 +644,17 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
       await new Promise(r => setTimeout(r, 2000));
       try { const r = await fetch('/restaurant/pos/api/assignments/' + AID + '/order', {credentials: 'same-origin'}); const j = await r.json(); if (j.ok && j.order) { applyOrder(j.order); const lr = lastRound(); if (j.order.order_state !== 'SUBMITTING' && !(lr && lr.state === 'SUBMITTING')) return; } } catch (e) {}
     }
+  }
+  // A send that reached Clover and its print request: back to the tables (the waiting screen), where the
+  // tablet rings when the food is ready (Shelbi, 15 Dec 2026). Anything unclear stays here, on the result.
+  function sentOk(more){
+    if (!ORDER || ORDER.order_state !== 'CREATED') return false;
+    const r = more ? lastRound() : null, st = more ? (r && r.state) : ORDER.order_state, pr = more ? (r && r.print_state) : ORDER.print_state;
+    return st === 'CREATED' && ['REQUESTED', 'PRINTED'].includes(pr);
+  }
+  function backToTables(){
+    $('mr-msg').textContent = T.sent_back;
+    setTimeout(() => { location.href = '/restaurant/pos'; }, 1800);
   }
   function setBusy(b){ $('btn-send').disabled = b; $('btn-release').disabled = b; $('btn-close').disabled = b; document.querySelectorAll('#mr-body button').forEach(x => x.disabled = b); }
   $('btn-send').onclick = send;
@@ -788,5 +803,6 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
 })();
 </script>
 {% include "_pos_kitchen_call.html" %}
+{% if tablet %}{% include "_pos_tablet_awake.html" %}{% endif %}
 </body>
 </html>

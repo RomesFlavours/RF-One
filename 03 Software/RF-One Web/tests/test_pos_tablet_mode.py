@@ -1,0 +1,212 @@
+#!/usr/bin/env python
+"""HTTP checks for the server tablet with no RF-One sign-in (POS_SERVER_TABLET_001, Shelbi 15 Dec 2026): an
+administrator sets a tablet up once; then servers choose the restaurant and tap their name, the Kitchen Call look.
+
+Throwaway SQLite database, Flask test client, Clover SIMULATED (never contacted). `main()` returns an exit
+code, like the other tests of this app."""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import os
+import re
+import sys
+import tempfile
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+APP_DIR = os.path.normpath(os.path.join(BASE_DIR, ".."))
+sys.path.insert(0, APP_DIR)
+_FD, _DB = tempfile.mkstemp(suffix=".db", prefix="rfoneweb_pos_tablet_test_")
+os.close(_FD)
+os.remove(_DB)
+os.environ["RFONE_DATABASE_URL"] = f"sqlite:///{_DB.replace(os.sep, '/')}"
+os.environ["RFONE_WEB_TEST_SECRET_KEY"] = "pos-tablet-test-secret"
+os.environ["RFONE_POS_CLOVER_MODE"] = "simulated"
+os.environ.pop("RFONE_UI_LANGUAGE", None)
+sys.path.insert(0, os.path.normpath(os.path.join(APP_DIR, "..", "RF-One Data Store")))
+
+from sqlalchemy import create_engine as _ce  # noqa: E402
+from rfone_data_store import models as _m, people_registry as _pr  # noqa: E402,F401
+from rfone_data_store.pos import models as _pm  # noqa: E402,F401
+import rfone_data_store.kitchen, rfone_data_store.kitchen_configuration  # noqa: E402,F401
+
+import app as web_app  # noqa: E402
+import auth  # noqa: E402
+_eng = _ce(os.environ["RFONE_DATABASE_URL"])
+_m.Base.metadata.create_all(_eng)
+_eng.dispose()
+from db import SessionFactory  # noqa: E402
+from sqlalchemy import select  # noqa: E402
+from rfone_data_store import models as m  # noqa: E402
+from rfone_data_store import rfone_account_service as account_service  # noqa: E402
+from rfone_data_store.pos import clover_pos, service  # noqa: E402
+from rfone_data_store.pos.clover_pos import CallResult  # noqa: E402
+from rfone_data_store.pos.models import PosTableAssignment  # noqa: E402
+from rfone_data_store import access_profiles as P  # noqa: E402
+
+CSRF_RE = re.compile(r'id="csrf" value="([^"]+)"|name="csrf_token" value="([^"]+)"')
+MD = service.MOUNT_DORA_MERCHANT_ID
+
+
+def csrf_of(html: bytes) -> str:
+    mt = CSRF_RE.search(html.decode("utf-8"))
+    return mt.group(1) or mt.group(2)
+
+
+def login(client, username, password):
+    csrf = csrf_of(client.get("/login").data)
+    return client.post("/login", data={"username": username, "password": password, "csrf_token": csrf})
+
+
+def main() -> int:
+    passed, failed = [], []
+
+    def check(desc, cond, detail=""):
+        (passed if cond else failed).append(desc)
+        if not cond:
+            print(f"FAILED: {desc}" + (f" ({detail})" if detail else ""))
+
+    with SessionFactory() as s:
+        adm = account_service.create_account(s, username="boss", display_name="Boss", password="BossPass1!", status="ACTIVE", is_admin=True)
+        account_service.set_domain_access(s, account_id=adm.id, domain_code="POS", enabled=True, role_code=None)
+        mgr = account_service.create_account(s, username="mgr", display_name="Manager", password="MgrPass1!", status="ACTIVE")
+        account_service.set_domain_access(s, account_id=mgr.id, domain_code="POS", enabled=True, role_code=None)
+        mer = m.Merchant(name="Rome's Flavours - MD", source_merchant_id=MD)
+        s.add(mer)
+        s.flush()
+        loc = m.Location(merchant_id=mer.id, name="Rome's Flavours - MD", timezone="America/New_York")
+        s.add(loc)
+        s.flush()
+        for label in ("In 01", "In 02"):
+            s.add(m.PhysicalTable(location_id=loc.id, table_number=label, name=label, area="Main Dining Room", active=True))
+        company = P.CompanyContext(name="MD")
+        area = m.OperationalArea(name="Front of House")
+        s.add_all([company, area])
+        s.flush()
+        server_role = m.RestaurantRole(name="Server")
+        s.add(server_role)
+        s.flush()
+        e = m.Employee(location_id=loc.id, display_name="Anna Friend")
+        s.add(e)
+        s.flush()
+        mm = P.CompanyMembership(employee_id=e.id, company_id=company.id)
+        s.add(mm)
+        s.flush()
+        s.add(P.RoleProfileAssignment(membership_id=mm.id, role_id=server_role.id, area_id=area.id))
+        s.add(m.EmployeeCloverLink(employee_id=e.id, location_id=loc.id, merchant_id=MD, external_employee_id="EMPANNA", state="PRESENT"))
+        anna = e.id
+        s.commit()
+
+    # --- set up: administrators only ---
+    manager = web_app.app.test_client()
+    login(manager, "mgr", "MgrPass1!")
+    check("a non-administrator cannot set up a tablet", manager.get("/restaurant/pos/tablet-setup").status_code == 403)
+
+    tablet = web_app.app.test_client()
+    login(tablet, "boss", "BossPass1!")
+    page = tablet.get("/restaurant/pos").data.decode()
+    check("a normal signed-in POS page is unchanged (no Kitchen Call look)", 'class="pos-top"' in page and "kc-look" not in page)
+    r = tablet.get("/restaurant/pos/tablet-setup")
+    setup = r.data.decode()
+    check("an administrator sees Set up this tablet", r.status_code == 200 and "Make this a server tablet" in setup)
+    check("Winter Park is shown as not on tablets yet", "Winter Park: not on tablets yet" in setup)
+    r = tablet.post("/restaurant/pos/tablet-setup", data={"csrf_token": "bad"})
+    check("setting up needs the CSRF token", r.status_code == 400)
+    with SessionFactory() as s:
+        check("nothing was created by the refused setup", account_service.get_account_by_username(s, "pos-tablet-md") is None)
+    r = tablet.post("/restaurant/pos/tablet-setup", data={"csrf_token": csrf_of(setup.encode())})
+    check("setup sends the tablet to the POS", r.status_code == 302 and r.headers["Location"].endswith("/restaurant/pos"), r.status_code)
+    with SessionFactory() as s:
+        ta = account_service.get_account_by_username(s, "pos-tablet-md")
+        check("the tablet account exists, active and not an administrator", ta is not None and ta.status == "ACTIVE" and not ta.is_admin)
+        access = s.scalars(select(m.RFOneAccountDomainAccess).where(m.RFOneAccountDomainAccess.account_id == ta.id)).all()
+        check("the tablet account may use the POS only", [(a.domain_code, a.enabled) for a in access] == [("POS", True)], access)
+        tablet_id = ta.id
+    with tablet.session_transaction() as sess:
+        check("the tablet is signed in as the tablet account, not the administrator", sess.get(auth.SESSION_ACCOUNT_KEY) == tablet_id and sess.get("pos_tablet"), dict(sess))
+        check("the tablet's session lasts (permanent cookie)", sess.permanent)
+    check("the session cookie lasts a year", web_app.app.permanent_session_lifetime.days == 365)
+
+    # --- the tablet: Kitchen Call look, restaurant then name ---
+    page = tablet.get("/restaurant/pos").data.decode()
+    csrf = csrf_of(page.encode())
+    check("the tablet shows the Kitchen Call look", 'class="kc-look"' in page and "Kitchen Call" in page)
+    check("first the restaurant, then the name", 'id="kc-step-place"' in page and 'id="kc-step-name"' in page and 'id="kc-place-md"' in page)
+    check("the servers are offered as big name cards", 'data-server="%d"' % anna in page and "Anna Friend" in page)
+    check("no RF-One breadcrumb on the tablet", 'class="pos-crumbs"' not in page)
+    check("no PIN asked yet (waiting on Pino)", "password" not in page.lower())
+    check("the tablet cannot set up tablets or change the rules", tablet.get("/restaurant/pos/tablet-setup").status_code == 403
+          and tablet.get("/restaurant/pos/rules").status_code == 403)
+
+    r = tablet.post("/restaurant/pos/api/server", data={"csrf_token": csrf, "employee_id": str(anna)})
+    check("Anna taps her name", r.status_code == 200 and r.json["current"] == anna, r.data)
+    page = tablet.get("/restaurant/pos").data.decode()
+    check("then the floor plan under the Ready strip with her name", 'id="kc-ready"' in page and "Anna Friend" in page
+          and "Ready, the kitchen can call you" in page and 'id="tables-root"' in page and 'id="who-root"' not in page)
+    check("Test the beep, Change name and Off shift are there", all(x in page for x in ('id="kc-test"', 'id="not-you"', 'id="kc-off"')))
+    check("the screen is kept on", "wakeLock" in page)
+    with tablet.session_transaction() as sess:
+        sess["pos_server_at"] = sess["pos_server_at"] - 3 * 60 * 60
+    check("her name stays for the shift (3 hours idle)", 'id="kc-ready"' in tablet.get("/restaurant/pos").data.decode())
+    with tablet.session_transaction() as sess:
+        sess["pos_server_at"] = sess["pos_server_at"] - 15 * 60 * 60
+    check("and is asked again the next day", 'id="who-root"' in tablet.get("/restaurant/pos").data.decode())
+
+    tablet.post("/restaurant/pos/api/server", data={"csrf_token": csrf, "employee_id": str(anna)})
+    a1 = tablet.post("/restaurant/pos/api/tables/%d/assign" % _table_id("In 01"), data={"csrf_token": csrf, "guests": "2"}).json["assignment_id"]
+    lines = [{"item_id": "ITBRU", "modifier_ids": [], "note": "", "pivot": 1}]
+    o = tablet.post(f"/restaurant/pos/api/assignments/{a1}/submit", data={"csrf_token": csrf, "payload": json.dumps(lines), "submission_key": "tab-1"}).json["order"]
+    check("an order from the tablet goes into Clover under Anna", o["order_state"] == "CREATED" and o["employee_state"] == "SET", o)
+    order_page = tablet.get(f"/restaurant/pos/table/{a1}").data.decode()
+    check("after a good send the order page goes back to the tables", "function sentOk" in order_page and "backToTables()" in order_page)
+    check("the order page keeps the screen on too", "wakeLock" in order_page)
+
+    r = tablet.post("/restaurant/pos/api/server", data={"csrf_token": csrf, "employee_id": ""})
+    check("Off shift forgets the name", r.status_code == 200 and r.json["current"] is None)
+
+    # a second tablet reuses the same tablet account
+    t2 = web_app.app.test_client()
+    login(t2, "boss", "BossPass1!")
+    s2 = t2.get("/restaurant/pos/tablet-setup").data
+    t2.post("/restaurant/pos/tablet-setup", data={"csrf_token": csrf_of(s2)})
+    with SessionFactory() as s:
+        n = len(s.scalars(select(m.RFOneAccount).where(m.RFOneAccount.username == "pos-tablet-md")).all())
+    check("a second tablet uses the same tablet account", n == 1)
+
+    # --- the ring shows the table big (the label parser, run in Node) ---
+    node = shutil.which("node")
+    tpl = open(os.path.join(APP_DIR, "templates", "_pos_kitchen_call.html"), encoding="utf-8").read()
+    fn = re.search(r"(function where\(label\) \{.*?\n  \})", tpl, re.S)
+    check("the ring has a table reader", fn is not None)
+    if node and fn:
+        cases = {"Table In12 · Dunston L. · 2 guests": ["In12", False], "In 06 - Main Dining Room": ["In 06", False],
+                 "DRINKS · Table In12 · Dunston L. · 2 guests": ["In12", True], "BAR · Lonnie": ["BAR", False], "": ["", False]}
+        js = fn.group(1) + "\nconst c=" + json.dumps(cases) + ";const out={};for(const k in c){const w=where(k);out[k]=[w.table,w.isDrinks];}console.log(JSON.stringify(out));"
+        fd, js_path = tempfile.mkstemp(suffix=".js")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(js)
+        try:
+            got = json.loads(subprocess.run([node, js_path], capture_output=True, encoding="utf-8", timeout=30).stdout)
+        finally:
+            os.remove(js_path)
+        check("the ring shows the right table for every kind of ticket", got == cases, got)
+    else:
+        print("note: Node not found, the table reader was not run")
+
+    print(f"{len(passed)} passed, {len(failed)} failed")
+    return 1 if failed else 0
+
+
+def _table_id(label):
+    with SessionFactory() as s:
+        return s.scalar(select(m.PhysicalTable.id).where(m.PhysicalTable.name == label))
+
+
+if __name__ == "__main__":
+    code = main()
+    try:
+        os.remove(_DB)
+    except OSError:
+        pass
+    sys.exit(code)

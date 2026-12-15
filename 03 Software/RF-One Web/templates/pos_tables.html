@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{ t.tables }} · {{ t.title }} · RF-One</title>
 {% include "_pos_style.html" %}
+{% if tablet %}{% include "_pos_kc_look.html" %}{% endif %}
 <style>
 /* Laid out like the Clover Dining floor plan on the Mount Dora Station Solo (Pino's photos, 13 Dec 2026). */
 body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
@@ -47,8 +48,44 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 .not-you{margin-left:8px;border:1px solid var(--pos-line);background:#fff;border-radius:10px;padding:6px 10px;font-size:14px}
 </style>
 </head>
-<body>
+<body{% if tablet %} class="kc-look"{% endif %}>
 {% set help_section = "pos_tables" %}{% set help_title = t.help_home %}
+{% if tablet %}
+{# Server tablet (no RF-One sign-in): the Kitchen Call look. Restaurant, then name; then the floor plan under a Ready strip. #}
+<header class="kc-top">
+  {% if brand_logo_filename %}<img src="{{ url_for('shared_brand_logo', filename=brand_logo_filename) }}" alt="">{% endif %}
+  <div><span class="kc-tag">{{ t.kc_tag }}</span><span class="kc-brand">{{ t.kc_brand }}</span></div>
+  <span class="kc-place">Mount Dora</span>
+</header>
+{% if not clover_ready %}<div class="pos-banner" role="status">{{ t.clover_off }}</div>{% endif %}
+{% if ask_name %}
+<main class="who" id="who-root">
+  <section id="kc-step-place">
+    <h1 class="kc-h">{{ t.kc_pick_place }}</h1>
+    <div class="kc-cards">
+      <button type="button" id="kc-place-md"><span class="nm">Mount Dora</span><span class="st">{{ location_name }}</span></button>
+      <button type="button" disabled><span class="nm">Winter Park</span><span class="st">{{ t.tab_setup_wp }}</span></button>
+    </div>
+  </section>
+  <section id="kc-step-name" hidden>
+    <h1 class="kc-h">{{ t.kc_pick_name }}</h1>
+    <div class="kc-cards">{% for s in servers %}<button type="button" data-server="{{ s.employee_id }}"><span class="nm">{{ s.name }}</span><span class="st">Mount Dora</span></button>{% endfor %}</div>
+  </section>
+  <p class="pos-msg" id="who-msg" role="alert"></p>
+</main>
+{% else %}
+<div class="kc-ready" id="kc-ready">
+  <div class="kc-ring">{% if brand_logo_filename %}<img src="{{ url_for('shared_brand_logo', filename=brand_logo_filename) }}" alt="">{% endif %}</div>
+  <div><div class="kc-who">{{ user_name }}</div><span class="kc-state">{{ t.kc_ready_state }}</span>
+    <p class="kc-note" id="kc-soundoff" hidden>{{ t.kc_sound_off }}</p></div>
+  <div class="kc-tools">
+    <button class="kc-link" type="button" id="kc-test">{{ t.kc_test }}</button>
+    <button class="kc-link" type="button" id="not-you">{{ t.kc_change }}</button>
+    <button class="kc-link stop" type="button" id="kc-off">{{ t.kc_off }}</button>
+  </div>
+</div>
+{% endif %}
+{% else %}
 <header class="pos-top">
   <nav class="pos-crumbs" aria-label="Breadcrumb"><a href="/">RF-One</a><span class="sep">›</span><b>{{ t.title }}</b><span class="pos-badge">{{ t.prototype }}</span>{% if is_admin %}<a class="rules-link" href="/restaurant/pos/rules">{{ t.rules_link }}</a>{% endif %}</nav>
   <div class="pos-user" title="RF-One">{{ user_name }}{% if server %}<button class="not-you" type="button" id="not-you">{{ t.not_you }}</button>{% endif %}</div>
@@ -62,6 +99,7 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
   <div class="who-grid">{% for s in servers %}<button type="button" data-server="{{ s.employee_id }}">{{ s.name }}</button>{% endfor %}</div>
   <p class="pos-msg" id="who-msg" role="alert"></p>
 </main>
+{% endif %}
 {% endif %}
 <main class="tables-wrap" id="tables-root" data-tables='{{ tables|tojson }}'{% if ask_name %} hidden{% endif %}>
   {% if not tables %}
@@ -110,6 +148,15 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
   }
   document.querySelectorAll('[data-server]').forEach(b => b.addEventListener('click', () => chooseServer(b.dataset.server)));
   const notYou = document.getElementById('not-you'); if (notYou) notYou.addEventListener('click', () => chooseServer(''));
+  // Server tablet: restaurant first (remembered on this tablet), then the name; Off shift forgets the name.
+  const placeMd = document.getElementById('kc-place-md');
+  function showNames(){ document.getElementById('kc-step-place').hidden = true; document.getElementById('kc-step-name').hidden = false; }
+  if (placeMd) {
+    placeMd.addEventListener('click', () => { try { localStorage.setItem('rf1pos:place', 'md'); } catch (e) {} showNames(); });
+    try { if (localStorage.getItem('rf1pos:place') === 'md') showNames(); } catch (e) {}
+  }
+  const off = document.getElementById('kc-off'); if (off) off.addEventListener('click', () => chooseServer(''));
+  const testBeep = document.getElementById('kc-test'); if (testBeep) testBeep.addEventListener('click', () => { if (window.kcBeep) window.kcBeep(); });
 
   // Rooms in the Station's order; the Main Dining Room keeps the Station's floor plan (centres in % of the
   // floor, read from Pino's photo of 13 Dec 2026). Other rooms, and any table not in the plan, line up in a grid.
@@ -229,5 +276,6 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 })();
 </script>
 {% include "_pos_kitchen_call.html" %}
+{% if tablet %}{% include "_pos_tablet_awake.html" %}{% endif %}
 </body>
 </html>

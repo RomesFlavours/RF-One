@@ -25,11 +25,14 @@ from __future__ import annotations
 import json
 import os
 
+import secrets
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
+
+from datetime import timedelta
 
 from flask import Response, abort, jsonify, make_response, redirect, render_template, request, send_file, session
 
@@ -105,6 +108,13 @@ TEXT = {
         "timing_KITCHEN": "Kitchen, with the order", "timing_AFTER_RELEASE": "Waits until the kitchen releases the food",
         "timing_BAR": "Bar (not in the countdown)", "rules_save": "Save the rules", "rules_saved": "Saved. The tablets use the new rules from the next item they add.",
         "rules_bad": "Nothing saved: check {what} (minutes 0 to 180, seconds 0 to 900).", "rules_default": "not saved yet", "taken_short": "Another server",
+        "tab_setup_title": "Set up this tablet", "tab_setup_intro": "Do this once on each server tablet. After that the tablet stays ready for a year: servers choose the restaurant and tap their name, with no RF-One sign-in.",
+        "tab_setup_go": "Make this a server tablet", "tab_setup_admin": "Only an RF-One administrator can set up a tablet.",
+        "tab_setup_wp": "Winter Park: not on tablets yet", "kc_brand": "Kitchen Call", "kc_tag": "Rome's Flavours · RF One",
+        "kc_pick_place": "Restaurant", "kc_pick_name": "Your name", "kc_ready_state": "Ready, the kitchen can call you",
+        "kc_test": "Test the beep", "kc_change": "Change name", "kc_off": "Stop, I'm off shift", "kc_new": "Tables",
+        "kc_table": "Table", "kc_drinks": "Drinks", "kc_is_ready": "is ready", "sent_back": "Sent. Back to your tables…",
+        "kc_sound_off": "Tap the screen once to turn the sound back on.",
     },
     "it": {
         "title": "POS Mount Dora", "prototype": "Prototipo", "tables": "Tavoli", "help_home": "Come funziona il POS",
@@ -172,6 +182,13 @@ TEXT = {
         "timing_KITCHEN": "Cucina, con l'ordine", "timing_AFTER_RELEASE": "Aspetta che la cucina rilasci i piatti",
         "timing_BAR": "Bar (fuori dal conto alla rovescia)", "rules_save": "Salva le regole", "rules_saved": "Salvato. I tablet usano le nuove regole dal prossimo articolo aggiunto.",
         "rules_bad": "Non salvato: controlla {what} (minuti da 0 a 180, secondi da 0 a 900).", "rules_default": "non ancora salvato", "taken_short": "Altro cameriere",
+        "tab_setup_title": "Prepara questo tablet", "tab_setup_intro": "Da fare una volta su ogni tablet dei camerieri. Poi il tablet resta pronto per un anno: i camerieri scelgono il ristorante e toccano il loro nome, senza entrare in RF-One.",
+        "tab_setup_go": "Rendi questo un tablet dei camerieri", "tab_setup_admin": "Solo un amministratore RF-One può preparare un tablet.",
+        "tab_setup_wp": "Winter Park: non ancora sui tablet", "kc_brand": "Kitchen Call", "kc_tag": "Rome's Flavours · RF One",
+        "kc_pick_place": "Ristorante", "kc_pick_name": "Il tuo nome", "kc_ready_state": "Pronto, la cucina può chiamarti",
+        "kc_test": "Prova il suono", "kc_change": "Cambia nome", "kc_off": "Stop, fine turno", "kc_new": "Tavoli",
+        "kc_table": "Tavolo", "kc_drinks": "Bevande", "kc_is_ready": "è pronto", "sent_back": "Inviato. Torno ai tuoi tavoli…",
+        "kc_sound_off": "Tocca lo schermo una volta per riattivare il suono.",
     },
 }
 
@@ -180,7 +197,24 @@ def _lang() -> str:
     return "it" if os.environ.get("RFONE_UI_LANGUAGE") == "it" else "en"
 
 
+# Server tablet with no RF-One sign-in (Shelbi, 15 Dec 2026): an RF-One administrator sets each tablet up once;
+# from then on it is signed in as the restaurant's tablet account, which may only use the POS, for TABLET_DAYS.
+# Each server carries their own tablet, so their name stays on it for the whole shift (TABLET_SHIFT) instead of
+# being forgotten after 30 minutes.
+TABLET_USERNAME = "pos-tablet-md"
+TABLET_DISPLAY = "Server tablet · Mount Dora"
+TABLET_DAYS = 365
+TABLET_SHIFT = 14 * 60 * 60
+
+
 def register_pos_routes(app, *, SessionFactory, require_domain_access, load_current_account, require_csrf):
+    # Only the tablet's session is ever permanent (every sign-in sets permanent=False), so this lifetime
+    # applies to set-up tablets only.
+    app.permanent_session_lifetime = timedelta(days=TABLET_DAYS)
+
+    def is_tablet() -> bool:
+        return bool(session.get("pos_tablet"))
+
     def texts():
         return TEXT[_lang()]
 
@@ -269,7 +303,7 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
 
     def current_server():
         sid, at = session.get("pos_server"), session.get("pos_server_at", 0)
-        if sid is None or time.time() - at > SERVER_IDLE:
+        if sid is None or time.time() - at > (TABLET_SHIFT if is_tablet() else SERVER_IDLE):
             session.pop("pos_server", None)
             return None
         if request.method == "POST" or "/api/" not in request.path:   # taps and page loads keep the name; background refreshes don't
@@ -401,6 +435,36 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
         session["pos_server"], session["pos_server_at"] = sid, time.time()
         return jsonify({"ok": True, "current": sid, "name": allowed[sid]})
 
+    @app.route("/restaurant/pos/tablet-setup", methods=["GET", "POST"])
+    @require_domain_access(DOMAIN_CODE)
+    def pos_tablet_setup():
+        """Once per tablet, by an RF-One administrator: the tablet becomes a server tablet. The administrator's
+        own sign-in is replaced on this device by the tablet account (created the first time, POS only, with a
+        random password nobody knows), kept for TABLET_DAYS."""
+        from rfone_data_store import rfone_account_service as accounts
+        import auth
+        with SessionFactory() as db:
+            account, location = account_and_location(db)
+            if not account.is_admin:
+                return render_template("pos_tablet_setup.html", t=texts(), lang=_lang(), ui=ui, allowed=False), 403
+            if request.method == "GET":
+                return render_template("pos_tablet_setup.html", t=texts(), lang=_lang(), ui=ui, allowed=True,
+                                       location_name=location.name)
+            require_csrf()
+            tablet = accounts.get_account_by_username(db, TABLET_USERNAME)
+            if tablet is None:
+                tablet = accounts.create_account(db, username=TABLET_USERNAME, display_name=TABLET_DISPLAY,
+                                                 password=secrets.token_urlsafe(32), status="ACTIVE")
+                accounts.set_domain_access(db, account_id=tablet.id, domain_code=DOMAIN_CODE, enabled=True, role_code=None)
+                db.commit()
+            if tablet.status != "ACTIVE" or tablet.is_admin:
+                abort(409)
+            tablet_id, version, loc_id = tablet.id, tablet.session_version, location.id
+        auth.log_in(tablet_id, version)
+        session.permanent = True
+        session["pos_tablet"] = loc_id
+        return redirect("/restaurant/pos")
+
     @app.route("/restaurant/pos")
     @require_domain_access(DOMAIN_CODE)
     def pos_tables():
@@ -418,7 +482,8 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
                                    user_name=server_name or account.display_name or account.username, ui=ui,
                                    servers=servers, server=server if server_name else None,
                                    ask_name=bool(servers) and not server_name,
-                                   location_name=location.name, clover_ready=clover_ready(), is_admin=account.is_admin)
+                                   location_name=location.name, clover_ready=clover_ready(), is_admin=account.is_admin,
+                                   tablet=is_tablet())
 
     @app.route("/restaurant/pos/table/<int:assignment_id>")
     @require_domain_access(DOMAIN_CODE)
@@ -442,7 +507,7 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
                                    guests=a.guest_count, order=service.order_view(order),
                                    area=(table.area or "").strip(), opened_at=service._aware(a.opened_at).isoformat(),
                                    kitchen=service_rules.kitchen_status(db, location.id, order, service_rules.load(db, location.id)),
-                                   clover_ready=clover_ready())
+                                   clover_ready=clover_ready(), tablet=is_tablet())
 
     def tables_with_kitchen(db, location, account):
         """The server's own tables carry their countdown and whether the kitchen released the food."""

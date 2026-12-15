@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{ t.tab_setup_title }} · RF-One</title>
+{% include "_pos_style.html" %}
+{% include "_pos_kc_look.html" %}
+</head>
+<body class="kc-look">
+<header class="kc-top">
+  {% if brand_logo_filename %}<img src="{{ url_for('shared_brand_logo', filename=brand_logo_filename) }}" alt="">{% endif %}
+  <div><span class="kc-tag">{{ t.kc_tag }}</span><span class="kc-brand">{{ t.kc_brand }}</span></div>
+  <span class="kc-place">{{ t.tab_setup_title }}</span>
+</header>
+<main style="max-width:640px;margin:0 auto;padding:8px 16px 40px">
+  <h1 class="kc-h">{{ t.tab_setup_title }}</h1>
+  {% if not allowed %}
+  <p role="alert">{{ t.tab_setup_admin }}</p>
+  {% else %}
+  <p>{{ t.tab_setup_intro }}</p>
+  <form method="post" class="kc-cards" id="tablet-setup">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit"><span class="nm">{{ t.tab_setup_go }}</span><span class="st">{{ location_name }}</span></button>
+    <button type="button" disabled><span class="nm">Winter Park</span><span class="st">{{ t.tab_setup_wp }}</span></button>
+  </form>
+  {% endif %}
+</main>
+</body>
+</html>

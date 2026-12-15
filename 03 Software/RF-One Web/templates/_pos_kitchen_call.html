@@ -1,40 +1,68 @@
-{# Kitchen Call on the POS tablet: rings when the pass calls the server whose name is tapped. #}
+{# Kitchen Call on the POS tablet: rings when the pass calls the server whose name is tapped.
+   Kitchen Call's own alert (full screen, red, bell, Coming), with the TABLE shown big (Shelbi, 15 Dec 2026).
+   The call's label is the Kitchen Board ticket title: "Table In12 · Dunston L. · 2 guests" from this tablet,
+   "In 06 - Main Dining Room" from the Clover station, "DRINKS · ..." from the bar screen, "BAR · Name" for a bar seat. #}
 <style>
-#kc{position:fixed;inset:0;z-index:200;display:none;align-items:center;justify-content:center;background:rgba(30,30,20,.55)}
+#kc{display:none;position:fixed;inset:0;z-index:200;background:#b23a26;color:#fff;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;animation:kcflash 1.2s infinite;
+  font-family:"Atkinson Hyperlegible","Segoe UI",system-ui,sans-serif}
 #kc.open{display:flex}
-#kc .box{background:#fff;border-radius:22px;padding:28px 26px 22px;width:min(440px,92vw);text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.35);animation:kcpulse 1s ease-in-out infinite alternate}
-#kc h2{margin:0 0 6px;font-size:30px}#kc p{margin:0 0 20px;font-size:20px;line-height:1.35}
-#kc button{width:100%;min-height:64px;border:0;border-radius:14px;background:var(--pos-olive,#5f6b2f);color:#fff;font:inherit;font-size:24px;font-weight:800}
-@keyframes kcpulse{from{transform:scale(1)}to{transform:scale(1.03)}}
+#kc .bell{width:110px;height:110px;border-radius:50%;background:rgba(255,255,255,.16);display:grid;place-items:center;font-size:3.4rem;animation:kcshake 1.2s infinite}
+#kc h2{font-family:"Instrument Serif",Georgia,"Times New Roman",serif;font-weight:400;font-size:2.6rem;line-height:1;margin:0}
+#kc .tbl{font-size:clamp(3.6rem,13vw,7rem);font-weight:800;line-height:1;letter-spacing:.01em}
+#kc .tbl small{display:block;font-size:1.2rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;opacity:.9;margin-bottom:6px}
+#kc .drinks{display:inline-block;background:#fff;color:#b23a26;border-radius:99px;padding:4px 14px;font-weight:800;font-size:1.1rem}
+#kc p{font-size:1.4rem;margin:0;opacity:.95}
+#kc button{margin-top:14px;border:0;border-radius:16px;background:#fff;color:#b23a26;font:inherit;font-size:2rem;font-weight:800;padding:22px 70px;box-shadow:0 8px 30px rgba(0,0,0,.2)}
+@keyframes kcflash{50%{background:#8f2b1a}}
+@keyframes kcshake{0%,60%,100%{transform:rotate(0)}10%,30%,50%{transform:rotate(-12deg)}20%,40%{transform:rotate(12deg)}}
 </style>
-<div id="kc" role="alertdialog" aria-modal="true" aria-labelledby="kc-t"><div class="box">
-  <h2 id="kc-t">🔔 {{ t.kc_title }}</h2><p id="kc-p"></p>
+<div id="kc" role="alertdialog" aria-modal="true" aria-labelledby="kc-t">
+  <div class="bell" aria-hidden="true">🔔</div>
+  <h2 id="kc-t">{{ t.kc_title }}</h2>
+  <div class="tbl" id="kc-tbl"></div>
+  <span class="drinks" id="kc-drinks" hidden>{{ t.kc_drinks }}</span>
+  <p id="kc-p"></p>
   <button type="button" id="kc-go">{{ t.kc_coming }}</button>
-</div></div>
+</div>
 <input type="hidden" id="kc-csrf" value="{{ csrf_token() }}">
 <script>
 (() => {
-  const T = {ready: {{ t.kc_ready|tojson }}, any: {{ t.kc_ready_any|tojson }}};
-  const box = document.getElementById('kc'), msg = document.getElementById('kc-p');
+  const T = {ready: {{ t.kc_ready|tojson }}, any: {{ t.kc_ready_any|tojson }}, table: {{ t.kc_table|tojson }}, is_ready: {{ t.kc_is_ready|tojson }}};
+  const box = document.getElementById('kc'), msg = document.getElementById('kc-p'), tbl = document.getElementById('kc-tbl'), drinks = document.getElementById('kc-drinks');
   let current = null, ctx = null, ring = null, answered = new Set();
+  // "Table In12 · Dunston L. · 2 guests" -> In12; "In 06 - Main Dining Room" -> In 06; "DRINKS · ..." also says Drinks.
+  function where(label) {
+    let s = String(label || '').trim(), isDrinks = false;
+    if (/^DRINKS\s*·\s*/i.test(s)) { isDrinks = true; s = s.replace(/^DRINKS\s*·\s*/i, ''); }
+    const table = s.split(' · ')[0].split(' - ')[0].replace(/^Table\s+/i, '').trim();
+    return {table, isDrinks};
+  }
+  window.kcWhere = where;   // read by the checks
   function beep() {
     try {
       ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-      [0, .25, .5].forEach(t0 => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880;
-        o.connect(g); g.connect(ctx.destination); g.gain.setValueAtTime(.35, ctx.currentTime + t0);
-        o.start(ctx.currentTime + t0); o.stop(ctx.currentTime + t0 + .18); });
-      if (navigator.vibrate) navigator.vibrate([400, 150, 400]);
+      const t = ctx.currentTime;
+      [[0, 1046], [0.22, 1318], [0.44, 1046]].forEach(([at, f]) => { const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'square'; o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
+        g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(0.5, t + at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.18);
+        o.start(t + at); o.stop(t + at + 0.2); });
+      if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
     } catch (e) {}
   }
-  // The tablet's browser only allows sound after a first touch: any tap on the page unlocks it.
-  document.addEventListener('pointerdown', () => { try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume(); } catch (e) {} }, {once: true});
+  window.kcBeep = () => { try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume(); } catch (e) {} beep(); };
+  window.kcSoundOn = () => !!(ctx && ctx.state === 'running');
+  // The tablet's browser only allows sound after a touch: every tap keeps it unlocked.
+  document.addEventListener('pointerdown', () => { try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume(); } catch (e) {} }, {capture: true});
   function show(call) {
-    current = call; msg.textContent = call.label ? T.ready.replace('{label}', call.label) : T.any;
-    box.classList.add('open'); beep(); clearInterval(ring); ring = setInterval(beep, 4000);
+    current = call;
+    const w = where(call.label);
+    if (w.table) { tbl.innerHTML = ''; const sm = document.createElement('small'); sm.textContent = T.table; tbl.append(sm, document.createTextNode(w.table)); tbl.hidden = false; msg.textContent = T.is_ready; }
+    else { tbl.hidden = true; msg.textContent = T.any; }
+    drinks.hidden = !w.isDrinks;
+    box.classList.add('open'); beep(); clearInterval(ring); ring = setInterval(beep, 1500);
   }
   function hide() { current = null; box.classList.remove('open'); clearInterval(ring); }
   async function poll() {
-    if (document.hidden) return;
     try {
       const r = await fetch('/restaurant/pos/api/kitchen-call', {credentials: 'same-origin'});
       if (!r.ok) return; const j = await r.json();
@@ -49,7 +77,7 @@
     const b = new FormData(); b.append('csrf_token', document.getElementById('kc-csrf').value); b.append('id', id);
     try { await fetch('/restaurant/pos/api/kitchen-call/answer', {method: 'POST', body: b, credentials: 'same-origin'}); } catch (e) {}
   };
-  poll(); setInterval(poll, 5000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+  poll(); setInterval(poll, 3000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { try { if (ctx) ctx.resume(); } catch (e) {} poll(); } });
 })();
 </script>
