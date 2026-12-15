@@ -9,7 +9,8 @@ def is_beverage(categories):
         name = ' '.join(category.casefold().replace('-', ' ').split())
         if name in {'drink', 'drinks', 'beverage', 'beverages', 'beer', 'beers',
                     'wine', 'wines', 'cocktail', 'cocktails', 'spirits',
-                    'coffee milk tea'} or name.startswith('wine '):
+                    'coffee milk tea'} or name.startswith('wine ') or name.endswith(' wines'):
+            # ' wines': Mount Dora's 'BBC Wines' bottles belong to the bar, as on the server tablet (15 Dec 2026).
             return True
         # KITCHEN_NOT_FOOD_CATEGORY_001: Clover's 'Various' holds only cork fees, gift
         # certificates, reservation charges and wine pairings at both restaurants (27 Nov 2026).

@@ -207,6 +207,12 @@ class BoardTest(unittest.TestCase):
         self.assertEqual(self.client.get('/exit',headers=self.api).status_code,200)
         self.assertIn('href="/exit"',self.client.get('/board/1',headers=self.api).get_data(as_text=True))
 
+    def test_bbc_wines_go_to_the_bar(self):
+        from kitchen_filter import is_beverage
+        self.assertTrue(is_beverage(['BBC Wines']))
+        self.assertTrue(is_beverage(['Wine Red - Bottle']))
+        self.assertFalse(is_beverage(['Meat & Fish']))
+
     def test_various_category_is_not_for_the_kitchen(self):
         from kitchen_filter import kitchen_payload
         lines = [{'id':'a','name':'Lamb Herb'}, {'id':'b','name':'Cork Fee'}, {'id':'c','name':'Gift Certificate'}]
