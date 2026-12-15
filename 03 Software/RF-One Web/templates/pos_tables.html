@@ -205,9 +205,16 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
     const placed = list.length && list.every(t => plan[t.label]);
     areasEl.className = 'floor' + (placed ? '' : ' free-grid');
     areasEl.innerHTML = '';
+    // Centre the room's layout side to side, so the plan does not lean against one edge.
+    const xs = placed ? list.map(t => plan[t.label][0]) : [];
+    const dx = xs.length ? (100 - Math.min(...xs) - Math.max(...xs)) / 2 : 0;
     list.forEach(t => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'tile ' + t.state; b.dataset.id = t.id;
-      if (placed) { b.style.left = plan[t.label][0] + '%'; b.style.top = plan[t.label][1] + '%'; }
+      if (placed) {
+        // Keep every tile fully on screen with a small gap from the edge (In 01 sat on the left edge on a 7-inch tablet).
+        b.style.left = 'clamp(calc(var(--tw,96px) / 2 + 8px), ' + (plan[t.label][0] + dx).toFixed(1) + '%, calc(100% - var(--tw,96px) / 2 - 8px))';
+        b.style.top = 'clamp(calc(var(--th,96px) / 2 + 8px), ' + plan[t.label][1] + '%, calc(100% - var(--th,96px) / 2 - 8px))';
+      }
       const n = document.createElement('span'); n.textContent = t.label;
       const s = document.createElement('span'); s.className = 'seats'; s.innerHTML = seatSvg + '<span></span>';
       s.querySelector('span').textContent = t.state === 'mine' || t.state === 'other' ? (t.guests || '') : (t.seats || '');

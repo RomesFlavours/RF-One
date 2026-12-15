@@ -147,6 +147,7 @@ def main() -> int:
     check("Test beep, Change name and Off shift are there, in one row", all(x in page for x in ('id="kc-test"', 'id="not-you"', 'id="kc-off"', '>Test beep<', '>Off shift<')))
     check("the name and Ready share one centred line, no second logo", 'class="kc-line1"' in page and 'class="kc-ring"' not in page)
     check("the tables size to the screen", "function fitTiles" in page and "--tw" in page)
+    check("the plan is centred and tiles keep off the edge", "const dx =" in page and "clamp(calc(var(--tw,96px) / 2 + 8px)" in page)
     check("the screen is kept on", "wakeLock" in page)
     with tablet.session_transaction() as sess:
         sess["pos_server_at"] = sess["pos_server_at"] - 3 * 60 * 60
