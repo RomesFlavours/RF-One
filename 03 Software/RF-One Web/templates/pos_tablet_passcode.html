@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{ t.pc_title }} · RF-One</title>
+{% include "_pos_style.html" %}
+{% include "_pos_kc_look.html" %}
+</head>
+<body class="kc-look">
+<header class="kc-top">
+  {% if brand_logo_filename %}<img src="{{ url_for('shared_brand_logo', filename=brand_logo_filename) }}" alt="">{% endif %}
+  <div><span class="kc-tag">{{ t.kc_tag }}</span><span class="kc-brand">{{ t.kc_brand }}</span></div>
+  <span class="kc-place">{{ t.pc_title }}</span>
+</header>
+<main style="max-width:520px;margin:0 auto;padding:8px 16px 40px">
+  <h1 class="kc-h">{{ t.pc_title }}</h1>
+  <p>{{ t.pc_intro }}</p>
+  {% if error %}<p role="alert" class="kc-note" style="color:#b00020;font-weight:700">{{ error }}</p>{% endif %}
+  <form method="post" autocomplete="off" id="pc-form" style="display:grid;gap:12px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>{{ t.pc_label }}<br><input type="password" name="passcode" required autofocus autocomplete="off" style="font-size:1.6rem;padding:10px;width:100%;letter-spacing:.2em"></label>
+    <div class="kc-cards"><button type="submit"><span class="nm">{{ t.pc_go }}</span><span class="st">Mount Dora</span></button></div>
+  </form>
+</main>
+</body>
+</html>

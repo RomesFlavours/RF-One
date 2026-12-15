@@ -174,6 +174,57 @@ def main() -> int:
         n = len(s.scalars(select(m.RFOneAccount).where(m.RFOneAccount.username == "pos-tablet-md")).all())
     check("a second tablet uses the same tablet account", n == 1)
 
+    # --- manager passcode (Shelbi, 15 Dec): a signed-out tablet goes back in service without an administrator ---
+    out = web_app.app.test_client()
+    r = out.get("/restaurant/pos")
+    check("a signed-out tablet is sent to sign in", r.status_code in (302, 303) and "/login" in r.headers["Location"], r.status_code)
+    lp = out.get(r.headers["Location"]).data.decode()
+    check("the sign-in page offers the manager passcode for a tablet", 'id="tablet-passcode-link"' in lp)
+    check("an ordinary sign-in page does not", 'id="tablet-passcode-link"' not in out.get("/login").data.decode())
+    pc = out.get("/restaurant/pos/tablet")
+    check("the manager passcode screen opens without any sign-in", pc.status_code == 200 and "Manager passcode" in pc.data.decode())
+    r = out.post("/restaurant/pos/tablet", data={"csrf_token": csrf_of(pc.data), "passcode": "123456"})
+    check("before a passcode is set, the screen says so", r.status_code == 400 and "No tablet passcode has been set yet" in r.data.decode())
+    r = login(out, "pos-tablet-md", "123456")
+    check("the tablet account cannot be signed into with the normal sign-in before a passcode exists", r.status_code == 401)
+    r = manager.post("/restaurant/pos/tablet-setup", data={"csrf_token": csrf_of(manager.get("/restaurant/pos").data), "action": "passcode", "passcode": "246810", "passcode_again": "246810"})
+    check("a non-administrator cannot set the passcode", r.status_code in (400, 403))
+    adm = web_app.app.test_client()
+    login(adm, "boss", "BossPass1!")
+    ap = adm.get("/restaurant/pos/tablet-setup").data
+    check("the setup page says no passcode is set yet", "No passcode is set yet." in ap.decode())
+    r = adm.post("/restaurant/pos/tablet-setup", data={"csrf_token": csrf_of(ap), "action": "passcode", "passcode": "12345", "passcode_again": "12345"})
+    check("a passcode shorter than 6 is refused", r.status_code == 400 and "at least 6" in r.data.decode())
+    r = adm.post("/restaurant/pos/tablet-setup", data={"csrf_token": csrf_of(ap), "action": "passcode", "passcode": "246810", "passcode_again": "246811"})
+    check("two different passcodes are refused", r.status_code == 400 and "not the same" in r.data.decode())
+    with SessionFactory() as s:
+        ver_before = account_service.get_account_by_username(s, "pos-tablet-md").session_version
+    r = adm.post("/restaurant/pos/tablet-setup", data={"csrf_token": csrf_of(ap), "action": "passcode", "passcode": "246810", "passcode_again": "246810"})
+    body = r.data.decode()
+    check("the administrator sets the passcode", r.status_code == 200 and "Saved." in body and "A passcode is set." in body)
+    check("the administrator stays signed in as themselves", 'Make this a server tablet' in adm.get("/restaurant/pos/tablet-setup").data.decode())
+    with SessionFactory() as s:
+        ta = account_service.get_account_by_username(s, "pos-tablet-md")
+        check("the passcode is stored only as a hash", "246810" not in ta.password_hash)
+        check("setting the passcode does not sign out the tablets in service", ta.session_version == ver_before)
+    check("a tablet already in service stays in", 'id="who-root"' in tablet.get("/restaurant/pos").data.decode())
+    r = out.post("/restaurant/pos/tablet", data={"csrf_token": "bad", "passcode": "246810"})
+    check("the passcode screen needs the CSRF token", r.status_code == 400)
+    r = out.post("/restaurant/pos/tablet", data={"csrf_token": csrf_of(pc.data), "passcode": "999999"})
+    check("a wrong passcode is refused", r.status_code == 401 and "not right" in r.data.decode())
+    r = out.post("/restaurant/pos/tablet", data={"csrf_token": csrf_of(pc.data), "passcode": "246810"})
+    check("the right passcode puts the tablet back in service", r.status_code == 302 and r.headers["Location"].endswith("/restaurant/pos"))
+    with out.session_transaction() as sess:
+        check("it is signed in as the tablet account, for a year", sess.get(auth.SESSION_ACCOUNT_KEY) == tablet_id and sess.get("pos_tablet") and sess.permanent)
+    page = out.get("/restaurant/pos").data.decode()
+    check("and shows the restaurant and name cards", 'id="kc-step-name"' in page and "Anna Friend" in page)
+    check("the passcode never gives administrator pages", out.get("/restaurant/pos/tablet-setup").status_code == 403)
+    lock = web_app.app.test_client()
+    pl = lock.get("/restaurant/pos/tablet").data
+    codes = [lock.post("/restaurant/pos/tablet", data={"csrf_token": csrf_of(pl), "passcode": "000000"}, environ_base={"REMOTE_ADDR": "10.9.9.9"}).status_code for _ in range(5)]
+    r = lock.post("/restaurant/pos/tablet", data={"csrf_token": csrf_of(pl), "passcode": "246810"}, environ_base={"REMOTE_ADDR": "10.9.9.9"})
+    check("after 5 wrong tries the device waits 15 minutes, even with the right passcode", codes == [401] * 5 and r.status_code == 429, (codes, r.status_code))
+
     # --- the ring shows the table big (the label parser, run in Node) ---
     node = shutil.which("node")
     tpl = open(os.path.join(APP_DIR, "templates", "_pos_kitchen_call.html"), encoding="utf-8").read()

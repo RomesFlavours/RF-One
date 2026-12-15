@@ -110,7 +110,7 @@ TEXT = {
         "rules_bad": "Nothing saved: check {what} (minutes 0 to 180, seconds 0 to 900).", "rules_default": "not saved yet", "taken_short": "Another server",
         "tab_setup_title": "Set up this tablet", "tab_setup_intro": "Do this once on each server tablet. After that the tablet stays ready for a year: servers choose the restaurant and tap their name, with no RF-One sign-in.",
         "tab_setup_go": "Make this a server tablet", "tab_setup_admin": "Only an RF-One administrator can set up a tablet.",
-        "tab_setup_wp": "Winter Park: not on tablets yet", "kc_brand": "Kitchen Call", "kc_tag": "Rome's Flavours · RF One",
+        "tab_setup_wp": "Winter Park: not on tablets yet", "pc_title": "Manager passcode", "pc_intro": "This tablet is signed out. A manager types the tablet passcode to put it back in service. Servers then choose the restaurant and tap their name as usual.", "pc_label": "Tablet passcode", "pc_go": "Put this tablet back in service", "pc_wrong": "That passcode is not right.", "pc_wait": "Too many wrong tries. Wait 15 minutes and try again.", "pc_none": "No tablet passcode has been set yet. An RF-One administrator sets it on the Set up this tablet page.", "pc_set_title": "Manager passcode for the tablets", "pc_set_intro": "When a tablet gets signed out, a manager types this passcode on the tablet to put it back in service. It is the same passcode for every tablet. Changing it does not sign out the tablets already in service.", "pc_set_new": "New passcode", "pc_set_again": "Type it again", "pc_set_go": "Save the passcode", "pc_set_short": "The passcode needs at least 6 characters.", "pc_set_mismatch": "The two passcodes are not the same.", "pc_set_done": "Saved. Managers can now use the new passcode.", "pc_set_state_on": "A passcode is set.", "pc_set_state_off": "No passcode is set yet.", "pc_link": "Server tablet signed out? Manager passcode", "kc_brand": "Kitchen Call", "kc_tag": "Rome's Flavours · RF One",
         "kc_pick_place": "Restaurant", "kc_pick_name": "Your name", "kc_ready_state": "Ready, the kitchen can call you",
         "kc_test": "Test the beep", "kc_change": "Change name", "kc_off": "Stop, I'm off shift", "kc_new": "Tables",
         "kc_table": "Table", "kc_drinks": "Drinks", "kc_is_ready": "is ready", "sent_back": "Sent. Back to your tables…",
@@ -184,7 +184,7 @@ TEXT = {
         "rules_bad": "Non salvato: controlla {what} (minuti da 0 a 180, secondi da 0 a 900).", "rules_default": "non ancora salvato", "taken_short": "Altro cameriere",
         "tab_setup_title": "Prepara questo tablet", "tab_setup_intro": "Da fare una volta su ogni tablet dei camerieri. Poi il tablet resta pronto per un anno: i camerieri scelgono il ristorante e toccano il loro nome, senza entrare in RF-One.",
         "tab_setup_go": "Rendi questo un tablet dei camerieri", "tab_setup_admin": "Solo un amministratore RF-One può preparare un tablet.",
-        "tab_setup_wp": "Winter Park: non ancora sui tablet", "kc_brand": "Kitchen Call", "kc_tag": "Rome's Flavours · RF One",
+        "tab_setup_wp": "Winter Park: non ancora sui tablet", "pc_title": "Codice del manager", "pc_intro": "Questo tablet è uscito da RF-One. Un manager digita il codice dei tablet per rimetterlo in servizio. Poi i camerieri scelgono il ristorante e toccano il loro nome come sempre.", "pc_label": "Codice dei tablet", "pc_go": "Rimetti in servizio questo tablet", "pc_wrong": "Il codice non è giusto.", "pc_wait": "Troppi tentativi sbagliati. Aspetta 15 minuti e riprova.", "pc_none": "Il codice dei tablet non è ancora impostato. Lo imposta un amministratore RF-One nella pagina Prepara questo tablet.", "pc_set_title": "Codice del manager per i tablet", "pc_set_intro": "Quando un tablet esce da RF-One, un manager digita questo codice sul tablet per rimetterlo in servizio. È lo stesso codice per tutti i tablet. Cambiarlo non fa uscire i tablet già in servizio.", "pc_set_new": "Nuovo codice", "pc_set_again": "Ripeti il codice", "pc_set_go": "Salva il codice", "pc_set_short": "Il codice deve avere almeno 6 caratteri.", "pc_set_mismatch": "I due codici non sono uguali.", "pc_set_done": "Salvato. I manager possono usare il nuovo codice.", "pc_set_state_on": "Un codice è impostato.", "pc_set_state_off": "Nessun codice impostato.", "pc_link": "Tablet dei camerieri uscito? Codice del manager", "kc_brand": "Kitchen Call", "kc_tag": "Rome's Flavours · RF One",
         "kc_pick_place": "Ristorante", "kc_pick_name": "Il tuo nome", "kc_ready_state": "Pronto, la cucina può chiamarti",
         "kc_test": "Prova il suono", "kc_change": "Cambia nome", "kc_off": "Stop, fine turno", "kc_new": "Tavoli",
         "kc_table": "Tavolo", "kc_drinks": "Bevande", "kc_is_ready": "è pronto", "sent_back": "Inviato. Torno ai tuoi tavoli…",
@@ -205,6 +205,15 @@ TABLET_USERNAME = "pos-tablet-md"
 TABLET_DISPLAY = "Server tablet · Mount Dora"
 TABLET_DAYS = 365
 TABLET_SHIFT = 14 * 60 * 60
+# Manager passcode (Shelbi, 15 Dec 2026): when a tablet gets signed out, a manager types the tablet passcode on
+# it to put it back in service, with no administrator needed. The passcode is the tablet account's password,
+# stored only as a hash; an administrator sets or changes it on the setup page. A tablet account created before
+# a passcode was set has a random one, which marks it as "no passcode yet". Wrong tries are limited per device
+# address, like a phone lock.
+PASSCODE_MIN = 6
+PASSCODE_TRIES = 5
+PASSCODE_LOCK = 15 * 60
+NO_PASSCODE_MARK = "!nopasscode"
 
 
 def register_pos_routes(app, *, SessionFactory, require_domain_access, load_current_account, require_csrf):
@@ -435,34 +444,105 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
         session["pos_server"], session["pos_server_at"] = sid, time.time()
         return jsonify({"ok": True, "current": sid, "name": allowed[sid]})
 
+    wrong_tries: dict[str, list[float]] = {}
+
+    def tablet_account(db, accounts):
+        return accounts.get_account_by_username(db, TABLET_USERNAME)
+
+    def ensure_tablet(db, accounts, passcode: str | None = None):
+        tablet = tablet_account(db, accounts)
+        if tablet is None:
+            tablet = accounts.create_account(db, username=TABLET_USERNAME, display_name=TABLET_DISPLAY,
+                                             password=secrets.token_urlsafe(32), status="ACTIVE")
+            tablet.password_hash = NO_PASSCODE_MARK  # no "$": never matches any password, like the "!" of new staff accounts
+            accounts.set_domain_access(db, account_id=tablet.id, domain_code=DOMAIN_CODE, enabled=True, role_code=None)
+        if passcode is not None:
+            from werkzeug.security import generate_password_hash
+            # Written directly (not set_password): changing the passcode must not sign out the tablets in service.
+            tablet.password_hash = generate_password_hash(passcode)
+        db.flush()
+        return tablet
+
+    def sign_in_tablet(tablet_id, version, loc_id):
+        import auth
+        auth.log_in(tablet_id, version)
+        session.permanent = True
+        session["pos_tablet"] = loc_id
+
+    def setup_page(location, status=200, **kw):
+        from rfone_data_store import rfone_account_service as accounts
+        with SessionFactory() as db:
+            tablet = tablet_account(db, accounts)
+            on = tablet is not None and not tablet.password_hash.startswith(NO_PASSCODE_MARK)
+        return render_template("pos_tablet_setup.html", t=texts(), lang=_lang(), ui=ui, allowed=True,
+                               location_name=location.name, passcode_on=on, **kw), status
+
     @app.route("/restaurant/pos/tablet-setup", methods=["GET", "POST"])
     @require_domain_access(DOMAIN_CODE)
     def pos_tablet_setup():
         """Once per tablet, by an RF-One administrator: the tablet becomes a server tablet. The administrator's
-        own sign-in is replaced on this device by the tablet account (created the first time, POS only, with a
-        random password nobody knows), kept for TABLET_DAYS."""
+        own sign-in is replaced on this device by the tablet account (created the first time, POS only), kept
+        for TABLET_DAYS. The same page sets the manager passcode."""
         from rfone_data_store import rfone_account_service as accounts
-        import auth
         with SessionFactory() as db:
             account, location = account_and_location(db)
             if not account.is_admin:
                 return render_template("pos_tablet_setup.html", t=texts(), lang=_lang(), ui=ui, allowed=False), 403
-            if request.method == "GET":
-                return render_template("pos_tablet_setup.html", t=texts(), lang=_lang(), ui=ui, allowed=True,
-                                       location_name=location.name)
-            require_csrf()
-            tablet = accounts.get_account_by_username(db, TABLET_USERNAME)
-            if tablet is None:
-                tablet = accounts.create_account(db, username=TABLET_USERNAME, display_name=TABLET_DISPLAY,
-                                                 password=secrets.token_urlsafe(32), status="ACTIVE")
-                accounts.set_domain_access(db, account_id=tablet.id, domain_code=DOMAIN_CODE, enabled=True, role_code=None)
+        if request.method == "GET":
+            return setup_page(location)
+        require_csrf()
+        if request.form.get("action") == "passcode":
+            new, again = request.form.get("passcode", ""), request.form.get("passcode_again", "")
+            if len(new.strip()) < PASSCODE_MIN:
+                return setup_page(location, 400, pc_error=texts()["pc_set_short"])
+            if new != again:
+                return setup_page(location, 400, pc_error=texts()["pc_set_mismatch"])
+            with SessionFactory() as db:
+                tablet = ensure_tablet(db, accounts, passcode=new)
+                if tablet.status != "ACTIVE" or tablet.is_admin:
+                    abort(409)
                 db.commit()
+            return setup_page(location, pc_done=True)
+        with SessionFactory() as db:
+            tablet = ensure_tablet(db, accounts)
+            db.commit()
             if tablet.status != "ACTIVE" or tablet.is_admin:
                 abort(409)
             tablet_id, version, loc_id = tablet.id, tablet.session_version, location.id
-        auth.log_in(tablet_id, version)
-        session.permanent = True
-        session["pos_tablet"] = loc_id
+        sign_in_tablet(tablet_id, version, loc_id)
+        return redirect("/restaurant/pos")
+
+    @app.route("/restaurant/pos/tablet", methods=["GET", "POST"])
+    def pos_tablet_passcode():
+        """A signed-out tablet goes back in service with the manager passcode. No RF-One sign-in needed."""
+        from rfone_data_store import rfone_account_service as accounts
+        if is_tablet() and request.method == "GET":
+            return redirect("/restaurant/pos")
+        def page(status=200, error=None):
+            return render_template("pos_tablet_passcode.html", t=texts(), lang=_lang(), ui=ui, error=error), status
+        if request.method == "GET":
+            return page()
+        require_csrf()
+        who = (request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or request.remote_addr or "?")
+        now = time.time()
+        tries = [x for x in wrong_tries.get(who, []) if now - x < PASSCODE_LOCK]
+        wrong_tries[who] = tries
+        if len(tries) >= PASSCODE_TRIES:
+            return page(429, texts()["pc_wait"])
+        code = request.form.get("passcode", "")
+        with SessionFactory() as db:
+            tablet = tablet_account(db, accounts)
+            location = service.pos_location(db)
+            if tablet is None or tablet.password_hash.startswith(NO_PASSCODE_MARK):
+                return page(400, texts()["pc_none"])
+            if location is None or tablet.status != "ACTIVE" or tablet.is_admin:
+                abort(409)
+            if not code or not accounts.verify_password(tablet, code):
+                tries.append(now)
+                return page(401, texts()["pc_wrong"])
+            tablet_id, version, loc_id = tablet.id, tablet.session_version, location.id
+        wrong_tries.pop(who, None)
+        sign_in_tablet(tablet_id, version, loc_id)
         return redirect("/restaurant/pos")
 
     @app.route("/restaurant/pos")
