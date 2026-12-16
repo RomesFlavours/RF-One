@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import unittest
@@ -7,7 +8,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bootstrap  # noqa: F401
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from rfone_data_store import models as m
@@ -1208,6 +1209,47 @@ class BarBoardTest(PickupTest):
         bar = self.board('?station=bar')
         self.assertEqual((bar[0]['order_id'], [l['id'] for l in bar[0]['lines']]), ('bar:order-1-add1', ['beer-2']))
         self.assertEqual([o['order_id'] for o in self.board()], ['order-1'])
+
+    def _tablet_round(self, line_ids, state='CREATED'):
+        """The server tablet's own record of a second send (pos_orders), as the website stores it."""
+        with self.factory() as db:
+            db.execute(text('CREATE TABLE IF NOT EXISTS pos_orders (clover_order_id VARCHAR(64), payload JSON)'))
+            db.execute(text('DELETE FROM pos_orders'))
+            db.execute(text('INSERT INTO pos_orders (clover_order_id, payload) VALUES (:o, :p)'),
+                       {'o': 'order-1', 'p': json.dumps({'lines': [], 'rounds': [{'n': 2, 'state': state, 'line_ids': line_ids}]})})
+            db.commit()
+
+    def test_second_send_from_the_tablet_shows_without_the_clover_printed_mark(self):
+        # Mount Dora practice, 16 Dec 2026: a juice sent second stayed printed=False and the bar never saw it.
+        self.clover.lines = self.clover.lines[:1]
+        BoardTest.sync(self)
+        self.client.post('/api/locations/1/orders/order-1/release', headers=self.api, json={'released_by': 'Kitchen'})
+        self.clover.lines += [{'id': 'juice', 'name': 'Juices', 'printed': False, 'item': {'id': 'beer'}},
+                              {'id': 'dessert', 'name': 'Tiramisu', 'printed': False},
+                              {'id': 'rung', 'name': 'Salad', 'printed': False}]
+        self._tablet_round(['juice', 'dessert'])
+        for _ in range(3):
+            BoardTest.sync(self)
+        bar, kitchen = self.board('?station=bar'), self.board()
+        self.assertEqual([(o['order_id'], [l['id'] for l in o['lines']]) for o in bar], [('bar:order-1', ['juice'])])
+        # Only what the tablet sent: a dish rung on the station and not sent yet still waits.
+        self.assertEqual([(o['order_id'], [l['id'] for l in o['lines']]) for o in kitchen], [('order-1-add1', ['dessert'])])
+        for line in self.clover.lines:  # Clover marks them later: nothing doubles
+            line['printed'] = line['id'] != 'rung'
+        BoardTest.sync(self)
+        self.assertEqual([len(o['lines']) for o in self.board('?station=bar') + self.board()], [1, 1])
+
+    def test_second_send_read_before_the_tablet_confirms_it_is_picked_up_after(self):
+        self.clover.frozen = True
+        self.clover.lines = self.clover.lines[:1] + [{'id': 'juice', 'name': 'Juices', 'printed': False, 'item': {'id': 'beer'}}]
+        for order in self.clover.orders:
+            order['lineItems'] = {'elements': self.clover.lines}
+        self._tablet_round(['juice'], state='SUBMITTING')
+        BoardTest.sync(self)
+        self.assertEqual(self.board('?station=bar'), [])
+        self._tablet_round(['juice'])  # same Clover modifiedTime
+        BoardTest.sync(self)
+        self.assertEqual([l['id'] for l in self.board('?station=bar')[0]['lines']], ['juice'])
 
     def test_bar_page_opens(self):
         with self.client.session_transaction() as s:
