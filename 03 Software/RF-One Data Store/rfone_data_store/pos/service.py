@@ -26,7 +26,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from .. import models as m
-from ..display_format import employee_short_name
+from ..display_format import employee_first_name_initial
 from .models import (ASSIGNMENT_CLOSED, ASSIGNMENT_OPEN, ORDER_CREATED, ORDER_FAILED, ORDER_SUBMITTING, ORDER_UNCERTAIN,
                      PRINT_FAILED, PRINT_NONE, PRINT_PRINTED, PRINT_REQUESTED, PRINT_UNCERTAIN,
                      PosOrder, PosTableAssignment)
@@ -83,7 +83,7 @@ def _natural(text: str):
 
 
 def waiter_label(account) -> str:
-    return employee_short_name(account.display_name or account.username)
+    return employee_first_name_initial(account.display_name or account.username)
 
 
 # ---------------------------------------------------------------------------
@@ -173,7 +173,7 @@ def assignment_server(db, assignment) -> int | None:
 def _holder(db, a, acc=None) -> str:
     server = assignment_server(db, a)
     if server is not None:
-        return employee_short_name(server_name(db, server))
+        return employee_first_name_initial(server_name(db, server))
     acc = acc or db.get(m.RFOneAccount, a.account_id)
     return waiter_label(acc) if acc else "?"
 
@@ -455,7 +455,7 @@ def submit(db, client, *, assignment: PosTableAssignment, account, lines: list[d
     if server is not None:
         # The server who tapped their name: the order goes under their Clover login.
         clover_employee, employee_state = _clover_for_employees(db, {server}, client.merchant_id)
-        waiter = employee_short_name(server_name(db, server))
+        waiter = employee_first_name_initial(server_name(db, server))
     else:
         clover_employee, employee_state = resolve_clover_employee(db, account.id, client.merchant_id)
         waiter = waiter_label(account)

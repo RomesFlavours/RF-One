@@ -33,6 +33,7 @@ from typing import Any
 
 MODE_ENV = "RFONE_POS_CLOVER_MODE"
 TOKEN_PREFIX = "RFONE_POS_CLOVER_TOKEN__"
+PRINT_DEVICE_PREFIX = "RFONE_POS_PRINT_DEVICE_"
 BASE_URL = "https://api.clover.com"
 TIMEOUT_SECONDS = 25
 READ_RETRY_DELAYS = (0.5, 1.0, 2.0, 4.0)
@@ -203,7 +204,15 @@ class HttpCloverPos:
         return self._request("POST", "/atomic_order/checkouts", {"orderCart": order_cart})
 
     def print_order(self, order_id: str) -> CallResult:
-        return self._request("POST", "/print_event", {"orderRef": {"id": order_id}})
+        """Clover prints on the merchant's default firing device. RFONE_POS_PRINT_DEVICE_<merchant> names
+        another device; if Clover refuses it, the order still prints on the default one."""
+        body = {"orderRef": {"id": order_id}}
+        device = os.environ.get(PRINT_DEVICE_PREFIX + self.merchant_id.upper(), "").strip()
+        if device:
+            res = self._request("POST", "/print_event", {**body, "deviceRef": {"id": device}})
+            if res.ok or res.uncertain:
+                return res
+        return self._request("POST", "/print_event", body)
 
     def get_print_event(self, event_id: str) -> CallResult:
         return self._get(f"/print_event/{event_id}")

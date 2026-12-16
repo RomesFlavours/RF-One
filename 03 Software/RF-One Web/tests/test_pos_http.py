@@ -121,10 +121,10 @@ def main() -> int:
     check("a free table is assigned with its guests", r.status_code == 200 and r.json["ok"] and r.json["guests"] == 3, r.data)
     asg1 = r.json["assignment_id"]
     r = cb.post(f"/restaurant/pos/api/tables/{tid['In 01']}/assign", data={"csrf_token": csrf_b, "guests": "2"})
-    check("a second waiter cannot take the same table and sees the holder", r.status_code == 409 and r.json["holder"] == "Rossi M.", r.data)
+    check("a second waiter cannot take the same table and sees the holder", r.status_code == 409 and r.json["holder"] == "Mario R.", r.data)
     tb = {t["label"]: t for t in cb.get("/restaurant/pos/api/tables").json["tables"]}
     check("other waiter sees the table as assigned, with name, not selectable", tb["In 01"]["state"] == "other"
-          and tb["In 01"]["holder"] == "Rossi M." and tb["In 01"]["assignment_id"] is None)
+          and tb["In 01"]["holder"] == "Mario R." and tb["In 01"]["assignment_id"] is None)
     check("the other waiter cannot open the order page", cb.get(f"/restaurant/pos/table/{asg1}").status_code == 403)
     r = ca.post(f"/restaurant/pos/api/tables/{tid['In 01']}/assign", data={"csrf_token": csrf_a, "guests": "3"})
     check("re-choosing your own table returns the same assignment", r.json.get("assignment_id") == asg1)
@@ -152,7 +152,7 @@ def main() -> int:
                 service.assign_table(s, account=acc_b, location_id=loc_id, physical_table_id=tid["In 01"], guests=2)
                 check("simultaneous choice: the loser gets TableTaken with the holder", False)
             except service.TableTaken as e:
-                check("simultaneous choice: the loser gets TableTaken with the holder", e.holder == "Rossi M.")
+                check("simultaneous choice: the loser gets TableTaken with the holder", e.holder == "Mario R.")
     finally:
         service._open_assignment = original
 
@@ -214,7 +214,7 @@ def main() -> int:
     check("valid draft: order created on Clover and print requested", r.status_code == 200 and o["order_state"] == "CREATED"
           and o["print_state"] == "REQUESTED" and o["clover_order_id"], r.data)
     sent = sim.orders[o["clover_order_id"]]
-    check("ticket title: table, waiter, guests", sent["title"] == "Table In 01 · Rossi M. · 3 guests", sent["title"])
+    check("ticket title: table, waiter, guests", sent["title"] == "Table In 01 · Mario R. · 3 guests", sent["title"])
     lis = sent["lineItems"]["elements"]
     check("lines sorted by pivot with real item ids", [li["item"]["id"] for li in lis] == ["ITBRU", "ITCARB", "ITSODA", "ITGUEST"])
     check("pivot and note in the line note", [li["note"] for li in lis] == ["P1", "P2 · well done", "P3 · no ice", "P3"])

@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
-from store import BAR, Ticket, now, shown_title
+from store import BAR, Ticket, now, shown_server, shown_title
 
 CALL_ALL_AFTER = timedelta(minutes=2)
 MANAGER_AFTER = timedelta(minutes=5)
@@ -218,12 +218,12 @@ def view(ticket, stamp=None):
     kinds = [c['kind'] for c in pickup.get('calls', [])]
     reached = [n for c in pickup.get('calls', []) for n in c.get('reached', [])]
     server_call = next((c for c in pickup.get('calls', []) if c['kind'] == 'server'), None)
-    return {'ticket_id': ticket.order_id, 'title': pickup.get('title'), 'server': pickup.get('server'),
+    return {'ticket_id': ticket.order_id, 'title': pickup.get('title'), 'server': shown_server(pickup.get('server')),
             'station': 'bar' if ticket.order_id.startswith(BAR) else 'kitchen',
             'bar_seat': (pickup.get('title') or '').startswith('BAR'),
             'part': ticket.payload.get('part'), 'dishes': len(ticket.payload.get('lines') or []),
             'ready_at': pickup['ready_at'], 'waiting_seconds': int((stamp - _at(pickup['ready_at'])).total_seconds()),
-            'coming_by': pickup.get('coming_by'), 'called_all': 'all' in kinds, 'called_manager': 'manager' in kinds,
+            'coming_by': shown_server(pickup.get('coming_by')), 'called_all': 'all' in kinds, 'called_manager': 'manager' in kinds,
             'server_has_phone': bool(server_call and server_call.get('reached')),
             'nobody_reached': not reached}
 
