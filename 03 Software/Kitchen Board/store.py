@@ -5,6 +5,7 @@ import bootstrap  # noqa: F401
 from sqlalchemy import DateTime, ForeignKey, Integer, JSON, String, Text, select, update
 from sqlalchemy.orm import Mapped, mapped_column
 from rfone_data_store import models as m
+from rfone_data_store.display_format import employee_first_name_initial
 
 
 def now():
@@ -89,6 +90,12 @@ def shown_title(payload, ticket_id):
         return title
     first = (payload.get('server') or '').split()
     return f'BAR \u00b7 {first[0]}' if first else 'BAR'
+
+
+def shown_server(name):
+    """Shelbi, 16 Dec 2026: the screens say "Anna F." The full name stays on the ticket, because
+    Kitchen Call finds the server's tablet or phone by it."""
+    return employee_first_name_initial(name, empty='') or None
 
 
 def is_bar_seat(payload, ticket_id):

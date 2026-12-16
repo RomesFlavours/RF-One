@@ -13,7 +13,7 @@ import bootstrap  # noqa: F401
 from flask import Flask, abort, jsonify, redirect, render_template, request, session, url_for
 from sqlalchemy import select
 from rfone_data_store import models as m
-from store import BAR, Board, Ticket, at_station, clover_id, is_bar_seat, now, pending, release, undo_release, shown_title, UNDO_MINUTES
+from store import BAR, Board, Ticket, at_station, clover_id, is_bar_seat, now, pending, release, undo_release, shown_server, shown_title, UNDO_MINUTES
 from kitchen_filter import categories_by_line, kitchen_payload, timing_by_line
 from display_settings import read_settings, save_settings, validated, SettingsError, SettingsConflict
 import pickup as pickups
@@ -156,6 +156,7 @@ def create_app(session_factory, *, secret, view_token, release_token, local=Fals
                 'released_at': ticket.released_at.isoformat() if ticket.released_at else None,
                 'released_by': ticket.released_by,
                 'title': shown_title(ticket.payload, ticket.order_id),
+                'server': shown_server(ticket.payload.get('server')),
                 'source_order_id': ticket.payload.get('addition_to') or ticket.payload.get('part_of') or ticket.order_id}
 
     @app.route('/login', methods=['GET', 'POST'])

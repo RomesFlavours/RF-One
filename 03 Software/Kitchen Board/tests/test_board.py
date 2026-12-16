@@ -1132,6 +1132,15 @@ class PickupTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             create_app(self.factory, secret=SECRET, view_token=VIEW, release_token=RELEASE, local=True, link_token=RELEASE)
 
+    def test_screens_say_first_name_and_initial_but_the_call_uses_the_full_name(self):
+        self.clover.orders[0]['employee'] = {'name': 'Anna Friend'}
+        BoardTest.sync(self)
+        self.assertEqual(self.client.get('/api/locations/1/orders', headers=self.api).json['orders'][0]['server'], 'Anna F.')
+        with self.at(0):
+            self.client.post('/api/locations/1/orders/order-1/release', headers=self.api, json={'released_by': 'Kitchen'})
+        self.assertEqual(self.phones.calls[0]['names'], ['Anna Friend'])
+        self.assertEqual(self.client.get('/api/locations/1/pickups', headers=self.api).json['pickups'][0]['server'], 'Anna F.')
+
 
 if __name__ == '__main__':
     unittest.main()

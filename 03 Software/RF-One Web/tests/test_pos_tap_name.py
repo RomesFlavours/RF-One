@@ -141,7 +141,7 @@ def main() -> int:
     co = sim.orders.get(o.get("clover_order_id"), {})
     check("Anna's order goes into Clover under Anna", o["order_state"] == "CREATED" and o["employee_state"] == "SET"
           and co.get("employee") == {"id": "EMPANNA"}, o)
-    check("the Clover ticket title names Anna", "Friend A." in (co.get("title") or ""), co.get("title"))
+    check("the Clover ticket title names Anna", "Anna F." in (co.get("title") or ""), co.get("title"))
     with SessionFactory() as s:
         a = s.get(PosTableAssignment, a1)
         check("the table service records Anna as its server", service.assignment_server(s, a) == emp["Anna Friend"])
@@ -149,9 +149,9 @@ def main() -> int:
     r = tap(emp["Lonnie Dunston"])
     check("Lonnie takes the tablet", r.status_code == 200)
     tables = {t["label"]: t for t in tablet.get("/restaurant/pos/api/tables").json["tables"]}
-    check("for Lonnie, In 01 shows as Anna's", tables["In 01"]["state"] == "other" and tables["In 01"]["holder"] == "Friend A.", tables["In 01"])
+    check("for Lonnie, In 01 shows as Anna's", tables["In 01"]["state"] == "other" and tables["In 01"]["holder"] == "Anna F.", tables["In 01"])
     r = assign("In 01")
-    check("Lonnie cannot take Anna's table", r.status_code == 409 and r.json["holder"] == "Friend A.")
+    check("Lonnie cannot take Anna's table", r.status_code == 409 and r.json["holder"] == "Anna F.")
     r = tablet.get(f"/restaurant/pos/api/assignments/{a1}/order")
     check("Lonnie cannot open Anna's order", r.status_code == 403)
     a2 = assign("In 02").json["assignment_id"]
@@ -171,6 +171,29 @@ def main() -> int:
         sess["pos_server_at"] = sess["pos_server_at"] - 31 * 60
     page = tablet.get("/restaurant/pos").data.decode()
     check("after 30 minutes without use the name is asked again", 'id="who-root"' in page and 'id="not-you"' not in page)
+
+    # The printer chosen for the tablets (Mount Dora, 16 Dec 2026), with Clover's default as the fallback.
+    from rfone_data_store.pos import clover_pos as cp
+    sent = []
+
+    class Http(cp.HttpCloverPos):
+        refuse = False
+
+        def _request(self, method, path, body=None):
+            sent.append(body)
+            return cp.CallResult(not (self.refuse and "deviceRef" in body), 200, {"id": "E"})
+
+    h = Http("md1", "t")
+    h.print_order("O")
+    check("no device chosen: Clover's default printer", sent == [{"orderRef": {"id": "O"}}])
+    os.environ["RFONE_POS_PRINT_DEVICE_MD1"] = "D"
+    sent.clear()
+    h.print_order("O")
+    check("device chosen: the print names it", sent == [{"orderRef": {"id": "O"}, "deviceRef": {"id": "D"}}])
+    h.refuse = True
+    sent.clear()
+    check("device refused: it prints on the default", h.print_order("O").ok and sent[-1] == {"orderRef": {"id": "O"}} and len(sent) == 2)
+    os.environ.pop("RFONE_POS_PRINT_DEVICE_MD1")
 
     print(f"{len(passed)} passed, {len(failed)} failed")
     return 1 if failed else 0
