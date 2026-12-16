@@ -58,6 +58,15 @@ def mentions_allergy(*texts):
     return any(ALLERGY_WORDS.search(text or '') for text in texts)
 
 
+# The server tablet signs its Clover orders "RF1-POS-459E9393FC · Anna F. · Table In 01": our own
+# reference, nothing for a cook or a bartender (Shelbi, 16 Dec 2026). Anything typed after it stays.
+TABLET_NOTE = re.compile(r'^RF1-POS-[0-9A-F]+(?: · [^·\n]*)? · Table [^·\n]*(?:\n|$)')
+
+
+def shown_note(note):
+    return TABLET_NOTE.sub('', note).strip() or None if note else note
+
+
 def kitchen_payload(payload, category_lookup, timing_lookup=None, bar=False):
     # The bar ticket holds only drinks already (chosen when it was read); nothing is filtered.
     lines = [{**line, 'service_timing':
@@ -66,6 +75,7 @@ def kitchen_payload(payload, category_lookup, timing_lookup=None, bar=False):
         if bar or not is_beverage(category_lookup.get(line.get('id'), line.get('categories', [])))]
     for line in lines:
         line['allergy'] = mentions_allergy(line.get('note'), *(line.get('modifiers') or []))
-    note_allergy = mentions_allergy(payload.get('note'))
-    return {**payload, 'lines': lines, 'note_allergy': note_allergy,
+    note = shown_note(payload.get('note'))
+    note_allergy = mentions_allergy(note)
+    return {**payload, 'note': note, 'lines': lines, 'note_allergy': note_allergy,
             'allergy': note_allergy or any(l['allergy'] for l in lines)}
