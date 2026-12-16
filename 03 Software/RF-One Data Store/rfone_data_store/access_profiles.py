@@ -835,3 +835,12 @@ def ensure_profile_account(db,target,actor=None):
     db.add(account);db.flush();db.add(m.EmployeeContextLink(employee_id=employee,rfone_account_id=account.id));db.flush()
     event(db,'ACCOUNT_PROVISIONED',actor,employee_id=employee,account_id=account.id)
     return account
+
+
+def unused_employee_login(account):
+    """Only the inert login created by create_profile_person, never a disabled user."""
+    import re
+    return (account.status == 'INACTIVE' and account.password_hash == '!'
+            and re.fullmatch(r'employee-[0-9a-f]{32}', account.username) is not None
+            and not (account.is_admin or account.is_owner or account.email or account.email_verified_at)
+            and account.session_version == 1)

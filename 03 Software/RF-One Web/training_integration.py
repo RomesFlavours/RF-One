@@ -416,6 +416,17 @@ def create_student_via_rf_one(
             raise StudentCreationError('Inactive account: an RF-One administrator must review it.')
         if rfone_account.email != email:
             raise StudentCreationError('Use the email already registered for this account. Changes require RF-One verification.')
+    training_account = ensure_student_identity(session, rfone_account)
+    registry.attach(session, person, rfone_account, training_account)
+    if new_account:
+        ws.profile(session, training_account.id).must_change_password = True
+    session.flush()
+    return rfone_account, training_account
+
+
+def ensure_student_identity(session, rfone_account, *, require_direct=False):
+    """Share login-to-Training provisioning without changing person qualifications."""
+    from sqlalchemy import select
     link = get_link_for_rfone_account(session, rfone_account.id)
     access = next((g for g in account_service.list_domain_access_for_account(session, rfone_account.id)
         if g.domain_code == TRAINING_DOMAIN_CODE), None)
@@ -434,14 +445,11 @@ def create_student_via_rf_one(
             password=secrets.token_urlsafe(32), role='student')
         session.add(m.RFOneTrainingIdentityLink(rfone_account_id=rfone_account.id,
             training_account_id=training_account.id))
-    if access is None:
+    if access is None or require_direct:
         account_service.set_domain_access(session, account_id=rfone_account.id,
             domain_code=TRAINING_DOMAIN_CODE, enabled=True, role_code='student')
-    registry.attach(session, person, rfone_account, training_account)
-    if new_account:
-        ws.profile(session, training_account.id).must_change_password = True
     session.flush()
-    return rfone_account, training_account
+    return training_account
 
 
 def _ascii_letters(value: str) -> str:
@@ -494,3 +502,49 @@ def generate_initial_password(length: int = 14) -> str:
         value = ''.join(secrets.choice(alphabet) for _ in range(length))
         if any(c in upper for c in value) and any(c in lower for c in value) and any(c in digits for c in value):
             return value
+
+
+def employee_student(db, employee, actor, account, student):
+    """Provision access to an existing employee without enrollment or hiring transitions."""
+    from sqlalchemy import select
+    from rfone_data_store import access_profiles, employee_directory, people_registry
+    from rfone_data_store.training import enrollment, workspace as ws
+
+    if employee.active is False:
+        raise ValueError('Choose an active employee.')
+    email = account_service._validate_email_format((account and account.email) or employee.email or '')
+    if enrollment.is_forwarding_email(email):
+        raise ValueError(enrollment.FORWARDING_EMAIL_MESSAGE)
+    people_registry.lock_identity_evidence(db, employee.display_name, email)
+    account_service.check_email_available(db, email, exclude_account_id=account.id if account else None)
+    if account is None:
+        account = access_profiles.ensure_profile_account(db, f'employee:{employee.id}', actor.id)
+    initial = None
+    if access_profiles.unused_employee_login(account):
+        names = employee.display_name.split()
+        account.username = generate_username(db, names[0], names[-1]).lower()
+        initial = generate_initial_password()
+        account_service.set_password(db, account, initial)
+        account_service.update_account(db, account, display_name=account.display_name, status='ACTIVE')
+    if account.status != 'ACTIVE':
+        raise StudentCreationError('Inactive RF-One account. Ask an administrator to review it.')
+    if not account.email:
+        account_service.request_account_email(db, account, email)
+    direct = db.scalar(select(m.RFOneAccountDomainAccess).where(
+        m.RFOneAccountDomainAccess.account_id == account.id,
+        m.RFOneAccountDomainAccess.domain_code == TRAINING_DOMAIN_CODE))
+    if direct and not direct.enabled:
+        raise StudentCreationError('Training access was explicitly disabled.')
+    if employee_directory.context_person_id(db, 'RFONE_ACCOUNT', account.id) is None:
+        employee_directory.link_context(db, employee_id=employee.id, kind='RFONE_ACCOUNT',
+                                        target_id=account.id, account_id=actor.id)
+    if student and not get_link_for_rfone_account(db, account.id):
+        link_existing_training_account(db, rfone_account_id=account.id, training_account_id=student.id)
+    # /training/access authenticates before a company context is selected.
+    student = ensure_student_identity(db, account, require_direct=direct is None)
+    profile = ws.profile(db, student.id)
+    profile.employee_id = employee.id
+    if initial:
+        profile.must_change_password = True
+    db.flush()
+    return account, student, initial

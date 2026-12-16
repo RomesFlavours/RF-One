@@ -57,3 +57,5 @@
 .manager-create input,.manager-rename input{font:inherit;color:#303a25;background:#fff;border:1px solid #cbd6b3;border-radius:9px;padding:.55rem .8rem;min-height:40px;box-sizing:border-box;width:100%;margin:0}
 .manager-create input:focus,.manager-rename input:focus{outline:2px solid #869959;outline-offset:2px}
 .person-role-area output{font-weight:600;color:#3e492f}
+.person-extra [data-employee-action]{margin:.4rem .6rem .4rem 0}
+.person-extra [data-employee-action$="/delete"]{background:#982f29;color:white}

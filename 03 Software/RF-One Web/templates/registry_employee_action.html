@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% block page_title %}Registry · {{ employee.display_name }}{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>{{ 'Delete Employee' if summary is defined else 'Assign Courses' }}</h1>
+  <h2>{{ employee.display_name }} · #{{ employee.id }}</h2>
+  {% if summary is defined %}
+    <p>Only for a card created by mistake. To end employment, use Dismiss person instead.</p>
+    {% if blocked %}
+      <h3>Deletion blocked</h3>
+      <ul>{% for reason in blocked %}<li>{{ reason }}</li>{% endfor %}</ul>
+    {% else %}
+      <p>Removing this card permanently removes the following local records.</p>
+      <ul>{% for name, ids in summary.records.items() %}<li>{{ name|replace('_', ' ')|capitalize }} · {{ ids|length }}</li>{% endfor %}</ul>
+      {% for company in summary.companies %}
+        <p><strong>{{ company.name }}</strong> · {% for role in company.roles %}{{ role.name }} ({{ role.area }}){% if not loop.last %}, {% endif %}{% else %}No assigned role{% endfor %}</p>
+      {% endfor %}
+      <p>Audit entries stay on file. Clover and other external systems will stay unchanged.</p>
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="review" value="{{ token }}">
+        <label><input type="checkbox" required name="confirm" value="delete"> I confirm this employee was entered by mistake.</label>
+        <button type="submit">Permanently delete employee</button>
+      </form>
+    {% endif %}
+  {% else %}
+    <p>Training will send sign-in or activation instructions to {{ email or 'the email address you add to this card' }}.</p>
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <fieldset><legend>Choose one or more courses</legend>
+      {% for course in courses %}
+        <p><label><input type="checkbox" name="course" value="{{ course.id }}" {% if course.id in assigned %}disabled checked{% endif %}> {{ course.title }}{% if course.id in assigned %} · Already assigned{% endif %}</label></p>
+      {% else %}<p>No published courses available.</p>{% endfor %}
+      </fieldset>
+      <button type="submit" {% if not email %}disabled{% endif %}>Assign Courses</button>
+      {% if assigned %}<button name="action" value="resend">Resend instructions</button>{% endif %}
+    </form>
+  {% endif %}
+  <p><a href="{{ url_for('role_profiles_home', tab='people', person='employee:' ~ employee.id) }}">Cancel and return to Registry</a></p>
+</section>
+{% endblock %}

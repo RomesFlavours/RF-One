@@ -15,6 +15,9 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
     from clover_sync_routes import register_clover_sync_routes  # HIRE_FLOW_001: Registry -> Clover per site
     register_clover_sync_routes(app, SessionFactory=SessionFactory, require_admin=require_admin, require_csrf=require_csrf)
 
+    from registry_employee_actions import register
+    register(app, SessionFactory, require_admin, load_current_account, require_csrf)
+
     @app.context_processor
     def role_profile_context():
         summaries=defaultdict(lambda:{'companies':set(),'roles':set()})
@@ -319,7 +322,12 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
         events=list(db.scalars(select(profiles.ProfileEvent).order_by(profiles.ProfileEvent.id.desc()).limit(25)))
         from registry_clover import pending_identities
         clover_pending = pending_identities(db) if tab == 'people' else []
+        from training_integration import check_training_authorization
+        actor = load_current_account(db)
+        can_delete = bool(actor and actor.status == 'ACTIVE' and (actor.is_admin or actor.is_owner))
+        trainer = check_training_authorization(db, actor).training_account if can_delete and load_people else None
         return render_template('role_profiles.html',clover_pending=clover_pending,
+            can_delete_employee=can_delete, can_assign_courses=trainer and trainer.role == 'trainer',
             # A Clover identity is linked only to someone still working: dismissed people stay in their own list.
             clover_people=[option for option in clover_people if option.is_active],
             registry_it=os.environ.get('RFONE_UI_LANGUAGE') == 'it',people_rows=people_rows,dismissed_rows=dismissed_rows,tab=tab,person=person,roles=roles,areas=areas,companies=companies,
