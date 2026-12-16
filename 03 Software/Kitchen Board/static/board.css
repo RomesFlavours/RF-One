@@ -147,6 +147,7 @@ body:has(#board){margin:0;background:#fff}
 /* Shelbi, 11 Dec: big table number in a white box, room name small underneath. */
 .st-num{display:block;background:#fff;color:#1d2427;font-size:2.1em;line-height:1.05;font-weight:bold;text-align:center;border-radius:.12em;padding:.04em .1em;margin-bottom:.15em;overflow-wrap:anywhere}
 .st-num.long{font-size:1.6em}.st-num.longer{font-size:1.2em}
+.st-who{text-transform:none!important;letter-spacing:0!important;font-size:.85em!important}
 .st-room{font-size:.72em;font-weight:bold;text-transform:uppercase;letter-spacing:.03em;line-height:1.15;overflow-wrap:anywhere}
 
 /* Pino, 13 Dec 2026: past the standard release time */

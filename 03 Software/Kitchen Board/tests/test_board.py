@@ -1141,6 +1141,14 @@ class PickupTest(unittest.TestCase):
         self.assertEqual(self.phones.calls[0]['names'], ['Anna Friend'])
         self.assertEqual(self.client.get('/api/locations/1/pickups', headers=self.api).json['pickups'][0]['server'], 'Anna F.')
 
+    def test_the_tablet_reference_is_not_shown_but_a_real_note_is(self):
+        tablet = 'RF1-POS-459E9393FC \u00b7 Alyssa L. \u00b7 Table In 01'
+        for note, shown in ((tablet, None), (tablet + '\nBirthday', 'Birthday'), ('Window table', 'Window table'), (None, None)):
+            self.clover.orders[0]['note'] = note
+            BoardTest.sync(self)
+            self.assertEqual(self.client.get('/api/locations/1/orders', headers=self.api).json['orders'][0].get('note'), shown)
+
+
 
 if __name__ == '__main__':
     unittest.main()

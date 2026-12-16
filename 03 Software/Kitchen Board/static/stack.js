@@ -41,15 +41,17 @@ window.KitchenStack = class KitchenStack {
   tableLabel(title) {
     const text = String(title || '').trim();
     const bar = text.match(/^BAR\s*·\s*(.*)$/i);
+    // From the server tablet: "Table In 01 · Alyssa L. · 4 guests" -> "In 01" + Alyssa L. · 4 guests.
+    const tablet = text.match(/^Table\s+(.+?)\s*·\s*(.+)$/);
     const cut = text.indexOf(' - ');
-    let num = bar ? 'BAR' : cut > 0 ? text.slice(0, cut).trim() : text;
-    const room = bar ? bar[1] : cut > 0 ? text.slice(cut + 3).trim() : '';
+    let num = bar ? 'BAR' : tablet ? tablet[1] : cut > 0 ? text.slice(0, cut).trim() : text;
+    const room = bar ? bar[1] : tablet ? tablet[2] : cut > 0 ? text.slice(cut + 3).trim() : '';
     num = num.replace(/^([A-Za-z]+)\s*(\d)/, '$1 $2');
     const big = this.el('b', num, 'st-num');
     big.title = text;
     if (num.length > 6) big.classList.add('long');
     if (num.length > 9) big.classList.add('longer');
-    return room ? [big, this.el('span', room, 'st-room')] : [big];
+    return room ? [big, this.el('span', room, tablet ? 'st-room st-who' : 'st-room')] : [big];
   }
   // "Remove Onions", "No cheese": what the cook must leave off stands out.
   isRemove(text) { return /^\s*(remove|no|without|senza|hold)\b/i.test(String(text || '')); }
