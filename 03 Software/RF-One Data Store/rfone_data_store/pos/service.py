@@ -809,6 +809,113 @@ def round_for_key(order: PosOrder, submission_key: str) -> dict | None:
     return None
 
 
+# ---------------------------------------------------------------------------
+# Void one sent item (Shelbi, 16 Dec 2026): a manager approves, the line comes off the Clover order
+# ---------------------------------------------------------------------------
+#
+# A sent item is named by its place in what was sent: "1:0" is the first line of the first send, "3:1" the
+# second line of the third. The void is written in the order's payload ("voids") before Clover is called and
+# carries the Clover line id and the new total, so a repeated tap or a retry after an unclear answer finishes
+# the same void and can never take a second item off. Clover does not lower the total by itself when a line is
+# deleted; the new total is the old one less Clover's own price of the line. The kitchen and bar screens show
+# the item as REMOVED because it is no longer on the Clover order.
+
+VOIDING, VOIDED = "VOIDING", "VOIDED"
+VOID_REASON_MAX = 200
+
+
+def _voids(order: PosOrder) -> list[dict]:
+    return copy.deepcopy((order.payload or {}).get("voids") or [])
+
+
+def _store_voids(db, order: PosOrder, voids: list[dict]) -> None:
+    payload = copy.deepcopy(order.payload or {})
+    payload["voids"] = copy.deepcopy(voids)
+    order.payload = payload
+    order.updated_at = _now()
+    db.commit()
+
+
+def _sent_line(order: PosOrder, ref: str) -> tuple[dict, str | None]:
+    """The sent line named by `ref` and, for a later send, its Clover line id."""
+    try:
+        n, i = (int(x) for x in str(ref).split(":"))
+    except ValueError:
+        raise PosError("void_unknown")
+    if n == 1:
+        lines, ids = (order.payload or {}).get("lines") or [], None
+    else:
+        r = next((r for r in _rounds(order) if r["n"] == n and r["state"] == ORDER_CREATED), None)
+        lines, ids = (r["lines"], r["line_ids"]) if r else ([], None)
+    if not 0 <= i < len(lines):
+        raise PosError("void_unknown")
+    return lines[i], (ids[i] if ids else None)
+
+
+def _mod_ids(clover_line: dict) -> list[str]:
+    return sorted(str((mo.get("modifier") or {}).get("id")) for mo in (clover_line.get("modifications") or {}).get("elements", []))
+
+
+def void_line(db, client, *, assignment: PosTableAssignment, ref: str, reason: str, by: str) -> PosOrder:
+    """Takes one sent item off the Clover order. The caller has checked the manager's approval and holds
+    the assignment row. Raises PosError; nothing is recorded as voided unless Clover no longer has the line."""
+    order = order_for_assignment(db, assignment.id)
+    if order is None or order.order_state != ORDER_CREATED or not order.clover_order_id:
+        raise PosError("no_order")
+    if any(r["state"] != ORDER_CREATED for r in _rounds(order)):
+        raise PosError("round_pending")
+    reason = " ".join((reason or "").split())[:VOID_REASON_MAX]
+    voids = _voids(order)
+    v = next((x for x in voids if x["ref"] == ref), None)
+    if v is not None and v["state"] == VOIDED and v.get("total_state") == "SET":
+        return order
+    if v is None and not reason:
+        raise PosError("void_reason")
+    line, line_id = _sent_line(order, ref)
+    oid = order.clover_order_id
+    seen = client.get_order(oid)
+    if not seen.ok:
+        raise PosError("clover_read")
+    if str((seen.body or {}).get("paymentState") or "OPEN").upper() != "OPEN":
+        raise PosError("void_paid")                        # a paid or part-paid bill is a refund, on the station
+    on_clover = {li["id"]: li for li in _clover_lines(seen.body)}
+    if v is None:
+        if line_id is None:
+            taken = {x["line_id"] for x in voids} | {x for r in _rounds(order) for x in r["line_ids"] if x}
+            want = sorted(str(x) for x in line.get("modifier_ids") or [])
+            line_id = next((i for i, li in on_clover.items() if i not in taken
+                            and (li.get("item") or {}).get("id") == line["item_id"]
+                            and (li.get("note") or "") == line_note(line) and _mod_ids(li) == want), None)
+        if line_id is None or line_id not in on_clover:
+            raise PosError("void_missing")
+        price = client.checkout_total(build_cart([line], title="", note=""))
+        if not (price.ok and isinstance((price.body or {}).get("total"), int)):
+            raise PosError("clover_read")
+        v = {"ref": ref, "line_id": line_id, "name": line["name"], "reason": reason, "by": by,
+             "at": _now().isoformat(), "state": VOIDING, "total_state": "",
+             "total_target": max(0, int((seen.body or {}).get("total") or 0) - int(price.body["total"]))}
+        voids.append(v)
+        _store_voids(db, order, voids)                     # written before Clover is called
+    if v["line_id"] in on_clover:
+        res = client.delete_line_item(oid, v["line_id"])
+        if not res.ok and res.status != 404:
+            if not res.uncertain:
+                _store_voids(db, order, [x for x in voids if x is not v])   # refused: the item is still there
+                raise PosError("void_refused")
+            again = client.get_order(oid)
+            if not again.ok:
+                raise PosError("void_unclear")             # stays VOIDING: the next tap finishes this same void
+            if any(li["id"] == v["line_id"] for li in _clover_lines(again.body)):
+                _store_voids(db, order, [x for x in voids if x is not v])
+                raise PosError("void_refused")
+    v["state"] = VOIDED
+    _store_voids(db, order, voids)
+    res = client.update_order(oid, {"total": v["total_target"]})
+    v["total_state"] = "SET" if res.ok else "FAILED"
+    _store_voids(db, order, voids)
+    return order
+
+
 def close_table(db, client, *, assignment: PosTableAssignment) -> dict:
     """Frees a table whose order is on Clover, once Clover reports it paid. `assignment` must be locked.
     Nothing is deleted: the assignment and its Table Service are closed with the time."""
@@ -837,11 +944,19 @@ def close_table(db, client, *, assignment: PosTableAssignment) -> dict:
 def order_view(order: PosOrder | None) -> dict | None:
     if order is None:
         return None
+    gone = {v["ref"]: v for v in _voids(order)}
+
+    def shown(n, lines):
+        return [dict(ln, ref=f"{n}:{i}", voided=(gone.get(f"{n}:{i}") or {}).get("state") == VOIDED,
+                     void_total_failed=(gone.get(f"{n}:{i}") or {}).get("total_state") == "FAILED")
+                for i, ln in enumerate(lines or [])]
+
     rounds = [dict({k: r.get(k) for k in ("n", "state", "message", "lines", "print_state", "print_message",
-                                          "total_state", "dropped")}, partial=any(r.get("line_ids") or []))
+                                          "total_state", "dropped")}, lines=shown(r.get("n"), r.get("lines")),
+                   partial=any(r.get("line_ids") or []))
               for r in _rounds(order)]
     return {"order_state": order.order_state, "order_message": order.order_message,
             "clover_order_id": order.clover_order_id, "employee_state": order.employee_state,
             "print_state": order.print_state, "print_message": order.print_message,
             "print_event_id": order.print_event_id, "print_device_id": order.print_device_id,
-            "lines": (order.payload or {}).get("lines", []), "attempts": order.attempts, "rounds": rounds}
+            "lines": shown(1, (order.payload or {}).get("lines")), "attempts": order.attempts, "rounds": rounds}

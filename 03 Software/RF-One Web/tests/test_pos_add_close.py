@@ -261,6 +261,73 @@ def main() -> int:
     r = close(asg)
     check("order deleted on Clover: the table can be closed, and says so", r.status_code == 200 and r.json["clover_order_missing"])
 
+    # ---- void one sent item, with the manager passcode (Shelbi, 16 Dec 2026) ----
+    PASS = "Manager-test-1"
+    with SessionFactory() as s:
+        t = account_service.create_account(s, username="mdtablet-test", display_name="Tablet", password=PASS, status="ACTIVE")
+        t.username = __import__("pos_routes").TABLET_USERNAME
+        s.commit()
+
+    def void(asg, ref, reason="Entered by mistake", code=PASS, client=None, csrf=None):
+        return (client or ca).post(f"/restaurant/pos/api/assignments/{asg}/void",
+                                   data={"csrf_token": csrf or csrf_a, "ref": ref, "reason": reason, "passcode": code})
+
+    asg = open_table("In 07")
+    first = [{"item_id": "ITBRU", "modifier_ids": [], "note": "", "pivot": 1}, {"item_id": "ITBRU", "modifier_ids": [], "note": "", "pivot": 1}]
+    oid = first_send(asg, first)["clover_order_id"]
+    add(asg, [carb, soda], "void-round")
+    ids = [li["id"] for li in clover_lines(oid)]
+    start = sim.orders[oid]["total"]
+    page = ca.get(f"/restaurant/pos/table/{asg}").data.decode()
+    check("the order page has the void window and the remove button", 'id="m-void"' in page and "cl-rm" in page)
+    check("a wrong passcode voids nothing", void(asg, "2:0", code="nope").json["error"] == "pc_wrong" and len(clover_lines(oid)) == 4)
+    check("a void needs a reason", void(asg, "2:0", reason=" ").json["error"] == "void_reason" and len(clover_lines(oid)) == 4)
+    check("another waiter cannot void on this table", void(asg, "2:0", client=cb, csrf=csrf_b).status_code == 403)
+    check("an item that was never sent cannot be voided", void(asg, "2:9").json["error"] == "void_unknown" and void(asg, "x").json["error"] == "void_unknown")
+    r = void(asg, "2:0")
+    check("the void takes exactly that item off the Clover order", r.status_code == 200 and [li["id"] for li in clover_lines(oid)] == [ids[0], ids[1], ids[3]], r.data)
+    check("the total goes down by the item and its modifiers", sim.orders[oid]["total"] == start - 2300, sim.orders[oid]["total"])
+    check("the tablet shows it as voided, the others not",
+          [x["voided"] for x in r.json["order"]["rounds"][0]["lines"]] == [True, False] and not any(x["voided"] for x in r.json["order"]["lines"]))
+    void(asg, "2:0")
+    check("a double tap never voids a second item", len(clover_lines(oid)) == 3 and sim.orders[oid]["total"] == start - 2300)
+    void(asg, "1:0")
+    check("one of two identical items: only one comes off", [li["id"] for li in clover_lines(oid)] == [ids[1], ids[3]])
+    void(asg, "1:1")
+    check("then the other one", [li["id"] for li in clover_lines(oid)] == [ids[3]])
+    with SessionFactory() as s:
+        v = service.order_for_assignment(s, asg).payload["voids"]
+    check("who, why and when are recorded", len(v) == 3 and all(x["by"] and x["reason"] == "Entered by mistake" and x["at"] for x in v))
+    sim.fail["delete"] = "refuse"
+    r = void(asg, "2:1")
+    check("a refusal by Clover leaves the item sent", r.json["error"] == "void_refused" and len(clover_lines(oid)) == 1)
+    sim.fail["delete"] = "timeout_after"
+    before = sim.orders[oid]["total"]
+    r = void(asg, "2:1")
+    check("no clear answer but the item is gone: the void is finished, total included",
+          r.status_code == 200 and clover_lines(oid) == [] and sim.orders[oid]["total"] == before - 350)
+    check("a table whose items were all voided can be closed", close(asg).json.get("closed") is True)
+
+    asg = open_table("PT01")
+    oid = first_send(asg)["clover_order_id"]
+    sim.pay(oid)
+    check("a paid bill is never changed by a void", void(asg, "1:0").json["error"] == "void_paid" and len(clover_lines(oid)) == 1)
+    for _ in range(6):
+        last = void(asg, "1:0", code="nope")
+    check("too many wrong passcodes lock the void", last.status_code == 429 and void(asg, "1:0").json["error"] == "pc_wait")
+
+    # ---- "too many requests" on a write is tried again; nothing else is ----
+    real = clover_pos.HttpCloverPos("M", "t")
+    answers, seen = [429, 429, 200], []
+    real._request_once = lambda me, pa, bo=None: (seen.append(me), CallResult(answers[len(seen) - 1] == 200, answers[len(seen) - 1]))[1]
+    keep, clover_pos.WRITE_RETRY_DELAYS = clover_pos.WRITE_RETRY_DELAYS, (0, 0, 0)
+    check("a 429 on a write is tried again until it goes through", real.update_order("O", {}).ok and len(seen) == 3)
+    for status in (400, 500, 0):
+        answers[:], seen[:] = [status] * 5, []
+        real.print_order("O")
+        check(f"a {status} on a write is not repeated", len(seen) == 1, len(seen))
+    clover_pos.WRITE_RETRY_DELAYS = keep
+
     names = ["In10", "In 02", "In09", "In 01", "In19", "In 08"]
     check("Clover table names with and without a space sort as one series",
           sorted(names, key=service._natural) == ["In 01", "In 02", "In 08", "In09", "In10", "In19"])

@@ -37,6 +37,11 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
 .cl-line .tag{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:0 6px;margin-top:2px}
 .cl-line .tag.wait{background:#fff1cc;color:#7a5600}.cl-line .tag.sent{background:#e2ece2;color:#2f6b2f}
 .cl-line.sent{background:#eceeef;color:#555;cursor:default}
+.cl-row{display:flex;border-bottom:1px solid #d6dbdf;background:#f8f9fa}.cl-row .cl-line{flex:1;min-width:0;border-bottom:0;background:transparent;flex-wrap:wrap;gap:2px 8px;padding-right:4px}.cl-row .cl-line .nm{min-width:min-content}
+.cl-rm{flex:none;width:44px;min-height:48px;border:0;background:transparent;color:#a3261b;font-size:20px;font-weight:700}
+.cl-void{flex:none;align-self:center;min-height:44px;padding:0 10px;border:1px solid #a3261b;border-radius:8px;background:#fff;color:#a3261b;font-weight:700;font-size:14px}
+.cl-line.voided .nm>span:first-child{text-decoration:line-through}.cl-line .tag.voided{background:#f6dcd8;color:#7a2d24}
+.vd-r{display:block;width:100%;min-height:46px;margin:6px 0;text-align:left}.vd-r.on{background:#24384f;color:#fff}
 .cl-line.flash{animation:fl 1s}@keyframes fl{from{background:#cfe9ff}to{background:#f8f9fa}}
 .cl-rel{margin:8px;padding:10px;border-radius:10px;background:#fff1cc;border:1px solid #e6c46a;font-weight:600}
 .cl-rel button{margin-top:8px;width:100%}
@@ -212,6 +217,21 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
   </div>
 </div>
 <div class="photo-full" id="photo-full" hidden><img id="pf-img" alt=""><button type="button" id="pf-x" aria-label="{{ t.close }}">×</button></div>
+
+<!-- Void a sent item (manager) -->
+<div class="pos-modal" id="m-void" role="dialog" aria-modal="true" aria-labelledby="mv-title">
+  <div class="pos-sheet" style="max-width:460px">
+    <div class="pos-sheet-head"><div style="flex:1"><h2 id="mv-title">{{ t.void_title }}</h2><strong id="mv-item"></strong></div><button class="pos-x" type="button" aria-label="{{ t.close }}" data-close>×</button></div>
+    <div class="pos-sheet-body">
+      <p style="margin-top:0">{{ t.void_help }}</p>
+      <span class="lbl">{{ t.void_reason_l }}</span><div id="mv-reasons"></div>
+      <label class="lbl" for="mv-code">{{ t.void_code }}</label>
+      <input type="password" id="mv-code" inputmode="numeric" autocomplete="off" style="width:100%;min-height:46px;font-size:18px">
+      <p id="mv-msg" role="alert" style="color:#a3261b;font-weight:700"></p>
+    </div>
+    <div class="pos-sheet-foot"><button class="pos-btn" type="button" data-close>{{ t.cancel }}</button><button class="pos-btn primary" type="button" id="mv-go">{{ t.void_go }}</button></div>
+  </div>
+</div>
 
 <!-- Clover result -->
 <div class="pos-modal" id="m-res" role="dialog" aria-modal="true" aria-labelledby="mr-title">
@@ -392,8 +412,13 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
     d.innerHTML = '<span class="nm"><span></span><small></small><span class="tag sent"></span></span>';
     d.querySelector('.nm > span').textContent = l.name;
     d.querySelector('small').textContent = [(l.modifier_names || []).join(', '), l.note ? '“' + l.note + '”' : ''].filter(Boolean).join(' · ');
-    d.querySelector('.tag').textContent = T.sent_tag;
-    return d;
+    const tag = d.querySelector('.tag'); tag.textContent = l.voided ? T.voided_tag : T.sent_tag;
+    if (l.voided) { d.classList.add('voided'); tag.className = 'tag voided'; }
+    if (!l.ref || (l.voided && !l.void_total_failed)) return d;
+    const row = document.createElement('div'); row.className = 'cl-row'; row.appendChild(d);
+    const v = document.createElement('button'); v.type = 'button'; v.className = 'cl-void'; v.textContent = T.void;
+    v.setAttribute('aria-label', T.void + ': ' + l.name); v.onclick = () => openVoid(l); row.appendChild(v);
+    return row;
   }
   function draftRow(l){
     const it = (CAT && CAT.items[l.item_id]) || {name: l.item_id};
@@ -406,8 +431,46 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
     if (l.hold) { const tg = document.createElement('span'); tg.className = 'tag wait'; tg.textContent = '⏸ ' + T.waiting; b.querySelector('.nm').appendChild(tg); }
     b.querySelector('.pr').textContent = CAT ? money(linePrice(l)) : '';
     b.onclick = () => openLine(l.uid);
-    return b;
+    const row = document.createElement('div'); row.className = 'cl-row'; row.appendChild(b);
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'cl-rm'; x.textContent = '✕';
+    x.setAttribute('aria-label', T.remove_item + ': ' + it.name); x.onclick = () => removeDraft(l); row.appendChild(x);
+    return row;
   }
+  // Not sent yet: it only ever lived on this tablet.
+  function removeDraft(l){
+    if (sending) return;
+    draft.lines = draft.lines.filter(x => x !== l); save(); refreshTile(l.item_id);
+  }
+
+  // ---------- void a sent item (a manager types the passcode) ----------
+  let vLine = null, vReason = '';
+  function openVoid(l){
+    if (sending) return;
+    vLine = l; vReason = ''; $('mv-item').textContent = l.name; $('mv-code').value = ''; $('mv-msg').textContent = '';
+    const box = $('mv-reasons'); box.innerHTML = '';
+    ['mistake', 'changed', 'kitchen', 'problem'].forEach(k => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pos-btn vd-r'; b.textContent = T['void_r_' + k];
+      b.setAttribute('aria-pressed', 'false');
+      b.onclick = () => { vReason = T['void_r_' + k]; box.querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); };
+      box.appendChild(b);
+    });
+    open('m-void');
+  }
+  $('mv-go').onclick = async () => {
+    if (sending || !vLine) return;
+    if (!vReason) { $('mv-msg').textContent = T.void_reason; return; }
+    const item = vLine; sending = true; setBusy(true); $('mv-go').disabled = true; $('mv-msg').textContent = '';
+    try {
+      const j = await post('/restaurant/pos/api/assignments/' + AID + '/void', {ref: item.ref, reason: vReason, passcode: $('mv-code').value});
+      if (j.ok) {
+        ORDER = j.order; renderLeft();
+        const now = sentLines().find(x => x.ref === item.ref);
+        if (now && now.void_total_failed) $('mv-msg').textContent = T.void_total;
+        else { close('m-void'); alert(fmt(T.void_done, {item: item.name})); }
+      } else $('mv-msg').textContent = T[j.error] || j.error;
+    } catch (e) { $('mv-msg').textContent = T.network; }
+    $('mv-code').value = ''; $('mv-go').disabled = false; sending = false; setBusy(false);
+  };
 
   // ---------- adding an item ----------
   function popsUp(it){ return it.groups.some(gid => CAT.groups[gid].modifiers.length && (CAT.groups[gid].show_by_default || CAT.groups[gid].min)); }
