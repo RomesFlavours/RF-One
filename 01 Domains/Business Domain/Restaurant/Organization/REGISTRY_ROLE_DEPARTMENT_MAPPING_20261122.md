@@ -49,3 +49,25 @@ Il piano `REGISTRY_CLOVER_DEPARTMENTS_RELEASE_PLAN.md` nel branch `feature/regis
 
 ## 7. Divieti
 Nessun aggiornamento di dati AWS, nessun import o deploy implicito e nessun nuovo modello organizzativo oltre le corrispondenze approvate. Se il codice attuale differisce, aprire un rilievo di conformità, non riscrivere la specifica per giustificarlo.
+
+## 8. Direct Registry → Clover writes (Product Owner, 2026-12-16)
+
+This decision extends the November scope to authorized outbound Clover employee writes.
+Saving a new person or an existing person's profile is the immediate trigger
+for the same person's Clover employee in each affected restaurant with a
+Registry role. The canonical RF-One card is saved first; the same request
+creates or updates the linked Clover employee (name and site-specific roles),
+using the existing merchant-specific writer, role mapping, identity checks and
+RF-One custom identifier. Read back the result; report failed, uncertain or
+partial site outcomes explicitly without discarding the Registry save. Repeat
+the same card save to retry. Site-wide Apply remains an administrative
+reconciliation tool, not a prerequisite for normal Registry saves.
+
+Only name and roles are synchronized; do not send Registry email, phone or
+other personal/account details. Do not delete an employee on Clover. The
+Product Owner requested non-destructive deactivation at the affected site when
+the last role is removed or the person leaves, but explicitly declined the
+Clover DELETE endpoint. Keep the existing Clover employee and roles until a
+non-destructive mechanism has been verified and approved; report that boundary
+to the operator. Preserve canonical identity, assignments and history. No
+changes to payroll, Tips or Training policy.

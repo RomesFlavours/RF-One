@@ -7,7 +7,7 @@ Local installations show Italian (RFONE_UI_LANGUAGE=it), shared ones English.
 """
 import os
 
-from flask import flash, redirect, render_template, request, url_for
+from flask import current_app, flash, redirect, render_template, request, url_for
 
 from rfone_data_store import hire_flow as hf, clover_role_sync as sync
 from rfone_data_store.technical.connectors.clover import employee_writer as clover
@@ -15,6 +15,28 @@ from rfone_data_store.technical.connectors.clover import employee_writer as clov
 
 def tr(en, it):
     return it if os.environ.get("RFONE_UI_LANGUAGE") == "it" else en
+
+
+def sync_person_after_save(db, card_id, companies, actor_id):
+    it = os.environ.get('RFONE_UI_LANGUAGE') == 'it'
+    try:
+        results = sync.sync_saved_person(db, card_id, companies, actor_id=actor_id)
+        db.commit()
+    except Exception:
+        db.rollback()
+        current_app.logger.exception("Registry card %s saved, Clover sync incomplete", card_id)
+        flash("Registry salvato; sincronizzazione Clover non completata. Salva di nuovo per riprovare."
+              if it else "Registry saved; Clover synchronization incomplete. Save again to retry.", 'error')
+        return
+    for result in results:
+        site, state = result['site'], result['state']
+        if state in ('CREATED', 'DONE', 'UNCHANGED'):
+            flash(f"Registry salvato · {site}: Clover allineato."
+                  if it else f"Registry saved · {site}: Clover up to date.", 'info')
+        else:
+            reason = result.get('reason') or state
+            flash(f"Registry salvato · {site}: Clover non allineato ({reason})."
+                  if it else f"Registry saved · {site}: Clover not synchronized ({reason}).", 'error')
 
 
 def register_clover_sync_routes(app, *, SessionFactory, require_admin, require_csrf):

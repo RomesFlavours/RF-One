@@ -215,6 +215,20 @@ def register_employee_directory_routes(app, *, require_domain_access, SessionFac
                 except (ValueError, IntegrityError) as exc:
                     db.rollback()
                     flash(str(exc) if isinstance(exc, ValueError) else "The record changed concurrently. Reload and retry.", "error")
+                else:
+                    if request.form.get("action") == "management":
+                        from rfone_data_store import clover_role_sync
+                        from clover_sync_routes import sync_person_after_save
+                        company_ids = clover_role_sync.registry_company_ids(db, employee_id)
+                        if scope_ids is not None:
+                            # A site-scoped administrator cannot write to another merchant.
+                            company_ids &= {profiles.company_context.get()}
+                        if employee.active is False:
+                            from clover_sync_routes import tr
+                            flash(tr("Registry: person inactive. Clover unchanged: non-destructive deactivation not verified.",
+                                     "Registry: persona inattiva. Clover non modificato: disattivazione non distruttiva non verificata."), "info")
+                        elif company_ids:
+                            sync_person_after_save(db, employee_id, company_ids, account.id)
                 return redirect(url_for("employee_directory_detail", employee_id=employee_id))
             can_org = shared_session.account_may_use_domain_item(db, account, "ORGANIZATION", "chart")
             can_compensation = shared_session.account_may_enter_domain(db, account, "COMPENSATION")

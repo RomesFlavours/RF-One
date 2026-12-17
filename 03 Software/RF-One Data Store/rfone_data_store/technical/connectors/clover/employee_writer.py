@@ -5,7 +5,7 @@ with the role update needed at Confirm hire. RF-One writes only these things, in
 
   * create one employee with one existing Clover role (`create_employee`);
   * replace the named roles of one existing employee with the roles assigned in Registry (`set_roles`, which sends
-    the name already on the Clover employee and the complete list of role IDs);
+    the existing name or, on an explicit Registry save, its updated name, and the complete list of role IDs);
   * align the merchant's role names to the Registry catalog (Product Owner 2026-12-03, Registry is the
     source of roles): rename a role that exists with a different name (`rename_role`, keeping the systemRole read from Clover), create a missing one
     (`create_role`, Clover tier EMPLOYEE).
@@ -267,7 +267,7 @@ class HttpCloverEmployeeWriter:
         return self._post(f"/v3/merchants/{self.merchant_id}/employees", body, "CREATED")
 
     def set_roles(self, employee_id, role_ids, *, name):
-        # Clover "update an employee": the name already on the Clover employee and the COMPLETE list of role IDs;
+        # Clover "update an employee": the requested name and the COMPLETE list of role IDs;
         # the roles listed replace the current ones. Not proven in a Clover sandbox (skipped by the Product Owner).
         body = {"name": name, "roles": [{"id": r} for r in role_ids]}
         return self._post(f"/v3/merchants/{self.merchant_id}/employees/{employee_id}", body, "UPDATED")
