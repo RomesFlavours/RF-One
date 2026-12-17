@@ -71,3 +71,17 @@ Clover DELETE endpoint. Keep the existing Clover employee and roles until a
 non-destructive mechanism has been verified and approved; report that boundary
 to the operator. Preserve canonical identity, assignments and history. No
 changes to payroll, Tips or Training policy.
+
+### 8.1 Preservation of Clover access roles (Product Owner, 2026-12-17, PR #50 audit P1)
+
+Registry governs assignments of operational roles in its active catalog (including recognized
+aliases and Trainee). The same safe rule applies to immediate save, the administrative preview/apply,
+and the shared hire flow: retain existing Clover-only roles and native POS access roles
+Admin, Manager and Owner, by their existing Clover IDs, even when absent from the person's
+Registry assignments. The existing General Manager → Admin mapping may still assign Admin.
+Removal of a protected role requires a separate explicit action on Clover; Registry never
+implicitly revokes it. Other operational roles can be added or removed per site according to
+Registry. Roles outside the active catalog are preserved by default.
+Show the added, removed and protected roles kept per site; for updates report the read-back result,
+not an unconfirmed prediction. Preview is read-only. No new email, phone, DELETE or deactivation
+behavior. Release remains blocked until C1–C3 in the 17 December PR #50 audit are verified.

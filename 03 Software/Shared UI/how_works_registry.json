@@ -86,6 +86,9 @@
       "root": "03 Software/RF-One Web",
       "templates": "03 Software/RF-One Web/templates",
       "pages": {
+        "role_profiles.html": "help/registry.html#registry",
+        "employee_directory_detail.html": "help/employee_directory_detail.html#employee-directory-detail",
+        "registry_clover_sync.html": "help/registry_clover_sync.html#registry-clover-sync",
         "pos_tables.html": "help/pos_tables.html#pos-tables",
         "pos_order.html": "help/pos_order.html#pos-order"
       },
@@ -119,7 +122,6 @@
         "admin_org_positions.html": "Management / Organization",
         "admin_org_process_ownerships.html": "Management / Organization",
         "employee_directory.html": "Administration / Employee Directory",
-        "employee_directory_detail.html": "Administration / Employee Directory",
         "bank_home.html": "Bank Reconciliation",
         "bank_sources.html": "Bank Reconciliation",
         "bank_import_session.html": "Bank Reconciliation",
@@ -182,6 +184,9 @@
       "root": "03 Software/RF-One Web",
       "templates": "03 Software/RF-One Web/templates",
       "pages": {
+        "role_profiles.html": "help/registry.html#registry",
+        "employee_directory_detail.html": "help/employee_directory_detail.html#employee-directory-detail",
+        "registry_clover_sync.html": "help/registry_clover_sync.html#registry-clover-sync",
         "pos_tables.html": "help/pos_tables.html#pos-tables",
         "pos_order.html": "help/pos_order.html#pos-order",
         "training_workspace/students.html": "help/training_students.html#training-students",
@@ -308,6 +313,9 @@
       "root": "03 Software/RF-One Web",
       "templates": "03 Software/RF-One Web/templates",
       "pages": {
+        "role_profiles.html": "help/registry.html#registry",
+        "employee_directory_detail.html": "help/employee_directory_detail.html#employee-directory-detail",
+        "registry_clover_sync.html": "help/registry_clover_sync.html#registry-clover-sync",
         "pos_tables.html": "help/pos_tables.html#pos-tables",
         "pos_order.html": "help/pos_order.html#pos-order",
         "kitchen_dashboard.html": "help/kitchen_dashboard.html#kitchen-dashboard",

@@ -30,13 +30,18 @@ def sync_person_after_save(db, card_id, companies, actor_id):
         return
     for result in results:
         site, state = result['site'], result['state']
+        delta = ""
+        if all(key in result for key in ("added", "removed", "preserved")) and state != "MISSING_ROLE":
+            labels = ("Ruoli aggiunti", "Rimossi", "Preservati") if it else ("Roles added", "Removed", "Preserved")
+            delta = " " + " · ".join(f"{label}: {', '.join(result[key]) or '—'}"
+                                    for label, key in zip(labels, ("added", "removed", "preserved"))) + "."
         if state in ('CREATED', 'DONE', 'UNCHANGED'):
-            flash(f"Registry salvato · {site}: Clover allineato."
-                  if it else f"Registry saved · {site}: Clover up to date.", 'info')
+            flash((f"Registry salvato · {site}: Clover allineato."
+                   if it else f"Registry saved · {site}: Clover up to date.") + delta, 'info')
         else:
             reason = result.get('reason') or state
-            flash(f"Registry salvato · {site}: Clover non allineato ({reason})."
-                  if it else f"Registry saved · {site}: Clover not synchronized ({reason}).", 'error')
+            flash((f"Registry salvato · {site}: Clover non allineato ({reason})."
+                   if it else f"Registry saved · {site}: Clover not synchronized ({reason}).") + delta, 'error')
 
 
 def register_clover_sync_routes(app, *, SessionFactory, require_admin, require_csrf):

@@ -43,7 +43,7 @@ MID = "MWPTEST000001"
 NOT_FOUND_IT = "Scheda Clover non trovata in questa sede"
 PEOPLE = {  # name: (Clover employee id, Clover roles)
     "Ann Same": ("E_ANN", ["R1"]),            # unchanged
-    "Bob Moves": ("E_BOB", ["R2"]),           # Server in Registry, Host on Clover: would change / is updated
+    "Bob Moves": ("E_BOB", ["R2", "RA"]),     # Host -> Server, but native Admin is protected
     "Gaby Gone": ("E_GABY", None),            # not on Clover: 404
     "Rita Rate": ("E_RITA", ["R1"]),          # 429 after retries
     "Nina Net": ("E_NINA", ["R1"]),           # network error after retries
@@ -53,7 +53,7 @@ PEOPLE = {  # name: (Clover employee id, Clover roles)
 
 def setup():
     clover_file = {"merchants": {MID: {
-        "roles": [{"id": "R1", "name": "Server"}, {"id": "R2", "name": "Host"}, {"id": "RT", "name": "Trainee"}],
+        "roles": [{"id": "R1", "name": "Server"}, {"id": "R2", "name": "Host"}, {"id": "RA", "name": "Admin"}, {"id": "RT", "name": "Trainee"}],
         "employees": {eid: {"name": n, "roles": roles} for n, (eid, roles) in PEOPLE.items() if roles is not None},
         "read_faults": {"E_RITA": "rate_limited", "E_NINA": "network", "E_UMA": "unavailable"}}}, "faults": []}
     with open(_SIM, "w", encoding="utf-8") as f:
@@ -68,6 +68,8 @@ def setup():
         company = p.CompanyContext(name="WP test", kind="COMPANY", legal_entity_id=le.id); db.add(company); db.flush()
         area = p.save_area(db, name="Front")
         role = p.save_role(db, name="Server", area_ids=[area.id])
+        # Host really is a Registry-managed operational role, unlike Admin.
+        p.save_role(db, name="Host", area_ids=[area.id])
         p.save_role(db, name="Trainee", area_ids=[area.id])
         for name, (eid, _) in PEOPLE.items():
             card = m.Employee(display_name=name); db.add(card); db.flush()
@@ -102,6 +104,8 @@ def check_page(html, *, applied):
     assert "Clover non risponde (HTTP 503)" in uma and NOT_FOUND_IT not in uma, uma
     bob = moving_row(html, "Bob Moves") or ""
     assert ("Aggiornato" if applied else "Cambierebbe") in bob, bob
+    assert "Ruoli protetti conservati" in html and "<td>Admin</td>" in bob, bob
+    assert "<strong>Host</strong>" in bob and "<td>Server</td>" in bob, bob
     return ["404 in Links to verify", "rate limit distinct", "network distinct", "HTTP 503 distinct",
             "other person " + ("updated" if applied else "would change")]
 
@@ -126,7 +130,7 @@ def main():
     assert resp.status_code == 200, resp.status_code
     checks += ["apply: " + c for c in check_page(resp.get_data(as_text=True), applied=True)]
     after = json.load(open(_SIM, encoding="utf-8"))["merchants"][MID]["employees"]
-    assert after["E_BOB"]["roles"] == ["R1"], after["E_BOB"]
+    assert sorted(after["E_BOB"]["roles"]) == ["R1", "RA"], after["E_BOB"]
     assert "E_GABY" not in after and len(after) == 5, sorted(after)
     assert all(after[e]["roles"] == ["R1"] for e in ("E_ANN", "E_RITA", "E_NINA", "E_UMA"))
     checks.append("apply: 404 person skipped, nothing created; failed reads not written; others updated")

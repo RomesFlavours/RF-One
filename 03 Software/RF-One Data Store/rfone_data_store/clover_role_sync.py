@@ -8,8 +8,8 @@ Registry is the official source of roles. For one site (one Clover merchant):
    left as they are. "Trainee", used while a person is in Training, is aligned the same way. A Registry role
    in ROLE_MAP uses the existing Clover role named there (General Manager -> Admin) and is never created.
 2. People (per person and per site, Product Owner 2026-12-03): for a card linked with certainty to one Clover
-   employee at the site, when Registry has one or more roles there, the Clover roles become that complete list
-   (plus Trainee while the card is a Trainee there), on the same Clover employee ID. When Registry has no role
+   employee at the site, when Registry has one or more roles there, the Clover-managed operational assignments become that list
+   (plus Trainee while the card is a Trainee there); Clover-only and native POS access roles are preserved, on the same Clover employee ID. When Registry has no role
    there (no assignment, or no presence at the site) nothing is written: the person is reported as
    "Role missing in Registry". A Trainee with no Registry role there keeps the Clover roles already active and
    gets Trainee added.
@@ -42,6 +42,8 @@ ROLE_ALIASES = {"Cook": ("Line Cook",), "Dishwasher": ("Dishwashers",), "Team Le
 # Registry roles carried by an existing Clover role of another name, never created or renamed on Clover
 # (Product Owner 2026-12-03): the role with that name in the merchant of the site is used.
 ROLE_MAP = {"General Manager": "Admin"}
+# Native POS access roles are never implicitly revoked by a Registry save.
+PROTECTED_CLOVER_ROLES = {"Admin", "Manager", "Owner"}
 NEW_ROLE_TIER = "EMPLOYEE"          # least privilege; the tier of a role is changed only on Clover
 INACTIVE_LINK_STATES = ("CORRECTED", "MISSING_REVIEW")
 
@@ -166,8 +168,32 @@ def desired_roles(db, card_id, site):
     return names + [TRAINEE] if is_trainee(db, card_id, site) else names
 
 
+def _protected_roles(db, current_roles, registry):
+    """Only Registry catalog roles (and known aliases/Trainee) may be removed.
+    Mapped Clover privilege roles such as Admin are never implicitly revoked.
+    With no Registry role (Trainee-only), retain every current role.
+    """
+    if not registry:
+        return list(current_roles)
+    managed = set(catalog_names(db)) | set(registry) | {TRAINEE}
+    managed_keys = {same_name_key(n) for n in managed if n not in ROLE_MAP}
+    managed_keys |= {same_name_key(a) for n in managed for a in ROLE_ALIASES.get(n, ())}
+    privileged_keys = {same_name_key(n) for n in PROTECTED_CLOVER_ROLES | set(ROLE_MAP.values())}
+    return [r for r in current_roles
+            if same_name_key(r["name"]) in privileged_keys or same_name_key(r["name"]) not in managed_keys]
+
+
+def _role_delta(before_roles, after_roles, protected_roles):
+    """Actual (or explicitly previewed) changes by role ID, not by display name."""
+    before = {r["id"]: r["name"] for r in before_roles}
+    after = {r["id"]: r["name"] for r in after_roles}
+    return dict(added=sorted(after[i] for i in after.keys() - before.keys()),
+                removed=sorted(before[i] for i in before.keys() - after.keys()),
+                preserved=sorted(after[r["id"]] for r in protected_roles if r["id"] in after))
+
+
 def _missing(name, employee_id, before):
-    return "MISSING_ROLE", dict(name=name, clover_id=employee_id, before=before, after=before, removed=[], added=[],
+    return "MISSING_ROLE", dict(name=name, clover_id=employee_id, before=before, after=before, removed=[], added=[], preserved=before,
                                 reason=_t("Role missing in Registry", "Ruolo mancante in Registry"))
 
 
@@ -219,34 +245,35 @@ def sync_person(db, card_id, site, writer, *, employee_id=None, sync_name=False,
         ids = align_roles(writer, registry + ([TRAINEE] if trainee else []))
     except RolesNotAligned as exc:
         return "FAILED", dict(name=name, clover_id=employee_id, reason=str(exc))
-    if registry:
-        target = sorted({ids[n] for n in registry + ([TRAINEE] if trainee else [])})
-    else:                                                    # Trainee with no Registry role: keep what is active
-        target = sorted({r["id"] for r in view.roles} | {ids[TRAINEE]})
+    protected = _protected_roles(db, view.roles, registry)
+    target = sorted(set(ids.values()) | {r["id"] for r in protected})
     target_name = name if sync_name else view.name
     if sorted(r["id"] for r in view.roles) == target and view.name == target_name:
-        return "UNCHANGED", dict(name=name, clover_id=employee_id, before=before, after=before)
+        return "UNCHANGED", dict(name=name, clover_id=employee_id, before=before, after=before,
+                                 **_role_delta(view.roles, view.roles, protected))
     result = writer.set_roles(employee_id, target, name=target_name)
     if result.outcome == "REFUSED":
-        return "REFUSED", dict(name=name, clover_id=employee_id, before=before, after=before,
+        return "REFUSED", dict(name=name, clover_id=employee_id, before=before,
                                reason=_t("Clover refused the roles", "Clover ha rifiutato i ruoli") + (f": {result.message}" if result.message else ""))
     after_view = writer.get_employee(employee_id)
-    names_by_id = {**{r["id"]: r["name"] for r in view.roles}, **{ids[n]: n for n in ids}}
+    names_by_id = {**{ids[n]: ROLE_MAP.get(n, n) for n in ids}, **{r["id"]: r["name"] for r in view.roles}}
     requested = sorted(names_by_id.get(i, i) for i in target)
     if after_view is None:
         return "UNKNOWN", dict(name=name, clover_id=employee_id, before=before, requested=requested,
                                reason=_t("Outcome unknown: Clover could not be read back after the update.",
                                          "Esito sconosciuto: dopo l'aggiornamento Clover non si è potuto rileggere."))
     after = sorted(r["name"] for r in after_view.roles)
+    delta = _role_delta(view.roles, after_view.roles, protected)
+    detail = dict(name=name, clover_id=employee_id, before=before, after=after, **delta)
     if sorted(r["id"] for r in after_view.roles) == target and after_view.name == target_name:
         directory._event(db, "CLOVER_ROLES_FROM_REGISTRY", employee_id=card_id, account_id=actor_id, details={
             "merchant_id": site.merchant_id, "clover_employee_id": employee_id, "before": before, "after": after,
-            "name_updated": view.name != target_name})
-        return "DONE", dict(name=name, clover_id=employee_id, before=before, after=after)
+            "name_updated": view.name != target_name, **delta})
+        return "DONE", detail
     if after_view.name != target_name:
-        return "PARTIAL", dict(name=name, clover_id=employee_id, before=before, after=after, requested=requested,
+        return "PARTIAL", dict(detail, requested=requested,
                                reason=_t("Clover did not confirm the requested name.", "Clover non ha confermato il nome richiesto."))
-    return "PARTIAL", dict(name=name, clover_id=employee_id, before=before, after=after, requested=requested,
+    return "PARTIAL", dict(detail, requested=requested,
                            reason=_t(f"Partial update: requested {', '.join(requested) or '-'}; read back {', '.join(after) or '-'}.",
                                      f"Aggiornamento parziale: richiesti {', '.join(requested) or '-'}; riletti {', '.join(after) or '-'}."))
 
@@ -371,7 +398,8 @@ def _create_person(db, card_id, site, writer, employees, *, apply, sync_name=Fal
                 "Se è la stessa persona collegalo in Registry (identità Clover da confermare); non è stato creato nulla."))
     if not apply:
         return "TO_CREATE", dict(name=name, before=[], after=roles, added=roles, removed=[])
-    if existing is None:
+    newly_created = existing is None
+    if newly_created:
         try:
             ids = align_roles(writer, roles)
         except RolesNotAligned as exc:
@@ -402,9 +430,10 @@ def _create_person(db, card_id, site, writer, employees, *, apply, sync_name=Fal
     directory._event(db, "CLOVER_EMPLOYEE_FROM_REGISTRY", employee_id=card_id, account_id=actor_id, details={
         "merchant_id": site.merchant_id, "clover_employee_id": existing, "custom_id": code, "roles": roles})
     state, detail = sync_person(db, card_id, site, writer, employee_id=existing, sync_name=sync_name, actor_id=actor_id)
-    detail = dict(detail, before=[], removed=[])
+    if newly_created and detail.get("after") is not None:
+        detail = dict(detail, before=[], removed=[], added=detail["after"], preserved=[])
     if state in ("DONE", "UNCHANGED"):
-        return "CREATED", dict(detail, added=detail.get("after") or roles)
+        return "CREATED", detail
     return state, detail
 
 
@@ -468,7 +497,8 @@ def sync_saved_person(db, card_id, company_ids, *, actor_id, writer_factory=None
         outcome = dict(detail, state=state, site=site.name, merchant_id=site.merchant_id)
         directory._event(db, "CLOVER_REGISTRY_SAVE", employee_id=card_id, account_id=actor_id, details={
             "site": site.name, "merchant_id": site.merchant_id, "state": state,
-            "clover_employee_id": detail.get("clover_id"), "reason": detail.get("reason")})
+            "clover_employee_id": detail.get("clover_id"), "reason": detail.get("reason"),
+            **{key: detail[key] for key in ("added", "removed", "preserved") if key in detail}})
         outcomes.append(outcome)
     return outcomes
 
@@ -485,13 +515,16 @@ def _plan_person(db, card_id, site, writer, links, renames=None):
     view, problem = _read_employee(writer, employee_id, name)
     if view is None:
         return problem
-    now = sorted((renames or {}).get(r["id"], r["name"]) for r in view.roles)
+    current = [dict(r, name=(renames or {}).get(r["id"], r["name"])) for r in view.roles]
+    now = sorted(r["name"] for r in current)
     if not registry and not trainee:
         return _missing(name, employee_id, now)
     shown = [ROLE_MAP.get(n, n) for n in registry]          # General Manager is shown as the Clover role it uses
-    wanted = sorted(set(shown + ([TRAINEE] if trainee else []))) if registry else sorted(set(now) | {TRAINEE})
+    protected = _protected_roles(db, current, registry)
+    wanted = sorted(set(shown + ([TRAINEE] if trainee else [])) | {r["name"] for r in protected})
     detail = dict(name=name, clover_id=employee_id, before=now, after=wanted,
-                  removed=sorted(set(now) - set(wanted)), added=sorted(set(wanted) - set(now)))
+                  removed=sorted(set(now) - set(wanted)), added=sorted(set(wanted) - set(now)),
+                  preserved=sorted(r["name"] for r in protected))
     return ("UNCHANGED" if now == wanted else "TO_UPDATE"), detail
 
 

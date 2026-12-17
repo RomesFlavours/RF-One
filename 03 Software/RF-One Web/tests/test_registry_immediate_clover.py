@@ -122,6 +122,84 @@ class RegistryImmediateCloverTest(unittest.TestCase):
             self.assertEqual(db.get(m.Employee, card).email, 'updated@example.invalid')
             self.assertEqual(db.get(m.Employee, card).phone, '555-0101')
 
+    def test_phone_only_save_preserves_admin_manager_and_clover_only_roles(self):
+        self.prepare()
+        self.save([('MD', 'Server'), ('WP', 'Host')])
+        card = self.card('New Person')
+        links = self.links(card)
+        md_id, wp_id = links[fx.MD_MERCHANT], links[fx.WP_MERCHANT]
+        data = self.data()
+        md = data['merchants'][fx.MD_MERCHANT]
+        md['roles'].append({'id': 'LOCAL-ROLE', 'name': 'Local POS access', 'systemRole': 'EMPLOYEE'})
+        ids = {r['name']: r['id'] for r in md['roles']}
+        md['employees'][md_id]['roles'] += [ids['Admin'], ids['Manager'], 'LOCAL-ROLE']
+        Path(self.clover_file).write_text(json.dumps(data))
+        with self.client.session_transaction() as session:
+            session.pop('_flashes', None)
+        self.assertEqual(self.save([('MD', 'Server'), ('WP', 'Host')], person=f'employee:{card}',
+                                   phone='555-0199').status_code, 302)
+        expected = ['Admin', 'Local POS access', 'Manager', 'Server']
+        self.assertEqual(self.roles_on_clover('MD', md_id), expected)
+        self.assertEqual(self.roles_on_clover('WP', wp_id), ['Host'])
+        self.assertEqual(self.links(card), links)
+        self.assertTrue(any('MD' in msg and 'Roles added: —' in msg and 'Removed: —' in msg
+                            and 'Preserved: Admin, Local POS access, Manager' in msg for _, msg in self.flashes()))
+        with self.factory() as db:
+            events = list(db.scalars(select(m.EmployeeDirectoryEvent).where(
+                m.EmployeeDirectoryEvent.employee_id == card,
+                m.EmployeeDirectoryEvent.action == 'CLOVER_REGISTRY_SAVE').order_by(m.EmployeeDirectoryEvent.id)))
+            event = [e for e in events if e.details['merchant_id'] == fx.MD_MERCHANT][-1]
+            self.assertEqual(event.details['preserved'], ['Admin', 'Local POS access', 'Manager'])
+            self.assertEqual(event.details['removed'], [])
+        # Rename and replace an operational role; protected assignments keep their IDs.
+        self.assertEqual(self.save([('MD', 'Host'), ('WP', 'Host')], person=f'employee:{card}',
+                                   name='New Name').status_code, 302)
+        self.assertEqual(self.roles_on_clover('MD', md_id), ['Admin', 'Host', 'Local POS access', 'Manager'])
+        self.assertEqual(self.employees('MD')[md_id]['name'], 'New Name')
+        self.assertEqual(self.links(card), links)
+        self.assertTrue(any('MD' in msg and 'Roles added: Host' in msg and 'Removed: Server' in msg
+                            and 'Preserved: Admin, Local POS access, Manager' in msg for _, msg in self.flashes()))
+
+    def test_preview_and_apply_preserve_the_same_roles_per_merchant(self):
+        from rfone_data_store import clover_role_sync as sync
+        from rfone_data_store.technical.connectors.clover import employee_writer as clover
+        self.prepare([(fx.MD_MERCHANT, 'MD-LINK', 'Linked Person', ['Server', 'Admin', 'Manager', 'Employee']),
+                      (fx.WP_MERCHANT, 'WP-LINK', 'Linked Person', ['Server', 'Admin'])])
+        with self.factory() as db:
+            card = fx.add_card(db, name='Linked Person', jobs=[(self.sites['MD'], self.roles['Host']),
+                (self.sites['WP'], self.roles['Server'])],
+                clover=[(self.sites['MD'], 'MD-LINK'), (self.sites['WP'], 'WP-LINK')])
+            db.commit()
+            site = hire_flow.site(db, self.sites['MD']['restaurant_id'])
+            writer = clover.get_writer(fx.MD_MERCHANT)
+            before = self.data()
+            preview = sync.site_report(db, site, writer, apply=False)
+            self.assertEqual(self.data(), before)
+            planned = next(p for p in preview.people if p['clover_id'] == 'MD-LINK')
+            self.assertEqual(planned['removed'], ['Server'])
+            self.assertEqual(planned['added'], ['Host'])
+            self.assertEqual(planned['preserved'], ['Admin', 'Employee', 'Manager'])
+            applied = sync.site_report(db, site, writer, apply=True)
+            actual = next(p for p in applied.people if p['clover_id'] == 'MD-LINK')
+            for key in ('added', 'removed', 'preserved', 'after'):
+                self.assertEqual(actual[key], planned[key], key)
+            self.assertEqual(self.data()['merchants'][fx.WP_MERCHANT], before['merchants'][fx.WP_MERCHANT])
+            unchanged = sync.site_report(db, site, writer, apply=False)
+            person = next(p for p in unchanged.people if p['clover_id'] == 'MD-LINK')
+            self.assertEqual(person['state'], 'UNCHANGED')
+            self.assertEqual(person['preserved'], planned['preserved'])
+
+    def test_general_manager_mapping_can_add_admin_but_save_never_revokes_it(self):
+        self.prepare()
+        self.save([('MD', 'General Manager'), ('MD', 'Server')])
+        card = self.card('New Person')
+        md_id = self.links(card)[fx.MD_MERCHANT]
+        self.assertEqual(self.roles_on_clover('MD', md_id), ['Admin', 'Server'])
+        self.save([('MD', 'Server')], person=f'employee:{card}')
+        self.assertEqual(self.roles_on_clover('MD', md_id), ['Admin', 'Server'])
+        self.assertFalse(any(r['name'] == 'General Manager' for r in
+                             self.data()['merchants'][fx.MD_MERCHANT]['roles']))
+
     def test_employee_directory_management_edit_uses_same_immediate_sync(self):
         self.prepare()
         from employee_directory_routes import register_employee_directory_routes
