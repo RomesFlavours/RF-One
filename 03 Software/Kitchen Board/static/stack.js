@@ -211,7 +211,9 @@ window.KitchenStack = class KitchenStack {
     side.append(info);
     const clear = order.deleted_in_clover || !order.lines.length;
     // Bar: drinks for a table call the server; a guest at the bar is served by the bartender (Done).
-    const go = this.bar ? (order.bar_seat ? this.T('Done', 'Fatto') : this.T('Ready: call server', 'Pronto: chiama')) : this.T('Send out', 'Esce');
+    // Mount Dora (17 Dec 2026): table drinks clear with one tap when the server takes them, no call.
+    const go = this.bar ? (order.bar_seat ? this.T('Done', 'Fatto')
+      : order.no_call ? this.T('Picked up', 'Ritirato') : this.T('Ready: call server', 'Pronto: chiama')) : this.T('Send out', 'Esce');
     side.append(this.button(clear ? this.T('Clear from screen', 'Togli dallo schermo') : go,
       `send:${order.order_id}`, 'board-send', b => this.actions.sendOut(order, b)));
     row.append(panel, body, side);

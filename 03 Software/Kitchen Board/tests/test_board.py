@@ -1273,3 +1273,88 @@ class BarBoardTest(PickupTest):
             s['board_view'] = True
         html = self.client.get('/bar/1').get_data(as_text=True)
         self.assertIn('data-station="bar"', html)
+
+
+class BarNowTest(PickupTest):
+    """Shelbi and Pino, 17 Dec 2026 (Mount Dora): drinks rung in on Clover show on the bar at once,
+    without Clover's 'printed' mark, and the bartender clears a table's drinks with one tap."""
+
+    def setUp(self):
+        BarBoardTest.setUp(self)
+        with self.factory() as db:
+            db.add(m.Item(id=2, location_id=1, source_system_id=1, source_item_id='coffee', name='Coffee'))
+            db.add(m.Category(id=2, location_id=1, name='Coffee - Milk - Tea')); db.flush()
+            db.add(m.ItemCategory(item_id=2, category_id=2)); db.commit()
+        self.clover.lines = [dict(self.clover.lines[0], printed=False),
+                             {'id': 'beer-1', 'name': 'Peroni', 'unitQty': 1000, 'item': {'id': 'beer'}, 'printed': False},
+                             {'id': 'coffee-1', 'name': 'Lavazza-Americano', 'unitQty': 1000, 'item': {'id': 'coffee'}, 'printed': False},
+                             {'id': 'guests', 'name': '# Guest', 'unitQty': 4000, 'item': {'id': 'beer'}, 'printed': False}]
+        os.environ['KITCHEN_BOARD_BAR_NOW_SINCE'] = (now() - timedelta(hours=1)).isoformat()
+
+    def tearDown(self):
+        os.environ.pop('KITCHEN_BOARD_BAR_NOW_SINCE', None)
+        os.environ.pop('KITCHEN_BOARD_BAR_NO_CALL', None)
+        BarBoardTest.tearDown(self)
+
+    board = BarBoardTest.board
+    pickups_at = BarBoardTest.pickups_at
+
+    def bar_lines(self):
+        return [[l['id'] for l in o['lines']] for o in self.board('?station=bar')]
+
+    def test_a_drink_shows_at_once_but_food_coffee_and_guest_count_wait(self):
+        BoardTest.sync(self)
+        self.assertEqual(self.bar_lines(), [['beer-1']])
+        self.assertEqual(self.board(), [])  # the kitchen still waits for the send
+
+    def test_off_without_the_switch_or_with_a_bad_time(self):
+        for value in (None, 'not a time'):
+            if value is None:
+                os.environ.pop('KITCHEN_BOARD_BAR_NOW_SINCE')
+            else:
+                os.environ['KITCHEN_BOARD_BAR_NOW_SINCE'] = value
+            BoardTest.sync(self)
+            self.assertEqual(self.bar_lines(), [])
+
+    def test_orders_from_before_the_switch_keep_waiting(self):
+        os.environ['KITCHEN_BOARD_BAR_NOW_SINCE'] = (now() + timedelta(minutes=1)).isoformat()
+        BoardTest.sync(self)
+        self.assertEqual(self.bar_lines(), [])
+
+    def test_a_guest_at_the_bar_keeps_waiting(self):
+        self.clover.orders[0]['title'] = None
+        BoardTest.sync(self)
+        self.assertEqual(self.bar_lines(), [])
+
+    def test_clover_marking_it_later_does_not_double_it(self):
+        BoardTest.sync(self)
+        for line in self.clover.lines:
+            line['printed'] = True
+        self.clover.orders[0]['modifiedTime'] += 1000
+        BoardTest.sync(self)
+        self.assertEqual(self.bar_lines(), [['beer-1', 'coffee-1', 'guests']])
+        self.assertEqual(len(self.board()), 1)
+
+    def test_picked_up_clears_table_drinks_and_calls_nobody(self):
+        os.environ['KITCHEN_BOARD_BAR_NO_CALL'] = '1'
+        BoardTest.sync(self)
+        self.assertTrue(self.board('?station=bar')[0]['no_call'])
+        with self.at(0):
+            r = self.client.post('/api/locations/1/orders/bar:order-1/release', headers=self.api, json={'released_by': 'Bar'})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.phones.calls, [])
+        self.assertEqual(self.pickups_at('?station=bar'), [])
+        self.assertEqual(self.board('?station=bar'), [])
+
+    def test_other_locations_still_call(self):
+        os.environ['KITCHEN_BOARD_BAR_NO_CALL'] = '2'
+        BoardTest.sync(self)
+        self.assertFalse(self.board('?station=bar')[0]['no_call'])
+        with self.at(0):
+            self.client.post('/api/locations/1/orders/bar:order-1/release', headers=self.api, json={'released_by': 'Bar'})
+        self.assertEqual(self.phones.calls[0]['label'], 'DRINKS · #3 - OUTSIDE')
+
+
+# BarNowTest borrows the pickup set-up only; the pickup tests themselves run once, in their own class.
+for _name in [n for n in dir(PickupTest) if n.startswith('test_') and n not in BarNowTest.__dict__]:
+    setattr(BarNowTest, _name, None)
