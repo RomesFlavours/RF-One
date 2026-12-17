@@ -296,7 +296,7 @@ def sync_training_role_if_linked(session, rfone_account_id: int, role_code: str 
         session.flush()
 
 
-def link_existing_training_account(session, *, rfone_account_id: int, training_account_id: int) -> "m.RFOneTrainingIdentityLink":
+def link_existing_training_account(session, *, rfone_account_id: int, training_account_id: int, sync_role=True) -> "m.RFOneTrainingIdentityLink":
     """Explicit admin action — never automatic, never by matching
     display_name/username. If the RF-One account already has a valid
     TRAINING `role_code` at link time, syncs the newly-linked
@@ -316,7 +316,7 @@ def link_existing_training_account(session, *, rfone_account_id: int, training_a
     access_rows = account_service.list_domain_access_for_account(session, rfone_account_id)
     training_access = next((r for r in access_rows if r.domain_code == TRAINING_DOMAIN_CODE), None)
     training_role = effective_training_role(training_access.role_code) if training_access is not None else None
-    if training_role is not None:
+    if sync_role and training_role is not None:
         training_account = session.get(m.TrainingAccount, training_account_id)
         training_account.role = training_role
 
@@ -424,17 +424,18 @@ def create_student_via_rf_one(
     return rfone_account, training_account
 
 
-def ensure_student_identity(session, rfone_account, *, require_direct=False):
+def ensure_student_identity(session, rfone_account, *, require_direct=False, employee_course=False):
     """Share login-to-Training provisioning without changing person qualifications."""
     from sqlalchemy import select
     link = get_link_for_rfone_account(session, rfone_account.id)
     access = next((g for g in account_service.list_domain_access_for_account(session, rfone_account.id)
         if g.domain_code == TRAINING_DOMAIN_CODE), None)
-    if access is not None and (not access.enabled or access.role_code != 'student'):
+    allowed = ('student', 'trainer') if employee_course else ('student',)
+    if access is not None and (not access.enabled or effective_training_role(access.role_code) not in allowed):
         raise StudentCreationError('Existing Training access requires administrator review. No permissions were changed.')
     if link:
         training_account = session.get(m.TrainingAccount, link.training_account_id)
-        if training_account.role != 'student':
+        if training_account.role not in allowed:
             raise StudentCreationError('The Training identity has a role other than student.')
     else:
         # A legacy Training name is not enough evidence to link a person.
@@ -442,7 +443,8 @@ def ensure_student_identity(session, rfone_account, *, require_direct=False):
             raise StudentCreationError('An existing Training identity requires explicit linking by an RF-One administrator.')
         training_account = training_service.create_account(session,
             display_name=rfone_account.display_name, username=rfone_account.username,
-            password=secrets.token_urlsafe(32), role='student')
+            password=secrets.token_urlsafe(32),
+            role=effective_training_role(access.role_code) if employee_course and access else 'student')
         session.add(m.RFOneTrainingIdentityLink(rfone_account_id=rfone_account.id,
             training_account_id=training_account.id))
     if access is None or require_direct:
@@ -515,6 +517,8 @@ def employee_student(db, employee, actor, account, student):
     email = account_service._validate_email_format((account and account.email) or employee.email or '')
     if enrollment.is_forwarding_email(email):
         raise ValueError(enrollment.FORWARDING_EMAIL_MESSAGE)
+    if not (employee.display_name or '').strip():
+        raise ValueError('Add a name to the employee card first.')
     people_registry.lock_identity_evidence(db, employee.display_name, email)
     account_service.check_email_available(db, email, exclude_account_id=account.id if account else None)
     if account is None:
@@ -539,9 +543,9 @@ def employee_student(db, employee, actor, account, student):
         employee_directory.link_context(db, employee_id=employee.id, kind='RFONE_ACCOUNT',
                                         target_id=account.id, account_id=actor.id)
     if student and not get_link_for_rfone_account(db, account.id):
-        link_existing_training_account(db, rfone_account_id=account.id, training_account_id=student.id)
+        link_existing_training_account(db, rfone_account_id=account.id, training_account_id=student.id, sync_role=False)
     # /training/access authenticates before a company context is selected.
-    student = ensure_student_identity(db, account, require_direct=direct is None)
+    student = ensure_student_identity(db, account, require_direct=direct is None, employee_course=True)
     profile = ws.profile(db, student.id)
     profile.employee_id = employee.id
     if initial:

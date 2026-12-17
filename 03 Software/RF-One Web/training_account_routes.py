@@ -68,7 +68,8 @@ def invite(db, account, initial_password=None, display_username=None, *, instruc
         except recovery.RateLimitedError:
             return False
     db.commit()
-    body = f'RF-One Training\nUsername: {username}\n{base}/training/access\n'
+    entry = '/training/access?personal=1' if instructions else '/training/access'
+    body = f'RF-One Training\nUsername: {username}\n{base}{entry}\n'
     if code:
         body += f'Activate and verify: {base}/training/account/activate\nCode: {code}\nExpires in 10 minutes.\n'
     body += 'Use your RF-One account.\n'

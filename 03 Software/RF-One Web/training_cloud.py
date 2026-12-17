@@ -77,7 +77,7 @@ def create_app(*,SessionFactory=None):
             with factory() as db:
                 account=auth.load_current_account(db)
                 result=training_integration.check_training_authorization(db,account)
-                if result.training_account and result.training_account.role=='trainer' and (request.endpoint=='training.home' or request.endpoint.startswith('training.trainer_')):
+                if result.training_account and result.training_account.role=='trainer' and ((request.endpoint=='training.home' and request.args.get('personal')!='1') or request.endpoint.startswith('training.trainer_')):
                     if request.method=='GET':return redirect(url_for('tw_students'))
                     abort(404)
     # SSO checks run before the legacy Training blueprint; first-access checks

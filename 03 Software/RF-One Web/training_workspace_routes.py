@@ -269,6 +269,8 @@ def install(app, *, SessionFactory, auth):
                     if authorization.training_account:
                         auth.log_in(account.id,account.session_version)
                         session['tw_student_session']=authorization.training_account.role=='student'
+                        if authorization.training_account.role == 'trainer' and request.args.get('personal') == '1':
+                            return redirect(url_for('training.home', personal=1))
                         return redirect(url_for('tw_password' if authorization.training_account.role=='student' else 'tw_students'))
                 error='Invalid username or password, or Training access is unavailable.'
         return render('login',error=error),400 if error else 200

@@ -56,7 +56,7 @@ def linked_identities(db, employee_id):
     student = db.get(m.TrainingAccount, next(iter(students)), with_for_update=True) if students else None
     if student:
         profile = db.get(ws.TrainingStudentProfile, student.id)
-        if student.role != 'student' or (profile and (
+        if student.role not in ('student', 'trainer') or (profile and (
                 profile.archived_at or profile.employee_id not in (None, employee_id))):
             raise ValueError('Training identity unavailable. Review its role, status and links.')
     return account, student
@@ -75,4 +75,4 @@ def assign(db, student, trainer_id, selected):
                                origin='other', created_by_account_id=trainer_id)
     for key in missing:
         service.assign_pill(db, need_id=need.id, pill_id=key, assigned_by_account_id=trainer_id)
-    return [catalog[key] for key in missing]
+    return {key: catalog[key] for key in missing}

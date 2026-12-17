@@ -1,5 +1,5 @@
 """Exercise the Registry commands with Training's disposable database and Clover simulator."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import re
 import unittest
@@ -132,6 +132,9 @@ class EmployeeActions(unittest.TestCase):
         with self.factory() as db:
             account, student = continuous.linked_identities(db, self.eid)
             self.assertEqual(len(service.student_assignments(db, student.id)), 3)
+            retry = self.flow.mails[-1]['text_body']
+            self.assertIn(db.get(m.TrainingPill, self.ids[2]).title, retry)
+            self.assertNotIn(db.get(m.TrainingPill, self.ids[0]).title, retry)
             self.assertEqual(student.id, original[0])
             self.assertEqual(service.latest_attempt_for_assignment(db, original[1]).id, original[2])
             self.assertEqual(len(profiles.company_ids_for_account(db, account.id)), 2)
@@ -308,3 +311,108 @@ class EmployeeActions(unittest.TestCase):
         self.actor = self.login
         self.assertEqual(self.post('delete', review=token, confirm='delete').status_code, 403)
         self.assertEqual(self.post('courses', course=self.ids[:1]).status_code, 403)
+
+    def test_trainer_takes_personal_quiz_without_losing_workspace(self):
+        with self.factory() as db:
+            actor = db.get(m.RFOneAccount, self.actor)
+            actor.email_verified_at = datetime.now(timezone.utc)
+            card = directory.create_person(db, display_name='Instructor Example')
+            directory.link_context(db, employee_id=card.id, kind='RFONE_ACCOUNT',
+                                   target_id=actor.id, account_id=actor.id)
+            self.eid = card.id
+            trainer = integration.check_training_authorization(db, actor).training_account
+            identity = trainer.id, actor.password_hash
+            pill = next(p for p in service.list_all_pills(db) if p.slug != 'visual-menu'
+                        and not db.get(m.TrainingCourse, p.id))
+            db.commit()
+        self.post('courses', course=pill.id)
+        self.assertEqual(len(self.flow.mails), 1)
+        with self.factory() as db:
+            account, student = continuous.linked_identities(db, self.eid)
+            self.assertEqual(identity, (student.id, account.password_hash))
+            self.assertEqual(student.role, 'trainer')
+            self.assertEqual(integration.check_training_authorization(db, account).training_account.role, 'trainer')
+            assignment, = service.student_assignments(db, student.id)
+        client = self.flow.client
+        self.assertIn('My courses', client.get('/training/manage/students').text)
+        self.assertIn('Back to trainer workspace', client.get('/training?personal=1').text)
+        path = f'/training/assignments/{assignment.id}'
+        self.assertEqual(client.get(path).status_code, 200)
+        quiz = path + '/final-quiz'
+        page = client.get(quiz)
+        response = client.post(quiz, data=dict(csrf_token=flow.CSRF_RE.search(page.text)[1],
+                                               submission_token='trainer-attempt'))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(client.get(response.location).status_code, 200)
+        self.assertEqual(client.get('/training/manage/students').status_code, 200)
+        with self.factory() as db:
+            self.assertIsNotNone(service.latest_attempt_for_assignment(db, assignment.id))
+
+    def test_unlinked_trainer_keeps_training_authority(self):
+        from rfone_data_store import rfone_account_service as accounts
+        with self.factory() as db:
+            account = accounts.create_account(db, username='instructor', display_name='Instructor Example',
+                email='trainer@example.invalid', password='OriginalCredentials1', status='ACTIVE', is_admin=False)
+            accounts.set_domain_access(db, account_id=account.id, domain_code='TRAINING',
+                                       enabled=True, role_code='trainer')
+            card = directory.create_person(db, display_name=account.display_name)
+            directory.link_context(db, employee_id=card.id, kind='RFONE_ACCOUNT',
+                                   target_id=account.id, account_id=self.actor)
+            self.eid = card.id
+            db.commit()
+        self.post('courses', course=self.ids[:1])
+        with self.factory() as db:
+            account, trainer = continuous.linked_identities(db, self.eid)
+            self.assertEqual(trainer.role, 'trainer')
+            self.assertEqual(integration.check_training_authorization(db, account).training_account.role, 'trainer')
+            self.assertEqual(len(service.student_assignments(db, trainer.id)), 1)
+
+    def test_group_personal_delivery_partial_failure_and_retry(self):
+        path = '/admin/roles/employees/courses'
+        with self.factory() as db:
+            other = directory.create_person(db, display_name='Second Example', email='second@example.invalid').id
+            db.commit()
+        form = dict(csrf_token='token', employee=[self.eid, other, self.eid, 999999])
+        self.assertEqual(self.client.post(path).status_code, 400)
+        self.assertIn('Second Example', self.client.post(path, data=form).text)
+        form.update(course=self.ids[:2], action='assign')
+        def deliver(**mail):
+            if mail['to_address'] == self.email:
+                raise account_email.EmailSendError('offline')
+            self.flow.mails.append(mail)
+        with patch.object(account_email, 'send_email', side_effect=deliver) as send:
+            page = self.client.post(path, data=form)
+            self.assertEqual(send.call_count, 2)
+        self.assertIn('Resend instructions to Direct Example', page.text)
+        self.assertIn('Employee no longer available', page.text)
+        self.assertIn('Instructions sent', page.text)
+        self.assertEqual(self.flow.mails[0]['to_address'], 'second@example.invalid')
+        self.assertNotIn(self.email, self.flow.mails[0]['text_body'])
+        self.client.post(path, data=form)
+        self.assertEqual(len(self.flow.mails), 1)
+        form.update(action='resend', employee=self.eid)
+        self.assertIn('not delivered', self.client.post(path, data=form).text)
+        # Advance the synthetic code past RF-One's existing resend cooldown.
+        with self.factory() as db:
+            code = db.scalar(select(m.RFOneAccountVerificationCode).where(
+                m.RFOneAccountVerificationCode.account_id == self.login))
+            code.created_at -= timedelta(minutes=2)
+            db.commit()
+        retry = self.client.post(path, data=form, headers={'Accept': 'application/json'})
+        self.assertIn('Instructions sent', retry.json['message'])
+        self.assertFalse(retry.json['retry'])
+        self.assertEqual(len(self.flow.mails), 2)
+        self.assertEqual(self.flow.mails[-1]['to_address'], self.email)
+        with self.factory() as db:
+            for eid in (self.eid, other):
+                account, student = continuous.linked_identities(db, eid)
+                assignments = service.student_assignments(db, student.id)
+                self.assertEqual(len(assignments), 2)
+                for item in assignments:
+                    for mail in self.flow.mails:
+                        self.assertIn(item.pill.title, mail['text_body'])
+        with self.factory() as db:
+            admin = db.get(m.RFOneAccount, self.actor)
+            admin.is_admin = admin.is_owner = False
+            db.commit()
+        self.assertEqual(self.client.post(path, data=form).status_code, 403)

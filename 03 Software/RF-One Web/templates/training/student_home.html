@@ -4,6 +4,7 @@
 {% set it = config.get('RFONE_LOCAL_OPERATOR') %}
 {% block title %}{{ 'Il tuo percorso' if it else 'Your training' }}{% endblock %}
 {% block main %}
+{% if account.role == 'trainer' %}<a href="{{ url_for('tw_students') }}">Back to trainer workspace</a>{% endif %}
 {% set sc = server_course_progress() if server_course_progress is defined else None %}
 {% set sc_pill = server_course_pill_id() if server_course_pill_id is defined else None %}
 {% set full_name = account.acting_identity.display_name or account.username %}

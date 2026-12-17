@@ -193,9 +193,14 @@ def install(app, *, SessionFactory, auth):
                     if account is None:
                         return None
                     result = integration.check_training_authorization(db, account)
-                    if result.training_account is None or result.training_account.role != 'student':
+                    identity = result.training_account
+                    if identity is None:
                         return None
-                    if ensure_visual_menu(db, result.training_account.id):
+                    if identity.role == 'trainer':
+                        pill = server_course_pill(db)
+                        if not pill or not _assigned(db, identity.id, pill.id):
+                            return None
+                    elif ensure_visual_menu(db, identity.id):
                         db.commit()
                     return own_progress(secret(), account) or {}
             except Exception:
@@ -216,6 +221,8 @@ def install(app, *, SessionFactory, auth):
                 changed = mark_opened(db, result.training_account.id) or changed
                 if changed:
                     db.commit()
+            elif mark_opened(db, result.training_account.id):
+                db.commit()
             code = make_code(secret(), dict(a=account.id, e=(account.email or '').lower(),
                                             n=shared.account_display_name(account), t=int(time.time())))
         response = redirect(COURSE_URL + '/rf?' + urllib.parse.urlencode({'code': code}))
