@@ -1253,6 +1253,18 @@ class Employee(Base):
     )
 
 
+class EmployeeBankingInformation(Base):
+    """Registry-owned optional ACH details; ciphertext only, separate from person exports."""
+
+    __tablename__ = "employee_banking_information"
+    __table_args__ = (UniqueConstraint("employee_id", name="uq_employee_banking_information_employee"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), nullable=False)
+    record_key: Mapped[str] = mapped_column(String(36), nullable=False, unique=True)
+    ciphertext: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+
+
 class EmployeeContextLink(Base):
     """Explicit person association; no account authority or domain fact ownership."""
     __tablename__ = "employee_context_links"
@@ -2836,10 +2848,12 @@ class TipEntitlement(Base):
 # upon for correctness ("Idempotency").
 #
 # `EmployeeExternalPaymentAccount` is the stable Employee <-> external-
-# provider-recipient reference: RF-One never stores routing/account
-# numbers here or anywhere else — only the provider's own opaque recipient
+# provider-recipient reference: only the provider's own opaque recipient
 # id, which the provider (Mercury today) resolves to real bank details on
-# its own side. Scoped to Tips ownership for this pilot; a second Domain
+# its own side. The Product Owner decision of 2026-12-16 separately allows
+# encrypted Registry EmployeeBankingInformation; never add bank numbers
+# to external payment references or instructions. Scoped to Tips ownership
+# for this pilot; a second Domain
 # needing the same pattern (e.g. a future Payroll Mercury path) would
 # promote this to a shared location rather than duplicate it — not done
 # here since Tips is the only consumer today.
@@ -2849,8 +2863,9 @@ class TipEntitlement(Base):
 class EmployeeExternalPaymentAccount(Base):
     """One stable reference from an Employee to their payment destination at
     an external Payment Executor. `provider_recipient_id` is Mercury's own
-    opaque recipient id (a UUID) — never a routing/account number, which
-    stays exclusively on Mercury's side (task §7, §6 "Sensitive Data").
+    opaque recipient id (a UUID) — never a routing/account number.
+    Registry banking information is separate and does not configure this
+    reference or send any information to Mercury.
 
     An Employee may have at most one ACTIVE reference per provider at a
     time — `is_active` is a soft toggle (never deleted) so history of which
