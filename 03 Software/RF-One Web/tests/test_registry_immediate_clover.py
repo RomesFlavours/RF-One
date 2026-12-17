@@ -189,6 +189,64 @@ class RegistryImmediateCloverTest(unittest.TestCase):
             self.assertEqual(person['state'], 'UNCHANGED')
             self.assertEqual(person['preserved'], planned['preserved'])
 
+    def test_preview_compares_role_ids_and_recovers_existing_custom_id_without_creation(self):
+        from rfone_data_store import clover_role_sync as sync
+        from rfone_data_store.technical.connectors.clover import employee_writer as clover
+        self.prepare([(fx.MD_MERCHANT, 'E1', 'Linked', ['Server', 'Admin', 'Employee', 'Manager']),
+                      (fx.MD_MERCHANT, 'E2', 'Recovered', ['Server', 'Admin', 'Employee', 'Manager'])])
+        with self.factory() as db:
+            fx.add_card(db, name='Linked', jobs=[(self.sites['MD'], self.roles['Server'])],
+                        clover=[(self.sites['MD'], 'E1')])
+            recovered = fx.add_card(db, name='Recovered', jobs=[(self.sites['MD'], self.roles['Host'])])
+            gm = fx.add_card(db, name='New GM', jobs=[(self.sites['MD'], self.roles['General Manager'])])
+            db.commit()
+            data = self.data()
+            md = data['merchants'][fx.MD_MERCHANT]
+            next(r for r in md['roles'] if r['name'] == 'Server')['name'] = 'server'
+            md['employees']['E2']['customId'] = f'RF1-{recovered.id}'
+            Path(self.clover_file).write_text(json.dumps(data))
+            site = hire_flow.site(db, self.sites['MD']['restaurant_id'])
+            writer = clover.get_writer(fx.MD_MERCHANT)
+            plan = sync.site_report(db, site, writer, apply=False)
+            self.assertEqual(self.data(), data)
+            self.assertFalse(self.links(recovered.id))
+            people = {p['name']: p for p in plan.people}
+            self.assertEqual(people['Linked']['state'], 'UNCHANGED')
+            self.assertEqual(people['Linked']['removed'], [])
+            self.assertEqual(people['Linked']['added'], [])
+            self.assertEqual(people['Recovered']['state'], 'TO_LINK')
+            self.assertEqual(people['Recovered']['clover_id'], 'E2')
+            self.assertEqual(people['Recovered']['removed'], ['server'])
+            self.assertEqual(people['Recovered']['added'], ['Host'])
+            self.assertEqual(people['Recovered']['preserved'], ['Admin', 'Employee', 'Manager'])
+            self.assertEqual(people['New GM']['after'], ['Admin'])
+            result = sync.site_report(db, site, writer, apply=True)
+            db.commit()
+            applied = {p['name']: p for p in result.people}
+            self.assertEqual(applied['Recovered']['state'], 'LINKED')
+            self.assertEqual(applied['New GM']['state'], 'CREATED')
+            for name in ('Linked', 'Recovered', 'New GM'):
+                for key in ('added', 'removed', 'preserved', 'after'):
+                    self.assertEqual(people[name][key], applied[name][key], (name, key))
+            self.assertEqual(self.links(recovered.id), {fx.MD_MERCHANT: 'E2'})
+            self.assertEqual(len(self.employees('MD')), 3)
+
+    def test_incomplete_http_read_does_not_send_replacement_roles(self):
+        from rfone_data_store import clover_role_sync as sync
+        from rfone_data_store.technical.connectors.clover import employee_writer as clover
+        from test_clover_employee_writer import Session, Response
+        self.prepare()
+        with self.factory() as db:
+            person = fx.add_card(db, name='Linked', jobs=[(self.sites['MD'], self.roles['Server'])],
+                                 clover=[(self.sites['MD'], 'E1')])
+            db.commit()
+            http = Session(get={'/employees/E1': Response(200, {'id': 'E1', 'name': 'Linked'})})
+            writer = clover.HttpCloverEmployeeWriter(merchant_id=fx.MD_MERCHANT, token='fake', mode='sandbox', session=http)
+            state, detail = sync.sync_person(db, person.id, hire_flow.site(db, self.sites['MD']['restaurant_id']), writer)
+            self.assertEqual(state, 'FAILED')
+            self.assertFalse(any(c[0] == 'POST' for c in http.calls))
+            self.assertNotIn('preserved', detail)
+
     def test_general_manager_mapping_can_add_admin_but_save_never_revokes_it(self):
         self.prepare()
         self.save([('MD', 'General Manager'), ('MD', 'Server')])

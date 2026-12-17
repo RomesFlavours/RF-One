@@ -286,7 +286,7 @@ def site_report(db, site, writer, *, apply=False):
         report.errors.append("Clover roles could not be read."); return report
     names = catalog_names(db) + [TRAINEE]
     report.roles = plan_roles(roles, names)
-    renames = {a.role_id: a.name for a in report.roles if a.kind == "RENAME"}
+    preview = _preview_catalog(roles, report.roles) if not apply else None
     if apply:
         try:
             align_roles(writer, names)
@@ -303,7 +303,7 @@ def site_report(db, site, writer, *, apply=False):
         if apply:
             state, detail = sync_person(db, canonical, site, writer, employee_id=links[0].external_employee_id if len(links) == 1 else None)
         else:
-            state, detail = _plan_person(db, canonical, site, writer, links, renames)
+            state, detail = _plan_person(db, canonical, site, writer, links, preview)
         if state == "VERIFY":
             report.to_verify.append(detail)
         else:
@@ -317,7 +317,7 @@ def site_report(db, site, writer, *, apply=False):
                                   "Verifica collegamenti incompleta: Clover non ha restituito l'elenco dei dipendenti."))
     # Pino, 14 Dec 2026: a person entered directly in Registry with a role at the site gets a Clover employee.
     for card_id in cards_without_clover(db, site):
-        state, detail = _create_person(db, card_id, site, writer, employees, apply=apply)
+        state, detail = _create_person(db, card_id, site, writer, employees, apply=apply, preview=preview)
         if state == "VERIFY":
             report.to_verify.append(detail)
         else:
@@ -354,7 +354,7 @@ def cards_without_clover(db, site):
     return out
 
 
-def _create_person(db, card_id, site, writer, employees, *, apply, sync_name=False, actor_id=None):
+def _create_person(db, card_id, site, writer, employees, *, apply, sync_name=False, actor_id=None, preview=None):
     """Plan or create the Clover employee of a Registry person who has none at the site. Same safeguards as
     the hire flow: the RF-One code RF1-<card> makes a retry find the first attempt instead of creating twice,
     and an unlinked Clover employee with the same name or email is reported, never guessed."""
@@ -397,7 +397,22 @@ def _create_person(db, card_id, site, writer, employees, *, apply, sync_name=Fal
                 f"In Registry senza dipendente Clover, e su Clover c'è già {', '.join(uncertain)} senza scheda. "
                 "Se è la stessa persona collegalo in Registry (identità Clover da confermare); non è stato creato nulla."))
     if not apply:
-        return "TO_CREATE", dict(name=name, before=[], after=roles, added=roles, removed=[])
+        if existing is not None:
+            link = db.scalar(select(m.EmployeeCloverLink).where(m.EmployeeCloverLink.merchant_id == site.merchant_id,
+                                                                m.EmployeeCloverLink.external_employee_id == existing))
+            if link is not None and link.employee_id not in (None, card_id):
+                return "VERIFY", dict(name=name, clover_id=existing, reason=_t(
+                    "This Clover employee belongs to another card", "Questo dipendente Clover appartiene a un'altra scheda"))
+            state, detail = _plan_person(db, card_id, site, writer, [], preview, employee_id=existing)
+            if state in ("TO_UPDATE", "UNCHANGED"):
+                return "TO_LINK", detail
+            return state, detail
+        try:
+            targets = _preview_targets(preview, roles)
+        except RolesNotAligned as exc:
+            return "FAILED", dict(name=name, reason=str(exc))
+        names = sorted(r["name"] for r in targets)
+        return "TO_CREATE", dict(name=name, before=[], after=names, added=names, removed=[], preserved=[])
     newly_created = existing is None
     if newly_created:
         try:
@@ -433,7 +448,7 @@ def _create_person(db, card_id, site, writer, employees, *, apply, sync_name=Fal
     if newly_created and detail.get("after") is not None:
         detail = dict(detail, before=[], removed=[], added=detail["after"], preserved=[])
     if state in ("DONE", "UNCHANGED"):
-        return "CREATED", detail
+        return ("CREATED" if newly_created else "LINKED"), detail
     return state, detail
 
 
@@ -503,29 +518,58 @@ def sync_saved_person(db, card_id, company_ids, *, actor_id, writer_factory=None
     return outcomes
 
 
-def _plan_person(db, card_id, site, writer, links, renames=None):
-    """Read-only: the roles the card has on Clover now (named as after the role alignment) and after the sync."""
+def _preview_catalog(roles, actions):
+    """Project the site-wide catalog alignment in memory only. Actual existing IDs
+    and names are retained; missing roles get non-Clover placeholder IDs for the plan."""
+    renames = {a.role_id: a.name for a in actions if a.kind == "RENAME"}
+    projected = [dict(r, name=renames.get(r["id"], r["name"])) for r in roles]
+    projected.extend(dict(id=f"preview:{a.name}", name=a.name, systemRole=NEW_ROLE_TIER)
+                     for a in actions if a.kind == "CREATE")
+    return projected, renames
+
+
+def _preview_targets(preview, names):
+    """Resolve the same role IDs as Apply against the projected catalog."""
+    catalog, _ = preview
+    out = {}
+    for action in plan_roles(catalog, names):
+        if action.kind == "AMBIGUOUS":
+            raise RolesNotAligned(f"Clover role «{action.name}» is missing or not unique; verify it before applying.")
+        if action.kind == "RENAME" and not action.system_role:
+            raise RolesNotAligned(f"Clover did not return the tier of «{action.clover_name}»; nothing was renamed.")
+        role_id = action.role_id if action.kind != "CREATE" else f"preview:{action.name}"
+        role_name = action.clover_name if action.kind in ("OK", "MAPPED") else action.name
+        out[role_id] = dict(id=role_id, name=role_name)
+    return list(out.values())
+
+
+def _plan_person(db, card_id, site, writer, links, preview, *, employee_id=None):
+    """Read-only forecast of role ID changes after the same catalog alignment as Apply."""
     card = db.get(m.Employee, card_id)
     name = card.display_name if card else str(card_id)
     if len(links) > 1:
         return "VERIFY", dict(name=name, reason=_t("more than one Clover employee at this site", "più di un dipendente Clover in questa sede"))
     registry = registry_roles(db, card_id, site.company_id)
     trainee = is_trainee(db, card_id, site)
-    employee_id = links[0].external_employee_id
+    employee_id = employee_id or links[0].external_employee_id
     view, problem = _read_employee(writer, employee_id, name)
     if view is None:
         return problem
-    current = [dict(r, name=(renames or {}).get(r["id"], r["name"])) for r in view.roles]
+    _, renames = preview
+    current = [dict(r, name=renames.get(r["id"], r["name"])) for r in view.roles]
     now = sorted(r["name"] for r in current)
     if not registry and not trainee:
         return _missing(name, employee_id, now)
-    shown = [ROLE_MAP.get(n, n) for n in registry]          # General Manager is shown as the Clover role it uses
+    try:
+        desired = _preview_targets(preview, registry + ([TRAINEE] if trainee else []))
+    except RolesNotAligned as exc:
+        return "FAILED", dict(name=name, clover_id=employee_id, reason=str(exc))
     protected = _protected_roles(db, current, registry)
-    wanted = sorted(set(shown + ([TRAINEE] if trainee else [])) | {r["name"] for r in protected})
-    detail = dict(name=name, clover_id=employee_id, before=now, after=wanted,
-                  removed=sorted(set(now) - set(wanted)), added=sorted(set(wanted) - set(now)),
-                  preserved=sorted(r["name"] for r in protected))
-    return ("UNCHANGED" if now == wanted else "TO_UPDATE"), detail
+    target = {r["id"]: r for r in desired + protected}
+    detail = dict(name=name, clover_id=employee_id, before=now,
+                  after=sorted(r["name"] for r in target.values()),
+                  **_role_delta(current, target.values(), protected))
+    return ("UNCHANGED" if {r["id"] for r in current} == set(target) else "TO_UPDATE"), detail
 
 
 def uncertain_clover_match(db, writer, card_id, the_site):

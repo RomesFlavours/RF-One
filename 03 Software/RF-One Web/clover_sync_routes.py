@@ -35,7 +35,7 @@ def sync_person_after_save(db, card_id, companies, actor_id):
             labels = ("Ruoli aggiunti", "Rimossi", "Preservati") if it else ("Roles added", "Removed", "Preserved")
             delta = " " + " · ".join(f"{label}: {', '.join(result[key]) or '—'}"
                                     for label, key in zip(labels, ("added", "removed", "preserved"))) + "."
-        if state in ('CREATED', 'DONE', 'UNCHANGED'):
+        if state in ('CREATED', 'LINKED', 'DONE', 'UNCHANGED'):
             flash((f"Registry salvato · {site}: Clover allineato."
                    if it else f"Registry saved · {site}: Clover up to date.") + delta, 'info')
         else:

@@ -286,8 +286,16 @@ class HttpCloverEmployeeWriter:
             return EmployeeRead(None, READ_NETWORK, 0)
         if error or not isinstance(data, dict) or not data.get("id"):
             return EmployeeRead(None, READ_UNAVAILABLE, status)
-        roles = [{"id": str(r.get("id")), "name": r.get("name") or ""}
-                 for r in ((data.get("roles") or {}).get("elements") or []) if r.get("id")]
+        expanded = data.get("roles")
+        elements = expanded.get("elements") if isinstance(expanded, dict) else None
+        # An absent/malformed expansion is NOT proof of zero roles. Replacing
+        # roles without a complete read could revoke existing POS permissions.
+        if not isinstance(elements, list) or any(not isinstance(r, dict) or not r.get("id") for r in elements):
+            return EmployeeRead(None, READ_UNAVAILABLE, status)
+        total = expanded.get("total")
+        if expanded.get("next") or (isinstance(total, int) and total > len(elements)):
+            return EmployeeRead(None, READ_UNAVAILABLE, status)
+        roles = [{"id": str(r["id"]), "name": r.get("name") or ""} for r in elements]
         return EmployeeRead(EmployeeView(str(data["id"]), data.get("name") or "", data.get("customId"), roles), None, status)
 
     def _all(self, path, params=None):

@@ -121,6 +121,18 @@ class WriterTest(unittest.TestCase):
         self.assertEqual(w.set_roles("EMP1", ["R1"], name="N").outcome, "UNCERTAIN")
         self.assertEqual(sum(1 for c in s.calls if c[0] == "POST"), 1)                    # never retried
 
+    def test_incomplete_role_expansion_is_not_an_empty_role_list(self):
+        for malformed in ({}, {"roles": None}, {"roles": {}}, {"roles": {"elements": None}},
+                          {"roles": {"elements": [{}]}},
+                          {"roles": {"elements": [], "total": 1}},
+                          {"roles": {"elements": [], "next": "next-page"}}):
+            session = Session(get={"/employees/EMP1": Response(200, {"id": "EMP1", "name": "N", **malformed})})
+            result = writer(session).read_employee("EMP1")
+            self.assertIsNone(result.view, malformed)
+            self.assertEqual(result.problem, ew.READ_UNAVAILABLE)
+        explicit_empty = Session(get={"/employees/EMP1": Response(200, {"id": "EMP1", "roles": {"elements": []}})})
+        self.assertEqual(writer(explicit_empty).read_employee("EMP1").view.roles, [])
+
     def test_employee_read_back(self):
         s = Session(get={"/employees/EMP1": Response(200, {"id": "EMP1", "name": "N", "customId": "RF1-3",
                                                           "roles": {"elements": [{"id": "R1", "name": "Trainee"}]}})})
