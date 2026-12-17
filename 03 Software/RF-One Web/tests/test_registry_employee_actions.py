@@ -17,6 +17,40 @@ from role_profile_routes import register_role_profile_routes
 import training_integration as integration
 
 
+def registry_app(factory, actor_id, secret):
+    app = Flask(__name__, template_folder=str(Path(__file__).resolve().parents[1] / 'templates'))
+    app.secret_key = secret
+    app.testing = True
+    app.jinja_loader = ChoiceLoader([DictLoader({
+        'base.html': '{% block content %}{% endblock %}',
+        '_nav_macros.html': '{% macro breadcrumb(items) %}{% endmacro %}',
+    }), app.jinja_loader])
+    app.jinja_env.globals['csrf_token'] = lambda: 'token'
+    app.add_url_rule('/', 'home', lambda: 'Home')
+    app.add_url_rule('/account/<int:account_id>', 'admin_account_access', lambda account_id: 'Access')
+    app.add_url_rule('/account/<int:account_id>/edit', 'admin_account_edit', lambda account_id: 'Edit')
+
+    def csrf():
+        if request.form.get('csrf_token') != 'token':
+            abort(400)
+    register_role_profile_routes(app, SessionFactory=factory, require_admin=lambda fn: fn,
+        load_current_account=lambda db: db.get(m.RFOneAccount, actor_id()), require_csrf=csrf, domains=[])
+    return app
+
+
+def activate_student(case, student_client, body):
+    activation = '/training/activation'
+    link = re.search(r'/training/activation/[\w-]+', body)[0]
+    student_client.get(link)
+    for step in ['credentials', 'password']:
+        token = flow.CSRF_RE.search(student_client.get(activation).text)[1]
+        password = re.search(r'Initial password: (\S+)', body)[1] if step == 'credentials' else 'PersonalExample123'
+        result = student_client.post(activation, data=dict(step=step, csrf_token=token,
+            username=re.search(r'Username: (\S+)', body)[1], password=password, password_confirm=password))
+        case.assertEqual(result.status_code, 302)
+    return password
+
+
 class EmployeeActions(unittest.TestCase):
     def setUp(self):
         self.flow = flow.HireFlowHttpTest()
@@ -38,24 +72,7 @@ class EmployeeActions(unittest.TestCase):
             self.eid = card.id
             self.login = profiles.ensure_profile_account(db, f'employee:{card.id}').id
             db.commit()
-        app = Flask(__name__, template_folder=str(Path(__file__).resolve().parents[1] / 'templates'))
-        app.secret_key = self.flow.app.secret_key
-        app.testing = True
-        app.jinja_loader = ChoiceLoader([DictLoader({
-            'base.html': '{% block content %}{% endblock %}',
-            '_nav_macros.html': '{% macro breadcrumb(items) %}{% endmacro %}',
-        }), app.jinja_loader])
-        app.jinja_env.globals['csrf_token'] = lambda: 'token'
-        app.add_url_rule('/', 'home', lambda: 'Home')
-        app.add_url_rule('/account/<int:account_id>', 'admin_account_access', lambda account_id: 'Access')
-        app.add_url_rule('/account/<int:account_id>/edit', 'admin_account_edit', lambda account_id: 'Edit')
-
-        def csrf():
-            if request.form.get('csrf_token') != 'token':
-                abort(400)
-        register_role_profile_routes(app, SessionFactory=self.factory, require_admin=lambda fn: fn,
-            load_current_account=lambda db: db.get(m.RFOneAccount, self.actor), require_csrf=csrf, domains=[])
-        self.client = app.test_client()
+        self.client = registry_app(self.factory, lambda: self.actor, self.flow.app.secret_key).test_client()
 
     def path(self, action):
         return f'/admin/roles/employees/{self.eid}/{action}'
@@ -86,15 +103,7 @@ class EmployeeActions(unittest.TestCase):
         self.assertEqual(len(self.flow.mails), 1)
         body = self.flow.mails[0]['text_body']
         student_client = self.flow.app.test_client()
-        activation = '/training/activation'
-        link = re.search(r'/training/activation/[\w-]+', body)[0]
-        student_client.get(link)
-        for step in ['credentials', 'password']:
-            token = flow.CSRF_RE.search(student_client.get(activation).text)[1]
-            password = re.search(r'Initial password: (\S+)', body)[1] if step == 'credentials' else 'PersonalExample123'
-            result = student_client.post(activation, data=dict(step=step, csrf_token=token,
-                username=re.search(r'Username: (\S+)', body)[1], password=password, password_confirm=password))
-            self.assertEqual(result.status_code, 302, result.text[:300])
+        password = activate_student(self, student_client, body)
         home = student_client.get('/training')
         self.assertEqual(home.status_code, 200, home.location)
         with self.factory() as db:
