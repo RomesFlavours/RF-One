@@ -96,7 +96,18 @@ TEXT = {
         "qty": "QTY", "custom": "CUSTOM", "subtotal": "Subtotal", "number_guests": "Number of Guests",
         "send_n": "Send ({n})", "send_more_n": "Send additions ({n})", "send_q": "Send {n} items to the kitchen and bar?",
         "nothing_to_send": "Nothing new to send.", "only_waiting": "Only waiting items here: they go when the kitchen releases the food, or tap one and choose Send now.",
-        "waiting": "Waits for kitchen release", "sent_tag": "Sent", "modifiers": "Modifiers", "custom_mod": "Custom Modifier",
+        "waiting": "Waits for kitchen release", "sent_tag": "Sent", "remove_item": "Remove",
+        "void": "Void", "voided_tag": "Voided", "void_title": "Void a sent item",
+        "void_help": "This takes the item off the Clover bill. Tell the kitchen or the bar too.",
+        "void_reason_l": "Why", "void_r_mistake": "Entered by mistake", "void_r_changed": "Guest changed their mind",
+        "void_r_kitchen": "Kitchen or bar can't make it", "void_r_problem": "Problem with the dish",
+        "void_code": "Manager passcode", "void_go": "Void this item", "void_done": "Voided: {item}. Tell the kitchen or the bar.",
+        "void_reason": "Choose why first.", "void_unknown": "This item was not found on the order. Reload the page.",
+        "void_missing": "This item is not on the Clover order as it was sent. Void it on the Clover station.",
+        "void_paid": "This bill already has a payment. Refund it on the Clover station.",
+        "void_refused": "Clover did not take the item off. Try again, or void it on the Clover station.",
+        "void_unclear": "Clover gave no clear answer. Tap Void again: it finishes this same void.",
+        "void_total": "Voided, but Clover did not take the new total. Tap Void again to fix the total.", "modifiers": "Modifiers", "custom_mod": "Custom Modifier",
         "price": "Price", "quantity": "Quantity", "delete": "Delete", "done": "Done", "line_total": "Total",
         "wait_release": "Wait until the kitchen releases the food", "send_with_order": "Send with the order",
         "guest_of_line": "Guest", "left_m": "{m}m left", "late_m": "{m}m late", "released": "Released", "open_m": "{m}m",
@@ -170,7 +181,18 @@ TEXT = {
         "qty": "QTÀ", "custom": "ALTRO", "subtotal": "Subtotale", "number_guests": "Numero di clienti",
         "send_n": "Invia ({n})", "send_more_n": "Invia aggiunte ({n})", "send_q": "Inviare {n} articoli a cucina e bar?",
         "nothing_to_send": "Niente di nuovo da inviare.", "only_waiting": "Ci sono solo articoli in attesa: partono quando la cucina rilascia i piatti, oppure toccane uno e scegli Invia ora.",
-        "waiting": "Aspetta il rilascio della cucina", "sent_tag": "Inviato", "modifiers": "Modificatori", "custom_mod": "Modifica libera",
+        "waiting": "Aspetta il rilascio della cucina", "sent_tag": "Inviato", "remove_item": "Togli",
+        "void": "Annulla piatto", "voided_tag": "Annullato", "void_title": "Annulla un articolo inviato",
+        "void_help": "Toglie l'articolo dal conto Clover. Avvisa anche la cucina o il bar.",
+        "void_reason_l": "Motivo", "void_r_mistake": "Inserito per errore", "void_r_changed": "Il cliente ha cambiato idea",
+        "void_r_kitchen": "La cucina o il bar non può farlo", "void_r_problem": "Problema con il piatto",
+        "void_code": "Codice del manager", "void_go": "Annulla questo articolo", "void_done": "Annullato: {item}. Avvisa la cucina o il bar.",
+        "void_reason": "Scegli prima il motivo.", "void_unknown": "Articolo non trovato nell'ordine. Ricarica la pagina.",
+        "void_missing": "L'articolo non è sull'ordine Clover come inviato. Annullalo alla cassa Clover.",
+        "void_paid": "Questo conto ha già un pagamento. Fai il rimborso alla cassa Clover.",
+        "void_refused": "Clover non ha tolto l'articolo. Riprova, o annullalo alla cassa Clover.",
+        "void_unclear": "Clover non ha risposto con chiarezza. Tocca di nuovo: completa lo stesso annullamento.",
+        "void_total": "Annullato, ma Clover non ha preso il nuovo totale. Tocca di nuovo per correggerlo.", "modifiers": "Modificatori", "custom_mod": "Modifica libera",
         "price": "Prezzo", "quantity": "Quantità", "delete": "Elimina", "done": "Fatto", "line_total": "Totale",
         "wait_release": "Aspetta che la cucina rilasci i piatti", "send_with_order": "Invia con l'ordine",
         "guest_of_line": "Ospite", "left_m": "mancano {m}m", "late_m": "{m}m di ritardo", "released": "Rilasciato", "open_m": "{m}m",
@@ -865,6 +887,53 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
             except PosError as e:
                 db.rollback()
                 return error(str(e), 409)
+            return jsonify({"ok": True, "order": service.order_view(order)})
+
+    def manager_ok(db, code: str) -> str | None:
+        """None when `code` is the manager passcode, else the error to show. Wrong tries count together with
+        the ones of the passcode page, per device address."""
+        from rfone_data_store import rfone_account_service as accounts
+        who = (request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or request.remote_addr or "?")
+        now = time.time()
+        tries = [x for x in wrong_tries.get(who, []) if now - x < PASSCODE_LOCK]
+        wrong_tries[who] = tries
+        if len(tries) >= PASSCODE_TRIES:
+            return "pc_wait"
+        tablet = tablet_account(db, accounts)
+        if tablet is None or tablet.password_hash.startswith(NO_PASSCODE_MARK):
+            return "pc_none"
+        if not code or tablet.status != "ACTIVE" or not accounts.verify_password(tablet, code):
+            tries.append(now)
+            return "pc_wrong"
+        wrong_tries.pop(who, None)
+        return None
+
+    @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/void", methods=["POST"])
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_void(assignment_id: int):
+        """One sent item off the Clover order, with the manager passcode."""
+        require_csrf()
+        try:
+            client = clover()
+        except clover_pos.CloverNotConfigured:
+            return error("clover_off", 503)
+        with SessionFactory() as db:
+            account, _ = account_and_location(db)
+            owned(db, assignment_id, account)
+            wrong = manager_ok(db, request.form.get("passcode", ""))
+            if wrong:
+                db.rollback()
+                return error(wrong, 429 if wrong == "pc_wait" else 403)
+            a = owned(db, assignment_id, account, lock=True)     # serializes with a send on this table
+            sid = service.assignment_server(db, a)
+            by = service.server_name(db, sid) if sid else (account.display_name or account.username)
+            try:
+                order = service.void_line(db, client, assignment=a, ref=request.form.get("ref", ""),
+                                          reason=request.form.get("reason", ""), by=by)
+            except PosError as e:
+                db.rollback()
+                return error(str(e), 409)
+            app.logger.info("POS void: assignment %s, item %s", assignment_id, request.form.get("ref", "")[:12])
             return jsonify({"ok": True, "order": service.order_view(order)})
 
     @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/round-print", methods=["POST"])

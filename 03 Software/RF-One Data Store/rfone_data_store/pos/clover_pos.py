@@ -37,9 +37,10 @@ PRINT_DEVICE_PREFIX = "RFONE_POS_PRINT_DEVICE_"
 BASE_URL = "https://api.clover.com"
 TIMEOUT_SECONDS = 25
 READ_RETRY_DELAYS = (0.5, 1.0, 2.0, 4.0)
+WRITE_RETRY_DELAYS = (0.5, 1.0, 2.0)   # only after a 429: Clover did nothing
 CATALOG_TTL_SECONDS = 300        # after this the kept copy is still served at once and refreshed behind it
 CATALOG_MAX_AGE_SECONDS = 6 * 3600   # older than this (refresh failing for hours) the copy is not served
-CATEGORY_READERS = 4             # parallel category reads, well below Clover's per-token limit
+CATEGORY_READERS = 2             # parallel category reads, well below Clover's per-token limit
 PAGE = 1000
 
 
@@ -112,6 +113,19 @@ class HttpCloverPos:
         self.merchant_id, self._token = merchant_id, token
 
     def _request(self, method: str, path: str, body: dict | None = None) -> CallResult:
+        """One call. A write Clover refuses for "too many requests" (429) was not carried out, so it is
+        tried again after a pause: on 16 Dec 2026 such a refusal left two Mount Dora orders without their
+        server and one unprinted. Any other refusal or unclear answer goes back to the caller as it is."""
+        result = self._request_once(method, path, body)
+        if method != "GET":                                # reads have their own retries in _get
+            for delay in WRITE_RETRY_DELAYS:
+                if result.status != 429:
+                    break
+                time.sleep(delay)
+                result = self._request_once(method, path, body)
+        return result
+
+    def _request_once(self, method: str, path: str, body: dict | None = None) -> CallResult:
         url = f"{BASE_URL}/v3/merchants/{self.merchant_id}{path}"
         data = None if body is None else json.dumps(body).encode()
         req = urllib.request.Request(url, method=method, data=data, headers={
@@ -198,6 +212,9 @@ class HttpCloverPos:
 
     def add_modification(self, order_id: str, line_item_id: str, modification: dict) -> CallResult:
         return self._request("POST", f"/orders/{order_id}/line_items/{line_item_id}/modifications", modification)
+
+    def delete_line_item(self, order_id: str, line_item_id: str) -> CallResult:
+        return self._request("DELETE", f"/orders/{order_id}/line_items/{line_item_id}")
 
     def checkout_total(self, order_cart: dict) -> CallResult:
         """Clover's own calculation (items, modifiers, taxes) of a cart, without creating anything."""
@@ -377,6 +394,23 @@ class SimulatedCloverPos:
             if mode == "timeout_after":
                 return CallResult(False, 0, None, uncertain=True, message="TimeoutError: simulated")
             return CallResult(True, 200, copy.deepcopy(mo))
+
+    def delete_line_item(self, order_id: str, line_item_id: str) -> CallResult:
+        with self._lock:
+            self.calls.append(("DELETE", "line_item"))
+            mode = self._write("delete")
+            o = self.orders.get(order_id)
+            els = (o or {}).get("lineItems", {}).get("elements", [])
+            if not any(x["id"] == line_item_id for x in els):
+                return CallResult(False, 404, "not found", message="Not Found")
+            if mode == "refuse":
+                return CallResult(False, 400, "bad request", message="Bad Request")
+            if mode == "timeout_before":
+                return CallResult(False, 0, None, uncertain=True, message="TimeoutError: simulated")
+            o["lineItems"]["elements"] = [x for x in els if x["id"] != line_item_id]   # the total stays, as on Clover
+            if mode == "timeout_after":
+                return CallResult(False, 0, None, uncertain=True, message="TimeoutError: simulated")
+            return CallResult(True, 200, {})
 
     def checkout_total(self, order_cart: dict) -> CallResult:
         self.calls.append(("POST", "checkout"))

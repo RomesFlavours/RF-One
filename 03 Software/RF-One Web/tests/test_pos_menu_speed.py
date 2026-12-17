@@ -73,8 +73,9 @@ class MenuSpeedTest(unittest.TestCase):
         self.assertEqual(self.strip(before), self.strip(after))
         self.assertEqual([c["name"] for c in after["categories"]][:2], ["Cat 19", "Cat 18"])
         self.assertEqual(after["categories"][0]["items"], [f"I19{j}" for j in reversed(range(5))])
-        self.assertLess(fast, slow / 3, (fast, slow))
-        self.assertLessEqual(client.peak, clover_pos.CATEGORY_READERS + 3)
+        self.assertLess(fast, slow / 1.5, (fast, slow))
+        # Below 5 at once: on 16 Dec 2026 six at once left no room for an order sent at the same moment.
+        self.assertLessEqual(client.peak, 4)
 
     def test_old_copy_is_served_at_once_and_refreshed_behind(self):
         client = FakeClover(delay=0.2)
