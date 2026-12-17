@@ -39,7 +39,8 @@ def card_matches(db,name,email,phone):
     out=[]
     for card in hf.card_candidates(db,name=name,email=email,phone=phone):
         if db.scalar(select(m.EmployeeContextLink.id).where(m.EmployeeContextLink.employee_id==card['id'],
-                                                           m.EmployeeContextLink.rfone_account_id.is_not(None))):
+                                                           m.EmployeeContextLink.rfone_account_id.is_not(None))) \
+                and hf.placeholder_login(db,card['id']) is None:
             continue
         clover=', '.join(f"{c['location']} {c['employee_id']}" for c in card['clover'])
         sites=', '.join(x['company'] for x in card['memberships'])
@@ -157,16 +158,18 @@ def install(app, *, SessionFactory, auth):
                                 raise CardChoiceRequired(cards)
                             username=integration.generate_username(db,first,last)
                             initial=integration.generate_initial_password()
+                            from rfone_data_store import hire_flow as hf
+                            chosen=int(card_choice.split(':',1)[1]) if card_choice.startswith('card:') else None
                             rf_account,account=integration.create_student_via_rf_one(db,
+                                placeholder=hf.placeholder_login(db,chosen) if chosen else None,
                                 username=username,display_name=f'{first} {last}',
                                 password=initial,email=request.form.get('email',''),confirmation=request.form.get('confirmation'))
                             # The generated username was free, so equality means a new login.
                             # A confirmed existing login keeps its username and credentials.
                             created=rf_account.username==username.lower()
                             key=account.id
-                            if card_choice.startswith('card:'):
-                                from rfone_data_store import hire_flow as hf
-                                hf.link_account_to_card(db,account_id=rf_account.id,employee_id=int(card_choice.split(':',1)[1]),actor_id=current.id)
+                            if chosen:
+                                hf.link_account_to_card(db,account_id=rf_account.id,employee_id=chosen,actor_id=current.id)
                             p=ws.profile(db,key)
                             p.phone=request.form.get('phone','').strip()
                             db.commit()
@@ -190,8 +193,10 @@ def install(app, *, SessionFactory, auth):
                     if isinstance(exc,CardChoiceRequired):
                         card_options=exc.cards
                         # Show the Selection/login matches in the same step, so one save settles both.
+                        own={f"account:{login.id}" for c in exc.cards if (login:=__import__('rfone_data_store.hire_flow',fromlist=['x']).placeholder_login(db,int(c['key'].split(':',1)[1])))}
                         matches=registry.candidates(db,f"{request.form.get('first_name','').strip()} {request.form.get('last_name','').strip()}",
                                                     request.form.get('email',''),'')
+                        matches=[r for r in matches if r['key'] not in own]
                     elif request.form.get('card'):
                         card_options=card_matches(db,f"{request.form.get('first_name','').strip()} {request.form.get('last_name','').strip()}",
                                                   request.form.get('email',''),request.form.get('phone',''))
@@ -206,7 +211,9 @@ def install(app, *, SessionFactory, auth):
             current=auth.load_current_account(db)
             if request.method=='GET' and request.args.get('from_card','').isdigit():
                 draft,card_options=card_draft(db,int(request.args['from_card']))
-                if draft and not card_options:
+                if draft and not card_options and db.get(m.Employee,int(draft['card'].split(':',1)[1])).active is False:
+                    flash('This person is dismissed in Registry. Bring the card back before sending them to Training.','error');draft=None
+                elif draft and not card_options:
                     flash('This Registry card already has an RF-One login. Find the person in the list below.','info');draft=None
             elif error and request.form.get('action')=='save':
                 draft=request.form

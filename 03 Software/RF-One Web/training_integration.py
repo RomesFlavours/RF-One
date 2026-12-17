@@ -391,7 +391,7 @@ def list_training_students(session) -> list["m.RFOneAccount"]:
 
 def create_student_via_rf_one(
     session, *, username: str, display_name: str, password: str, email: str,
-    confirmation: str | None = None,
+    confirmation: str | None = None, placeholder: "m.RFOneAccount | None" = None,
 ) -> tuple["m.RFOneAccount", "m.TrainingAccount"]:
     """One transaction over Registry, qualification, login and existing Training data.
 
@@ -405,9 +405,21 @@ def create_student_via_rf_one(
         raise StudentCreationError('Enter a valid name and username.')
     email = account_service._validate_email_format(email)
     person, rfone_account = registry.resolve(session, name=display_name, email=email,
-        username=username, confirmation=confirmation)
+        username=username, confirmation=confirmation, placeholder_id=placeholder.id if placeholder else None)
+    if placeholder is not None and rfone_account is not None:
+        raise StudentCreationError('This person has two RF-One logins to review: one on the Registry card and one on the match you confirmed. Nothing was created.')
     new_account = rfone_account is None
-    if new_account:
+    if new_account and placeholder is not None:
+        # The card's own never-used login becomes this student's login: one person, one login.
+        rfone_account = placeholder
+        account_service.check_email_available(session, email, exclude_account_id=placeholder.id)
+        rfone_account.username = username.strip().lower()
+        rfone_account.display_name = display_name.strip()
+        rfone_account.email = email
+        account_service.set_password(session, rfone_account, password or secrets.token_urlsafe(32))
+        rfone_account.status = 'ACTIVE'
+        session.flush()
+    elif new_account:
         rfone_account = account_service.create_account(session, username=username,
             display_name=display_name, password=password or secrets.token_urlsafe(32),
             status='ACTIVE', is_admin=False, email=email)

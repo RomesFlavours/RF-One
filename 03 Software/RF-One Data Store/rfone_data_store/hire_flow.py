@@ -197,6 +197,20 @@ def card_for_account(db, account_id):
     return directory.context_person_id(db, "RFONE_ACCOUNT", account_id) if account_id else None
 
 
+def placeholder_login(db, employee_id):
+    """Only reuse the single inert Registry login, with the same checks as Assign Courses."""
+    card_id = directory.resolve_employee_id(db, employee_id)
+    accounts = list(db.scalars(select(m.RFOneAccount).join(m.EmployeeContextLink,
+        m.EmployeeContextLink.rfone_account_id == m.RFOneAccount.id).where(m.EmployeeContextLink.employee_id == card_id)))
+    if len(accounts) != 1:
+        return None
+    account = accounts[0]
+    if (not profiles.unused_employee_login(db, account)
+            or profiles.has_additional_role_access(db, card_id, account.id)):
+        return None
+    return account
+
+
 def card_for_person(db, person_id):
     if not person_id:
         return None
