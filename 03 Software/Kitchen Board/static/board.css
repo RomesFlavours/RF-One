@@ -82,6 +82,8 @@ body:has(#board){margin:0;background:#fff}
 .st-guest h4{margin:.15em 0 0;font-size:.7em;color:#6b7378;text-transform:uppercase;letter-spacing:.05em;font-weight:normal}
 .st-dish{margin:.1em 0;overflow-wrap:anywhere}
 .st-name{font-weight:bold}
+.st-qty{color:#d32f2f}  /* Pino, 17 Dec 2026: "2 Carbonara", the 2 in red */
+.st-who{white-space:nowrap}
 .st-mod{color:#3b4a50}
 .st-remove{background:#ffe14d;color:#1d2427;font-weight:bold;padding:0 .2em;border-radius:.15em}
 .st-line-note{font-style:italic}

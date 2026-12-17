@@ -78,15 +78,27 @@ window.KitchenStack = class KitchenStack {
       const key = line.quantity == null && !line.removed && !line.changed
         ? JSON.stringify([line.name, line.note || '', line.modifiers || [], Boolean(line.allergy)]) : null;
       const same = key && rows.find(r => r.key === key);
-      if (same) same.count++; else rows.push({key, count: 1, line});
+      if (same) { same.count++; if (!same.guests.includes(line.guest || '')) same.guests.push(line.guest || ''); }
+      else rows.push({key, count: 1, line, guests: [line.guest || '']});
     }
     return rows;
+  }
+  // Pino, 17 Dec 2026: the kitchen cooks "2 Carbonara", not one Carbonara for Guest 2 and another
+  // for Guest 4. Identical dishes of different guests are one line, the guests named small after it.
+  shortGuest(label) {
+    const m = (label || '').match(/\b(?:guest|seat)\s*(\d+)\b/i);
+    return m ? this.T(`G${m[1]}`, `O${m[1]}`) : label;
   }
   dishRow(row) {
     const line = row.line;
     const p = this.el('p', null, 'st-dish');
-    const qty = line.quantity != null ? `${line.quantity} × ` : row.count > 1 ? `${row.count} × ` : '';
-    p.append(this.el('span', qty + line.name, 'st-name'));
+    if (line.quantity != null) p.append(this.el('span', `${line.quantity} × ` + line.name, 'st-name'));
+    else {
+      if (row.count > 1) p.append(this.el('span', `${row.count} `, 'st-name st-qty'));
+      p.append(this.el('span', line.name, 'st-name'));
+    }
+    const named = (row.guests || []).filter(Boolean);
+    if (row.merged && named.length) p.append(this.el('span', ' · ' + named.map(g => this.shortGuest(g)).join(', '), 'st-mod st-who'));
     for (const mod of line.modifiers || []) {
       p.append(this.el('span', ' · ', 'st-mod'));
       p.append(this.el('span', mod, this.isRemove(mod) ? 'st-mod st-remove' : 'st-mod'));
@@ -115,6 +127,21 @@ window.KitchenStack = class KitchenStack {
       return m ? Number(m[1]) : Infinity;
     };
     const grid = this.el('div', null, 'st-guests');
+    // Kitchen only: a dish two or more guests share is pulled out of the guest boxes into one line.
+    if (!this.bar && groups.size > 1) {
+      const sorted = [...lines].sort((a, b) => number(a.guest) - number(b.guest));
+      const shared = this.dishes(sorted).filter(r => r.key && r.guests.length > 1);
+      if (shared.length) {
+        const keys = new Set(shared.map(r => r.key));
+        const block = this.el('div', null, 'st-guest st-shared');
+        shared.forEach(r => block.append(this.dishRow({...r, merged: true})));
+        grid.append(block);
+        for (const [g, list] of [...groups]) {
+          const left = list.filter(l => !keys.has(this.dishes([l])[0].key));
+          if (left.length) groups.set(g, left); else groups.delete(g);
+        }
+      }
+    }
     for (const [guest, list] of [...groups].sort((a, b) => number(a[0]) - number(b[0]))) {
       const block = this.el('div', null, 'st-guest');
       if (guest) block.append(this.el('h4', guest));
