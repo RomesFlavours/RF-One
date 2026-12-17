@@ -102,6 +102,22 @@ class NewStudentRegistryCardTest(unittest.TestCase):
             db.commit()
             return person.id, hf.placeholder_login(db, person.id).id
 
+    def test_stale_choice_and_unmatched_choice_are_rejected(self):
+        from unittest.mock import patch
+        card, login = self.registry_card(name="Synthetic Student", email="guard@example.invalid")
+        self.assertEqual(self.save(card=f"card:{card}", first_name="Other", last_name="Example",
+                                   email="other@example.invalid").status_code, 400)
+        with patch("training_hire_flow_routes.may_choose_identity", return_value=False):
+            self.assertEqual(self.save(card=f"card:{card}", first_name="Synthetic", last_name="Student",
+                                       email="guard@example.invalid").status_code, 400)
+        with patch("training_workspace_routes.card_matches", return_value=[]):
+            self.assertEqual(self.save(card=f"card:{card}", first_name="Synthetic", last_name="Student",
+                                       email="guard@example.invalid").status_code, 400)
+        with self.factory() as db:
+            self.assertEqual(db.get(m.RFOneAccount, login).status, "INACTIVE")
+            self.assertIsNone(db.scalar(select(m.RFOneAccount.id).where(
+                m.RFOneAccount.email.in_(["guard@example.invalid", "other@example.invalid"]))))
+
     def test_new_student_cannot_activate_inherited_access(self):
         from rfone_data_store import access_profiles as profiles
         card, login = self.registry_card(name="Synthetic Student", email="guard@example.invalid")
