@@ -58,4 +58,3 @@
 .manager-create input:focus,.manager-rename input:focus{outline:2px solid #869959;outline-offset:2px}
 .person-role-area output{font-weight:600;color:#3e492f}
 .person-extra [data-employee-action]{margin:.4rem .6rem .4rem 0}
-.person-extra [data-employee-action$="/delete"]{background:#982f29;color:white}

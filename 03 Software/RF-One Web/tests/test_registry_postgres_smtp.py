@@ -9,7 +9,6 @@ from email import policy
 from email.parser import BytesParser
 import os
 from pathlib import Path
-import re
 import secrets
 import socket
 import ssl
@@ -19,7 +18,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from sqlalchemy import Boolean, DefaultClause, MetaData, func, select, text
+from sqlalchemy import Boolean, DefaultClause, MetaData, text
 
 
 def port():
@@ -173,11 +172,7 @@ class RegistryIntegration(unittest.TestCase):
         with client.session_transaction() as state:
             return response.status_code, [message for _, message in state.get('_flashes', [])]
 
-    def preview(self):
-        page = self.app.test_client().get(self.path + 'delete')
-        return re.search('name="review" value="([^"]+)"', page.text)[1]
-
-    def contend(self, calls, before_release=None):
+    def contend(self, calls):
         """Release the row only after PostgreSQL confirms distinct waiting sessions."""
         with ThreadPoolExecutor(max_workers=len(calls)) as pool, self.factory() as db:
             db.execute(text('select id from employees where id=:id for update'), dict(id=self.eid))
@@ -191,8 +186,6 @@ class RegistryIntegration(unittest.TestCase):
                 if time.monotonic() > deadline:
                     self.fail('Concurrent requests did not reach the database lock')
                 time.sleep(.02)
-            if before_release:
-                before_release(db)
             db.commit()
             return [job.result(timeout=25) for job in jobs]
 
@@ -209,29 +202,6 @@ class RegistryIntegration(unittest.TestCase):
         self.assertEqual(sum('already assigned' in str(msgs) for _, msgs in results), 1)
         self.assertEqual(self.history(), sorted(self.pills[:2]))
         self.assertEqual(len(self.inbox.messages), 1)
-
-    def test_concurrent_delete(self):
-        token = self.preview()
-        delete = lambda: self.post('delete', review=token, confirm='delete')
-        self.assertEqual(sorted(code for code, _ in self.contend([delete, delete])), [302, 404])
-        m = self.fixture.m
-        with self.factory() as db:
-            self.assertIsNone(db.get(m.Employee, self.eid))
-            self.assertIsNone(db.get(m.RFOneAccount, self.login))
-            self.assertEqual(db.scalar(select(func.count()).select_from(m.EmployeeDirectoryEvent).where(
-                m.EmployeeDirectoryEvent.action == 'RF1_DELETE',
-                m.EmployeeDirectoryEvent.details['employee_id'].as_integer() == self.eid)), 1)
-
-    def test_shift_committed_during_delete(self):
-        token = self.preview()
-        m = self.fixture.m
-        result, = self.contend([lambda: self.post('delete', review=token, confirm='delete')],
-                               lambda db: db.add(m.Shift(employee_id=self.eid)))
-        self.assertIn('Shifts', str(result))
-        with self.factory() as db:
-            self.assertIsNotNone(db.get(m.Employee, self.eid))
-            self.assertIsNotNone(db.get(m.RFOneAccount, self.login))
-            self.assertIsNotNone(db.scalar(select(m.Shift.id).where(m.Shift.employee_id == self.eid)))
 
     def activate_first_course(self):
         self.post('courses', course=self.pills[:1])

@@ -46,17 +46,11 @@
 {% include "_registry_clover.html" %}
 <div class="profile-toolbar"><h2>People & assignments</h2><button type="button" data-new-person>Add person</button></div>
 <details id="people-table" class="profile-people-table"><summary>People ({{ people_rows|length }})</summary>
-{% if can_assign_courses %}
-<form id="group-courses" method="post" action="{{ url_for('registry_group_courses') }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <button type="submit">Assign Courses to selected employees</button>
-</form>
-{% endif %}
 <div class="table-scroll"><div class="registry-table-card"><table><thead><tr>
 <th>Name<label class="sr-only" for="filter-name">Filter Name</label><select id="filter-name" data-person-filter="name"><option value="">All names</option>{% for row in people_rows %}<option value="{{ row.key }}">{{ row.name }}</option>{% endfor %}</select></th>
 <th>Company<label class="sr-only" for="filter-company">Filter Company</label><select id="filter-company" data-person-filter="company"><option value="">All companies</option>{% for company in companies %}<option value="{{ company.id }}">{{ company.name }}</option>{% endfor %}</select></th>
 <th>Status</th><th>Role<label class="sr-only" for="filter-role">Filter Role</label><select id="filter-role" data-person-filter="role"><option value="">All roles</option>{% for role in roles %}<option value="{{ role.id }}">{{ role.name }}</option>{% endfor %}</select></th><th>Actions</th></tr></thead><tbody>
-{% for row in people_rows %}<tr data-person-row="{{ row.key }}"><td>{% if can_assign_courses and row.key.startswith('employee:') %}<input type="checkbox" form="group-courses" name="employee" value="{{ row.key.split(':')[1] }}" aria-label="Select {{ row.name }}">{% endif %}{{ row.name }}</td><td>{% for id in row.companies %}<span class="profile-chip">{{ company_by_id[id].name }}</span>{% else %}—{% endfor %}</td><td>{{ row.status or '—' }}</td><td>{% for item in row.assignments %}<div>{{ role_by_id[item.role_id].name }} · {{ company_by_id[item.company_id].name }} · {{ area_by_id[item.area_id].name }}</div>{% else %}—{% endfor %}</td><td>{% if row.readonly %}<span class="muted">Activates from the Training invitation</span>{% else %}<button type="button" class="link-button" data-edit-person="{{ row.key }}">Edit</button>{% endif %}</td></tr>{% endfor %}
+{% for row in people_rows %}<tr data-person-row="{{ row.key }}"><td>{{ row.name }}</td><td>{% for id in row.companies %}<span class="profile-chip">{{ company_by_id[id].name }}</span>{% else %}—{% endfor %}</td><td>{{ row.status or '—' }}</td><td>{% for item in row.assignments %}<div>{{ role_by_id[item.role_id].name }} · {{ company_by_id[item.company_id].name }} · {{ area_by_id[item.area_id].name }}</div>{% else %}—{% endfor %}</td><td>{% if row.readonly %}<span class="muted">Activates from the Training invitation</span>{% else %}<button type="button" class="link-button" data-edit-person="{{ row.key }}">Edit</button>{% endif %}</td></tr>{% endfor %}
 <tr id="people-empty" hidden><td colspan="4">No matching people.</td></tr></tbody></table></div></div></details>
 
 <details id="dismissed-people" class="profile-archive"><summary>Dismissis ({{ dismissed_rows|length }})</summary><div class="registry-table-card"><table><thead><tr><th>Name</th><th>Dismissal date</th></tr></thead><tbody>{% for row in dismissed_rows %}<tr><td>{{ row.name }}</td><td>{{ row.date or 'Not recorded' }}</td></tr>{% else %}<tr><td colspan="2">No dismissed people.</td></tr>{% endfor %}</tbody></table></div></details>
@@ -73,7 +67,6 @@
 <input type="hidden" name="person_roles" value="[]">
 <div class="person-extra"><button type="submit" id="person-system-authorizations" form="person-access-form" hidden>Other system authorizations</button><button type="submit" id="person-reset-password" form="person-password-form" hidden>Reset password</button><button type="submit" id="person-send-training" form="person-training-form" hidden>Send to Training</button>
 {% if can_assign_courses %}<a class="person-authorizations-button" hidden data-employee-action="{{ url_for('registry_courses', employee_id=0) }}">Assign Courses</a>{% endif %}
-{% if can_delete_employee %}<a class="person-authorizations-button" hidden data-employee-action="{{ url_for('registry_delete', employee_id=0) }}">Delete Employee</a>{% endif %}
 <p id="person-authorizations-help" class="muted">Save the person first to manage their system authorizations.</p></div>
 <section class="person-dismissal" id="person-dismissal"><div><h3>Dismiss person</h3><p>Keep their history and remove them from active selections.</p></div><label>Dismissal date <input type="date" name="dismissal_date" id="person-dismissal-date"></label><button type="submit" id="person-dismiss-button" disabled formnovalidate>Dismiss person</button></section>
 <div class="btn-row"><button>Save changes</button><button type="button" class="link-button" data-modal-close>Cancel</button></div></form>{% endcall %}

@@ -324,10 +324,10 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
         clover_pending = pending_identities(db) if tab == 'people' else []
         from training_integration import check_training_authorization
         actor = load_current_account(db)
-        can_delete = bool(actor and actor.status == 'ACTIVE' and (actor.is_admin or actor.is_owner))
-        trainer = check_training_authorization(db, actor).training_account if can_delete and load_people else None
+        is_registry_admin = bool(actor and actor.status == 'ACTIVE' and (actor.is_admin or actor.is_owner))
+        trainer = check_training_authorization(db, actor).training_account if is_registry_admin and load_people else None
         return render_template('role_profiles.html',clover_pending=clover_pending,
-            can_delete_employee=can_delete, can_assign_courses=trainer and trainer.role == 'trainer',
+            can_assign_courses=trainer and trainer.role == 'trainer',
             # A Clover identity is linked only to someone still working: dismissed people stay in their own list.
             clover_people=[option for option in clover_people if option.is_active],
             registry_it=os.environ.get('RFONE_UI_LANGUAGE') == 'it',people_rows=people_rows,dismissed_rows=dismissed_rows,tab=tab,person=person,roles=roles,areas=areas,companies=companies,
