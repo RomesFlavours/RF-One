@@ -43,7 +43,7 @@ def linked_identities(db, employee_id):
     if len(accounts) > 1:
         # HIRE_FLOW can link a real login alongside an inert Registry placeholder.
         logins = db.scalars(select(m.RFOneAccount).where(m.RFOneAccount.id.in_(accounts)).with_for_update())
-        real = {a.id for a in logins if not access_profiles.unused_employee_login(a)}
+        real = {a.id for a in logins if not access_profiles.unused_employee_login(db, a)}
         if real:
             accounts = real
     if any(len(ids) > 1 for ids in (accounts, students, persons)):

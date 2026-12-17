@@ -213,10 +213,81 @@ class EmployeeActions(unittest.TestCase):
         self.assertEqual(len(self.flow.mails), 1)
         self.assertIn('Resend instructions', self.client.get(self.path('courses')).text)
 
+    def assert_activation_blocked(self):
+        roles = self.flow.open_roles(self.eid)
+        with self.factory() as db:
+            accounts = set(db.scalars(select(m.RFOneAccount.id)))
+            username = db.get(m.RFOneAccount, self.login).username
+        response = self.post('courses', course=self.ids[:1])
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(self.flow.mails)
+        self.assertEqual(roles, self.flow.open_roles(self.eid))
+        with self.factory() as db:
+            account = db.get(m.RFOneAccount, self.login)
+            self.assertEqual((account.status, account.password_hash, account.email, account.session_version),
+                             ('INACTIVE', '!', None, 1))
+            self.assertEqual(account.username, username)
+            self.assertEqual(accounts, set(db.scalars(select(m.RFOneAccount.id))))
+            self.assertIsNone(continuous.linked_identities(db, self.eid)[1])
+            for site in self.flow.sites.values():
+                self.assertEqual(profiles.effective_permissions(db, self.login, company_id=site['company_id']), {})
+
+    def test_inactive_login_with_direct_access(self):
+        from rfone_data_store import rfone_account_service as accounts
+        for domain, enabled, role in [('BANK', True, None), ('TRAINING', True, 'student'), ('BANK', False, None)]:
+            with self.factory() as db:
+                accounts.set_domain_access(db, account_id=self.login, domain_code=domain, enabled=enabled, role_code=role)
+                db.commit()
+            self.assert_activation_blocked()
+            with self.factory() as db:
+                grant = db.scalar(select(m.RFOneAccountDomainAccess).where(
+                    m.RFOneAccountDomainAccess.account_id == self.login,
+                    m.RFOneAccountDomainAccess.domain_code == domain))
+                self.assertEqual((grant.enabled, grant.role_code), (enabled, role))
+                db.delete(grant)
+                db.commit()
+
+    def test_inactive_login_with_item_access(self):
+        with self.factory() as db:
+            db.add(m.RFOneAccountDomainItemAccess(account_id=self.login, domain_code='BANK', item_code='test'))
+            db.commit()
+        self.assert_activation_blocked()
+
+    def test_inactive_login_linked_to_a_person(self):
+        from rfone_data_store import people_registry as people
+        with self.factory() as db:
+            person = people.create_person(db, db.get(m.RFOneAccount, self.actor), 'Linked Example')
+            db.add(people.PersonAccountLink(account_id=self.login, person_id=person.id,
+                                           linked_by_id=self.actor, linked_at=datetime.now(timezone.utc)))
+            db.commit()
+        self.assert_activation_blocked()
+
+    def test_inactive_login_with_access_in_another_company(self):
+        with self.factory() as db:
+            membership = db.scalar(select(profiles.CompanyMembership).where(
+                profiles.CompanyMembership.employee_id == self.eid,
+                profiles.CompanyMembership.company_id == self.flow.sites['MD']['company_id']))
+            profiles.assign_role(db, membership_id=membership.id, role_id=self.flow.roles['Server'],
+                                 area_id=self.flow.areas['FOH-Front of the House'], actor=self.actor)
+            db.add(profiles.RolePermission(role_id=self.flow.roles['Server'], domain_code='BANK'))
+            db.commit()
+        context = profiles.company_context.set(self.flow.sites['WP']['company_id'])
+        try:
+            self.assert_activation_blocked()
+        finally:
+            profiles.company_context.reset(context)
+
+    def test_inactive_login_with_inherited_trainer_access(self):
+        with self.factory() as db:
+            db.add(profiles.RolePermission(role_id=self.flow.roles['Host'], domain_code='TRAINING',
+                                           role_code='trainer'))
+            db.commit()
+        self.assert_activation_blocked()
+
     def test_invalid_course_rolls_back(self):
         self.post('courses', course=[self.ids[0], 999999])
         with self.factory() as db:
-            self.assertTrue(profiles.unused_employee_login(db.get(m.RFOneAccount, self.login)))
+            self.assertTrue(profiles.unused_employee_login(db, db.get(m.RFOneAccount, self.login)))
 
     def test_real_account_without_training_and_suspended_account(self):
         from rfone_data_store import rfone_account_service as accounts

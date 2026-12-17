@@ -524,7 +524,10 @@ def employee_student(db, employee, actor, account, student):
     if account is None:
         account = access_profiles.ensure_profile_account(db, f'employee:{employee.id}', actor.id)
     initial = None
-    if access_profiles.unused_employee_login(account):
+    if account.status == 'INACTIVE':
+        if (not access_profiles.unused_employee_login(db, account)
+                or access_profiles.has_additional_role_access(db, employee.id, account.id)):
+            raise StudentCreationError('Inactive account or existing access. Ask an RF-One administrator to review it.')
         names = employee.display_name.split()
         account.username = generate_username(db, names[0], names[-1]).lower()
         initial = generate_initial_password()
@@ -540,6 +543,8 @@ def employee_student(db, employee, actor, account, student):
     if direct and not direct.enabled:
         raise StudentCreationError('Training access was explicitly disabled.')
     if employee_directory.context_person_id(db, 'RFONE_ACCOUNT', account.id) is None:
+        if access_profiles.has_additional_role_access(db, employee.id):
+            raise StudentCreationError('Linking this login could grant additional access. Ask an administrator to review it.')
         employee_directory.link_context(db, employee_id=employee.id, kind='RFONE_ACCOUNT',
                                         target_id=account.id, account_id=actor.id)
     if student and not get_link_for_rfone_account(db, account.id):

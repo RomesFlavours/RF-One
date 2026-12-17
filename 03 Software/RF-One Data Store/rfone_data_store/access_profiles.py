@@ -837,7 +837,35 @@ def ensure_profile_account(db,target,actor=None):
     return account
 
 
-def unused_employee_login(account):
+def has_additional_role_access(db, employee_id, account_id=None):
+    """Check all sites before activation or attachment, even for an inactive login."""
+    target = CompanyMembership.employee_id == employee_id
+    if account_id is not None:
+        target = target | (CompanyMembership.account_id == account_id)
+    now = datetime.now(timezone.utc)
+    # Include scheduled grants. An invitation must not unlock them later either.
+    grants = select(RolePermission.domain_code, RolePermission.role_code).join(
+        RoleProfileAssignment, RoleProfileAssignment.role_id == RolePermission.role_id).join(
+        CompanyMembership, CompanyMembership.id == RoleProfileAssignment.membership_id).where(
+            target, CompanyMembership.valid_to.is_(None) | (CompanyMembership.valid_to > now),
+            RoleProfileAssignment.valid_to.is_(None) | (RoleProfileAssignment.valid_to > now))
+    return any(domain != 'TRAINING' or role != 'student' for domain, role in db.execute(grants))
+
+
+def unused_employee_login(db, account):
+    """Explicit access decisions (even disabled ones) and identity links require review."""
+    from .people_registry import PersonAccountLink
+
+    if not _placeholder_credentials(account):
+        return False
+    for column in (m.RFOneAccountDomainAccess.account_id, m.RFOneAccountDomainItemAccess.account_id,
+                   m.RFOneTrainingIdentityLink.rfone_account_id, PersonAccountLink.account_id):
+        if db.scalar(select(column).where(column == account.id).limit(1)) is not None:
+            return False
+    return True
+
+
+def _placeholder_credentials(account):
     """Only the inert login created by create_profile_person, never a disabled user."""
     import re
     return (account.status == 'INACTIVE' and account.password_hash == '!'
