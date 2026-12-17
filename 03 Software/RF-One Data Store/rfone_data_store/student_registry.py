@@ -41,9 +41,10 @@ def candidates(db, name, email, username):
     return [dict(key=key, name=name) for key, name in result.items()]
 
 
-def resolve(db, *, name, email, username, confirmation=None):
+def resolve(db, *, name, email, username, confirmation=None, placeholder_id=None):
+    """`placeholder_id`: the never-used login of the Registry card already chosen. It is not another person."""
     people.lock_identity_evidence(db, name, email, username)
-    matches = candidates(db, name, email, username)
+    matches = [r for r in candidates(db, name, email, username) if r['key'] != f'account:{placeholder_id}']
     if matches and confirmation not in {r['key'] for r in matches}:
         raise ConfirmationRequired(matches)
     person = account = None

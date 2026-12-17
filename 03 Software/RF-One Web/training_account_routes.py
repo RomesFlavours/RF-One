@@ -28,7 +28,7 @@ def pending_link_activation(db, account):
                 and account.status == 'ACTIVE' and not account.is_admin and not account.is_owner)
 
 
-def invite(db, account, initial_password=None, display_username=None):
+def invite(db, account, initial_password=None, display_username=None, *, instructions=""):
     """Commit first, then send. New/never-activated student logins receive
     username, initial password and a personal single-use activation link;
     existing logins keep their credentials (verified: access link only;
@@ -56,7 +56,7 @@ def invite(db, account, initial_password=None, display_username=None):
                 f'The link works once and expires after {hours} hours. It also requires the username and '
                 f'initial password; you will then choose a new personal password.\n')
         try:
-            account_email.send_email(to_address=account.email, subject='RF-One Training: activate your account', text_body=body)
+            account_email.send_email(to_address=account.email, subject='RF-One Training: activate your account', text_body=instructions + body)
         except account_email.EmailSendError:
             return False
         return True
@@ -68,12 +68,13 @@ def invite(db, account, initial_password=None, display_username=None):
         except recovery.RateLimitedError:
             return False
     db.commit()
-    body = f'RF-One Training\nUsername: {username}\n{base}/training/access\n'
+    entry = '/training/access?personal=1' if instructions else '/training/access'
+    body = f'RF-One Training\nUsername: {username}\n{base}{entry}\n'
     if code:
         body += f'Activate and verify: {base}/training/account/activate\nCode: {code}\nExpires in 10 minutes.\n'
     body += 'Use your RF-One account.\n'
     try:
-        account_email.send_email(to_address=account.email, subject='RF-One Training invitation', text_body=body)
+        account_email.send_email(to_address=account.email, subject='RF-One Training invitation', text_body=instructions + body)
     except account_email.EmailSendError:
         return False
     return True

@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block page_title %}Registry · {{ employee.display_name }}{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Assign Courses</h1>
+  <h2>{{ employee.display_name }} · #{{ employee.id }}</h2>
+  <p>Training will send sign-in or activation instructions to {{ email or 'the email address you add to this card' }}.</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <fieldset><legend>Choose one or more courses</legend>
+    {% for course in courses %}
+      <p><label><input type="checkbox" name="course" value="{{ course.id }}" {% if course.id in assigned %}disabled checked{% endif %}> {{ course.title }}{% if course.id in assigned %} · Already assigned{% endif %}</label></p>
+    {% else %}<p>No published courses available.</p>{% endfor %}
+    </fieldset>
+    <button type="submit" {% if not email %}disabled{% endif %}>Assign Courses</button>
+    {% if can_resend %}<button name="action" value="resend">Resend instructions</button>{% endif %}
+  </form>
+  <p><a href="{{ url_for('role_profiles_home', tab='people', person='employee:' ~ employee.id) }}">Return to Registry</a></p>
+</section>
+{% endblock %}

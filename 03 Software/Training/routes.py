@@ -121,7 +121,7 @@ def home():
         if account is None:
             log_out()
             return redirect(url_for("training.login"))
-        if account.role == "trainer":
+        if account.role == "trainer" and request.args.get("personal") != "1":
             return redirect(url_for("training.trainer_home"))
 
         needs = svc.list_needs_for_student(db, account.id)
@@ -162,7 +162,7 @@ def _load_own_assignment(db, account_id: int, assignment_id: int) -> "m.Training
 def assignment_detail(assignment_id: int):
     with SessionFactory() as db:
         account = load_current_account(db)
-        if account is None or account.role != "student":
+        if account is None or (account.role != "student" and not svc.student_assignments(db, account.id)):
             abort(404)
         assignment = _load_own_assignment(db, account.id, assignment_id)
         svc.mark_assignment_opened(db, assignment)
@@ -195,7 +195,7 @@ def assignment_detail(assignment_id: int):
 def final_quiz(assignment_id: int):
     with SessionFactory() as db:
         account = load_current_account(db)
-        if account is None or account.role != "student":
+        if account is None or (account.role != "student" and not svc.student_assignments(db, account.id)):
             abort(404)
         assignment = _load_own_assignment(db, account.id, assignment_id)
         if assignment.pill.slug == 'visual-menu' or db.get(m.TrainingCourse,assignment.pill_id):
@@ -274,7 +274,7 @@ def attempt_result(attempt_id: int):
 def overall_quiz():
     with SessionFactory() as db:
         account = load_current_account(db)
-        if account is None or account.role != "student":
+        if account is None or (account.role != "student" and not svc.student_assignments(db, account.id)):
             abort(404)
 
         if request.method == "POST":

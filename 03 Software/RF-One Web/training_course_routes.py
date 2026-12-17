@@ -83,7 +83,7 @@ def register(app, *, SessionFactory, auth, trainer):
         with SessionFactory() as db:
             assignment,revision,account=assigned_revision(db,assignment_id)
             data=json.loads(revision.content_json)
-            if account.role=='student':
+            if assignment.need.student_account_id == account.id:
                 service.mark_assignment_opened(db,assignment);db.commit()
             return render_template('training_workspace/course.html',active_tab='course',help_section='training_course',
                 course_data=data,version=revision.version,is_draft=False,assignment_id=assignment_id,preview=False,error=None)

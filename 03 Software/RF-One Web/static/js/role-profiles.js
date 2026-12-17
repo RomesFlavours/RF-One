@@ -84,6 +84,12 @@
     link.hidden=!person;document.getElementById('person-reset-password').hidden=!person;field(document.getElementById('person-password-form'),'person',person?person.key:'');
     var accessForm=document.getElementById('person-access-form');field(accessForm,'person',person?person.key:'');
     var training=document.getElementById('person-send-training');if(training){training.hidden=!(person&&String(person.key).indexOf('employee:')===0);field(document.getElementById('person-training-form'),'person',person?person.key:'');}
+    document.querySelectorAll('[data-employee-action]').forEach(function (link) {
+      var employee = person && /^employee:([0-9]+)$/.exec(person.key);
+      link.hidden = !employee;
+      if (employee) link.href = link.dataset.employeeAction.replace('/0/', '/' + employee[1] + '/');
+      else link.removeAttribute('href');
+    });
     help.textContent=person?'RF1 account: '+person.account_label+'. Opens Domain Access for this account in a separate window. Your unsaved changes here are retained.':'Save the person first to manage their system authorizations.';
   }
   function companyGroups(){

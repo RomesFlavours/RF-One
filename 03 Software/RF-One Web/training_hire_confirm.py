@@ -82,12 +82,20 @@ def hire_rows(db, secret, trainer_account, students):
     training_entries = {sid for sid, e in entries.items() if e is not None and e.status == hf.S_TRAINEE}
     employees = {p for sid, p in persons.items() if p and sid not in training_entries and 'EMPLOYEE' in people.company_statuses(db, p)}
     confirmed = confirmations(db, employees)
-    asked = [s['account_id'] for s in students if not s['archived'] and persons[s['id']] and persons[s['id']] not in employees]
+    # A Registry-only employee may have no Selection person. An explicit assignment
+    # identifies these employees without reclassifying existing trainees.
+    continuing = set(db.scalars(select(m.EmployeeDirectoryEvent.employee_id).where(
+        m.EmployeeDirectoryEvent.action == 'COURSES_ASSIGNED',
+        m.EmployeeDirectoryEvent.employee_id.in_([c for c in cards.values() if c]))))
+    continuous_ids = {sid for sid, card in cards.items() if card in continuing and sid not in training_entries}
+    asked = [s['account_id'] for s in students if s['id'] not in continuous_ids and not s['archived'] and persons[s['id']] and persons[s['id']] not in employees]
     status = course_status(secret, trainer_account, asked) if asked else {}
     out = {}
     for s in students:
         p = persons[s['id']]
-        if not p:
+        if s['id'] in continuous_ids:
+            out[s['id']] = dict(state='employee', **confirmed.get(p, {}))
+        elif not p:
             out[s['id']] = dict(state='no_person')
         elif p in employees:
             out[s['id']] = dict(state='employee', **confirmed.get(p, {}))

@@ -39,7 +39,8 @@ def card_matches(db,name,email,phone):
     out=[]
     for card in hf.card_candidates(db,name=name,email=email,phone=phone):
         if db.scalar(select(m.EmployeeContextLink.id).where(m.EmployeeContextLink.employee_id==card['id'],
-                                                           m.EmployeeContextLink.rfone_account_id.is_not(None))):
+                                                           m.EmployeeContextLink.rfone_account_id.is_not(None))) \
+                and hf.placeholder_login(db,card['id']) is None:
             continue
         clover=', '.join(f"{c['location']} {c['employee_id']}" for c in card['clover'])
         sites=', '.join(x['company'] for x in card['memberships'])
@@ -92,7 +93,8 @@ def install(app, *, SessionFactory, auth):
     install_server_course(app,SessionFactory=SessionFactory,auth=auth)
     from training_hire_confirm import install as install_hire_confirm, hire_rows
     install_hire_confirm(app,SessionFactory=SessionFactory,auth=auth,trainer=trainer)
-    from training_hire_flow_routes import install as install_hire_flow, may_choose_identity, install_student_hire_record
+    from training_hire_flow_routes import install as install_hire_flow, install_student_hire_record
+    import training_hire_flow_routes as hire_routes
     install_hire_flow(app,SessionFactory=SessionFactory,auth=auth,trainer=trainer)
     install_student_hire_record(app,SessionFactory=SessionFactory,auth=auth,trainer=trainer)
 
@@ -149,24 +151,39 @@ def install(app, *, SessionFactory, auth):
                             if not first or not last:raise ValueError('Enter first name and surname.')
                             current=auth.load_current_account(db)
                             card_choice=request.form.get('card','')
+                            chosen=int(card_choice.split(':',1)[1]) if card_choice.startswith('card:') else None
+                            if chosen is not None:
+                                if not hire_routes.may_choose_identity(db,current):
+                                    raise ValueError('Ask an administrator to link a Registry card.')
+                                card=db.get(m.Employee,chosen,with_for_update=True,populate_existing=True)
+                                if card is None or card.active is False:
+                                    raise ValueError('Registry card unavailable.')
+                                # Re-evaluate eligibility after locking the card and any existing login.
+                                list(db.scalars(select(m.RFOneAccount).join(m.EmployeeContextLink,
+                                    m.EmployeeContextLink.rfone_account_id==m.RFOneAccount.id).where(
+                                    m.EmployeeContextLink.employee_id==chosen).with_for_update()
+                                    .execution_options(populate_existing=True)))
                             cards=card_matches(db,f'{first} {last}',request.form.get('email',''),request.form.get('phone',''))
-                            if cards and not may_choose_identity(db,current):
+                            if chosen is not None and card_choice not in {c['key'] for c in cards}:
+                                raise ValueError('Registry card no longer available. Review the match again.')
+                            if cards and not hire_routes.may_choose_identity(db,current):
                                 raise ValueError('This person may already be in Registry ('+', '.join(c['name'] for c in cards)+
                                                  '). Ask an administrator to add them, so they are not created twice.')
                             if cards and card_choice not in {c['key'] for c in cards}|{'new'}:
                                 raise CardChoiceRequired(cards)
                             username=integration.generate_username(db,first,last)
                             initial=integration.generate_initial_password()
+                            from rfone_data_store import hire_flow as hf
                             rf_account,account=integration.create_student_via_rf_one(db,
+                                placeholder=hf.placeholder_login(db,chosen) if chosen else None,
                                 username=username,display_name=f'{first} {last}',
                                 password=initial,email=request.form.get('email',''),confirmation=request.form.get('confirmation'))
                             # The generated username was free, so equality means a new login.
                             # A confirmed existing login keeps its username and credentials.
                             created=rf_account.username==username.lower()
                             key=account.id
-                            if card_choice.startswith('card:'):
-                                from rfone_data_store import hire_flow as hf
-                                hf.link_account_to_card(db,account_id=rf_account.id,employee_id=int(card_choice.split(':',1)[1]),actor_id=current.id)
+                            if chosen:
+                                hf.link_account_to_card(db,account_id=rf_account.id,employee_id=chosen,actor_id=current.id)
                             p=ws.profile(db,key)
                             p.phone=request.form.get('phone','').strip()
                             db.commit()
@@ -190,8 +207,10 @@ def install(app, *, SessionFactory, auth):
                     if isinstance(exc,CardChoiceRequired):
                         card_options=exc.cards
                         # Show the Selection/login matches in the same step, so one save settles both.
+                        own={f"account:{login.id}" for c in exc.cards if (login:=__import__('rfone_data_store.hire_flow',fromlist=['x']).placeholder_login(db,int(c['key'].split(':',1)[1])))}
                         matches=registry.candidates(db,f"{request.form.get('first_name','').strip()} {request.form.get('last_name','').strip()}",
                                                     request.form.get('email',''),'')
+                        matches=[r for r in matches if r['key'] not in own]
                     elif request.form.get('card'):
                         card_options=card_matches(db,f"{request.form.get('first_name','').strip()} {request.form.get('last_name','').strip()}",
                                                   request.form.get('email',''),request.form.get('phone',''))
@@ -206,13 +225,15 @@ def install(app, *, SessionFactory, auth):
             current=auth.load_current_account(db)
             if request.method=='GET' and request.args.get('from_card','').isdigit():
                 draft,card_options=card_draft(db,int(request.args['from_card']))
-                if draft and not card_options:
+                if draft and not card_options and db.get(m.Employee,int(draft['card'].split(':',1)[1])).active is False:
+                    flash('This person is dismissed in Registry. Bring the card back before sending them to Training.','error');draft=None
+                elif draft and not card_options:
                     flash('This Registry card already has an RF-One login. Find the person in the list below.','info');draft=None
             elif error and request.form.get('action')=='save':
                 draft=request.form
             return render('students',students=rows,archived=archived,q=request.args.get('q',''),error=error,
                           hires=hire_rows(db,app.secret_key,current,rows),is_owner=bool(current and current.is_owner),release_reasons=__import__('rfone_data_store.hire_flow',fromlist=['x']).RELEASE_REASONS,
-                          entries=open_entries(db),may_link_card=may_choose_identity(db,current),
+                          entries=open_entries(db),may_link_card=hire_routes.may_choose_identity(db,current),
                           draft=draft,card_options=card_options,
                           matches=matches,pills=service.list_all_pills(db),submission=session['tw_submission']),status
 
@@ -269,6 +290,8 @@ def install(app, *, SessionFactory, auth):
                     if authorization.training_account:
                         auth.log_in(account.id,account.session_version)
                         session['tw_student_session']=authorization.training_account.role=='student'
+                        if authorization.training_account.role == 'trainer' and request.args.get('personal') == '1':
+                            return redirect(url_for('training.home', personal=1))
                         return redirect(url_for('tw_password' if authorization.training_account.role=='student' else 'tw_students'))
                 error='Invalid username or password, or Training access is unavailable.'
         return render('login',error=error),400 if error else 200
