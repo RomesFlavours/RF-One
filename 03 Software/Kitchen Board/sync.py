@@ -61,6 +61,46 @@ def tablet_sent(session, order_id):
     return sent
 
 
+# Shelbi and Pino, 17 Dec 2026: at Mount Dora both printers hang off Clover devices, so Clover
+# cannot send drinks to the bar printer and often never marks them sent. The bar screen then
+# shows drinks as soon as they are rung in on Clover, without waiting for that mark. Only on the
+# worker that has KITCHEN_BOARD_BAR_NOW_SINCE (an ISO time): orders created before it keep the old
+# rule, so open bills from before the switch never flood the bar screen.
+# Never at once: coffee, milk and tea (often rung in early and held for dessert), the 'Various'
+# fees and gift certificates, the '# Guest' count, and orders with no table (the bartender rang
+# those in for a guest at the bar). Those keep waiting for Clover's mark, as before.
+BAR_NOW_HELD = {'coffee milk tea', 'various'}
+
+
+def bar_now_since():
+    value = os.environ.get('KITCHEN_BOARD_BAR_NOW_SINCE', '').strip()
+    if not value:
+        return None
+    try:
+        since = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    except ValueError:
+        LOG.error('KITCHEN_BOARD_BAR_NOW_SINCE is not an ISO time; the bar waits for Clover as before')
+        return None
+    return since if since.tzinfo else since.replace(tzinfo=timezone.utc)
+
+
+def bar_now_ids(order_raw, lines, categories):
+    """Drink lines of this order the bar sees at once, without Clover's 'printed' mark."""
+    since = bar_now_since()
+    created = order_raw.get('createdTime')
+    title = (order_raw.get('title') or '').strip()
+    if since is None or created is None or not title or title == order_raw.get('id'):
+        return frozenset()
+    if datetime.fromtimestamp(created / 1000, timezone.utc) < since:
+        return frozenset()
+    norm = lambda name: ' '.join(name.casefold().replace('-', ' ').split())
+    return frozenset(line['id'] for line in lines
+                     if line.get('id') and not line.get('isOrderFee')
+                     and (line.get('name') or '').strip() != '# Guest'
+                     and is_beverage(categories.get(line['id'], ()))
+                     and not any(norm(c) in BAR_NOW_HELD for c in categories.get(line['id'], ())))
+
+
 def is_paid(order_raw):
     return order_raw.get('paymentState') == 'PAID' or order_raw.get('state') == 'locked'
 
@@ -71,13 +111,14 @@ def bar_on():
     return os.environ.get('KITCHEN_BOARD_BAR', '0').strip() == '1'
 
 
-def ticket_payload(order_raw, lines, beverage_ids=frozenset(), drinks=False, sent=frozenset()):
+def ticket_payload(order_raw, lines, beverage_ids=frozenset(), drinks=False, sent=frozenset(), now_ids=frozenset()):
     """Provider values stay verbatim; never infer seats, quantities or covers.
     Drinks (by Clover category) never reach the kitchen ticket; with drinks=True
     this is the bar ticket, which has only the drinks."""
     food = [line for line in lines if not line.get('isOrderFee')
             and ((line.get('id') in beverage_ids) if drinks else (line.get('id') not in beverage_ids))]
-    out = lambda line: line.get('printed') is True or line.get('id') in sent
+    now_ids = now_ids if drinks else frozenset()   # the kitchen ticket never skips Clover's mark
+    out = lambda line: line.get('printed') is True or line.get('id') in sent or line.get('id') in now_ids
     shown = [line for line in food if out(line)] if sent_only() else food
     return {
         'title': order_raw.get('title') or order_raw['id'],
@@ -150,7 +191,8 @@ def _process(session, client, raw, *, location_id, source_system_id, employees, 
             or session.get(Ticket, (location_id, raw['id'])) is not None:
         save_ticket(session, location_id=location_id, order=order, payload=payload, synced_at=end)
     if bar_on():
-        drinks_payload = ticket_payload(raw, capture.lines, drinks, drinks=True, sent=sent)
+        drinks_payload = ticket_payload(raw, capture.lines, drinks, drinks=True, sent=sent,
+                                        now_ids=bar_now_ids(raw, capture.lines, categories))
         if drinks_payload['lines'] or (drinks_payload['unsent'] and not drinks_payload['paid']) \
                 or session.get(Ticket, (location_id, bar_id(raw['id']))) is not None:
             save_ticket(session, location_id=location_id, order=order, payload=drinks_payload,

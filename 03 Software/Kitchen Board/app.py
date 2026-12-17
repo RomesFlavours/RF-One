@@ -1,5 +1,6 @@
 """Kitchen Board HTTP factory. No DDL, network calls or background jobs at import."""
 import hmac
+import os
 import base64
 import hashlib
 import re
@@ -145,6 +146,13 @@ def create_app(session_factory, *, secret, view_token, release_token, local=Fals
         # Addition tickets read categories and timing from their original Clover order.
         return sorted({clover_id(t.order_id) for t in tickets})
 
+    def bar_no_call(location_id):
+        """Shelbi, 17 Dec 2026: at Mount Dora the bar is a few steps from every table, so the
+        bartender clears a table's drinks with one tap (Picked up) and nobody is called.
+        KITCHEN_BOARD_BAR_NO_CALL lists the locations, e.g. "2"; empty keeps the call."""
+        raw = os.environ.get('KITCHEN_BOARD_BAR_NO_CALL', '')
+        return str(location_id) in {p.strip() for p in raw.split(',') if p.strip()}
+
     def serialize(ticket, location, category_lookup=None, timing_lookup=None):
         created = ticket.created_at
         if created.tzinfo is None:
@@ -152,6 +160,7 @@ def create_app(session_factory, *, secret, view_token, release_token, local=Fals
         bar = ticket.order_id.startswith(BAR)
         return {**kitchen_payload(ticket.payload, category_lookup or {}, timing_lookup, bar=bar), 'order_id': ticket.order_id, 'rfone_order_id': ticket.rfone_order_id,
                 'station': 'bar' if bar else 'kitchen', 'bar_seat': is_bar_seat(ticket.payload, ticket.order_id),
+                'no_call': bar and bar_no_call(ticket.location_id),
                 'created_at': created.isoformat(), 'local_time': created.astimezone(ZoneInfo(location.timezone)).strftime('%H:%M'),
                 'released_at': ticket.released_at.isoformat() if ticket.released_at else None,
                 'released_by': ticket.released_by,
@@ -270,7 +279,8 @@ def create_app(session_factory, *, secret, view_token, release_token, local=Fals
             done = db.get(Ticket, (location_id, result.get('part_id') or order_id))
             # Drinks for a guest at the bar: the bartender serves them, nobody is called.
             bar_seat = order_id.startswith(BAR) and done is not None and is_bar_seat(done.payload, done.order_id)
-            if not result.get('already_released') and not bar_seat:
+            quiet = bar_seat or (order_id.startswith(BAR) and bar_no_call(location_id))
+            if not result.get('already_released') and not quiet:
                 # What just went out becomes one pickup: the server's phone is called now.
                 pickups.start(db, location_id, result.get('part_id') or order_id, link)
             return jsonify(result)
