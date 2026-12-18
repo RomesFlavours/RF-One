@@ -67,6 +67,7 @@
 <input type="hidden" name="person_roles" value="[]"><input type="hidden" name="clover_roles" value="">
 <div class="person-extra"><button type="submit" id="person-system-authorizations" form="person-access-form" hidden>Other system authorizations</button><button type="submit" id="person-reset-password" form="person-password-form" hidden>Reset password</button><button type="submit" id="person-send-training" form="person-training-form" hidden>Send to Training</button>
 {% if can_assign_courses %}<a class="person-authorizations-button" hidden data-employee-action="{{ url_for('registry_courses', employee_id=0) }}">Assign Courses</a>{% endif %}
+{% if can_manage_profiles %}<a class="person-authorizations-button" hidden data-employee-action="{{ url_for('registry_banking', employee_id=0) }}">Banking Information</a>{% endif %}
 <p id="person-authorizations-help" class="muted">Save the person first to manage their system authorizations.</p></div>
 <section class="person-dismissal" id="person-dismissal"><div><h3>Dismiss person</h3><p>Keep their history and remove them from active selections.</p></div><label>Dismissal date <input type="date" name="dismissal_date" id="person-dismissal-date"></label><button type="submit" id="person-dismiss-button" disabled formnovalidate>Dismiss person</button></section>
 <div class="btn-row"><button>Save changes</button><button type="button" class="link-button" data-modal-close>Cancel</button></div></form>{% endcall %}

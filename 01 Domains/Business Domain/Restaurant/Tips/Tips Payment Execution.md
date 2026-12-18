@@ -66,6 +66,8 @@ Untouched. The persisted calculation is `calculation_run_service.save_calculatio
 
 `EmployeeExternalPaymentAccount` — Mercury's own opaque recipient id only, never a routing/account number. Not auto-created; linked to an **existing** sandbox recipient only (`/payouts/employee/<id>/link-recipient`, by name).
 
+**Product Owner clarification (2026-12-16):** the restriction on storing employee routing/account numbers anywhere in RF-One is superseded. Registry may retain optional employee Banking Information, encrypted at rest and managed only by authorized administrators. The external payment account and payment instruction still contain only the opaque provider recipient reference; there is no automatic creation, update, or payment at Mercury from Registry. See [Registry Banking Information](../../../Shared%20Domains/Personnel%20Management/Workforce/Registry%20Banking%20Information.md).
+
 ### Funding check
 
 `payment_instruction.check_funding` reads Mercury's real `availableBalance` and compares it to the FULL batch total before any instruction is submitted. Insufficient funds blocks the whole batch (no arbitrary partial payout) — every instruction stays `READY`.

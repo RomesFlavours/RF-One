@@ -45,6 +45,10 @@ Workforce consumes role and position context from whichever technical Domain the
 
 ---
 
+## Registry Banking Information
+
+The approved [Registry Banking Information](Registry%20Banking%20Information.md) specification permits optional encrypted employee ACH details without changing roles, assignments or payment execution.
+
 ## Deferred
 
 Detailed modeling of Workforce entities, relationships, business rules and data requirements is deferred to a future task.
