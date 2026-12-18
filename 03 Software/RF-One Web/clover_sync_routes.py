@@ -38,6 +38,10 @@ def sync_person_after_save(db, card_id, companies, actor_id):
         if state in ('CREATED', 'LINKED', 'DONE', 'UNCHANGED'):
             flash((f"Registry salvato · {site}: Clover allineato."
                    if it else f"Registry saved · {site}: Clover up to date.") + delta, 'info')
+        elif state == 'KEPT':
+            # A 2026-12-17 rule keeps the current Clover role (protected, Clover-only, Training): not an error.
+            flash((f"Registry salvato · {site}: Clover allineato secondo le regole ({result.get('reason')})."
+                   if it else f"Registry saved · {site}: Clover up to date under the rules ({result.get('reason')}).") + delta, 'info')
         else:
             reason = result.get('reason') or state
             flash((f"Registry salvato · {site}: Clover non allineato ({reason})."

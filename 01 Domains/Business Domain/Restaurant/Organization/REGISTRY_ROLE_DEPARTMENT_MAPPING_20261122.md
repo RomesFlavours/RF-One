@@ -82,6 +82,35 @@ Registry assignments. The existing General Manager → Admin mapping may still a
 Removal of a protected role requires a separate explicit action on Clover; Registry never
 implicitly revokes it. Other operational roles can be added or removed per site according to
 Registry. Roles outside the active catalog are preserved by default.
+*Amended by §8.2:* Clover keeps one role per employee per merchant, so "added or removed" means
+the one Clover role is replaced, and the generic Clover role Employee is not preserved.
 Show the added, removed and protected roles kept per site; for updates report the read-back result,
 not an unconfirmed prediction. Preview is read-only. No new email, phone, DELETE or deactivation
 behavior. Release remains blocked until C1–C3 in the 17 December PR #50 audit are verified.
+
+### 8.2 One Clover role per employee per merchant (Product Owner, 2026-12-17, PR #50)
+
+Production test C1 (17 December 2026, Mount Dora test employee RF1-TEST-PR50) showed that Clover keeps
+exactly one role per employee per merchant: an update carrying several role IDs keeps only the first.
+No official per-employee endpoint adds or removes a single role; the role-level `employeesRef` endpoint
+changes the assignments of the whole staff and is not used. The Product Owner approved four rules. They
+apply to the immediate Registry save, the site preview/apply, the shared hire flow (Training) and
+confirm hire, independently for each site (Winter Park and Mount Dora are separate merchants):
+
+1. **Protected roles.** Admin, Manager and Owner present on Clover are kept, whatever the Registry
+   roles. Other Clover-only roles (outside the Registry catalog) are not removed automatically.
+   Exception: the generic role Employee (rule 4). The General Manager → Admin mapping still applies.
+2. **People with more than one role.** Registry keeps allowing several roles per person and site.
+   When a site has more than one, the person editor asks which one is synchronized to Clover for
+   that site ("Role on Clover", stored on the person's company membership). RF-One never chooses:
+   without a choice nothing is written to the roles and the outcome asks for the choice. The choice
+   must be one of that site's roles; removing the chosen role clears it.
+3. **Training.** A new Clover employee in Training gets Trainee. A person who already has an
+   operational role on Clover keeps it during Training. Confirming the hire records the planned role
+   as the Clover choice for that site and synchronizes it, subject to rules 1, 2 and 4.
+4. **Employee.** The generic Clover role Employee is not protected: the Registry role replaces it.
+
+The name is synchronized in every case, also when the role is kept. Preview and outcome messages show
+the rule applied, the role added, removed or kept and the reason; the audit log records the rule
+(`CLOVER_ROLES_FROM_REGISTRY`, `CLOVER_REGISTRY_SAVE`) and every change of the Clover choice
+(`CLOVER_ROLE_CHOICE`). No other functional rule is introduced.

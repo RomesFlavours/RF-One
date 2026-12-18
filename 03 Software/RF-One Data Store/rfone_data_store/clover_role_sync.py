@@ -25,9 +25,16 @@ with several role IDs answers 200 and keeps only the FIRST ID sent, silently dro
 merchant WP3NHX517C0M1 with the test employee RF1-TEST-PR50 only; every real WP/MD employee has one role).
 Clover's documentation offers no per-employee endpoint to add or remove a single role (only the employee
 update, or `employeesRef` on a role, which rewrites the role for the whole staff and is not used). So RF-One
-sends exactly one role: when the Registry roles plus the roles to preserve make one role, it is written
-(replacing the managed one); when they make more than one, roles are NOT written, the name is still
-updated, and the person is reported as ONE_ROLE so that nothing is ever dropped silently.
+sends exactly one role, chosen by the four rules approved by the Product Owner on 2026-12-17 (`decide`):
+1. Admin, Manager and Owner on Clover are kept whatever the Registry roles; other Clover-only roles are kept
+   too, except the generic Employee role (KEPT).
+2. Registry may hold several roles per person and site; with more than one, the role synchronized is the
+   one chosen in Registry for that site (`CompanyMembership.clover_role_id`); RF-One never picks one
+   (CHOOSE_ROLE until a choice is made).
+3. In Training a new Clover employee gets Trainee; a Clover employee that already has an operational role
+   keeps it during Training (KEPT); at hire the planned role is synchronized under the other rules.
+4. The generic Clover role Employee is not protected: the Registry role replaces it.
+When no role is written the name is still updated, sent with the employee's one current role.
 """
 from __future__ import annotations
 
@@ -55,7 +62,9 @@ ROLE_MAP = {"General Manager": "Admin"}
 PROTECTED_CLOVER_ROLES = {"Admin", "Manager", "Owner"}
 NEW_ROLE_TIER = "EMPLOYEE"          # least privilege; the tier of a role is changed only on Clover
 INACTIVE_LINK_STATES = ("CORRECTED", "MISSING_REVIEW")
-ONE_ROLE = "ONE_ROLE"                 # Clover keeps one role per employee: more than one would be needed
+KEPT = "KEPT"                         # a rule keeps the current Clover role (protected, Clover-only, Training)
+CHOOSE_ROLE = "CHOOSE_ROLE"           # several Registry roles at the site and no role chosen for Clover
+EMPLOYEE_ROLE = "Employee"            # Clover's generic role: not protected (rule 4)
 
 
 def _t(en, it):
@@ -178,19 +187,76 @@ def desired_roles(db, card_id, site):
     return names + [TRAINEE] if is_trainee(db, card_id, site) else names
 
 
-def _protected_roles(db, current_roles, registry):
-    """Only Registry catalog roles (and known aliases/Trainee) may be removed.
-    Mapped Clover privilege roles such as Admin are never implicitly revoked.
-    With no Registry role (Trainee-only), retain every current role.
-    """
-    if not registry:
-        return list(current_roles)
+def _managed_keys(db, registry):
+    """Name keys of the roles Registry manages on Clover: its catalog, the person's roles, Trainee and the
+    known aliases. ROLE_MAP targets (Admin) are not managed: they are protected."""
     managed = set(catalog_names(db)) | set(registry) | {TRAINEE}
-    managed_keys = {same_name_key(n) for n in managed if n not in ROLE_MAP}
-    managed_keys |= {same_name_key(a) for n in managed for a in ROLE_ALIASES.get(n, ())}
-    privileged_keys = {same_name_key(n) for n in PROTECTED_CLOVER_ROLES | set(ROLE_MAP.values())}
-    return [r for r in current_roles
-            if same_name_key(r["name"]) in privileged_keys or same_name_key(r["name"]) not in managed_keys]
+    keys = {same_name_key(n) for n in managed if n not in ROLE_MAP}
+    return keys | {same_name_key(a) for n in managed for a in ROLE_ALIASES.get(n, ())}
+
+
+def clover_role_choice(db, card_id, company_id):
+    """The role chosen in Registry for Clover at this company (= site), as a role name, or None."""
+    return db.scalar(select(m.RestaurantRole.name)
+        .join(profiles.CompanyMembership, profiles.CompanyMembership.clover_role_id == m.RestaurantRole.id)
+        .where(profiles.CompanyMembership.employee_id == card_id, profiles.CompanyMembership.company_id == company_id,
+               profiles.CompanyMembership.valid_to.is_(None)))
+
+
+@dataclass
+class Decision:
+    """The one Clover role of a person at a site (rules of 2026-12-17). `role` is a Registry role name
+    (ROLE_MAP applies) or None when no role is written; `state` is then KEPT, CHOOSE_ROLE or MISSING_ROLE."""
+    role: str | None
+    state: str | None
+    rule: str                              # MISSING | PROTECTED | CLOVER_ONLY | TRAINING | TRAINEE | SINGLE | CHOSEN | CHOOSE
+    kept: list = field(default_factory=list)
+    registry: list = field(default_factory=list)
+
+
+def decide(db, card_id, site, current_roles, registry, trainee):
+    """Which single role goes to Clover for this person at this site. Reads RF-One only, never Clover."""
+    if not registry and not trainee:
+        return Decision(None, "MISSING_ROLE", "MISSING", registry=registry)            # nothing is written
+    key = lambda r: same_name_key(r["name"])
+    protected_keys = {same_name_key(n) for n in PROTECTED_CLOVER_ROLES | set(ROLE_MAP.values())}
+    protected = [r for r in current_roles if key(r) in protected_keys]
+    if protected:                                                                    # rule 1
+        # Already satisfied when the Registry role itself maps to that protected role (General Manager -> Admin).
+        wanted = None if trainee else (registry[0] if len(registry) == 1 else clover_role_choice(db, card_id, site.company_id))
+        if wanted in registry and wanted in ROLE_MAP and same_name_key(ROLE_MAP[wanted]) in {key(r) for r in protected}:
+            return Decision(wanted, None, "SINGLE" if len(registry) == 1 else "CHOSEN", registry=registry)
+        return Decision(None, KEPT, "PROTECTED", protected, registry)
+    managed = _managed_keys(db, registry)
+    clover_only = [r for r in current_roles if key(r) not in managed and key(r) != same_name_key(EMPLOYEE_ROLE)]
+    if clover_only:                                                                  # rule 1 (Employee excepted, rule 4)
+        return Decision(None, KEPT, "CLOVER_ONLY", clover_only, registry)
+    if trainee:                                                                      # rule 3
+        operational = [r for r in current_roles if key(r) in managed and key(r) != same_name_key(TRAINEE)]
+        if operational:
+            return Decision(None, KEPT, "TRAINING", operational, registry)
+        return Decision(TRAINEE, None, "TRAINEE", registry=registry)
+    if len(registry) == 1:
+        return Decision(registry[0], None, "SINGLE", registry=registry)
+    chosen = clover_role_choice(db, card_id, site.company_id)                        # rule 2
+    if chosen in registry:
+        return Decision(chosen, None, "CHOSEN", registry=registry)
+    return Decision(None, CHOOSE_ROLE, "CHOOSE", registry=registry)
+
+
+def _kept_reason(decision):
+    kept = ", ".join(sorted(r["name"] for r in decision.kept))
+    roles = ", ".join(decision.registry)
+    return {
+        "PROTECTED": _t(f"Protected Clover role {kept} kept: Registry roles are not sent to Clover for this employee.",
+                        f"Ruolo Clover protetto {kept} conservato: i ruoli di Registry non vengono inviati a Clover per questo dipendente."),
+        "CLOVER_ONLY": _t(f"Clover-only role {kept} kept: it is not managed by Registry.",
+                          f"Ruolo esclusivo Clover {kept} conservato: non è gestito da Registry."),
+        "TRAINING": _t(f"In Training: the operational role {kept} stays on Clover until the hire is confirmed.",
+                       f"In Training: il ruolo operativo {kept} resta su Clover fino alla conferma dell'assunzione."),
+        "CHOOSE": _t(f"More than one role in Registry at this site ({roles}): choose in Registry which one goes to Clover.",
+                     f"Più ruoli in Registry in questa sede ({roles}): scegli in Registry quale va su Clover."),
+    }[decision.rule]
 
 
 def _role_delta(before_roles, after_roles, protected_roles):
@@ -205,15 +271,6 @@ def _role_delta(before_roles, after_roles, protected_roles):
 def _missing(name, employee_id, before):
     return "MISSING_ROLE", dict(name=name, clover_id=employee_id, before=before, after=before, removed=[], added=[], preserved=before,
                                 reason=_t("Role missing in Registry", "Ruolo mancante in Registry"))
-
-
-def _one_role(name, employee_id, before, needed):
-    """Nothing is written to the roles: Clover would keep only one of `needed` and drop the others."""
-    roles = ", ".join(needed)
-    return ONE_ROLE, dict(name=name, clover_id=employee_id, before=before, after=before, removed=[], added=[],
-                          preserved=before, requested=needed, reason=_t(
-        f"Clover allows one role per employee and RF-One would need {roles}: roles not changed.",
-        f"Clover consente un solo ruolo per dipendente e RF-One ne richiederebbe {len(needed)} ({roles}): ruoli non modificati."))
 
 
 NOT_FOUND_AT_SITE = ("Clover employee not found at this site", "Scheda Clover non trovata in questa sede")
@@ -241,8 +298,9 @@ def _read_employee(writer, employee_id, name):
 
 
 def sync_person(db, card_id, site, writer, *, employee_id=None, sync_name=False, actor_id=None):
-    """Clover roles of one card at one site := its Registry roles there. Returns (state, detail dict).
-    state: DONE | UNCHANGED | MISSING_ROLE | ONE_ROLE | VERIFY | NOT_ON_CLOVER | REFUSED | FAILED | PARTIAL | UNKNOWN."""
+    """The one Clover role of a card at one site, by the rules in `decide`, on the same Clover employee ID.
+    Returns (state, detail dict). state: DONE | UNCHANGED | KEPT | CHOOSE_ROLE | MISSING_ROLE | VERIFY |
+    NOT_ON_CLOVER | REFUSED | FAILED | PARTIAL | UNKNOWN. `detail["rule"]` names the rule applied."""
     card = db.get(m.Employee, card_id)
     name = card.display_name if card else str(card_id)
     links = site_links(db, card_id, site.location_id)
@@ -258,38 +316,37 @@ def sync_person(db, card_id, site, writer, *, employee_id=None, sync_name=False,
     if view is None:
         return problem
     before = sorted(r["name"] for r in view.roles)
-    if not registry and not trainee:
+    decision = decide(db, card_id, site, view.roles, registry, trainee)
+    if decision.state == "MISSING_ROLE":
         return _missing(name, employee_id, before)          # nothing is written
-    try:
-        ids = align_roles(writer, registry + ([TRAINEE] if trainee else []))
-    except RolesNotAligned as exc:
-        return "FAILED", dict(name=name, clover_id=employee_id, reason=str(exc))
-    protected = _protected_roles(db, view.roles, registry)
-    target = sorted(set(ids.values()) | {r["id"] for r in protected})
     target_name = name if sync_name else view.name
-    names_by_id = {**{ids[n]: ROLE_MAP.get(n, n) for n in ids}, **{r["id"]: r["name"] for r in view.roles}}
-    requested = sorted(names_by_id.get(i, i) for i in target)
-    if len(target) > 1:
-        return _one_role_name_only(db, card_id, site, writer, employee_id, name, view, target_name, before, requested, actor_id)
+    if decision.role is None:
+        return _keep_role(db, card_id, site, writer, employee_id, name, view, target_name, before, decision, actor_id)
+    try:
+        ids = align_roles(writer, [decision.role])
+    except RolesNotAligned as exc:
+        return "FAILED", dict(name=name, clover_id=employee_id, reason=str(exc), rule=decision.rule)
+    target = [ids[decision.role]]
+    requested = [ROLE_MAP.get(decision.role, decision.role)]
     if sorted(r["id"] for r in view.roles) == target and view.name == target_name:
-        return "UNCHANGED", dict(name=name, clover_id=employee_id, before=before, after=before,
-                                 **_role_delta(view.roles, view.roles, protected))
+        return "UNCHANGED", dict(name=name, clover_id=employee_id, before=before, after=before, rule=decision.rule,
+                                 **_role_delta(view.roles, view.roles, []))
     result = writer.set_roles(employee_id, target, name=target_name)
     if result.outcome == "REFUSED":
-        return "REFUSED", dict(name=name, clover_id=employee_id, before=before,
+        return "REFUSED", dict(name=name, clover_id=employee_id, before=before, rule=decision.rule,
                                reason=_t("Clover refused the roles", "Clover ha rifiutato i ruoli") + (f": {result.message}" if result.message else ""))
     after_view = writer.get_employee(employee_id)
     if after_view is None:
-        return "UNKNOWN", dict(name=name, clover_id=employee_id, before=before, requested=requested,
+        return "UNKNOWN", dict(name=name, clover_id=employee_id, before=before, requested=requested, rule=decision.rule,
                                reason=_t("Outcome unknown: Clover could not be read back after the update.",
                                          "Esito sconosciuto: dopo l'aggiornamento Clover non si è potuto rileggere."))
     after = sorted(r["name"] for r in after_view.roles)
-    delta = _role_delta(view.roles, after_view.roles, protected)
-    detail = dict(name=name, clover_id=employee_id, before=before, after=after, **delta)
+    delta = _role_delta(view.roles, after_view.roles, [])
+    detail = dict(name=name, clover_id=employee_id, before=before, after=after, rule=decision.rule, **delta)
     if sorted(r["id"] for r in after_view.roles) == target and after_view.name == target_name:
         directory._event(db, "CLOVER_ROLES_FROM_REGISTRY", employee_id=card_id, account_id=actor_id, details={
             "merchant_id": site.merchant_id, "clover_employee_id": employee_id, "before": before, "after": after,
-            "name_updated": view.name != target_name, **delta})
+            "name_updated": view.name != target_name, "rule": decision.rule, **delta})
         return "DONE", detail
     if after_view.name != target_name:
         return "PARTIAL", dict(detail, requested=requested,
@@ -299,26 +356,31 @@ def sync_person(db, card_id, site, writer, *, employee_id=None, sync_name=False,
                                      f"Aggiornamento parziale: richiesti {', '.join(requested) or '-'}; riletti {', '.join(after) or '-'}."))
 
 
-def _one_role_name_only(db, card_id, site, writer, employee_id, name, view, target_name, before, requested, actor_id):
-    """More than one role would be needed: the roles stay as they are on Clover. A changed name is still
-    sent, together with the employee's one current role (so the role is unchanged), and read back."""
-    state, detail = _one_role(name, employee_id, before, requested)
+def _keep_role(db, card_id, site, writer, employee_id, name, view, target_name, before, decision, actor_id):
+    """No role is written (KEPT or CHOOSE_ROLE). A changed name is still sent, together with the employee's
+    one current role (so the role does not change), and read back."""
+    kept = sorted(r["name"] for r in decision.kept)
+    detail = dict(name=name, clover_id=employee_id, before=before, after=before, added=[], removed=[],
+                  preserved=kept, rule=decision.rule, reason=_kept_reason(decision))
+    if decision.state == CHOOSE_ROLE:
+        detail["requested"] = [ROLE_MAP.get(r, r) for r in decision.registry]
     if view.name == target_name:
-        return state, detail
+        return decision.state, detail
     if len(view.roles) != 1:
-        detail["reason"] += _t(" The name was not sent either.", " Nemmeno il nome è stato inviato.")
-        return state, detail
+        detail["reason"] += _t(" The name was not sent: Clover shows more or fewer than one role.",
+                               " Il nome non è stato inviato: Clover mostra più o meno di un ruolo.")
+        return decision.state, detail
     result = writer.set_roles(employee_id, [view.roles[0]["id"]], name=target_name)
     after_view = writer.get_employee(employee_id) if result.outcome != "REFUSED" else None
     if (after_view is not None and after_view.name == target_name
             and [r["id"] for r in after_view.roles] == [view.roles[0]["id"]]):
         directory._event(db, "CLOVER_ROLES_FROM_REGISTRY", employee_id=card_id, account_id=actor_id, details={
             "merchant_id": site.merchant_id, "clover_employee_id": employee_id, "before": before, "after": before,
-            "name_updated": True, "roles_not_written": requested, "added": [], "removed": [], "preserved": before})
+            "name_updated": True, "rule": decision.rule, "added": [], "removed": [], "preserved": kept})
         detail["reason"] += _t(" Name updated.", " Nome aggiornato.")
     else:
         detail["reason"] += _t(" Clover did not confirm the new name.", " Clover non ha confermato il nuovo nome.")
-    return state, detail
+    return decision.state, detail
 
 
 def site_report(db, site, writer, *, apply=False):
@@ -413,11 +475,13 @@ def _create_person(db, card_id, site, writer, employees, *, apply, sync_name=Fal
         links = site_links(db, card_id, site.location_id)
         if links:
             return sync_person(db, card_id, site, writer, sync_name=sync_name, actor_id=actor_id)
-    roles = desired_roles(db, card_id, site)
-    if not roles:
+    decision = decide(db, card_id, site, [], registry_roles(db, card_id, site.company_id), is_trainee(db, card_id, site))
+    if decision.state == "MISSING_ROLE":
         return _missing(name, None, [])
-    if len(roles) > 1:
-        return _one_role(name, None, [], sorted(ROLE_MAP.get(r, r) for r in roles))   # nothing is created
+    if decision.state == CHOOSE_ROLE:                       # nothing is created until a role is chosen
+        return CHOOSE_ROLE, dict(name=name, before=[], after=[], added=[], removed=[], preserved=[], rule=decision.rule,
+                                 requested=[ROLE_MAP.get(r, r) for r in decision.registry], reason=_kept_reason(decision))
+    roles = [decision.role]
     code = f"RF1-{card_id}"
     if employees is None:
         return "FAILED", dict(name=name, before=[], after=roles, reason=_t(
@@ -492,7 +556,7 @@ def _create_person(db, card_id, site, writer, employees, *, apply, sync_name=Fal
     state, detail = sync_person(db, card_id, site, writer, employee_id=existing, sync_name=sync_name, actor_id=actor_id)
     if newly_created and detail.get("after") is not None:
         detail = dict(detail, before=[], removed=[], added=detail["after"], preserved=[])
-    if state in ("DONE", "UNCHANGED"):
+    if state in ("DONE", "UNCHANGED", KEPT):                 # KEPT: linked, its Clover role kept by a rule
         return ("CREATED" if newly_created else "LINKED"), detail
     return state, detail
 
@@ -558,7 +622,7 @@ def sync_saved_person(db, card_id, company_ids, *, actor_id, writer_factory=None
         directory._event(db, "CLOVER_REGISTRY_SAVE", employee_id=card_id, account_id=actor_id, details={
             "site": site.name, "merchant_id": site.merchant_id, "state": state,
             "clover_employee_id": detail.get("clover_id"), "reason": detail.get("reason"),
-            **{key: detail[key] for key in ("added", "removed", "preserved") if key in detail}})
+            **{key: detail[key] for key in ("added", "removed", "preserved", "rule") if key in detail}})
         outcomes.append(outcome)
     return outcomes
 
@@ -603,20 +667,23 @@ def _plan_person(db, card_id, site, writer, links, preview, *, employee_id=None)
     _, renames = preview
     current = [dict(r, name=renames.get(r["id"], r["name"])) for r in view.roles]
     now = sorted(r["name"] for r in current)
-    if not registry and not trainee:
+    decision = decide(db, card_id, site, current, registry, trainee)
+    if decision.state == "MISSING_ROLE":
         return _missing(name, employee_id, now)
+    if decision.role is None:                               # KEPT or CHOOSE_ROLE: nothing would be written
+        kept = sorted(r["name"] for r in decision.kept)
+        detail = dict(name=name, clover_id=employee_id, before=now, after=now, added=[], removed=[], preserved=kept,
+                      rule=decision.rule, reason=_kept_reason(decision))
+        if decision.state == CHOOSE_ROLE:
+            detail["requested"] = [ROLE_MAP.get(r, r) for r in decision.registry]
+        return decision.state, detail
     try:
-        desired = _preview_targets(preview, registry + ([TRAINEE] if trainee else []))
+        target = _preview_targets(preview, [decision.role])
     except RolesNotAligned as exc:
-        return "FAILED", dict(name=name, clover_id=employee_id, reason=str(exc))
-    protected = _protected_roles(db, current, registry)
-    target = {r["id"]: r for r in desired + protected}
-    if len(target) > 1:
-        return _one_role(name, employee_id, now, sorted(r["name"] for r in target.values()))
-    detail = dict(name=name, clover_id=employee_id, before=now,
-                  after=sorted(r["name"] for r in target.values()),
-                  **_role_delta(current, target.values(), protected))
-    return ("UNCHANGED" if {r["id"] for r in current} == set(target) else "TO_UPDATE"), detail
+        return "FAILED", dict(name=name, clover_id=employee_id, reason=str(exc), rule=decision.rule)
+    detail = dict(name=name, clover_id=employee_id, before=now, after=sorted(r["name"] for r in target),
+                  rule=decision.rule, **_role_delta(current, target, []))
+    return ("UNCHANGED" if {r["id"] for r in current} == {r["id"] for r in target} else "TO_UPDATE"), detail
 
 
 def uncertain_clover_match(db, writer, card_id, the_site):

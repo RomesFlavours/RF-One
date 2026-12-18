@@ -578,7 +578,12 @@ def _sync(db, entry, phase, writer, the_site, employee_id, actor_id):
         _set(entry, phase, BLOCKED, _t("Role missing in Registry for this site: nothing was written to Clover.",
                                        "Ruolo mancante in Registry per questa sede: su Clover non è stato scritto nulla."))
         return BLOCKED
-    if state == "ONE_ROLE":
+    if state == "KEPT":                                      # a 2026-12-17 rule keeps the current Clover role
+        _set(entry, phase, DONE, reason, roles=detail.get("before") if phase == "entry" else None)
+        _event(db, f"HIRE_FLOW_CLOVER_{phase.upper()}_ROLES", entry.employee_id, actor_id, entry_id=entry.id,
+               clover_employee_id=employee_id, before=detail.get("before"), after=detail.get("after"), rule=detail.get("rule"))
+        return DONE
+    if state == "CHOOSE_ROLE":
         _set(entry, phase, BLOCKED, reason)
         return BLOCKED
     if state == "VERIFY":
@@ -733,6 +738,13 @@ def confirm_hire(db, entry, *, actor):
                             "Il ruolo previsto non ha un'area in questa azienda: sceglila in Ruoli e aree."))
     member = profiles.membership(db, f"employee:{entry.employee_id}", the_site.company_id, actor.id)
     profiles.assign_role(db, membership_id=member.id, role_id=entry.planned_role_id, area_id=area_id, actor=actor.id)
+    # PR #50 rule 3 (Product Owner, 2026-12-17): at hire the planned role is the one synchronized to Clover
+    # for this site, also when the person holds other roles here.
+    if member.clover_role_id != entry.planned_role_id:
+        profiles.event(db, "CLOVER_ROLE_CHOICE", actor.id, membership_id=member.id, employee_id=entry.employee_id,
+                       company_id=the_site.company_id, before_role_id=member.clover_role_id,
+                       role_id=entry.planned_role_id, source="confirm_hire")
+        member.clover_role_id = entry.planned_role_id
     entry.status, entry.hired_at, entry.hired_by_id, entry.updated_at = S_EMPLOYEE, now(), actor.id, now()
     if entry.selection_id:
         from . import rfone_web_session as shared
@@ -744,8 +756,9 @@ def confirm_hire(db, entry, *, actor):
 
 
 def clover_hire(db, entry, *, actor_id, writer_factory=None):
-    """HIRE_FLOW_001 §4, as changed on 2026-12-03: after the planned role is assigned in Registry, the same
-    Clover employee of the site gets the complete list of its Registry roles there. Other merchants untouched."""
+    """HIRE_FLOW_001 §4, as changed on 2026-12-03 and 2026-12-17: after the planned role is assigned in Registry,
+    the same Clover employee of the site gets that one role (the planned role is the role chosen for Clover at
+    the site), under the rules of clover_role_sync.decide. Other merchants untouched."""
     from . import clover_role_sync as sync
     if entry.status != S_EMPLOYEE:
         raise ValueError(_t("Confirm the hire first.", "Conferma prima l'assunzione."))

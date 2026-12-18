@@ -1,8 +1,8 @@
 """HIRE_FLOW_001 — Registry › Roles on Clover over HTTP on the real cases of 2026-12-03 (disposable SQLite,
 simulated Clover). The cases come from a local, uncommitted read-only snapshot (RFONE_HIRE_SNAPSHOT); without it
 the test is skipped. Checks: the 11 people with no Registry role at the site are listed as «Role missing in
-Registry» and keep their Clover roles after Apply; Anthony keeps the Admin role of each merchant and, since
-Clover keeps one role per employee (production test C1, 2026-12-17), BOH Manager is not written; General Manager is never created on Clover; Host -> Server only on the Mount Dora card of a person
+Registry» and keep their Clover roles after Apply; Anthony keeps the Admin role of each merchant:
+the protected Clover role Admin is kept (rule 1, Product Owner 2026-12-17), so BOH Manager is not written; General Manager is never created on Clover; Host -> Server only on the Mount Dora card of a person
 working at both sites.
 """
 import json
