@@ -45,6 +45,7 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
 .cl-line.flash{animation:fl 1s}@keyframes fl{from{background:#cfe9ff}to{background:#f8f9fa}}
 .cl-rel{margin:8px;padding:10px;border-radius:10px;background:#fff1cc;border:1px solid #e6c46a;font-weight:600}
 .cl-rel button{margin-top:8px;width:100%}
+.cl-dup{margin:8px;padding:10px;border-radius:10px;background:#fde2df;border:2px solid #a3261b;color:#7a1a12;font-weight:700}
 .cl-tot{padding:8px 12px;border-top:1px solid #c9cfd4;background:#e3e7ea}
 .cl-tot div{display:flex;justify-content:space-between}.cl-tot .big{font-weight:800;font-size:18px}
 .cl-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px;background:#e3e7ea}
@@ -390,6 +391,7 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
   }
   function renderLeft(){
     const box = $('seats'); box.innerHTML = '';
+    const dup = otherBills(); if (dup) box.appendChild(dup);
     const rel = releasedWaiting(); if (rel) box.appendChild(rel);
     const sent = sentLines(); let sub = 0;
     for (let p = 0; p <= GUESTS; p++) {
@@ -629,6 +631,14 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
   function kitchenLine(l){ return !l.hold && timingOf(l.item_id) === 'KITCHEN'; }
   function stillWaits(){ return !released() && (draft.lines.some(kitchenLine) || !!(KITCHEN && KITCHEN.food_sent && !KITCHEN.released)); }
   function toSend(){ const w = stillWaits(); return draft.lines.filter(l => !l.hold || !w); }
+  // One bill per table (17 Dec 2026): a bill typed on the Clover station for this same table, after the tablet sent.
+  function otherBills(){
+    const bills = (KITCHEN && KITCHEN.other_bills) || [];
+    if (!bills.length) return null;
+    const d = document.createElement('div'); d.className = 'cl-dup'; d.setAttribute('role', 'alert');
+    d.textContent = fmt(T.other_bills, {table: {{ table_label|tojson }}, bills: bills.map(b => b.title).join(', ')});
+    return d;
+  }
   function releasedWaiting(){
     const held = draft.lines.filter(l => l.hold);
     if (!held.length || !released() || !CAT) return null;
@@ -712,6 +722,7 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
   // tablet rings when the food is ready (Shelbi, 15 Dec 2026). Anything unclear stays here, on the result.
   function sentOk(more){
     if (!ORDER || ORDER.order_state !== 'CREATED') return false;
+    more = more || !!ORDER.attached;            // on a station bill the tablet's first send is a round
     const r = more ? lastRound() : null, st = more ? (r && r.state) : ORDER.order_state, pr = more ? (r && r.print_state) : ORDER.print_state;
     return st === 'CREATED' && ['REQUESTED', 'PRINTED'].includes(pr);
   }
@@ -752,7 +763,7 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
     ORDER = o;
     const after = ((o && o.rounds) || []).filter(r => r.state === 'CREATED').length;
     // Once Clover has a send, the lines it carried leave the draft; the waiting ones stay, with a new key.
-    if (o && o.order_state === 'CREATED' && (!wasCreated || after > before)) {
+    if (o && o.order_state === 'CREATED' && ((!wasCreated && !o.attached) || after > before)) {
       const gone = new Set(draft.sending || draft.lines.map(l => l.uid));
       draft = {key: freshKey(), lines: draft.lines.filter(l => !gone.has(l.uid))}; save();
       if (CAT) Object.keys(CAT.items).forEach(refreshTile);
@@ -772,7 +783,9 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
     const ps = [];
     if (o.clover_order_id) ps.push(T.order_id + ': ' + o.clover_order_id);
     if (o.order_state === 'UNCERTAIN') ps.push(T.uncertain_help);
-    if (o.order_state === 'FAILED' && o.order_message) ps.push(o.order_message);
+    if (o.order_state === 'FAILED' && o.order_message) ps.push(T[o.order_message] || o.order_message);
+    if (o.order_state === 'CREATED' && o.attached) ps.push(fmt(T.attached_to, {bill: o.attached.title}));
+    if (o.order_state === 'CREATED' && o.attached && o.order_message) ps.push(T[o.order_message] || o.order_message);
     if (o.order_state === 'CREATED' && o.employee_state && T['employee_' + o.employee_state]) ps.push(T['employee_' + o.employee_state]);
     r1.querySelector('.m').textContent = ps.join(' · ');
     if (o.order_state === 'UNCERTAIN' || o.order_state === 'FAILED') {
@@ -781,8 +794,18 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
       a.onclick = o.order_state === 'UNCERTAIN' ? send : () => { close('m-res'); };
       r1.querySelector('.acts').appendChild(a);
     }
+    if (o.order_state === 'FAILED' && (o.choices || []).length) {
+      // More than one bill already open for this table on the station: the server picks, nothing is guessed.
+      o.choices.forEach(c => {
+        const a = document.createElement('button'); a.type = 'button'; a.className = 'pos-btn';
+        const at = c.created_ms ? new Date(c.created_ms).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : '';
+        a.textContent = T.bill_pick + ': ' + [c.title, c.employee, '$' + (c.total / 100).toFixed(2), at].filter(Boolean).join(' · ');
+        a.onclick = () => { extraSend = {attach_to: c.id}; send(); };
+        r1.querySelector('.acts').appendChild(a);
+      });
+    }
     b.appendChild(r1);
-    if (o.order_state !== 'CREATED') return;
+    if (o.order_state !== 'CREATED' || o.attached) return;
     const r2 = document.createElement('div'); r2.className = 'row';
     r2.innerHTML = '<h3></h3><div class="st"></div><p class="m"></p><div class="acts"></div>';
     r2.querySelector('h3').textContent = T.print;
@@ -806,9 +829,10 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
     const b = $('mr-body'); b.innerHTML = '';
     const r1 = document.createElement('div'); r1.className = 'row';
     r1.innerHTML = '<h3></h3><div class="st"></div><p class="m"></p><div class="acts"></div>';
-    r1.querySelector('h3').textContent = r.n ? fmt(T.round_n, {n: r.n - 1}) : T.send_more;
+    r1.querySelector('h3').textContent = (o.attached && r.n === 2) ? T.first_send : r.n ? fmt(T.round_n, {n: r.n - (o.attached ? 2 : 1)}) : T.send_more;
     const st = r1.querySelector('.st'); st.textContent = (r.state === 'CREATED' ? T.round_CREATED : T['st_' + r.state]) || r.state; st.classList.add(cls(r.state));
     const ps = [T.order_id + ': ' + o.clover_order_id];
+    if (o.attached) ps.push(fmt(T.attached_to, {bill: o.attached.title}));
     if (r.state === 'UNCERTAIN') ps.push(T.uncertain_help);
     if ((r.state === 'FAILED' || r.state === 'UNCERTAIN') && r.message) ps.push(r.message);
     if (r.dropped && r.dropped.length) ps.push(fmt(T.dropped, {items: r.dropped.join(', ')}));

@@ -202,6 +202,14 @@ class HttpCloverPos:
         found = [o for o in (r.body or {}).get("elements", []) if marker in (o.get("note") or "")]
         return CallResult(True, r.status, found[0] if found else None)
 
+    def orders_since(self, since_ms: int) -> CallResult:
+        """Read only: the orders created since `since_ms` (newest first, up to 200), body = list.
+        Used to find a bill a server already opened for a table on the Clover station."""
+        r = self._get(f"/orders?filter=createdTime%3E%3D{since_ms}&limit=200&orderBy=createdTime%20DESC")
+        if not r.ok:
+            return r
+        return CallResult(True, r.status, list((r.body or {}).get("elements", [])))
+
     def get_order(self, order_id: str) -> CallResult:
         return self._get(f"/orders/{order_id}?expand=lineItems,lineItems.modifications")
 
@@ -333,6 +341,24 @@ class SimulatedCloverPos:
             if marker in (o.get("note") or "") and o["createdTime"] >= since_ms:
                 return CallResult(True, 200, copy.deepcopy(o))
         return CallResult(True, 200, None)
+
+    def orders_since(self, since_ms: int) -> CallResult:
+        self.calls.append(("GET", "orders_since"))
+        if self.fail.pop("list", None) == "error":
+            return CallResult(False, 503, "unavailable", message="Service Unavailable")
+        found = [copy.deepcopy(o) for o in self.orders.values() if o["createdTime"] >= since_ms]
+        return CallResult(True, 200, sorted(found, key=lambda o: -o["createdTime"]))
+
+    def add_station_order(self, title: str, *, total: int = 0, employee: str = "", payment_state: str = "OPEN",
+                          state: str = "locked", created_ms: int | None = None) -> str:
+        """Tests and the local preview: a bill opened on the Clover station's table map (Clover Dining
+        writes the title "In 05 - Main Dining Room", no note, state locked)."""
+        oid = self._id()
+        self.orders[oid] = {"id": oid, "title": title, "note": None, "state": state, "paymentState": payment_state,
+                            "createdTime": created_ms if created_ms is not None else int(time.time() * 1000),
+                            "total": total, "employee": {"id": "EMP" + oid[:5], "name": employee},
+                            "lineItems": {"elements": []}}
+        return oid
 
     def get_order(self, order_id: str) -> CallResult:
         self.calls.append(("GET", "order"))

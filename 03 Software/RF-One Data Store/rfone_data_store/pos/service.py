@@ -429,12 +429,113 @@ def order_for_assignment(db, assignment_id: int) -> PosOrder | None:
                       .execution_options(populate_existing=True)).first()
 
 
+# ---------------------------------------------------------------------------
+# One bill per table (Shelbi, 17 Dec 2026)
+# ---------------------------------------------------------------------------
+#
+# On 16 Dec servers opened tables on the tablet and again on the Clover station, and four tables had two
+# bills. Clover does not let an app put an order on its table map ("not compatible with Clover Dining, which
+# uses a private data schema", docs.clover.com/dev/docs/orders-faqs), so the station cannot see a tablet
+# bill. The tablet can see the station's: before its first send for a table it reads today's Clover orders
+# (read only) and, when the station already has an open unpaid bill for that table, adds the items to THAT
+# bill instead of starting a second one. More than one such bill: the server chooses, nothing is guessed.
+
+BUSINESS_DAY_STARTS = 4          # hour: a bill typed at 00:30 still belongs to the evening before
+
+
+def _day_start(db, location_id: int, now: datetime) -> datetime:
+    from zoneinfo import ZoneInfo
+    loc = db.get(m.Location, location_id)
+    try:
+        tz = ZoneInfo((loc.timezone if loc is not None else None) or "America/New_York")
+    except Exception:
+        tz = ZoneInfo("America/New_York")
+    local = now.astimezone(tz)
+    start = local.replace(hour=BUSINESS_DAY_STARTS, minute=0, second=0, microsecond=0)
+    if local < start:
+        start -= timedelta(days=1)
+    return start.astimezone(timezone.utc)
+
+
+def station_bills(db, client, *, location_id: int, table: str) -> list[dict] | None:
+    """Today's open, unpaid Clover bills for `table` typed on the station (not by a tablet, not already used
+    by one). None = Clover could not be read."""
+    from .service_rules import station_table, table_key
+    since = _day_start(db, location_id, _now())
+    res = client.orders_since(int(since.timestamp() * 1000))
+    if not res.ok:
+        return None
+    key = table_key(table)
+    used = set(db.scalars(select(PosOrder.clover_order_id).where(PosOrder.clover_order_id.is_not(None))))
+    out = []
+    for o in res.body or []:
+        if "RF1-POS-" in (o.get("note") or "") or o.get("id") in used:
+            continue
+        if str(o.get("state") or "").lower() not in ("open", "locked"):
+            continue
+        if str(o.get("paymentState") or "OPEN").upper() != "OPEN":
+            continue                                   # paid or part paid: never add to it
+        if table_key(station_table(o.get("title")) or "") != key:
+            continue
+        out.append({"id": o["id"], "title": o.get("title") or "", "total": int(o.get("total") or 0),
+                    "employee": ((o.get("employee") or {}).get("name") or ""),
+                    "created_ms": int(o.get("createdTime") or 0)})
+    return out
+
+
+def _attached_round(db, client, assignment: PosTableAssignment, order: PosOrder, lines: list[dict],
+                    submission_key: str) -> PosOrder:
+    """The tablet's first send for a table, added to the station's bill as a round (same retries, same
+    one-line-at-a-time writes as Add to order). A refusal before anything is written is kept on the order."""
+    try:
+        return add_round(db, client, assignment=assignment, lines=lines, submission_key=submission_key)
+    except PosError as e:
+        order = order_for_assignment(db, assignment.id)
+        order.order_message, order.updated_at = str(e), _now()
+        db.commit()
+        return order
+
+
+def _attach(db, client, assignment: PosTableAssignment, order: PosOrder, bill: dict, lines: list[dict],
+            submission_key: str) -> PosOrder:
+    payload = copy.deepcopy(order.payload or {})
+    payload.pop("choices", None)
+    payload["lines"], payload["attached"] = [], bill
+    order.payload = payload
+    order.order_state, order.clover_order_id, order.order_message = ORDER_CREATED, bill["id"], ""
+    # The station's own bill: its title, server and printing stay the station's. Only the tablet's items
+    # are printed, with the round.
+    order.print_state, order.print_message = PRINT_PRINTED, "station bill"
+    order.employee_state = "ATTACHED"
+    order.updated_at = _now()
+    db.commit()
+    return _attached_round(db, client, assignment, order, lines, submission_key)
+
+
+def _first_send_stops(db, order: PosOrder, message: str, choices: list[dict] | None = None) -> PosOrder:
+    payload = copy.deepcopy(order.payload or {})
+    payload.pop("choices", None)
+    if choices:
+        payload["choices"] = choices
+    order.payload = payload
+    order.order_state, order.order_message, order.updated_at = ORDER_FAILED, message, _now()
+    db.commit()
+    return order
+
+
 def submit(db, client, *, assignment: PosTableAssignment, account, lines: list[dict], submission_key: str,
-           table: str, server_id: int | None = None) -> PosOrder:
+           table: str, server_id: int | None = None, attach_to: str = "") -> PosOrder:
     """`assignment` must have been loaded with lock=True in the current transaction. `lines` are already
-    validated. Returns the order row after this attempt (its states say what happened)."""
+    validated. Returns the order row after this attempt (its states say what happened).
+    `attach_to`: the station bill the server chose when the table had more than one."""
     now = _now()
     order = order_for_assignment(db, assignment.id)
+    if order is not None and order.order_state == ORDER_CREATED and (order.payload or {}).get("attached"):
+        started = round_for_key(order, submission_key)
+        if started is not None and started["state"] != ORDER_CREATED:
+            return _attached_round(db, client, assignment, order, started["lines"], submission_key)
+        db.commit()
+        return order                                   # a repeated tap: the items are already on that bill
     if order is not None and order.order_state == ORDER_SUBMITTING and \
             _aware(order.attempt_started_at) and now - _aware(order.attempt_started_at) < SUBMIT_LEASE:
         db.commit()
@@ -481,6 +582,21 @@ def submit(db, client, *, assignment: PosTableAssignment, account, lines: list[d
         if existing is None:
             raise
         return existing
+
+    # A bill already open for this table on the Clover station takes the items: never a second bill.
+    bills = station_bills(db, client, location_id=assignment.location_id, table=table)
+    if bills is None:
+        return _first_send_stops(db, order, "bills_unread")
+    attach_to = (attach_to or "").strip()
+    if attach_to:
+        pick = next((b for b in bills if b["id"] == attach_to), None)
+        if pick is None:
+            return _first_send_stops(db, order, "bills_changed", bills if len(bills) > 1 else None)
+        return _attach(db, client, assignment, order, pick, lines, submission_key)
+    if len(bills) > 1:
+        return _first_send_stops(db, order, "bills_choose", bills)
+    if len(bills) == 1:
+        return _attach(db, client, assignment, order, bills[0], lines, submission_key)
 
     cart = build_cart(lines, title=ticket_title(table, waiter, assignment.guest_count),
                       note=f"{order.marker} · {waiter} · Table {table}")
@@ -959,4 +1075,5 @@ def order_view(order: PosOrder | None) -> dict | None:
             "clover_order_id": order.clover_order_id, "employee_state": order.employee_state,
             "print_state": order.print_state, "print_message": order.print_message,
             "print_event_id": order.print_event_id, "print_device_id": order.print_device_id,
-            "lines": shown(1, (order.payload or {}).get("lines")), "attempts": order.attempts, "rounds": rounds}
+            "lines": shown(1, (order.payload or {}).get("lines")), "attempts": order.attempts, "rounds": rounds,
+            "attached": (order.payload or {}).get("attached"), "choices": (order.payload or {}).get("choices") or []}

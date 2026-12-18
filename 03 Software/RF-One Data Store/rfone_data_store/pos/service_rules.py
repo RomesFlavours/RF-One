@@ -17,7 +17,9 @@ Nothing is assumed about the minutes: until somebody saves them, there is no cou
 """
 from __future__ import annotations
 
+import json
 import math
+import re
 from datetime import datetime, timezone
 
 import sqlalchemy as sa
@@ -150,7 +152,56 @@ def target_minutes(lines: list[dict], standard, extra_seconds) -> int | None:
 # The Kitchen Board's tickets (Kitchen Board/store.py), read without importing that app: the ticket of an
 # order has the Clover order id; an addition is "<id>-add<n>"; drinks are "bar:<id>".
 _tickets = sa.table('kitchen_tickets', sa.column('location_id', sa.Integer), sa.column('order_id', sa.String),
-                    sa.column('created_at', sa.DateTime(timezone=True)), sa.column('released_at', sa.DateTime(timezone=True)))
+                    sa.column('created_at', sa.DateTime(timezone=True)), sa.column('released_at', sa.DateTime(timezone=True)),
+                    sa.column('payload', sa.JSON))
+
+
+# One bill per table (Shelbi, 17 Dec 2026). Clover Dining names a table's bill after the table map:
+# "In 05 - Main Dining Room". Mount Dora writes the same table "In 05" or "In05", so spaces never count.
+def table_key(text: str) -> str:
+    return re.sub(r'\s+', '', text or '').casefold()
+
+
+def station_table(title: str) -> str | None:
+    """'In 05 - Main Dining Room' -> 'In 05'; None for a title that is not a table map bill."""
+    text = (title or '').strip()
+    cut = text.find(' - ')
+    return text[:cut].strip() or None if cut > 0 else None
+
+
+def ticket_order_id(ticket_id: str) -> str:
+    """The Clover order of a Kitchen Board ticket id: 'bar:X-add1' -> 'X'."""
+    oid = ticket_id[4:] if ticket_id.startswith('bar:') else ticket_id
+    return re.sub(r'-(add|part)\d+$', '', oid)
+
+
+def other_bills(db, location_id: int, table: str, since, own_order_id: str | None) -> list[dict]:
+    """Bills typed on the Clover station for this table since `since` (when the tablet opened the table),
+    other than the tablet's own: read from the Kitchen Board's tickets, so nothing is asked of Clover.
+    A bill shows here once something on it reached the kitchen or the bar screen."""
+    key = table_key(table)
+    if not key or since is None:
+        return []
+    try:
+        with db.begin_nested():
+            rows = db.execute(select(_tickets.c.order_id, _tickets.c.payload).where(
+                _tickets.c.location_id == location_id, _tickets.c.created_at >= since)).all()
+    except Exception:
+        return []          # no Kitchen Board here (a test or a local copy)
+    found = {}
+    for ticket_id, payload in rows:
+        oid = ticket_order_id(ticket_id)
+        if oid == own_order_id or oid in found:
+            continue
+        if isinstance(payload, str):
+            try:
+                payload = json.loads(payload)
+            except ValueError:
+                continue
+        title = (payload or {}).get('title') or ''
+        if table_key(station_table(title) or '') == key:
+            found[oid] = title
+    return [{'id': k, 'title': v} for k, v in found.items()]
 
 
 def kitchen_tickets(db, location_id: int, clover_order_id: str | None) -> list[dict]:
@@ -201,4 +252,16 @@ def kitchen_status(db, location_id: int, order, rules: dict) -> dict | None:
             'food_sent': bool(kitchen_sends),
             'on_board': main is not None,
             'released': released_at is not None and main['released_at'] is not None,
-            'released_at': _iso(released_at)}
+            'released_at': _iso(released_at),
+            'other_bills': _other_bills_of(db, location_id, order)}
+
+
+def _other_bills_of(db, location_id: int, order) -> list[dict]:
+    from .. import models as m
+    from .models import PosTableAssignment
+    a = db.get(PosTableAssignment, order.assignment_id)
+    table = db.get(m.PhysicalTable, a.physical_table_id) if a is not None else None
+    if table is None:
+        return []
+    label = (table.name or table.table_number or '').strip()
+    return other_bills(db, location_id, label, a.opened_at, order.clover_order_id)

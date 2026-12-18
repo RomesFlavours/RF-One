@@ -126,6 +126,11 @@ TEXT = {
         "kc_test": "Test beep", "kc_change": "Change name", "kc_off": "Off shift", "kc_new": "Tables",
         "kc_table": "Table", "kc_drinks": "Drinks", "kc_is_ready": "is ready", "sent_back": "Sent. Back to your tables…",
         "kc_sound_off": "Tap the screen once to turn the sound back on.",
+        "bills_unread": "Clover could not be read to check for a bill already open on this table. Nothing was sent: try again.",
+        "bills_choose": "This table already has more than one open bill on the Clover station. Choose the bill for these items, or ring them on the Clover station.",
+        "bills_changed": "That bill is no longer open on Clover. Nothing was sent: send again.",
+        "bill_pick": "Add to", "attached_to": "Added to the bill already open on Clover: {bill}. One bill for this table.",
+        "other_bills": "Careful: table {table} also has a bill typed on the Clover station ({bills}). The guests must pay only one. Tell a manager now.",
     },
     "it": {
         "title": "POS Mount Dora", "prototype": "Prototipo", "tables": "Tavoli", "help_home": "Come funziona il POS",
@@ -211,6 +216,11 @@ TEXT = {
         "kc_test": "Prova suono", "kc_change": "Cambia nome", "kc_off": "Fine turno", "kc_new": "Tavoli",
         "kc_table": "Tavolo", "kc_drinks": "Bevande", "kc_is_ready": "è pronto", "sent_back": "Inviato. Torno ai tuoi tavoli…",
         "kc_sound_off": "Tocca lo schermo una volta per riattivare il suono.",
+        "bills_unread": "Non riesco a leggere Clover per controllare se il tavolo ha già un conto aperto. Non è stato inviato nulla: riprova.",
+        "bills_choose": "Questo tavolo ha già più di un conto aperto sulla cassa Clover. Scegli il conto per questi articoli, oppure battili sulla cassa Clover.",
+        "bills_changed": "Quel conto non è più aperto su Clover. Non è stato inviato nulla: invia di nuovo.",
+        "bill_pick": "Aggiungi a", "attached_to": "Aggiunto al conto già aperto su Clover: {bill}. Un solo conto per questo tavolo.",
+        "other_bills": "Attenzione: il tavolo {table} ha anche un conto battuto sulla cassa Clover ({bills}). I clienti devono pagarne uno solo. Avvisa subito un responsabile.",
     },
 }
 
@@ -810,7 +820,8 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
                 lines = (existing.payload or {}).get("lines") or []
             table = service.table_label(db.get(service.m.PhysicalTable, a.physical_table_id))
             order = service.submit(db, client, assignment=a, account=account, lines=lines,
-                                   submission_key=request.form.get("submission_key", ""), table=table)
+                                   submission_key=request.form.get("submission_key", ""), table=table,
+                                   attach_to=request.form.get("attach_to", "")[:32])
             return jsonify({"ok": True, "order": service.order_view(order)})
 
     @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/print", methods=["POST"])
