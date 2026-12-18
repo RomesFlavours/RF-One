@@ -16,7 +16,7 @@
 <style>
   .cp-header { display: flex; align-items: center; gap: .6rem 1.2rem; flex-wrap: wrap; margin: .25rem 0 .8rem; }
   .cp-header h1 { margin: 0; font-size: 1.45rem; }
-  .cp-jump { display: flex; gap: .9rem; font-size: .88rem; }
+  .cp-jump { display: flex; flex-wrap: wrap; gap: .9rem; font-size: .88rem; }
   .cp-back { margin-left: auto; }
   .cp-block { border: 1px solid var(--olive-300, #d6dbc4); border-radius: 6px; padding: .6rem .9rem .8rem; margin-bottom: .8rem; background: #fff; }
   .cp-block-head { display: flex; align-items: baseline; gap: .4rem 1rem; flex-wrap: wrap; margin-bottom: .45rem; }
@@ -36,7 +36,7 @@
   .cp-narrow { width: 5.5rem; white-space: nowrap; }
   .cp-btn { margin: 0; padding: .18rem .55rem; font-size: .78rem; }
   .cp-support { border: 1px dashed #c9cfb4; border-radius: 6px; padding: .5rem .9rem .7rem; background: #fafbf6; }
-  .cp-support > h2 { margin: .1rem 0 .4rem; font-size: 1.05rem; color: var(--muted, #6b6f5e); }
+
   .cp-support details { border-top: 1px solid #e3e6d6; padding: .35rem 0; }
   .cp-support summary { cursor: pointer; font-weight: 600; font-size: .92rem; }
   .cp-support details > div { margin-top: .45rem; }
@@ -65,38 +65,64 @@
   .cp-search input { flex: 0 1 22rem; margin: 0; }
   .cp-search .cp-desc { white-space: nowrap; }
   .cp-bs { color: var(--muted, #6b6f5e); font-style: italic; }
+  #cp-top, .cp-block, .cp-support, .cp-support details { scroll-margin-top: 1rem; }
+  details.cp-block, details.cp-support { padding: 0; min-width: 0; }
+  details.cp-block > summary { display: flex; align-items: center; gap: .85rem; padding: .9rem; cursor: pointer;
+    font-size: 1.05rem; font-weight: 650; border-radius: 6px; list-style: none; }
+  .cp-block > summary::-webkit-details-marker { display: none; }
+  .cp-block > summary::before { content: ''; width: .45rem; height: .45rem; flex: none;
+    border: solid #566535; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+  .cp-block[open] > summary::before { transform: rotate(45deg); }
+  .cp-block[open] > summary, .cp-block > summary:hover { background: #eef1e4; }
+  .cp-block > summary .cp-desc { font-weight: 400; }
+  .cp-total { margin-left: auto; padding: .1rem .65rem; border-radius: 1rem; background: #e3ead2; font-size: .84rem; }
+  .cp-body { padding: .8rem .9rem; overflow-x: auto; }
+  .cp-up { position: fixed; bottom: 3.5rem; right: 1.25rem; z-index: 30; display: none; place-items: center;
+    width: 2.85rem; height: 2.85rem; border-radius: 50%; background: #495c27; color: white;
+    box-shadow: 0 2px 8px #15250840; font-size: 1.6rem; text-decoration: none; }
+  .cp-block[open] ~ .cp-up { display: grid; }
+  .cp-up:hover, .cp-up:focus { color: white; background: #303f18; text-decoration: none; }
+  @media(max-width: 650px) {
+    details.cp-block > summary { flex-wrap: wrap; gap: .45rem .8rem; }
+    .cp-block > summary .cp-desc { order: 1; width: 100%; padding-left: 1.4rem; }
+  }
 </style>
 
-<div class="cp-header">
+<div class="cp-header" id="cp-top" tabindex="-1">
   <h1>Bank Configuration</h1>
   <nav class="cp-jump" aria-label="Sections">
     <a href="#cp-what">WHAT</a><a href="#cp-why">WHY</a><a href="#cp-who">WHO</a>
     <a href="#cp-accounts">Sources</a><a href="#cp-support">Support</a>
   </nav>
-  <a class="btn btn-secondary cp-back" href="{{ url_for('bank_review') }}">Review Transactions</a>
+  <a class="btn btn-secondary cp-back" href="{{ url_for('bank_review') }}">Movimenti</a>
 </div>
 
-<section class="cp-block" id="cp-what">
+<details class="cp-block" id="cp-what">
+  <summary><span>WHAT</span><span class="cp-desc">Accounting categories.</span><span class="cp-total">{{ config.whats|length }}</span></summary>
+  <div class="cp-body">
   <div class="cp-block-head">
-    <h2><span class="cp-num">1</span>WHAT</h2><span class="cp-desc">Accounting categories.</span>
     <button type="button" class="cp-btn cp-add" data-add="what">+ Add WHAT</button>
   </div>
   <table class="cp-table"><thead><tr><th>Code</th><th>Name</th><th>Group</th><th class="cp-narrow">Active</th><th class="cp-narrow"></th></tr></thead>
     <tbody data-list="what"></tbody></table>
-</section>
+  </div>
+</details>
 
-<section class="cp-block" id="cp-why">
+<details class="cp-block" id="cp-why">
+  <summary><span>WHY</span><span class="cp-desc">Business reasons. Each WHY belongs to exactly one WHAT.</span><span class="cp-total">{{ config.whys|length }}</span></summary>
+  <div class="cp-body">
   <div class="cp-block-head">
-    <h2><span class="cp-num">2</span>WHY</h2><span class="cp-desc">Business reasons. Each WHY belongs to exactly one WHAT.</span>
     <button type="button" class="cp-btn cp-add" data-add="why">+ Add WHY</button>
   </div>
   <table class="cp-table"><thead><tr><th>WHY</th><th>Associated WHAT</th><th class="cp-narrow">Active</th><th class="cp-narrow"></th></tr></thead>
     <tbody data-list="why"></tbody></table>
-</section>
+  </div>
+</details>
 
-<section class="cp-block" id="cp-who">
+<details class="cp-block" id="cp-who">
+  <summary><span>WHO</span><span class="cp-desc">Counterparties: their possible WHY, default WHY and entities served.</span><span class="cp-total">{{ config.whos|length }}</span></summary>
+  <div class="cp-body">
   <div class="cp-block-head">
-    <h2><span class="cp-num">3</span>WHO</h2><span class="cp-desc">Counterparties: their possible WHY, default WHY and entities served.</span>
     <button type="button" class="cp-btn cp-add" data-add="who">+ Add WHO</button>
   </div>
   <div class="cp-search">
@@ -106,20 +132,24 @@
   <table class="cp-table"><thead><tr><th>WHO</th><th>Default WHY</th><th class="cp-narrow">Possible WHY</th>
     <th class="cp-narrow">Entities served</th><th class="cp-narrow">Active</th><th class="cp-narrow"></th></tr></thead>
     <tbody data-list="who"></tbody></table>
-</section>
+  </div>
+</details>
 
 {#- BANK_FINAL_RELEASE_BLOCKERS_002: bank accounts, cards and every other
     financial Source — and a card's settlement account and cardholder — are
     maintained in ONE place, the Source page. This block only points there. -#}
-<section class="cp-block" id="cp-accounts">
+<details class="cp-block" id="cp-accounts">
+  <summary><span>Sources</span><span class="cp-desc">Bank accounts, cards and other financial Sources, with each card's settlement account and cardholder.</span></summary>
+  <div class="cp-body">
   <div class="cp-block-head">
-    <h2><span class="cp-num">4</span>Sources</h2><span class="cp-desc">Bank accounts, cards and other financial Sources, with each card's settlement account and cardholder.</span>
     <a class="btn cp-btn cp-add" href="{{ url_for('bank_sources') }}">Manage Sources</a>
   </div>
-</section>
+  </div>
+</details>
 
-<section class="cp-support" id="cp-support">
-  <h2>Support</h2>
+<details class="cp-block cp-support" id="cp-support">
+  <summary><span>Support</span><span class="cp-desc">Entities / LLCs, balance sheet destinations and links.</span></summary>
+  <div class="cp-body">
   <details id="cp-entities">
     <summary>Entities / LLCs</summary>
     <div>
@@ -143,10 +173,12 @@
     <summary>Maintained elsewhere</summary>
     <ul class="cp-elsewhere">
       <li>File recognition rules and accounting deduplication &mdash; <a href="{{ url_for('bank_sources') }}#saved-source-rules">Source</a></li>
-      <li>Completeness control (control start, validated through) &mdash; <a href="{{ url_for('bank_home') }}#completeness-control">Check Sources on Import and Review</a></li>
+      <li>Completeness control (control start, validated through) &mdash; <a href="{{ url_for('bank_home', monthly=1) }}#completeness-control">Controlli mensili</a></li>
     </ul>
   </details>
-</section>
+  </div>
+</details>
+<a class="cp-up" href="#cp-top" aria-label="Torna alle sezioni" title="Torna alle sezioni">↑</a>
 
 <div class="cp-overlay" id="cp-modal" hidden>
   <div class="cp-modal" role="dialog" aria-modal="true" aria-labelledby="cp-modal-title">
@@ -503,8 +535,19 @@
     if (add) open(add.dataset.add, null);
     if (edit) open(edit.dataset.edit, edit.dataset.id);
   });
-  // A Support section named in the address (after a save there) opens itself.
-  if (location.hash && document.querySelector(location.hash + ' > summary')) document.querySelector(location.hash).open = true;
+  function showSection() {
+    const target = document.getElementById(location.hash.slice(1));
+    if (!target || !target.matches('details.cp-block, .cp-support details')) return;
+    target.closest('.cp-block').open = true;
+    target.open = true;
+    target.scrollIntoView({block:'start'});
+  }
+  document.querySelector('.cp-jump').addEventListener('click', function (event) {
+    const link = event.target.closest('a');
+    if (link && link.hash === location.hash) showSection();
+  });
+  window.addEventListener('hashchange', showSection);
+  showSection();
 })();
 </script>
 {% endblock %}

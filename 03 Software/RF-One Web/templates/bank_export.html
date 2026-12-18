@@ -130,7 +130,7 @@
             <h4>A. Source issues <span class="status-count">{{ r.counts.source }}</span></h4>
             <a class="btn btn-inline" href="{{ url_for('bank_home', year=year, month=month) }}" data-action="fix-sources">Fix Sources</a>
           </div>
-          <p class="cell-note">A file with no Source, or a Source not fully configured, leaves its transactions with no accounting identity. Fix the file (Import and Review) or the Source; the transactions follow.</p>
+          <p class="cell-note">A file with no Source, or a Source not fully configured, leaves its transactions with no accounting identity. Fix the file (Carica e riconcilia) or the Source; the transactions follow.</p>
           <ul class="plain export-source-list">
             {% for issue in r.source_issues %}
               <li>
@@ -150,7 +150,7 @@
         <section class="card export-group" data-group="to_reconcile">
           <div class="export-group-head">
             <h4>B. Transactions to reconcile <span class="status-count">{{ r.counts.to_reconcile }}</span></h4>
-            <a class="btn btn-inline" href="{{ url_for('bank_review', year=year, month=month) }}" data-action="review-transactions">Review Transactions</a>
+            <a class="btn btn-inline" href="{{ url_for('bank_review', year=year, month=month) }}" data-action="review-transactions">Movimenti</a>
           </div>
           <p class="cell-note">WHO not resolved yet, or a possible duplicate still to decide.</p>
           {{ detail('to_reconcile', r.counts.to_reconcile, 'to_reconcile') }}

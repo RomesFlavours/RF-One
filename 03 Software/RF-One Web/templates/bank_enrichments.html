@@ -1,0 +1,58 @@
+<div data-enrichment-fragment>
+{% if fragment %}
+  {% for category,message in get_flashed_messages(with_categories=True) %}
+    <div role="status" class="{{ 'error' if category == 'error' else 'info' }}">{{ message }}</div>
+  {% endfor %}
+{% endif %}
+{% if rows %}
+<div class="card" id="anteprima">
+  <h2>Anteprima · {{ valid }} di {{ rows|length }} file pronti</h2>
+  <div class="table-scroll"><table class="table-compact table-stack">
+  <thead><tr><th>Origine</th><th>File</th><th>Esito del controllo</th></tr></thead>
+  <tbody>{% for row in rows %}
+  <tr><td data-label="Origine">{{ sources[row.kind][0] }}</td><td data-label="File" class="enrich-file">{{ row.filename }}</td>
+  <td data-label="Esito">{% if row.error %}<span class="enrich-error">{{ row.error }}</span>{% else %}{{ row.summary }}{% endif %}</td></tr>
+  {% endfor %}</tbody></table></div>
+  {% if token %}
+  <p>Conferma per salvare solo i file pronti. I movimenti e le decisioni esistenti restano invariati.</p>
+  <div class="enrich-actions">
+    {% for action, caption in [('confirm','Conferma caricamento'),('cancel','Annulla')] %}
+    <form method="post" action="{{ url_for('bank_enrichment_decide',token=token,action=action) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="{{ 'btn-primary' if action == 'confirm' else 'btn-secondary' }}">{{ caption }}</button>
+    </form>{% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+{% if not token %}
+<div class="card">
+  <p>Seleziona i documenti per ciascuna origine. Puoi controllarli insieme prima di salvarli.</p>
+  <form method="post" enctype="multipart/form-data" action="{{ url_for('bank_enrichments') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="enrich-grid">
+    {% for kind,(name,accept,hint) in sources.items() %}
+      <label><strong>{{ name }}</strong><span>{{ hint }}</span>
+        <input type="file" name="{{ kind }}" multiple accept="{{ accept }}" aria-label="Seleziona file {{ name }}">
+      </label>
+    {% endfor %}
+    </div>
+    <div class="enrich-actions"><button type="submit" class="btn-primary">Controlla i file</button>
+    <span class="muted small">Fino a 20 file · 25 MB ciascuno · 50 MB totali</span></div>
+  </form>
+  <p class="small muted">I documenti sono salvati nella copia di studio. Zelle richiede una verifica manuale. L’abbinamento ai movimenti è separato dal caricamento.</p>
+</div>
+{% endif %}
+<div class="card">
+  <h2>Documenti salvati ({{ saved|length }})</h2>
+  {% if saved %}
+  <div class="table-scroll"><table class="table-compact table-stack">
+  <thead><tr><th>Caricato il</th><th>Origine</th><th>File</th><th>Contenuto</th></tr></thead>
+  <tbody>{% for doc in saved %}
+  <tr><td data-label="Caricato il">{{ doc.created_at[8:10] }}/{{ doc.created_at[5:7] }}/{{ doc.created_at[:4] }} · {{ doc.created_at[11:16] }} UTC</td>
+  <td data-label="Origine">{{ sources[doc.kind][0] }}</td><td data-label="File" class="enrich-file">{{ doc.filename }}</td>
+  <td data-label="Contenuto">{{ doc.summary }}</td></tr>
+  {% endfor %}</tbody></table></div>
+  {% else %}<p class="muted">Nessun documento caricato in questa sezione.</p>{% endif %}
+</div>
+</div>

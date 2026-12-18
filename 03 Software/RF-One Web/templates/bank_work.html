@@ -1,0 +1,253 @@
+{% extends "base.html" %}
+{% import "_bank_macros.html" as bank %}
+{% block page_title %}Riconciliazione bancaria · Carica e riconcilia · RF-One{% endblock %}
+{% block wrap_class %}wrap-wide{% endblock %}
+{% block head_extra %}{{ super() }}
+<style>
+.work-steps { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 1rem; padding: 0; list-style: none; }
+.work-steps li { padding: .3rem .7rem; border-radius: 999px; border: 1px solid var(--olive-150); font-size: .8rem; color: var(--muted); }
+.work-steps li.is-done { background: #e7f3ea; color: var(--ok); border-color: #bcdcc6; }
+.work-steps li.is-current { background: var(--olive-050); color: var(--olive-900); border-color: var(--olive-300); font-weight: 700; }
+.work-ready { padding: .7rem 1rem; border-radius: 8px; border: 1px solid #bcdcc6; background: #e7f3ea; color: var(--ok); font-weight: 700; }
+.work-blocked { padding: .7rem 1rem; border-radius: 8px; border: 1px solid #ecd6a5; background: #fdf3e2; color: #8a5a10; }
+.work-request { border-left: 3px solid #e2a8a0; padding: .5rem .8rem; margin: .5rem 0; background: #fffafa; }
+.work-request form { display: inline-flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .3rem .6rem 0 0; }
+.work-uncertain { border-left: 3px solid #ecd6a5; padding: .35rem .8rem; margin: .35rem 0; }
+.work-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .6rem; margin: .6rem 0; }
+.work-counts div { border: 1px solid var(--olive-150); border-radius: 8px; padding: .6rem .8rem; }
+.work-counts strong { display: block; font-size: 1.4rem; color: var(--olive-900); }
+.work-steps a {color:inherit;text-decoration:none}
+.work-steps a:hover {text-decoration:underline}
+#files .table-scroll {max-height:24rem; overflow:auto}
+#files thead th {position:sticky;top:0;background:var(--olive-050,#f6f6ef);z-index:1}
+#files summary,#check summary {cursor:pointer}
+#files summary {font-size:.83rem}
+#files td {vertical-align:top}
+#files .col-description {overflow-wrap:anywhere;max-width:22rem}
+#files form,#upload form,.work-actions {display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+#upload input[type=file] {max-width:100%}
+.work-actions {justify-content:space-between}
+.work-actions h2 {margin:0}
+.work-counts div {font-variant-numeric:tabular-nums}
+.work-steps li {padding:0}
+.work-steps a {display:block;padding:.45rem .8rem}
+.work-request button,.work-uncertain button {white-space:normal}
+#reconcile button:disabled {opacity:.52;cursor:not-allowed}
+#reconcile .amount {text-align:right;white-space:nowrap}
+@media(max-width:700px){.work-counts{grid-template-columns:1fr 1fr}#files .col-description{max-width:none}}
+
+.enrich-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:.8rem;margin:1rem 0}
+.enrich-grid label {display:flex;flex-direction:column;gap:.6rem;padding:1rem;border:1px solid var(--olive-150);border-radius:.7rem;margin:0;min-width:0;background:var(--olive-050)}
+.enrich-grid strong {font-size:1.15rem;color:var(--olive-900)}
+.enrich-grid input {width:100%;max-width:100%;margin:auto 0 0;box-sizing:border-box;font-size:.85rem}
+.enrich-grid span {font-weight:400}
+.enrich-actions {display:flex;gap:.9rem;align-items:center;flex-wrap:wrap}
+.enrich-actions form {margin:0}
+.enrich-file {overflow-wrap:anywhere;max-width:30rem}
+.enrich-error {color:#913414}
+
+body:has(#enrichment-dialog[open]) {overflow:hidden}
+#enrichment-dialog {border:0;border-radius:14px;width:min(870px,94vw);max-height:88dvh;overflow:auto;padding:0;color:inherit;background:var(--surface,#fff);box-shadow:0 18px 65px #15241840;overscroll-behavior:contain}
+#enrichment-dialog::backdrop {background:rgba(18,29,31,.55)}
+#enrichment-dialog header {position:sticky;top:0;z-index:3;display:flex;justify-content:space-between;align-items:center;gap:1rem;background:var(--surface,#fff);padding:1rem 1.25rem;border-bottom:1px solid var(--olive-150)}
+#enrichment-dialog header h2 {margin:0}
+#close-enrichments {margin:0;float:none;position:static;flex:none}
+#enrichment-content {padding:0 1.25rem 1rem;outline:none}
+#enrichment-content .card {padding:1rem 0;margin:0;box-shadow:none;border:0}
+#enrichment-content .card+.card {border-top:1px solid var(--olive-150)}
+#enrichment-content .enrich-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+#enrichment-status:not(:empty) {padding:1rem 1.25rem}
+@media(max-width:580px){ #enrichment-content .enrich-grid {grid-template-columns:1fr} }
+</style>
+{% endblock %}
+{% block content %}
+{{ bank.module_nav('import') }}
+<div class="work-actions"><h2>Carica e riconcilia</h2>
+<a href="{{ url_for('bank_home', monthly=1) }}">Controlli mensili</a></div>
+<div class="work-counts">
+<div>Movimenti<strong>{{ total }}</strong></div><div>Con riconciliazione<strong>{{ known }}</strong></div>
+<div>Esaminati<strong>{{ reviewed }}</strong></div><div>Da riconciliare<strong><a href="{{ url_for('bank_review',view='open') }}">{{ total-known }}</a></strong></div>
+</div>
+{%- set c = check %}
+{%- macro money(minor) %}{{ "{:,.2f}".format((minor or 0) / 100).replace(",", "_").replace(".", ",").replace("_", ".") }}{% endmacro %}
+{%- macro day(value) %}{% if value %}{{ value.strftime('%d/%m/%Y') if value.strftime is defined else value }}{% else %}—{% endif %}{% endmacro %}
+{%- macro iso(value) %}{{ value.isoformat() if value else '' }}{% endmacro %}
+{%- set step = 'upload' if not c.has_data else ('check' if not ready else ('reconcile' if not preview else 'done')) %}
+<ol class="work-steps" aria-label="Avanzamento">
+  {%- for code, label in [('upload', '1 Carica i file'), ('check', '2 Controlla la completezza'), ('reconcile', '3 Riconcilia automaticamente')] %}
+  {%- set order = ['upload', 'check', 'reconcile', 'done'] %}
+  <li class="{{ 'is-current' if code == step else ('is-done' if order.index(code) < order.index(step) else '') }}"><a href="#{{ code }}">{{ label }}</a></li>
+  {%- endfor %}
+</ol>
+
+<div class="card" id="upload">
+  <h2>1 · Carica i file</h2>
+
+  <p class="muted small">Seleziona uno o più estratti CSV di conti e carte. Il periodo viene letto dai file. Controlla le righe e i duplicati prima di confermare l’importazione.</p>
+  <form method="post" action="{{ url_for('bank_upload') }}" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="file" aria-label="Estratti di conti e carte" name="files" multiple accept=".csv" required>
+    <button type="submit" class="btn-primary">Carica e controlla</button>
+  </form>
+</div>
+
+<div class="card work-actions" id="arricchitori">
+  <div><h2>Arricchitori</h2>
+  <p class="small muted">ADP · PayPal · Amazon Business · Zelle</p></div>
+  <button type="button" class="btn-secondary" id="open-enrichments" aria-haspopup="dialog" aria-controls="enrichment-dialog">Carica arricchitori</button>
+</div>
+<dialog id="enrichment-dialog" aria-labelledby="enrichment-title">
+  <header>
+    <h2 id="enrichment-title">Arricchitori</h2>
+    <button type="button" class="rf-modal-x" id="close-enrichments" aria-label="Chiudi arricchitori" autofocus>×</button>
+  </header>
+  <div role="status" id="enrichment-status"></div>
+  <div id="enrichment-content" tabindex="-1">
+    {% with sources=enrichment_sources, saved=enrichment_saved, rows=[], token=none, fragment=false %}
+      {% include 'bank_enrichments.html' %}
+    {% endwith %}
+  </div>
+</dialog>
+<script defer src="{{ url_for('static',filename='js/bank-enrichments-modal.js') }}"></script>
+<div class="card" id="files">
+  <h2>Estratti ricevuti <span class="muted small">({{ files|length }})</span></h2>
+  {% if not files %}<p class="muted">Non hai ancora caricato file da questa pagina.</p>{% else %}
+  <div class="table-scroll">
+  <table class="table-compact table-stack">
+    <thead><tr><th>File</th><th>Tipo</th><th>Conto o carta</th><th>Periodo</th><th>Record</th><th>Stato</th></tr></thead>
+    <tbody>
+    {% for f in files %}
+      {%- set fp = periods.get(f.batch_id) if f.batch_id else none %}
+      <tr id="file-{{ f.id }}" data-rr-key="file-{{ f.id }}">
+        <td data-label="File" class="col-description">{{ f.file_name }}</td>
+        <td data-label="Tipo">{{ f.kind_label or '—' }}</td>
+        <td data-label="Conto o carta">{{ f.source or '—' }}</td>
+        <td data-label="Periodo">
+          {% if fp %}{{ day(fp.start) }} – {{ day(fp.end) }}
+            <span class="muted small">({{ {'DECLARED': 'dichiarato nel nome del file', 'CONFIRMED': 'confermato dall’utente', 'MOVEMENTS': 'primo e ultimo movimento'}[fp.basis] }})</span>
+            {% if fp.note %}<div class="small muted">{{ fp.note }}</div>{% endif %}
+            {% if fp.basis == 'MOVEMENTS' %}
+            <details class="small"><summary>Conferma il periodo dell’estratto</summary>
+              <form method="post" action="{{ url_for('bank_work_fact') }}" class="inline-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="fact" value="STATEMENT_PERIOD">
+                <input type="hidden" name="source_id" value="{{ f.source_id }}">
+                <input type="hidden" name="batch_id" value="{{ f.batch_id }}">
+                <input type="date" name="start" value="{{ iso(fp.first) }}" max="{{ iso(fp.first) }}" required aria-label="Estratto dal">
+                <input type="date" name="end" value="{{ iso(fp.last) }}" min="{{ iso(fp.last) }}" required aria-label="Estratto fino al">
+                <button type="submit" class="btn-secondary">Conferma il periodo indicato nell’estratto</button>
+              </form></details>
+            {% endif %}
+
+          {% else %}—{% endif %}</td>
+        <td data-label="Record">{{ f.rows if f.rows is not none else '—' }}</td>
+        <td data-label="Stato">
+        {% if f.state.action %}
+          <a class="badge warn" href="{{ url_for('bank_home', monthly=1, batches='all', _anchor='batch-' ~ f.id) }}">Verifica file</a>
+          {% for message in f.state.reasons %}<div class="small">{{ message }}</div>{% endfor %}
+        {% else %}<span class="badge ok">Importato</span>{% endif %}
+        <a class="small" href="{{ url_for('bank_review', batch_id=f.id, view='reconciled') }}">Riconciliati</a>
+        · <a class="small" href="{{ url_for('bank_review', batch_id=f.id,view='open') }}">Da riconciliare</a>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody></table></div>
+    {% endif %}
+</div>
+<div class="card" id="check">
+  <h2>2 · Controllo di completezza</h2>
+  {% if not c.has_data %}
+    <p class="work-blocked">Non ci sono ancora file di conti o carte. Carica quelli disponibili: Bank ti dirà cosa manca.</p>
+  {% else %}
+    <p>Dati da controllare dal <strong>{{ day(c.window_start) }}</strong>  fino all’ultimo giorno coperto dai file di ciascun conto o carta (ultimo giorno:
+      <strong>{{ day(c.window_end) }}</strong>). Non sono richiesti giorni successivi alla copertura dei file del conto o carta.</p>
+    {% if ready %}
+      <p class="work-ready">Dati pronti per la riconciliazione.</p>
+    {% else %}
+      <div class="work-blocked">
+        <strong>{{ waiting|length + c.gaps|length }} richieste da completare prima della riconciliazione automatica.</strong>
+        Carica i file richiesti o rispondi alle domande qui sotto. Il controllo si aggiorna dopo ogni risposta o caricamento.
+      </div>
+      {% if waiting %}<p class="small">{{ waiting|length }} file qui sopra richiedono una risposta.</p>{% endif %}
+      {% for g in c.gaps %}
+        <div class="work-request" id="gap-{{ loop.index }}" data-rr-key="gap-{{ g.key }}">
+          <strong>{{ g.request }}</strong>
+          <div class="small muted">{{ g.reason }}</div>
+          {% for a in g.answers %}
+          <form method="post" action="{{ url_for('bank_work_fact') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="source_id" value="{{ g.source_id }}">
+            <input type="hidden" name="fact" value="{{ a }}">
+            {% if a == 'IN_USE_SINCE' %}
+              <input type="hidden" name="start" value="{{ iso(g.after) }}">
+              <button type="submit" class="btn-secondary">In uso soltanto dal {{ day(g.after) }}</button>
+            {% else %}
+              <input type="hidden" name="start" value="{{ iso(g.start) }}"><input type="hidden" name="end" value="{{ iso(g.end) }}">
+              <button type="submit" class="btn-secondary">{{ answer_labels[a] }}</button>
+            {% endif %}
+          </form>
+          {% endfor %}
+        </div>
+      {% endfor %}
+    {% endif %}
+    {% if c.uncertainties %}
+      <h3>Da verificare (non blocca l’avvio)</h3>
+      {% for u in c.uncertainties %}<div class="work-uncertain small">{{ u.text }}
+        {% if not u.tail %}
+        <form method="post" action="{{ url_for('bank_work_fact') }}" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="source_id" value="{{ u.source_id }}">
+          <input type="hidden" name="fact" value="NO_MOVEMENTS"><input type="hidden" name="start" value="{{ iso(u.start) }}"><input type="hidden" name="end" value="{{ iso(u.end) }}">
+          <button type="submit" class="btn-link">Non ci sono stati movimenti</button></form>{% endif %}</div>{% endfor %}
+    {% endif %}
+    {% for n in c.notes %}<p class="small muted">{{ n }}</p>{% endfor %}
+    <details>
+      <summary>Copertura per conto o carta</summary>
+      <div class="table-scroll">
+      <table class="table-compact table-stack">
+        <thead><tr><th>Conto o carta</th><th>File e periodi</th><th>Verificato</th></tr></thead>
+        <tbody>
+        {% for s in c.sources %}
+          <tr><td data-label="Conto o carta">{{ s.source }}</td>
+            <td data-label="File e periodi">{% for fp in s.files %}{{ day(fp.start) }} – {{ day(fp.end) }}<span class="muted small"> ({{ 'dichiarato' if fp.basis == 'DECLARED' else ('confermato' if fp.basis == 'CONFIRMED' else 'movimenti') }})</span>{% if not loop.last %}<br>{% endif %}{% else %}—{% endfor %}</td>
+            <td data-label="Verificato">{{ s.status }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </details>
+  {% endif %}
+
+</div>
+<div class="card" id="reconcile">
+  <h2>3 · Riconciliazione automatica</h2>
+  <p>Per i movimenti senza riconciliazione cerca corrispondenze nelle decisioni confermate e nei nomi WHO. Verifica le proposte prima di salvarle.</p>
+    <form method="post" action="{{ url_for('bank_work_reconcile') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn-primary" {% if not ready %}disabled{% endif %}>
+        {{ 'Ripeti la riconciliazione automatica' if preview else 'Avvia riconciliazione automatica' }}</button>
+      {% if not ready %}<span class="small muted">Si abilita quando il controllo di completezza non presenta richieste bloccanti.</span>{% endif %}
+    </form>
+
+  {% if preview %}
+  <h3>Proposte da confermare ({{ proposals|length }})</h3>
+  {% if proposals %}
+    <form method="post" action="{{ url_for('bank_work_confirm') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="table-scroll"><table class="table-compact table-stack"><thead><tr>
+      <th>Includi</th><th>Data</th><th>Descrizione</th><th>Importo</th><th>WHO</th><th>WHY</th><th>Criterio</th>
+      </tr></thead><tbody>
+      {% for p in proposals %}<tr>
+        <td data-label="Includi"><input name="proposal" value="{{ p.key }}" type="checkbox" aria-label="Conferma movimento {{ p.tx.id }}"></td>
+        <td data-label="Data">{{ day(p.tx.posting_date) }}</td>
+        <td data-label="Descrizione">{{ p.tx.description_original }}</td>
+        <td data-label="Importo" class="amount">{{ money(p.tx.amount_minor) }}</td>
+        <td data-label="WHO">{{ p.who.canonical_name }}</td><td data-label="WHY">{{ p.why.name }}</td>
+        <td data-label="Criterio">{{ p.origin }}</td></tr>{% endfor %}
+      </tbody></table></div>
+      <button type="submit" class="btn-primary">Conferma le proposte selezionate</button>
+    </form>
+  {% else %}<p>Nessuna nuova proposta univoca. Puoi esaminare i movimenti a mano.</p>{% endif %}
+  {% endif %}
+  <p><a href="{{ url_for('bank_review',view='open') }}">Da riconciliare ({{ total-known }})</a> · <a href="{{ url_for('bank_review', view='reconciled') }}">Riconciliati ({{ known }})</a></p>
+</div>
+{% endblock %}

@@ -8,13 +8,18 @@
     describes behaviour the Bank pages already have; the wording comes from
     those pages and their code. Nothing on this page is a rule of its own. -#}
 
+
+<div class="card">
+  <h2><a href="{{ url_for('bank_work') }}">Carica e riconcilia</a></h2>
+  <ol>
+    <li>Carica uno o più estratti CSV e conferma le righe dopo il controllo dei duplicati.</li>
+    <li>Verifica la copertura di conti e carte. Se manca un estratto, caricalo. Conferma l’assenza di movimenti solo se ne hai la certezza.</li>
+    <li>Avvia la riconciliazione per vedere le proposte sui movimenti ancora privi di spiegazione. Seleziona e conferma solo quelle corrette.</li>
+  </ol>
+</div>
 <div class="card" id="monthly-sequence">
-  <h2>The monthly work</h2>
-  <p>
-    Bank reconciliation is done once a month, for the previous month, on
-    <a href="{{ url_for('bank_home') }}">Import and Review</a>. The page opens on the previous
-    calendar month (local time of the Location); any other month can be chosen there.
-  </p>
+  <h2><a href="{{ url_for('bank_home', monthly=1) }}">Controlli mensili</a></h2>
+  <p>La vista mensile resta disponibile per controllare un singolo periodo.</p>
   <ol>
     <li><strong>Import</strong> &mdash; select the month's original bank and card downloads. RF-One
       first shows the <strong>Import Set Review</strong>: which active Sources the files cover, which
@@ -95,7 +100,7 @@
     Setting the control start for the first time, or moving it earlier, also opens the controlled
     months covered by files already imported &mdash; no file has to be uploaded again. Moving it
     later changes nothing that already exists. Both settings are under
-    <a href="{{ url_for('bank_home') }}#completeness-control">Check Sources</a> on Import and Review.
+    <a href="{{ url_for('bank_home', monthly=1) }}#completeness-control">Check Sources</a> on Controlli mensili.
   </p>
 </div>
 
@@ -112,7 +117,7 @@
     teach RF-One any rule.
   </p>
   <p>
-    Automatic WHO on Import and Review shows, for the month, how many transactions have a WHO from a
+    Automatic WHO on Controlli mensili shows, for the month, how many transactions have a WHO from a
     human decision, from an automatic decision (an AI rule), or none yet. Bulk authorization of
     automatic WHO completion is not available: it is pending a functional decision.
   </p>
@@ -122,7 +127,7 @@
   <h2>Manual review</h2>
   <p>
     Transactions RF-One could not resolve automatically are completed in
-    <a href="{{ url_for('bank_review') }}">Review Transactions</a>, one by one. Import and Review
+    <a href="{{ url_for('bank_review') }}">Movimenti</a>, one by one. Controlli mensili
     counts them for the month and opens Review on that month. A transaction counts as still needing
     review until it has a resolved decision, or is a confirmed internal transfer &mdash; the same
     definition the Monthly Export uses to block an export.
