@@ -1147,53 +1147,43 @@ def _close_assignment(db, assignment: PosTableAssignment, order: PosOrder | None
 # Until now a table stayed taken (gray, with the server's name, on every tablet) until its server tapped Close
 # table, even after the guests had paid; if the server forgot or went home, nobody could free it.
 #
-# Paid on Clover: where the answer comes from. The Mount Dora order reader of the kitchen screens (Kitchen Board
-# sync, every 15 seconds) already writes every Clover order it reads into `orders`, payment state included, and
-# notes the time of its last complete read on `kitchen_boards.last_sync`. Paying on Clover changes the order,
-# so the reader has the payment within about 15 to 20 seconds. That copy is used first: no Clover call at all.
-# Only when it says nothing (the reader is behind by more than PAID_FRESH, or has no copy of that bill) is
-# Clover asked directly, at most once per table every CLOVER_CHECK_EVERY seconds per web worker.
+# Paid on Clover: where the answer comes from. RF-One's own copy of the Clover orders is used first, but it can
+# only ever say "paid", never "not paid": checked live on 18 Dec 2026, `orders.payment_state` stayed OPEN for
+# every Mount Dora bill of two days (the kitchen screens' reader writes it every 15 seconds, paid or not), and the
+# `payments` rows arrive only with the nightly Clover import (every payment of the evening first seen at 05:00
+# UTC, hours later). So: payment_state PAID, or successful payments covering the bill's total, means paid with no
+# Clover call; anything else is "not known", and Clover itself is asked, at most once per table every
+# CLOVER_CHECK_EVERY seconds per web worker.
 #
 # A table is freed only when every send is finished and Clover shows the bill PAID. If something the guests
 # ordered was never sent (still in the draft, or waiting on the bill for Send now), the table is NOT freed: it
 # is flagged "paid, N not sent" so the server sends or removes them, and the next look frees it.
 # A bill that is not paid, or was deleted on Clover, is left to the server (Close table) or a manager.
 
-PAID_FRESH = timedelta(minutes=2)       # the reader's copy counts only if its last complete read is this recent
 CLOVER_CHECK_EVERY = 60                 # seconds between two direct Clover looks at the same table, per worker
+PAYMENT_OK = "SUCCESS"                  # Clover's result of a payment that went through (FAIL etc. never count)
 
 _checked_at: dict[int, float] = {}
-_BOARDS_TABLE: dict[str, bool] = {}
 
 
-def _boards_table(db) -> bool:
-    key = str(db.get_bind().url)
-    if not _BOARDS_TABLE.get(key):
-        from sqlalchemy import inspect
-        try:
-            _BOARDS_TABLE[key] = inspect(db.connection()).has_table("kitchen_boards")
-        except Exception:
-            db.rollback()
-            _BOARDS_TABLE[key] = False
-    return _BOARDS_TABLE[key]
-
-
-def paid_from_reader(db, location_id: int, clover_order_id: str, now: datetime | None = None) -> bool | None:
-    """True or False from the order reader's copy; None when that copy cannot be trusted or is missing."""
-    from sqlalchemy import text
-    if not clover_order_id or not _boards_table(db):
+def paid_from_reader(db, location_id: int, clover_order_id: str) -> bool | None:
+    """True when RF-One's copy shows the bill paid; None otherwise ("not known": never "not paid", see above)."""
+    from sqlalchemy import func
+    if not clover_order_id:
         return None
-    row = db.execute(select(m.Order.payment_state).where(
+    row = db.execute(select(m.Order.id, m.Order.payment_state, m.Order.total).where(
         m.Order.location_id == location_id, m.Order.source_order_id == clover_order_id)).first()
-    if row is not None and str(row.payment_state or "").upper() == "PAID":
-        return True
-    last = db.execute(text("SELECT last_sync FROM kitchen_boards WHERE location_id = :loc"), {"loc": location_id}).scalar()
-    if isinstance(last, str):
-        last = datetime.fromisoformat(last)
-    last = _aware(last)
-    if row is None or last is None or (now or _now()) - last > PAID_FRESH:
+    if row is None:
         return None
-    return False
+    if str(row.payment_state or "").upper() == "PAID":
+        return True
+    total = int(row.total or 0)
+    if total > 0:
+        paid = db.scalar(select(func.coalesce(func.sum(m.Payment.amount), 0)).where(
+            m.Payment.order_id == row.id, m.Payment.result == PAYMENT_OK))
+        if int(paid or 0) >= total:
+            return True
+    return None
 
 
 def may_ask_clover(assignment_id: int, now_ts: float) -> bool:

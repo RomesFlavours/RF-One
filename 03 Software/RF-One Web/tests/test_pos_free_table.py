@@ -18,7 +18,7 @@ import re
 import sys
 import tempfile
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 APP_DIR = os.path.normpath(os.path.join(BASE_DIR, ".."))
@@ -149,35 +149,49 @@ def main() -> int:
         check("a table with nothing on Clover yet is never a candidate",
               all(service.order_for_assignment(s_, x) is not None for x in service.paid_candidates(s_, loc_id)))
 
-    # ======================= 2. the order reader's copy answers first =======================
-    with SessionFactory() as s_:
-        s_.execute(text("CREATE TABLE kitchen_boards (location_id INTEGER PRIMARY KEY, since TEXT, visible_count INTEGER, "
-                        "last_sync TEXT, sync_error TEXT)"))
-        s_.execute(text("INSERT INTO kitchen_boards (location_id, since, visible_count, last_sync) VALUES (:l, :n, 5, :n)"),
-                   {"l": loc_id, "n": datetime.now(timezone.utc).isoformat()})
-        s_.commit()
+    # ======================= 2. RF-One's copy of the orders: it can say "paid", never "not paid" =======================
+    # Live on 18 Dec 2026 orders.payment_state stayed OPEN for every Mount Dora bill, and payments arrive only with the
+    # nightly import: OPEN with no payments must never stop the look at Clover.
+    def reader(oid, state, total, pays=()):
+        with SessionFactory() as s_:
+            o = m.Order(location_id=loc_id, source_order_id=oid, created_at=datetime.now(timezone.utc),
+                        payment_state=state, total=total)
+            s_.add(o)
+            s_.flush()
+            for amount, result in pays:
+                s_.add(m.Payment(order_id=o.id, created_at=datetime.now(timezone.utc), amount=amount, result=result))
+            s_.commit()
+
     asg = open_table("In 02")
     oid = send(asg, "s2")
-    with SessionFactory() as s_:
-        s_.add(m.Order(location_id=loc_id, source_order_id=oid, created_at=datetime.now(timezone.utc), payment_state="OPEN"))
-        s_.commit()
+    reader(oid, "OPEN", 2500)
     g = gets()
-    check("reader copy fresh and unpaid: stays taken, no Clover call", free_if_paid(asg, 5000) is None and gets() == g)
-    with SessionFactory() as s_:
-        s_.execute(text("UPDATE orders SET payment_state = 'PAID' WHERE source_order_id = :o"), {"o": oid})
-        s_.commit()
-    check("reader copy paid: freed with no Clover call", free_if_paid(asg, 5001) == "closed" and gets() == g)
+    check("copy says OPEN with no payments: not taken as 'not paid', Clover is asked", free_if_paid(asg, 5000) is None and gets() == g + 1)
+    check("asked again 30 seconds later: no new Clover call (paced)", free_if_paid(asg, 5030) is None and gets() == g + 1)
+    sim.pay(oid)
+    check("a minute later Clover shows it paid: freed", free_if_paid(asg, 5061) == "closed" and gets() == g + 2)
+
     asg = open_table("In 03")
     oid = send(asg, "s3")
-    with SessionFactory() as s_:
-        s_.add(m.Order(location_id=loc_id, source_order_id=oid, created_at=datetime.now(timezone.utc), payment_state="OPEN"))
-        s_.execute(text("UPDATE kitchen_boards SET last_sync = :t"),
-                   {"t": (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()})
-        s_.commit()
+    reader(oid, "OPEN", 2500, [(2000, "SUCCESS"), (500, "FAIL")])
     g = gets()
-    check("reader behind by 10 minutes: Clover is asked instead", free_if_paid(asg, 6000) is None and gets() == g + 1)
-    sim.pay(oid)
-    check("and Clover's paid frees it", free_if_paid(asg, 6061) == "closed")
+    check("a failed payment does not count: 20 of 25 paid is not paid (Clover agrees)",
+          free_if_paid(asg, 6000) is None and status_of(asg) == "OPEN" and gets() == g + 1)
+    with SessionFactory() as s_:
+        oid_row = s_.scalars(select(m.Order).where(m.Order.source_order_id == oid)).one()
+        s_.add(m.Payment(order_id=oid_row.id, created_at=datetime.now(timezone.utc), amount=500, result="SUCCESS"))
+        s_.commit()
+    check("successful payments covering the total: freed with no Clover call",
+          free_if_paid(asg, 6010) == "closed" and gets() == g + 1)
+
+    asg = open_table("In 08")
+    oid = send(asg, "s3b")
+    reader(oid, "PAID", 2500)
+    g = gets()
+    check("copy says PAID: freed with no Clover call", free_if_paid(asg, 6100) == "closed" and gets() == g)
+    with SessionFactory() as s_:
+        check("a zero total with no payments is never 'paid' from the copy",
+              service.paid_from_reader(s_, loc_id, "NO-SUCH") is None)
 
     # ======================= 3. paid, but something was never sent =======================
     asg = open_table("In 04")
@@ -194,10 +208,7 @@ def main() -> int:
     # ======================= 4. the Tables poll does it in the background =======================
     asg = open_table("In 05")
     oid = send(asg, "s5")
-    with SessionFactory() as s_:
-        s_.execute(text("UPDATE kitchen_boards SET last_sync = :t"), {"t": datetime.now(timezone.utc).isoformat()})
-        s_.add(m.Order(location_id=loc_id, source_order_id=oid, created_at=datetime.now(timezone.utc), payment_state="PAID"))
-        s_.commit()
+    reader(oid, "PAID", 2500)
     pos_routes.PAID_EVERY = 0
     g = gets()
     r = cb.get("/restaurant/pos/api/tables")              # any tablet's poll, even Anna's
