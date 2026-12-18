@@ -150,7 +150,7 @@
   }
   function editPerson(p,b){
     if(!p)return;
-    reset('person-dialog');field(editor,'person',p.key);field(editor,'name',p.name);field(editor,'email',p.email||'');field(editor,'phone',p.phone||'');field(editor,'tab','people');roleRows.replaceChildren();
+    reset('person-dialog');clearCreateAnswers('');field(editor,'person',p.key);field(editor,'name',p.name);field(editor,'email',p.email||'');field(editor,'phone',p.phone||'');field(editor,'tab','people');roleRows.replaceChildren();
     editor.querySelectorAll('[name=company_ids]').forEach(function(cb){cb.checked=p.companies.indexOf(Number(cb.value))>=0;cb.disabled=cb.dataset.companyActive==='false'&&!cb.checked;});
     field(editor,'action','person_save');document.getElementById('person-dialog-title').textContent='Edit person';document.getElementById('person-dismissal').hidden=p.key.indexOf('employee:')!==0;document.getElementById('person-dismiss-button').disabled=true;
     editor.dataset.cloverRoles=JSON.stringify(p.clover_roles||{});
@@ -161,10 +161,26 @@
   var dismissalDate=document.getElementById('person-dismissal-date'),dismissButton=document.getElementById('person-dismiss-button');
   dismissalDate.max=new Date().toISOString().slice(0,10);
   dismissalDate.addEventListener('input',function(){dismissButton.disabled=!dismissalDate.value||!dismissalDate.validity.valid;});
-  document.querySelector('[data-new-person]')?.addEventListener('click',function(e){reset('person-dialog');field(editor,'person','');field(editor,'action','person_create');systemAuthorizations(null);field(editor,'tab','people');roleRows.replaceChildren();editor.dataset.cloverRoles='{}';document.getElementById('person-dialog-title').textContent='Add person';document.getElementById('person-dismissal').hidden=true;editor.querySelectorAll('[name=company_ids]').forEach(function(cb){cb.checked=false;cb.disabled=cb.dataset.companyActive==='false';});dialogs['person-dialog'].open(e.currentTarget);});
+  // REGISTRY_ADD_PERSON_001 (Product Owner, 2026-12-18): one Add person = one token. The server keeps the card
+  // created with it, so a repeated or simultaneous submission of the same form never creates a second person.
+  function newCreateToken(){
+    if(window.crypto&&window.crypto.randomUUID)return window.crypto.randomUUID();
+    var bytes=new Uint8Array(16);window.crypto.getRandomValues(bytes);
+    return Array.from(bytes).map(function(b){return b.toString(16).padStart(2,'0');}).join('');
+  }
+  function clearCreateAnswers(token){field(editor,'create_token',token||'');field(editor,'same_clover_record','');field(editor,'duplicate_decision','');}
+  var saveButton=document.getElementById('person-save-button'),saveLabel=saveButton?saveButton.textContent:'';
+  function unlockSave(){delete editor.dataset.submitting;if(saveButton){saveButton.disabled=false;saveButton.textContent=saveLabel;}}
+  window.addEventListener('pageshow',function(event){if(event.persisted)unlockSave();});   // back/forward cache
+  document.querySelector('[data-new-person]')?.addEventListener('click',function(e){reset('person-dialog');clearCreateAnswers(newCreateToken());field(editor,'person','');field(editor,'action','person_create');systemAuthorizations(null);field(editor,'tab','people');roleRows.replaceChildren();editor.dataset.cloverRoles='{}';document.getElementById('person-dialog-title').textContent='Add person';document.getElementById('person-dismissal').hidden=true;editor.querySelectorAll('[name=company_ids]').forEach(function(cb){cb.checked=false;cb.disabled=cb.dataset.companyActive==='false';});dialogs['person-dialog'].open(e.currentTarget);});
   editor.addEventListener('submit',function(e){
+    // One submission only: a second click, Enter or the dismissal button while saving sends nothing.
+    if(editor.dataset.submitting){e.preventDefault();return;}
     if(e.submitter===dismissButton){if(!dismissalDate.value||!dismissalDate.validity.valid){e.preventDefault();return;}field(editor,'action','person_dismiss');}
     syncPersonRoles();
+    editor.dataset.submitting='1';
+    if(saveButton){saveButton.disabled=true;saveButton.textContent=document.documentElement.lang==='it'?'Salvataggio…':'Saving...';}
+    dismissButton.disabled=true;
   });
   document.querySelectorAll('[data-person-filter]').forEach(function(select){select.addEventListener('change',function(){
     var name=document.getElementById('filter-name').value,company=document.getElementById('filter-company').value,role=document.getElementById('filter-role').value,count=0;
@@ -199,6 +215,36 @@
           row.append(b);
         });
         error.append(document.createElement('br'), row);
+      }
+      // REGISTRY_ADD_PERSON_001: possible duplicates anywhere in Registry. Nothing is merged; the manager opens
+      // the existing person, confirms a different person (recorded in its history) or cancels.
+      if (id === 'person-dialog' && data.reopen.ask_duplicate && error) {
+        var itd = document.documentElement.lang === 'it', matches = [];
+        try { matches = JSON.parse((data.reopen.duplicate_matches || ['[]'])[0]); } catch (e) {}
+        var box = document.createElement('div'); box.className = 'profile-duplicates'; box.setAttribute('data-duplicate-question', '');
+        var table = document.createElement('table'), head = document.createElement('tr');
+        [itd ? 'Nome' : 'Name', itd ? 'Sede e ruolo' : 'Site and role', itd ? 'Dati identificativi' : 'Identifying data', itd ? 'Corrisponde per' : 'Matches on', ''].forEach(function (label) { var th = document.createElement('th'); th.textContent = label; head.append(th); });
+        table.append(head);
+        var matchedLabel = { name: itd ? 'nome' : 'name', email: 'email', phone: itd ? 'telefono' : 'phone' };
+        matches.forEach(function (match) {
+          var tr = document.createElement('tr'); tr.setAttribute('data-duplicate', match.key);
+          var sites = (match.sites || []).map(function (s) { return s.site + (s.roles.length ? ' · ' + s.roles.join(', ') : ''); }).join('; ') || (itd ? 'Nessuna sede attiva' : 'No current site');
+          if (match.dismissed) sites += itd ? ' (dimesso)' : ' (dismissed)';
+          var ids = ['#' + match.id, match.email, match.phone].filter(Boolean).join(' · ');
+          [match.name, sites, ids, (match.matched || []).map(function (k) { return matchedLabel[k] || k; }).join(', ')].forEach(function (text) { var td = document.createElement('td'); td.textContent = text; tr.append(td); });
+          var cell = document.createElement('td'), open = document.createElement('a'); open.className = 'button';
+          open.textContent = itd ? 'Apri la persona esistente' : 'Open existing person';
+          open.href = location.pathname + '?tab=people&person=' + encodeURIComponent(match.key);
+          open.setAttribute('data-open-existing', match.key); cell.append(open); tr.append(cell); table.append(tr);
+        });
+        var actions = document.createElement('span'); actions.className = 'profile-same-clover';
+        var create = document.createElement('button'); create.type = 'button'; create.className = 'button'; create.style.marginRight = '.5rem'; create.style.marginTop = '.5rem';
+        create.textContent = itd ? 'Crea comunque – Persona diversa' : 'Create anyway – Different person'; create.setAttribute('data-create-anyway', '');
+        create.addEventListener('click', function () { field(f, 'duplicate_decision', 'different'); f.requestSubmit ? f.requestSubmit() : f.submit(); });
+        var cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'link-button';
+        cancel.textContent = itd ? 'Annulla' : 'Cancel'; cancel.setAttribute('data-duplicate-cancel', '');
+        cancel.addEventListener('click', function () { dialogs['person-dialog'].close(); });
+        actions.append(create, cancel); box.append(table, actions); error.append(box);
       }
       dialogs[id].open();
     }

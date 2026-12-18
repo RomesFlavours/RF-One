@@ -64,12 +64,12 @@
 <div class="person-contact-fields"><label>Email <input type="email" name="email" maxlength="255" autocomplete="off"></label><label>Phone <input type="tel" name="phone" maxlength="64" autocomplete="off"></label></div>
 <fieldset><legend>Company · select one or more</legend><div class="profile-area-list">{% for company in companies %}<label><input type="checkbox" name="company_ids" value="{{ company.id }}" data-company-active="{{ 'true' if company.active else 'false' }}"> {{ company.name }}{% if not company.active %} · archived{% endif %}</label>{% endfor %}</div></fieldset>
 <fieldset><legend>Roles by company · area inherited from the role</legend><div id="person-role-rows"></div><p class="muted">Select companies above, then add their roles here.</p></fieldset>
-<input type="hidden" name="person_roles" value="[]"><input type="hidden" name="clover_roles" value="">
+<input type="hidden" name="person_roles" value="[]"><input type="hidden" name="clover_roles" value=""><input type="hidden" name="create_token" value=""><input type="hidden" name="same_clover_record" value=""><input type="hidden" name="duplicate_decision" value="">
 <div class="person-extra"><button type="submit" id="person-system-authorizations" form="person-access-form" hidden>Other system authorizations</button><button type="submit" id="person-reset-password" form="person-password-form" hidden>Reset password</button><button type="submit" id="person-send-training" form="person-training-form" hidden>Send to Training</button>
 {% if can_assign_courses %}<a class="person-authorizations-button" hidden data-employee-action="{{ url_for('registry_courses', employee_id=0) }}">Assign Courses</a>{% endif %}
 <p id="person-authorizations-help" class="muted">Save the person first to manage their system authorizations.</p></div>
 <section class="person-dismissal" id="person-dismissal"><div><h3>Dismiss person</h3><p>Keep their history and remove them from active selections.</p></div><label>Dismissal date <input type="date" name="dismissal_date" id="person-dismissal-date"></label><button type="submit" id="person-dismiss-button" disabled formnovalidate>Dismiss person</button></section>
-<div class="btn-row"><button>Save changes</button><button type="button" class="link-button" data-modal-close>Cancel</button></div></form>{% endcall %}
+<div class="btn-row"><button id="person-save-button">Save changes</button><button type="button" class="link-button" data-modal-close>Cancel</button></div></form>{% endcall %}
 {% call profile_modal('roles-manager','Manage roles') %}
 <form method="post" class="manager-create">{{ hidden('role_save','roles-manager') }}<input name="id" type="hidden" value="0"><label>New role <input name="name" maxlength="255" required placeholder="Role name"></label><button>Create role</button></form>
 <p class="muted">A new role appears in the Roles &amp; Areas table, where you choose its area.</p>
@@ -105,5 +105,5 @@
 <form id="person-training-form" method="post">{{ hidden('person_training') }}</form>
 <script id="profile-data" type="application/json">{{ {'people':people_rows,'companies':companies|map(attribute='id')|list,'roles':role_payload,'areas':area_payload,'companyRoleArea':company_role_area,'memberCompany':member_company,'reopen':dialog,'error':error,'returnPerson':person}|tojson }}</script>
 <script defer src="{{ url_for('static',filename='js/rf-one-row-return.js') }}"></script>
-<script defer src="{{ url_for('static',filename='js/role-profiles.js') }}?v=continuous1"></script>
+<script defer src="{{ url_for('static',filename='js/role-profiles.js') }}?v=add-person-once-20261218"></script>
 {% endblock %}

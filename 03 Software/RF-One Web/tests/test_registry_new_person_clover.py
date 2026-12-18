@@ -43,10 +43,10 @@ class NewPersonUsesCloverRecordTest(unittest.TestCase):
                                               valid_from=func.now()))
             db.commit()
 
-    def create(self, name, answer='yes'):
+    def create(self, name, answer='yes', duplicate_decision=None):
         with self.factory() as db:
             person = profiles.create_profile_person(db, name=name, company_ids=[str(self.company)], assignments=[], actor=self.admin,
-                                                    same_clover_record=answer)
+                                                    same_clover_record=answer, duplicate_decision=duplicate_decision)
             db.commit()
             return person.id, list(getattr(person, 'registry_notices', []) or [])
 
@@ -92,7 +92,12 @@ class NewPersonUsesCloverRecordTest(unittest.TestCase):
         self.assertEqual(self.employees(), before)
 
     def test_person_who_already_has_a_card_is_not_reused(self):
-        pid, _ = self.create('Anna Friend')
+        # REGISTRY_ADD_PERSON_001: the existing card is a possible duplicate; a new card only on explicit confirmation.
+        before = self.employees()
+        with self.assertRaises(profiles.RegistryDuplicateQuestion):
+            self.create('Anna Friend')
+        self.assertEqual(self.employees(), before)
+        pid, _ = self.create('Anna Friend', duplicate_decision='different')
         self.assertNotEqual(pid, self.carded)
 
     def test_new_name_still_creates_a_new_person(self):
