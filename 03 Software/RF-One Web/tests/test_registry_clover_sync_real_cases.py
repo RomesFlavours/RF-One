@@ -1,8 +1,8 @@
 """HIRE_FLOW_001 — Registry › Roles on Clover over HTTP on the real cases of 2026-12-03 (disposable SQLite,
 simulated Clover). The cases come from a local, uncommitted read-only snapshot (RFONE_HIRE_SNAPSHOT); without it
 the test is skipped. Checks: the 11 people with no Registry role at the site are listed as «Role missing in
-Registry» and keep their Clover roles after Apply; Anthony keeps the Admin role of each merchant and gets BOH
-Manager; General Manager is never created on Clover; Host -> Server only on the Mount Dora card of a person
+Registry» and keep their Clover roles after Apply; Anthony keeps the Admin role of each merchant and, since
+Clover keeps one role per employee (production test C1, 2026-12-17), BOH Manager is not written; General Manager is never created on Clover; Host -> Server only on the Mount Dora card of a person
 working at both sites.
 """
 import json
@@ -105,7 +105,7 @@ class RegistryCloverSyncRealCases(unittest.TestCase):
             self.assertEqual(missing, sorted(ELEVEN[code]), code)
             row = re.search(r'<tr data-person="Anthony Watler">(.*?)</tr>', page, re.S).group(1)
             cells = [re.sub(r"<[^>]+>", "", c).strip() for c in re.findall(r"<td>(.*?)</td>", row, re.S)]
-            self.assertEqual((cells[4], cells[5]), ("—", "BOH Manager"), code)            # Admin not removed
+            self.assertEqual((cells[4], cells[5]), ("—", "—"), code)                      # Admin not removed, one role only
             self.assertIn("Uses the existing role", page)
             r = self.client.post("/admin/roles/clover-sync", data={"csrf_token": "token", "site": self.sites[code]["restaurant_id"]})
             self.assertEqual(r.status_code, 200)
@@ -118,7 +118,7 @@ class RegistryCloverSyncRealCases(unittest.TestCase):
                     self.assertEqual(self.roles(after, merchant, i), self.roles(before, merchant, i), f"{code} {name}")
             anthony = after["merchants"][merchant]["employees"]["85HZ72QQXYT52"]["roles"]
             self.assertIn(admin_id[merchant], anthony)                                       # the Admin ID of this merchant
-            self.assertEqual(self.roles(after, merchant, "85HZ72QQXYT52"), ["Admin", "BOH Manager"])
+            self.assertEqual(self.roles(after, merchant, "85HZ72QQXYT52"), ["Admin"])
             self.assertNotIn("General Manager", [r["name"] for r in after["merchants"][merchant]["roles"]])
             self.assertEqual(len(after["merchants"][merchant]["employees"]), len(before["merchants"][merchant]["employees"]))
         self.assertEqual(self.roles(after, fx.MD_MERCHANT, "MDNORA0001"), ["Server"])
