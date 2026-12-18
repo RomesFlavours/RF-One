@@ -221,7 +221,10 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
       b.append(n, s);
       if (t.state === 'mine') {
         const c = clock(t.kitchen); if (c) { const x = document.createElement('span'); x.className = 'sub'; x.textContent = c.text; b.appendChild(x); if (c.cls) b.classList.add(c.cls); }
-        const w = waitingOn(t.assignment_id); if (w) { const x = document.createElement('span'); x.className = 'wait'; x.textContent = '⏸ ' + w; x.title = T.waiting; b.appendChild(x); }
+        // Items set to wait, on the bill or in the draft saved on the server (any tablet sees them). This tablet's
+        // own copy counts only when the server keeps no drafts yet (before migration p5d120261218).
+        const w = typeof t.waiting === 'number' ? t.waiting : waitingOn(t.assignment_id);
+        if (w) { const x = document.createElement('span'); x.className = 'wait'; x.textContent = '⏸ ' + fmt(T.waiting_n, {n: w}); x.title = T.waiting; b.appendChild(x); }
         b.setAttribute('aria-label', t.label + ' · ' + T.mine);
       } else if (t.state === 'other') {
         const x = document.createElement('span'); x.className = 'sub'; x.textContent = t.holder; b.appendChild(x);

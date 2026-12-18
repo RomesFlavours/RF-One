@@ -105,3 +105,17 @@ class PosServiceRules(m.Base):
     rules: Mapped[dict] = mapped_column(JSON, nullable=False)
     updated_by_id: Mapped[int] = mapped_column(ForeignKey("rfone_accounts.id"), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PosDraft(m.Base):
+    """What a server has tapped in for a table but not sent yet, kept on the server (Shelbi, 18 Dec 2026)
+    (migration p5d120261218). Before, the draft lived only in the tablet's own storage: if that tablet died,
+    a dessert set to wait was lost. Now any tablet that opens the same table, after the server taps their
+    name, finds it. One row per table assignment; `version` goes up with every save, so two tablets writing
+    at once cannot overwrite each other unseen (the older one is told and reloads)."""
+    __tablename__ = "pos_drafts"
+
+    assignment_id: Mapped[int] = mapped_column(ForeignKey("pos_table_assignments.id"), primary_key=True)
+    draft: Mapped[dict] = mapped_column(JSON, nullable=False)          # {"lines": [...], "key": "...", "sending": [...]}
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

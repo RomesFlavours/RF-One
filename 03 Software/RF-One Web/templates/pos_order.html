@@ -255,16 +255,71 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
   const money = c => '$' + (c / 100).toFixed(2);
   let CAT = null, curCat = null, target = 0, qty = 1;   // target: 0 = Whole Table, 1..GUESTS = a guest
   let RULES = {items: {}, standard_minutes: null, extra_seconds: 0};
-  let draft = load();
+  let SERVER_DRAFT = {{ server_draft|tojson }};          // null: the server does not keep drafts yet
+  const HELD_ON_BILL = {{ held_on_bill|tojson }};
+  let draft = load(), NOTICE = '', noticeTimer = null;
 
-  // A draft line: {uid, item_id, modifier_ids, note, pivot, qty, hold}. "hold" keeps it on this tablet until
-  // the kitchen releases the food of this table (the rules of service decide the default, the server can change it).
+  // A draft line: {uid, item_id, modifier_ids, note, pivot, qty, hold}. "hold" keeps it back until the kitchen
+  // releases the food of this table (the rules of service decide the default, the server can change it).
+  // Since 18 Dec 2026 the draft is saved on the server at every change (any tablet opening this table sees it;
+  // a dead tablet loses nothing). This tablet's own copy is only the fallback while the connection is down.
+  // draft.version: the server's version this copy is based on; draft.dirty: changes not saved on the server yet.
   function load(){
-    try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && Array.isArray(d.lines)) { d.lines.forEach(l => { l.qty = l.qty || 1; l.hold = !!l.hold; }); return d; } } catch (e) {}
-    return {key: freshKey(), lines: []};
+    try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && Array.isArray(d.lines)) { d.lines.forEach(l => { l.qty = l.qty || 1; l.hold = !!l.hold; }); if (d.version == null) { d.version = 0; d.dirty = d.lines.length > 0; } return d; } } catch (e) {}
+    return {key: freshKey(), lines: [], version: 0, dirty: false};
   }
   function freshKey(){ return crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random(); }
-  function save(){ try { localStorage.setItem(KEY, JSON.stringify(draft)); } catch (e) {} renderLeft(); }
+  function keep(){ try { localStorage.setItem(KEY, JSON.stringify(draft)); } catch (e) {} }
+  function save(){ draft.dirty = true; draft.edits = (draft.edits || 0) + 1; keep(); renderLeft(); pushSoon(); }
+  function notice(text){ NOTICE = text; clearTimeout(noticeTimer); noticeTimer = setTimeout(() => { NOTICE = ''; renderLeft(); }, 7000); renderLeft(); }
+  // The server's draft replaces this tablet's (it is newer, or this tablet had nothing unsaved).
+  // merge: this tablet has changes the server has not seen. The server's draft wins, and this tablet's own new
+  // lines are added back (never one the server already sent to Clover: sd.gone).
+  function adopt(sd, merge){
+    const before = JSON.stringify(draft.lines);
+    const serverLines = (sd.lines || []).map(l => Object.assign({}, l, {qty: l.qty || 1, hold: !!l.hold}));
+    const known = new Set(serverLines.map(l => l.uid).concat(sd.gone || []));
+    const mine = merge ? draft.lines.filter(l => !known.has(l.uid)) : [];
+    draft = {key: sd.key || freshKey(), lines: serverLines.concat(mine),
+             sending: sd.sending || [], held_sending: [], version: sd.version || 0, dirty: mine.length > 0, edits: 0};
+    keep();
+    if (mine.length) pushSoon();
+    if (CAT) Object.keys(CAT.items).forEach(refreshTile);
+    return before !== JSON.stringify(draft.lines);
+  }
+  let pushTimer = null, pushing = false;
+  function pushSoon(){ if (!SERVER_DRAFT) return; clearTimeout(pushTimer); pushTimer = setTimeout(pushDraft, 300); }
+  async function pushDraft(){
+    if (!SERVER_DRAFT || !draft.dirty || pushing) return;
+    pushing = true; const edits = draft.edits;
+    try {
+      const body = new FormData(); body.append('csrf_token', $('csrf').value);
+      body.append('draft', JSON.stringify({lines: draft.lines, key: draft.key, sending: draft.sending || []}));
+      body.append('base_version', draft.version || 0);
+      const r = await fetch('/restaurant/pos/api/assignments/' + AID + '/draft', {method: 'POST', body, credentials: 'same-origin'});
+      const j = await r.json().catch(() => ({ok: false}));
+      if (j.ok) { draft.version = j.draft.version; if (draft.edits === edits) draft.dirty = false; keep(); }
+      else if (j.error === 'draft_conflict' && j.draft) { if (adopt(j.draft, true)) notice(T.draft_conflict); else renderLeft(); }
+      else if (j.error === 'draft_off') SERVER_DRAFT = null;
+    } catch (e) { /* no connection: kept on this tablet, saved on the next try */ }
+    pushing = false;
+    if (draft.dirty && draft.edits !== edits) pushSoon();
+  }
+  setInterval(() => { if (draft.dirty) pushDraft(); }, 10000);
+  async function pullDraft(){
+    if (!SERVER_DRAFT || draft.dirty || sending) return;
+    try {
+      const r = await fetch('/restaurant/pos/api/assignments/' + AID + '/draft', {credentials: 'same-origin'});
+      const j = await r.json(); if (j.ok && j.draft.version !== draft.version && !draft.dirty && !sending) { adopt(j.draft, false); renderLeft(); }
+    } catch (e) {}
+  }
+  if (SERVER_DRAFT) {
+    // Nothing is drawn yet here: a changed draft is only noted, the first renderLeft() shows the notice.
+    if (!draft.dirty || SERVER_DRAFT.version > (draft.version || 0)) {
+      const hadChanges = draft.dirty;
+      if (adopt(SERVER_DRAFT, hadChanges) && hadChanges) { NOTICE = T.draft_conflict; noticeTimer = setTimeout(() => { NOTICE = ''; renderLeft(); }, 7000); }
+    } else pushSoon();                                   // unsaved changes made here on top of the server's copy
+  }
   function newUid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
   // ---------- modal helpers (sheets) ----------
@@ -382,15 +437,19 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
   function modObjs(l){ return l.modifier_ids.map(id => { for (const g of Object.values(CAT.groups)) { const m = g.modifiers.find(x => x.id === id); if (m) return m; } return {name: id, price: 0}; }); }
   function linePrice(l){ const it = CAT && CAT.items[l.item_id]; if (!it) return 0; const unit = it.price + modObjs(l).reduce((s, m) => s + (m.price || 0), 0); return unit * (it.price_type === 'PER_UNIT' ? GUESTS : 1) * l.qty; }
   function created(){ return !!(ORDER && ORDER.order_state === 'CREATED'); }
-  function lastRound(){ const rs = (ORDER && ORDER.rounds) || []; return rs.length ? rs[rs.length - 1] : null; }
+  // The last send to the kitchen (a round of items put on the bill to wait is not one), and any send not finished.
+  function lastRound(){ const rs = ((ORDER && ORDER.rounds) || []).filter(r => !r.held); return rs.length ? rs[rs.length - 1] : null; }
+  function openRound(){ return ((ORDER && ORDER.rounds) || []).find(r => r.state === 'UNCERTAIN' || r.state === 'SUBMITTING' || (r.state === 'FAILED' && r.partial)) || null; }
   function sentLines(){
     const out = []; if (!created()) return out;
     (ORDER.lines || []).forEach(l => out.push(l));
-    (ORDER.rounds || []).filter(r => r.state === 'CREATED').forEach(r => (r.lines || []).forEach(l => out.push(l)));
+    (ORDER.rounds || []).filter(r => r.state === 'CREATED').forEach(r => (r.lines || []).forEach(l => out.push(r.held && !r.fired ? Object.assign({}, l, {waiting: true}) : l)));
     return out;
   }
+  function onBillWaiting(){ return sentLines().filter(l => l.waiting && !l.voided); }
   function renderLeft(){
     const box = $('seats'); box.innerHTML = '';
+    if (NOTICE) { const n = document.createElement('div'); n.className = 'cl-rel'; n.setAttribute('role', 'status'); n.textContent = NOTICE; box.appendChild(n); }
     const dup = otherBills(); if (dup) box.appendChild(dup);
     const rel = releasedWaiting(); if (rel) box.appendChild(rel);
     const sent = sentLines(); let sub = 0;
@@ -414,8 +473,9 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
     d.innerHTML = '<span class="nm"><span></span><small></small><span class="tag sent"></span></span>';
     d.querySelector('.nm > span').textContent = l.name;
     d.querySelector('small').textContent = [(l.modifier_names || []).join(', '), l.note ? '“' + l.note + '”' : ''].filter(Boolean).join(' · ');
-    const tag = d.querySelector('.tag'); tag.textContent = l.voided ? T.voided_tag : T.sent_tag;
+    const tag = d.querySelector('.tag'); tag.textContent = l.voided ? T.voided_tag : l.waiting ? '⏸ ' + T.held_tag : T.sent_tag;
     if (l.voided) { d.classList.add('voided'); tag.className = 'tag voided'; }
+    else if (l.waiting) tag.className = 'tag wait';
     if (!l.ref || (l.voided && !l.void_total_failed)) return d;
     const row = document.createElement('div'); row.className = 'cl-row'; row.appendChild(d);
     const v = document.createElement('button'); v.type = 'button'; v.className = 'cl-void'; v.textContent = T.void;
@@ -438,7 +498,7 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
     x.setAttribute('aria-label', T.remove_item + ': ' + it.name); x.onclick = () => removeDraft(l); row.appendChild(x);
     return row;
   }
-  // Not sent yet: it only ever lived on this tablet.
+  // Not sent yet: it is only in the draft.
   function removeDraft(l){
     if (sending) return;
     draft.lines = draft.lines.filter(x => x !== l); save(); refreshTile(l.item_id);
@@ -640,12 +700,31 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
     return d;
   }
   function releasedWaiting(){
-    const held = draft.lines.filter(l => l.hold);
-    if (!held.length || !released() || !CAT) return null;
+    const held = draft.lines.filter(l => l.hold), bill = onBillWaiting();
+    if (!CAT || (!bill.length && (!held.length || !released()))) return null;
+    const names = held.map(l => (CAT.items[l.item_id] || {}).name + (l.qty > 1 ? ' ×' + l.qty : '')).concat(bill.map(l => l.name));
     const d = document.createElement('div'); d.className = 'cl-rel'; d.setAttribute('role', 'status');
-    d.textContent = fmt(T.released_waiting, {items: held.map(l => (CAT.items[l.item_id] || {}).name + (l.qty > 1 ? ' ×' + l.qty : '')).join(', ')});
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'cl-btn go'; b.textContent = T.send_waiting; b.onclick = () => send(); d.appendChild(b);
+    d.textContent = released() ? fmt(T.released_waiting, {items: names.join(', ')}) : T.waiting + ': ' + names.join(', ');
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'cl-btn go'; b.textContent = T.send_waiting;
+    b.onclick = async () => { if (bill.length) await fire(bill); if (held.length && released()) send(); };
+    d.appendChild(b);
     return d;
+  }
+  // Send now: the items waiting on the bill go to the kitchen (Clover prints them, the screens show them).
+  async function fire(bill){
+    if (sending) return;
+    const items = bill.map(l => l.name).join(', ');
+    if (!confirm(fmt(T.fire_q, {items}))) return;
+    sending = true; setBusy(true);
+    try {
+      const j = await post('/restaurant/pos/api/assignments/' + AID + '/fire');
+      if (j.ok) {
+        ORDER = j.order; renderLeft(); lockIfSent();
+        const paper = (ORDER.rounds || []).some(r => r.held && r.fired && r.fire_message === 'fire_paper');
+        alert(paper ? T.fire_paper : fmt(T.fire_done, {items}));
+      } else alert(T[j.error] || j.error);
+    } catch (e) { alert(T.network); }
+    sending = false; setBusy(false);
   }
   function paintSend(){
     const n = toSend().reduce((s, l) => s + l.qty, 0);
@@ -667,7 +746,11 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
     if (document.hidden || !created()) return;
     try {
       const r = await fetch('/restaurant/pos/api/assignments/' + AID + '/kitchen', {credentials: 'same-origin'});
-      const j = await r.json(); if (j.ok) { const was = JSON.stringify(KITCHEN); KITCHEN = j.kitchen; if (was !== JSON.stringify(KITCHEN)) renderLeft(); tick(); }
+      const j = await r.json(); if (j.ok) {
+        const was = JSON.stringify(KITCHEN) + JSON.stringify(ORDER); KITCHEN = j.kitchen; if (j.order && !sending) ORDER = j.order;
+        if (was !== JSON.stringify(KITCHEN) + JSON.stringify(ORDER)) { renderLeft(); lockIfSent(); } tick();
+        if (j.draft_version != null && j.draft_version !== draft.version) pullDraft();
+      }
     } catch (e) {}
   }
   setInterval(tick, 15000); setInterval(pollKitchen, 15000);
@@ -687,26 +770,34 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
   async function send(){
     if (sending || !CAT) return;
     const more = created();
-    const lr = lastRound(), resuming = (more && lr && lr.state !== 'CREATED') || (!more && ORDER && ['UNCERTAIN', 'SUBMITTING'].includes(ORDER.order_state));
+    const resuming = (more && !!openRound()) || (!more && ORDER && ['UNCERTAIN', 'SUBMITTING'].includes(ORDER.order_state));
     if (!resuming) {
       const go = toSend();
-      if (!go.length) { alert(draft.lines.length ? T.only_waiting : T.nothing_to_send); return; }
-      const n = go.reduce((s, l) => s + l.qty, 0);
-      if (!confirm(fmt(T.send_q, {n}))) return;
-      draft.sending = go.map(l => l.uid); save();
+      // Switch on: what still waits goes on the bill now, to the kitchen later (Send now).
+      const wait = HELD_ON_BILL ? draft.lines.filter(l => l.hold && !go.includes(l)) : [];
+      const n = go.reduce((s, l) => s + l.qty, 0), w = wait.reduce((s, l) => s + l.qty, 0);
+      if (!go.length && !(w && more)) { alert(draft.lines.length ? T.only_waiting : T.nothing_to_send); return; }
+      if (!confirm(!go.length ? fmt(T.only_waiting_bill, {w}) : w ? fmt(T.send_q_held, {n, w}) : fmt(T.send_q, {n}))) return;
+      draft.sending = go.map(l => l.uid); draft.held_sending = wait.map(l => l.uid); save();
     }
     sending = true; setBusy(true); $('mr-msg').textContent = '';
     showResult(more ? Object.assign({}, ORDER, {rounds: (ORDER.rounds || []).concat(resuming ? [] : [{n: '', state: 'SUBMITTING', print_state: 'NONE', lines: []}])}) : {order_state: 'SUBMITTING', print_state: 'NONE'}); open('m-res');
     try {
+      const expand = ls => { const out = []; ls.forEach(l => { for (let i = 0; i < l.qty; i++) out.push({item_id: l.item_id, modifier_ids: l.modifier_ids, note: l.note, pivot: l.pivot}); }); return out; };
       const go = draft.lines.filter(l => (draft.sending || []).includes(l.uid));
-      const payload = [];
-      go.forEach(l => { for (let i = 0; i < l.qty; i++) payload.push({item_id: l.item_id, modifier_ids: l.modifier_ids, note: l.note, pivot: l.pivot}); });
-      const j = await post('/restaurant/pos/api/assignments/' + AID + (more ? '/add' : '/submit'), Object.assign({payload: JSON.stringify(payload), submission_key: draft.key}, extraSend));
+      const wait = draft.lines.filter(l => (draft.held_sending || []).includes(l.uid));
+      const extra = {payload: JSON.stringify(expand(go)), submission_key: draft.key, uids: JSON.stringify(go.map(l => l.uid))};
+      if (wait.length) extra.held_uids = JSON.stringify(wait.map(l => l.uid));   // the server takes them from its draft
+      const j = await post('/restaurant/pos/api/assignments/' + AID + (more ? '/add' : '/submit'), Object.assign(extra, extraSend));
       extraSend = {};
       if (j.ok) {
         applyOrder(j.order); const r = lastRound();
+        if (j.draft) { adopt(j.draft, false); renderLeft(); }
         if (j.order.order_state === 'SUBMITTING' || (more && r && r.state === 'SUBMITTING')) await poll();
-        if (sentOk(more)) backToTables();
+        // The waiting items go on the bill a moment later (the answer does not wait for them); until then they
+        // stay in the draft, saved on the server.
+        if (!go.length) { close('m-res'); notice(j.held_pending ? T.held_going : T.nothing_to_send); }
+        else if (sentOk(more)) backToTables();
       }
       else { $('mr-msg').textContent = j.error === 'invalid_draft' ? j.detail : (T[j.error] || j.error); showResult(ORDER || {order_state: 'FAILED', print_state: 'NONE'}); }
     } catch (e) { $('mr-msg').textContent = T.network; showResult(ORDER || {order_state: 'UNCERTAIN', print_state: 'NONE', order_message: ''}); }
@@ -765,7 +856,7 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
     // Once Clover has a send, the lines it carried leave the draft; the waiting ones stay, with a new key.
     if (o && o.order_state === 'CREATED' && ((!wasCreated && !o.attached) || after > before)) {
       const gone = new Set(draft.sending || draft.lines.map(l => l.uid));
-      draft = {key: freshKey(), lines: draft.lines.filter(l => !gone.has(l.uid))}; save();
+      draft = Object.assign({}, draft, {key: freshKey(), lines: draft.lines.filter(l => !gone.has(l.uid)), sending: []}); save();
       if (CAT) Object.keys(CAT.items).forEach(refreshTile);
       pollKitchen();
     }
@@ -774,7 +865,7 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
   function cls(s){ return {CREATED: 'ok', PRINTED: 'ok', REQUESTED: 'warn', SUBMITTING: 'warn', SENDING: 'warn', UNCERTAIN: 'warn', FAILED: 'bad', NONE: ''}[s] || ''; }
   function showResult(o){
     const rs = (o && o.rounds) || [];
-    if (o && o.order_state === 'CREATED' && rs.length) { showRound(o, rs[rs.length - 1]); return; }
+    if (o && o.order_state === 'CREATED' && rs.length) { showRound(o, openRound() || lastRound() || rs[rs.length - 1]); return; }
     const b = $('mr-body'); b.innerHTML = '';
     const r1 = document.createElement('div'); r1.className = 'row';
     r1.innerHTML = '<h3></h3><div class="st"></div><p class="m"></p><div class="acts"></div>';
@@ -863,7 +954,7 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
   function pending(){
     if (!ORDER) return false;
     if (ORDER.order_state !== 'CREATED') return ['UNCERTAIN', 'SUBMITTING'].includes(ORDER.order_state);
-    const r = lastRound(); return !!(r && (r.state === 'UNCERTAIN' || r.state === 'SUBMITTING' || (r.state === 'FAILED' && r.partial)));
+    return !!openRound();
   }
   function lockIfSent(){
     const busy = pending();
@@ -873,7 +964,7 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
       box.innerHTML = '<p style="margin:0 0 10px;font-weight:700"></p><button class="pos-btn primary" type="button"></button>';
       box.querySelector('p').textContent = T.uncertain_help;
       const btn = box.querySelector('button'); btn.textContent = T.result_title; btn.onclick = () => { showResult(ORDER); open('m-res'); };
-      const r = created() ? lastRound() : null; const ls = r ? (r.lines || []) : (ORDER.lines || []);
+      const r = created() ? openRound() : null; const ls = r ? (r.lines || []) : (ORDER.lines || []);
       for (let p = 0; p <= GUESTS; p++) {
         const mine = ls.filter(l => l.pivot === p); if (!mine.length) continue;
         const sec = document.createElement('section'); sec.className = 'pv';

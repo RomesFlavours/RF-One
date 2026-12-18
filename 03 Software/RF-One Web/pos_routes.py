@@ -36,7 +36,8 @@ from datetime import timedelta
 
 from flask import Response, abort, jsonify, make_response, redirect, render_template, request, send_file, session
 
-from rfone_data_store.pos import clover_pos, dish_cards, service, service_rules
+from sqlalchemy import select
+from rfone_data_store.pos import clover_pos, dish_cards, drafts, service, service_rules
 from rfone_data_store.pos.service import PosError, TableTaken
 
 DOMAIN_CODE = "POS"
@@ -131,6 +132,14 @@ TEXT = {
         "bills_changed": "That bill is no longer open on Clover. Nothing was sent: send again.",
         "bill_pick": "Add to", "attached_to": "Added to the bill already open on Clover: {bill}. One bill for this table.",
         "other_bills": "Careful: table {table} also has a bill typed on the Clover station ({bills}). The guests must pay only one. Tell a manager now.",
+        "held_tag": "Waiting · on the bill", "waiting_n": "{n} waiting",
+        "send_q_held": "Send {n} items to the kitchen and bar? {w} waiting item(s) go on the bill now and to the kitchen when you tap Send now.",
+        "only_waiting_bill": "Put {w} waiting item(s) on the bill now? They go to the kitchen when you tap Send now.",
+        "fire_q": "Send now to the kitchen: {items}?", "fire_done": "Sent to the kitchen: {items}.",
+        "fire_paper": "Sent to the kitchen screen, but Clover may not print the paper ticket. Tell the kitchen.",
+        "held_going": "The waiting items are going on the bill now. They go to the kitchen when you tap Send now.",
+        "draft_conflict": "This table was changed on another tablet. You now see the latest order.",
+        "draft_offline": "No connection: what you tap in is kept on this tablet and saved as soon as the connection is back.",
     },
     "it": {
         "title": "POS Mount Dora", "prototype": "Prototipo", "tables": "Tavoli", "help_home": "Come funziona il POS",
@@ -221,6 +230,14 @@ TEXT = {
         "bills_changed": "Quel conto non è più aperto su Clover. Non è stato inviato nulla: invia di nuovo.",
         "bill_pick": "Aggiungi a", "attached_to": "Aggiunto al conto già aperto su Clover: {bill}. Un solo conto per questo tavolo.",
         "other_bills": "Attenzione: il tavolo {table} ha anche un conto battuto sulla cassa Clover ({bills}). I clienti devono pagarne uno solo. Avvisa subito un responsabile.",
+        "held_tag": "In attesa · sul conto", "waiting_n": "{n} in attesa",
+        "send_q_held": "Inviare {n} articoli a cucina e bar? {w} articolo/i in attesa vanno subito sul conto e in cucina quando tocchi Invia ora.",
+        "only_waiting_bill": "Mettere ora sul conto {w} articolo/i in attesa? Vanno in cucina quando tocchi Invia ora.",
+        "fire_q": "Inviare ora in cucina: {items}?", "fire_done": "Inviato in cucina: {items}.",
+        "fire_paper": "Inviato allo schermo della cucina, ma Clover potrebbe non stampare lo scontrino. Avvisa la cucina.",
+        "held_going": "Gli articoli in attesa vanno ora sul conto. Vanno in cucina quando tocchi Invia ora.",
+        "draft_conflict": "Questo tavolo è stato modificato su un altro tablet. Ora vedi la comanda aggiornata.",
+        "draft_offline": "Connessione assente: quello che inserisci resta su questo tablet e viene salvato appena torna la connessione.",
     },
 }
 
@@ -246,6 +263,15 @@ PASSCODE_MIN = 6
 PASSCODE_TRIES = 5
 PASSCODE_LOCK = 15 * 60
 NO_PASSCODE_MARK = "!nopasscode"
+# Waiting items on the bill (Shelbi, 18 Dec 2026): on when RFONE_POS_HELD_ON_BILL=1. Off, they stay saved on the
+# server (pos_drafts) and go on the bill when sent, as before. Switched on after one real test at Mount Dora
+# proves Clover keeps a line added as "printed" off the next ticket and prints it once the mark is cleared.
+HELD_ON_BILL_ENV = "RFONE_POS_HELD_ON_BILL"
+FINISH_EVERY = 10          # seconds between two looks for unclear sends, per restaurant and web worker
+
+
+def held_on_bill() -> bool:
+    return os.environ.get(HELD_ON_BILL_ENV, "").strip() == "1"
 
 
 def register_pos_routes(app, *, SessionFactory, require_domain_access, load_current_account, require_csrf):
@@ -649,7 +675,51 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
                                    guests=a.guest_count, order=service.order_view(order),
                                    area=(table.area or "").strip(), opened_at=service._aware(a.opened_at).isoformat(),
                                    kitchen=service_rules.kitchen_status(db, location.id, order, service_rules.load(db, location.id)),
-                                   clover_ready=clover_ready(), tablet=is_tablet())
+                                   clover_ready=clover_ready(), tablet=is_tablet(),
+                                   server_draft=drafts.get(db, a.id) if drafts.available(db) else None,
+                                   held_on_bill=held_on_bill())
+
+    finish_last: dict[int, float] = {}
+    finish_running: set[int] = set()
+
+    def finish_unclear_soon(db, location_id: int):
+        """A send Clover did not answer clearly is finished by the server, without the server's tap, when any
+        tablet of the restaurant next asks for its tables or its kitchen status (every 15 seconds during
+        service). It runs after the answer, in its own thread, one at a time per restaurant and worker; the
+        table row lock makes two workers or instances take turns on the same table."""
+        now = time.time()
+        if location_id in finish_running or now - finish_last.get(location_id, 0) < FINISH_EVERY:
+            return
+        finish_last[location_id] = now
+        try:
+            todo = service.unfinished(db, location_id)
+        except Exception:
+            db.rollback()
+            return
+        if not todo:
+            return
+        try:
+            client = clover()
+        except clover_pos.CloverNotConfigured:
+            return
+        finish_running.add(location_id)
+
+        def run():
+            try:
+                for aid in todo:
+                    with SessionFactory() as s2:
+                        try:
+                            step = service.finish_unclear(s2, client, aid)
+                            if step:
+                                app.logger.info("POS: unclear send finished by the server (table %s, %s)", aid, step)
+                        except Exception as e:
+                            s2.rollback()
+                            app.logger.warning("POS: could not finish an unclear send (table %s): %s", aid, e)
+            finally:
+                finish_running.discard(location_id)
+
+        import threading
+        threading.Thread(target=run, name=f"pos-finish-{location_id}", daemon=True).start()
 
     def tables_with_kitchen(db, location, account):
         """The server's own tables carry their countdown and whether the kitchen released the food."""
@@ -666,7 +736,9 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
     def pos_api_tables():
         with SessionFactory() as db:
             account, location = account_and_location(db)
-            return jsonify({"ok": True, "tables": tables_with_kitchen(db, location, account)})
+            out = tables_with_kitchen(db, location, account)
+            finish_unclear_soon(db, location.id)
+            return jsonify({"ok": True, "tables": out})
 
     @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/kitchen")
     @require_domain_access(DOMAIN_CODE)
@@ -675,8 +747,12 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
             account, location = account_and_location(db)
             a = owned(db, assignment_id, account)
             order = service.order_for_assignment(db, a.id)
-            return jsonify({"ok": True, "kitchen": service_rules.kitchen_status(db, location.id, order, service_rules.load(db, location.id)),
-                            "order": service.order_view(order)})
+            out = {"ok": True, "kitchen": service_rules.kitchen_status(db, location.id, order, service_rules.load(db, location.id)),
+                   "order": service.order_view(order)}
+            if drafts.available(db):
+                out["draft_version"] = drafts.get(db, a.id)["version"]
+            finish_unclear_soon(db, location.id)
+            return jsonify(out)
 
     @app.route("/restaurant/pos/api/rules")
     @require_domain_access(DOMAIN_CODE)
@@ -773,6 +849,106 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
             a = owned(db, assignment_id, account)
             return jsonify({"ok": True, "order": service.order_view(service.order_for_assignment(db, a.id))})
 
+    @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/draft", methods=["GET", "POST"])
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_draft(assignment_id: int):
+        """The table's draft on the server. POST saves it if nobody changed it since `base_version`; otherwise
+        409 with the newer draft, which the tablet then shows."""
+        with SessionFactory() as db:
+            account, _ = account_and_location(db)
+            a = owned(db, assignment_id, account)
+            if not drafts.available(db):
+                return error("draft_off", 503)
+            if request.method == "GET":
+                return jsonify({"ok": True, "draft": drafts.get(db, a.id)})
+            require_csrf()
+            try:
+                body = json.loads(request.form.get("draft") or "{}")
+                base = int(request.form.get("base_version") or 0)
+                return jsonify({"ok": True, "draft": drafts.save(db, a.id, body, base)})
+            except drafts.DraftConflict as c:
+                return jsonify({"ok": False, "error": "draft_conflict", "draft": c.draft}), 409
+            except (ValueError, TypeError):
+                db.rollback()
+                return error("bad_payload")
+
+    @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/fire", methods=["POST"])
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_fire(assignment_id: int):
+        """Send now: the items waiting on the bill go to the kitchen and the bar."""
+        require_csrf()
+        try:
+            client = clover()
+        except clover_pos.CloverNotConfigured:
+            return error("clover_off", 503)
+        with SessionFactory() as db:
+            account, _ = account_and_location(db)
+            a = owned(db, assignment_id, account, lock=True)
+            try:
+                order = service.fire_held(db, client, assignment=a)
+            except PosError as e:
+                db.rollback()
+                return error(str(e), 409)
+            return jsonify({"ok": True, "order": service.order_view(order)})
+
+    def uid_list(name: str) -> list[str]:
+        try:
+            v = json.loads(request.form.get(name) or "[]")
+        except ValueError:
+            return []
+        return [str(x)[:64] for x in v][:200] if isinstance(v, list) else []
+
+    def hold_later(db, assignment_id: int, key: str, uids: list[str]) -> bool:
+        """After a send, the items set to wait go on the same bill as a held round, in the background: the
+        server's answer does not wait for them (Shelbi, 18 Dec 2026: seven servers at once). The lines come from
+        the server's draft by uid, so a repeated tap never adds a dessert twice. Until Clover has them they stay
+        in the draft (the badge counts them, any tablet sees them); an unclear answer is finished by the
+        finisher with the round's own key."""
+        if not held_on_bill() or not uids or not drafts.available(db):
+            return False             # before migration p5d120261218 they stay on the tablet, as before
+        try:
+            client = clover()
+        except clover_pos.CloverNotConfigured:
+            return False
+
+        def run():
+            with SessionFactory() as db:
+                try:
+                    a = db.scalars(select(service.PosTableAssignment).where(service.PosTableAssignment.id == assignment_id)
+                                   .with_for_update().execution_options(populate_existing=True)).first()
+                    order = service.order_for_assignment(db, assignment_id) if a is not None else None
+                    if a is None or a.status != service.ASSIGNMENT_OPEN or order is None \
+                            or order.order_state != service.ORDER_CREATED \
+                            or any(r["state"] != service.ORDER_CREATED for r in (order.payload or {}).get("rounds") or []
+                                   if r.get("key") != key + ":held"):
+                        db.rollback()
+                        return
+                    started = service.round_for_key(order, key + ":held")
+                    if started is not None:
+                        lines, used = started["lines"], started.get("uids")
+                    else:
+                        raw, used = service.held_to_put(db, a, uids)
+                        if not raw:
+                            db.rollback()
+                            return
+                        cat = clover_pos.catalog(client)
+                        lines = service_rules.tag_lines(service.validate_lines(cat, raw, a.guest_count),
+                                                        service_rules.load(db, a.location_id), cat)
+                    service.add_round(db, client, assignment=a, lines=lines, submission_key=key + ":held", held=True, uids=used)
+                except Exception as e:                      # the lines stay in the draft: nothing is lost
+                    db.rollback()
+                    app.logger.warning("POS: waiting items not put on the bill (table %s): %s", assignment_id, e)
+
+        import threading
+        threading.Thread(target=run, name=f"pos-hold-{assignment_id}", daemon=True).start()
+        return True
+
+    def send_reply(db, assignment_id, order, **extra):
+        out = {"ok": True, "order": service.order_view(order), **extra}
+        if drafts.available(db):
+            out["draft"] = drafts.get(db, assignment_id)
+        return jsonify(out)
+
     @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/release", methods=["POST"])
     @require_domain_access(DOMAIN_CODE)
     def pos_api_release(assignment_id: int):
@@ -799,6 +975,7 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
             draft = json.loads(request.form.get("payload") or "[]")
         except ValueError:
             return error("bad_payload")
+        key = request.form.get("submission_key", "")
         with SessionFactory() as db:
             account, _ = account_and_location(db)
             a = owned(db, assignment_id, account, lock=True)     # serializes taps on this table
@@ -820,9 +997,12 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
                 lines = (existing.payload or {}).get("lines") or []
             table = service.table_label(db.get(service.m.PhysicalTable, a.physical_table_id))
             order = service.submit(db, client, assignment=a, account=account, lines=lines,
-                                   submission_key=request.form.get("submission_key", ""), table=table,
-                                   attach_to=request.form.get("attach_to", "")[:32])
-            return jsonify({"ok": True, "order": service.order_view(order)})
+                                   submission_key=key, table=table,
+                                   attach_to=request.form.get("attach_to", "")[:32], uids=uid_list("uids"))
+            extra = {}
+            if order.order_state == service.ORDER_CREATED and hold_later(db, assignment_id, key, uid_list("held_uids")):
+                extra["held_pending"] = True
+            return send_reply(db, assignment_id, order, **extra)
 
     @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/print", methods=["POST"])
     @require_domain_access(DOMAIN_CODE)
@@ -878,6 +1058,11 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
                 db.rollback()
                 return error("no_order", 409)
             started = service.round_for_key(order, key)
+            held_uids = uid_list("held_uids")
+            if held_uids and not draft and started is None:
+                # Only waiting items: they go on the bill, nothing goes to the kitchen now.
+                db.commit()
+                return send_reply(db, assignment_id, order, held_pending=hold_later(db, assignment_id, key, held_uids))
             if started is not None and (started["state"] != service.ORDER_FAILED or any(started["line_ids"]) or not draft):
                 lines = started["lines"]           # a retry re-sends what was started, never a changed draft
             else:
@@ -894,11 +1079,15 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
                     return error("catalog_error", 502)
             try:
                 order = service.add_round(db, client, assignment=a, lines=lines, submission_key=key,
-                                          drop_rest=request.form.get("drop_rest") == "1")
+                                          drop_rest=request.form.get("drop_rest") == "1", uids=uid_list("uids"))
             except PosError as e:
                 db.rollback()
                 return error(str(e), 409)
-            return jsonify({"ok": True, "order": service.order_view(order)})
+            extra = {}
+            r = service.round_for_key(order, key)
+            if r is not None and r["state"] == service.ORDER_CREATED and hold_later(db, assignment_id, key, held_uids):
+                extra["held_pending"] = True
+            return send_reply(db, assignment_id, order, **extra)
 
     def manager_ok(db, code: str) -> str | None:
         """None when `code` is the manager passcode, else the error to show. Wrong tries count together with
