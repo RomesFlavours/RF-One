@@ -578,6 +578,9 @@ def _sync(db, entry, phase, writer, the_site, employee_id, actor_id):
         _set(entry, phase, BLOCKED, _t("Role missing in Registry for this site: nothing was written to Clover.",
                                        "Ruolo mancante in Registry per questa sede: su Clover non è stato scritto nulla."))
         return BLOCKED
+    if state == "ONE_ROLE":
+        _set(entry, phase, BLOCKED, reason)
+        return BLOCKED
     if state == "VERIFY":
         _set(entry, phase, BLOCKED, _t(f"To verify: {detail.get('name')} ({reason}).", f"Da verificare: {detail.get('name')} ({reason})."))
         return BLOCKED

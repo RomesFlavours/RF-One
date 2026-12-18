@@ -88,14 +88,22 @@ class WriterTest(unittest.TestCase):
         finally:
             os.environ.pop(ew.ENABLE_ENV, None); os.environ.pop("CLOVER_SANDBOX_API_TOKEN__MD123", None)
 
-    def test_set_roles_posts_the_named_roles_to_the_same_employee_only(self):
+    def test_set_roles_posts_the_named_role_to_the_same_employee_only(self):
         s = Session(post=Response(200, {"id": "EMP1"}))
-        result = writer(s).set_roles("EMP1", ["ROLE_ADMIN", "ROLE_BOH"], name="Anthony W.")
+        result = writer(s).set_roles("EMP1", ["ROLE_BOH"], name="Anthony W.")
         self.assertEqual((result.outcome, result.employee_id), ("UPDATED", "EMP1"))
         method, url, body, auth = s.calls[0]
         self.assertEqual((method, url, auth), ("POST", "https://apisandbox.dev.clover.com/v3/merchants/MD123/employees/EMP1", "Bearer tok"))
-        self.assertEqual(body, {"name": "Anthony W.", "roles": [{"id": "ROLE_ADMIN"}, {"id": "ROLE_BOH"}]})   # name + complete list
+        self.assertEqual(body, {"name": "Anthony W.", "roles": [{"id": "ROLE_BOH"}]})   # name + the one role
         self.assertEqual(len(s.calls), 1)
+
+    def test_set_roles_never_sends_more_or_fewer_than_one_role(self):
+        # Clover keeps one role per employee and drops the others silently (production test C1, 2026-12-17).
+        for role_ids in (["ROLE_ADMIN", "ROLE_BOH"], []):
+            s = Session(post=Response(200, {"id": "EMP1"}))
+            result = writer(s).set_roles("EMP1", role_ids, name="Anthony W.")
+            self.assertEqual(result.outcome, "REFUSED")
+            self.assertEqual(s.calls, [])
         for response, outcome in ((Response(404, {}), "REFUSED"), (requests.Timeout(), "UNCERTAIN"), (Response(503, {}), "UNCERTAIN")):
             s = Session(post=response)
             self.assertEqual(writer(s).set_roles("EMP1", ["R"], name="N").outcome, outcome)

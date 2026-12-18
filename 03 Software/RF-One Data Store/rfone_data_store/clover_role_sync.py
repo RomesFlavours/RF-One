@@ -19,6 +19,15 @@ Registry is the official source of roles. For one site (one Clover merchant):
    go on). A rate limit or a network error is not a 404: the person is reported as failed, to try again.
 
 `plan` reads only; `apply` writes. No other merchant is ever read or written for the site.
+
+ONE ROLE PER CLOVER EMPLOYEE (production test C1, 2026-12-17). Clover keeps one role per employee: an update
+with several role IDs answers 200 and keeps only the FIRST ID sent, silently dropping the others (verified on
+merchant WP3NHX517C0M1 with the test employee RF1-TEST-PR50 only; every real WP/MD employee has one role).
+Clover's documentation offers no per-employee endpoint to add or remove a single role (only the employee
+update, or `employeesRef` on a role, which rewrites the role for the whole staff and is not used). So RF-One
+sends exactly one role: when the Registry roles plus the roles to preserve make one role, it is written
+(replacing the managed one); when they make more than one, roles are NOT written, the name is still
+updated, and the person is reported as ONE_ROLE so that nothing is ever dropped silently.
 """
 from __future__ import annotations
 
@@ -46,6 +55,7 @@ ROLE_MAP = {"General Manager": "Admin"}
 PROTECTED_CLOVER_ROLES = {"Admin", "Manager", "Owner"}
 NEW_ROLE_TIER = "EMPLOYEE"          # least privilege; the tier of a role is changed only on Clover
 INACTIVE_LINK_STATES = ("CORRECTED", "MISSING_REVIEW")
+ONE_ROLE = "ONE_ROLE"                 # Clover keeps one role per employee: more than one would be needed
 
 
 def _t(en, it):
@@ -197,6 +207,15 @@ def _missing(name, employee_id, before):
                                 reason=_t("Role missing in Registry", "Ruolo mancante in Registry"))
 
 
+def _one_role(name, employee_id, before, needed):
+    """Nothing is written to the roles: Clover would keep only one of `needed` and drop the others."""
+    roles = ", ".join(needed)
+    return ONE_ROLE, dict(name=name, clover_id=employee_id, before=before, after=before, removed=[], added=[],
+                          preserved=before, requested=needed, reason=_t(
+        f"Clover allows one role per employee and RF-One would need {roles}: roles not changed.",
+        f"Clover consente un solo ruolo per dipendente e RF-One ne richiederebbe {len(needed)} ({roles}): ruoli non modificati."))
+
+
 NOT_FOUND_AT_SITE = ("Clover employee not found at this site", "Scheda Clover non trovata in questa sede")
 
 
@@ -223,7 +242,7 @@ def _read_employee(writer, employee_id, name):
 
 def sync_person(db, card_id, site, writer, *, employee_id=None, sync_name=False, actor_id=None):
     """Clover roles of one card at one site := its Registry roles there. Returns (state, detail dict).
-    state: DONE | UNCHANGED | MISSING_ROLE | VERIFY | NOT_ON_CLOVER | REFUSED | FAILED | PARTIAL | UNKNOWN."""
+    state: DONE | UNCHANGED | MISSING_ROLE | ONE_ROLE | VERIFY | NOT_ON_CLOVER | REFUSED | FAILED | PARTIAL | UNKNOWN."""
     card = db.get(m.Employee, card_id)
     name = card.display_name if card else str(card_id)
     links = site_links(db, card_id, site.location_id)
@@ -248,6 +267,10 @@ def sync_person(db, card_id, site, writer, *, employee_id=None, sync_name=False,
     protected = _protected_roles(db, view.roles, registry)
     target = sorted(set(ids.values()) | {r["id"] for r in protected})
     target_name = name if sync_name else view.name
+    names_by_id = {**{ids[n]: ROLE_MAP.get(n, n) for n in ids}, **{r["id"]: r["name"] for r in view.roles}}
+    requested = sorted(names_by_id.get(i, i) for i in target)
+    if len(target) > 1:
+        return _one_role_name_only(db, card_id, site, writer, employee_id, name, view, target_name, before, requested, actor_id)
     if sorted(r["id"] for r in view.roles) == target and view.name == target_name:
         return "UNCHANGED", dict(name=name, clover_id=employee_id, before=before, after=before,
                                  **_role_delta(view.roles, view.roles, protected))
@@ -256,8 +279,6 @@ def sync_person(db, card_id, site, writer, *, employee_id=None, sync_name=False,
         return "REFUSED", dict(name=name, clover_id=employee_id, before=before,
                                reason=_t("Clover refused the roles", "Clover ha rifiutato i ruoli") + (f": {result.message}" if result.message else ""))
     after_view = writer.get_employee(employee_id)
-    names_by_id = {**{ids[n]: ROLE_MAP.get(n, n) for n in ids}, **{r["id"]: r["name"] for r in view.roles}}
-    requested = sorted(names_by_id.get(i, i) for i in target)
     if after_view is None:
         return "UNKNOWN", dict(name=name, clover_id=employee_id, before=before, requested=requested,
                                reason=_t("Outcome unknown: Clover could not be read back after the update.",
@@ -276,6 +297,28 @@ def sync_person(db, card_id, site, writer, *, employee_id=None, sync_name=False,
     return "PARTIAL", dict(detail, requested=requested,
                            reason=_t(f"Partial update: requested {', '.join(requested) or '-'}; read back {', '.join(after) or '-'}.",
                                      f"Aggiornamento parziale: richiesti {', '.join(requested) or '-'}; riletti {', '.join(after) or '-'}."))
+
+
+def _one_role_name_only(db, card_id, site, writer, employee_id, name, view, target_name, before, requested, actor_id):
+    """More than one role would be needed: the roles stay as they are on Clover. A changed name is still
+    sent, together with the employee's one current role (so the role is unchanged), and read back."""
+    state, detail = _one_role(name, employee_id, before, requested)
+    if view.name == target_name:
+        return state, detail
+    if len(view.roles) != 1:
+        detail["reason"] += _t(" The name was not sent either.", " Nemmeno il nome è stato inviato.")
+        return state, detail
+    result = writer.set_roles(employee_id, [view.roles[0]["id"]], name=target_name)
+    after_view = writer.get_employee(employee_id) if result.outcome != "REFUSED" else None
+    if (after_view is not None and after_view.name == target_name
+            and [r["id"] for r in after_view.roles] == [view.roles[0]["id"]]):
+        directory._event(db, "CLOVER_ROLES_FROM_REGISTRY", employee_id=card_id, account_id=actor_id, details={
+            "merchant_id": site.merchant_id, "clover_employee_id": employee_id, "before": before, "after": before,
+            "name_updated": True, "roles_not_written": requested, "added": [], "removed": [], "preserved": before})
+        detail["reason"] += _t(" Name updated.", " Nome aggiornato.")
+    else:
+        detail["reason"] += _t(" Clover did not confirm the new name.", " Clover non ha confermato il nuovo nome.")
+    return state, detail
 
 
 def site_report(db, site, writer, *, apply=False):
@@ -373,6 +416,8 @@ def _create_person(db, card_id, site, writer, employees, *, apply, sync_name=Fal
     roles = desired_roles(db, card_id, site)
     if not roles:
         return _missing(name, None, [])
+    if len(roles) > 1:
+        return _one_role(name, None, [], sorted(ROLE_MAP.get(r, r) for r in roles))   # nothing is created
     code = f"RF1-{card_id}"
     if employees is None:
         return "FAILED", dict(name=name, before=[], after=roles, reason=_t(
@@ -566,6 +611,8 @@ def _plan_person(db, card_id, site, writer, links, preview, *, employee_id=None)
         return "FAILED", dict(name=name, clover_id=employee_id, reason=str(exc))
     protected = _protected_roles(db, current, registry)
     target = {r["id"]: r for r in desired + protected}
+    if len(target) > 1:
+        return _one_role(name, employee_id, now, sorted(r["name"] for r in target.values()))
     detail = dict(name=name, clover_id=employee_id, before=now,
                   after=sorted(r["name"] for r in target.values()),
                   **_role_delta(current, target.values(), protected))
