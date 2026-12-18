@@ -140,3 +140,17 @@ class PosCloverSlot(m.Base):
     slot: Mapped[int] = mapped_column(Integer, primary_key=True)
     holder: Mapped[str | None] = mapped_column(String(96), nullable=True)
     lease_until: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+
+
+class PosTwoBills(m.Base):
+    """The "two bills" warning (Shelbi, 18 Dec 2026) (migration r7t120261218): one row per restaurant with the
+    last read of today's Clover orders that the tablet did not make, so every web worker of every instance
+    shares ONE read a minute. `next_read_at` (epoch) is taken by one UPDATE: the worker whose UPDATE changed
+    the row reads Clover, every other one uses `orders` as it is. `read_at` is the last read Clover answered;
+    an older read than a few minutes is never shown (see pos/two_bills.py)."""
+    __tablename__ = "pos_two_bills"
+
+    location_id: Mapped[int] = mapped_column(ForeignKey("locations.id"), primary_key=True)
+    next_read_at: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    read_at: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    orders: Mapped[list] = mapped_column(JSON, nullable=False, default=list)

@@ -37,7 +37,7 @@ from datetime import timedelta
 from flask import Response, abort, jsonify, make_response, redirect, render_template, request, send_file, session
 
 from sqlalchemy import select
-from rfone_data_store.pos import clover_pos, dish_cards, drafts, service, service_rules
+from rfone_data_store.pos import clover_pos, dish_cards, drafts, service, service_rules, two_bills
 from rfone_data_store.pos.service import PosError, TableTaken
 
 DOMAIN_CODE = "POS"
@@ -141,6 +141,9 @@ TEXT = {
         "free_help": "A manager types the manager passcode. Nothing is changed or deleted on Clover.",
         "free_go": "Free the table", "free_done": "Table {table} is free.", "not_taken": "This table is already free.",
         "paid_unsent_n": "Paid · {n} not sent",
+        "two_bills_n": "{n} bills",
+        "two_bills": "Second bill opened in Dining by {employee} at {time}, {total}. Move it onto one bill or delete the extra one in Clover before the guest pays.",
+        "two_bills_someone": "someone",
         "paid_unsent_help": "The guests paid on Clover, but {n} item(s) were never sent to the kitchen or bar. Send them or remove them: then the table frees itself.",
         "send_q_held": "Send {n} items to the kitchen and bar? {w} waiting item(s) go on the bill now and to the kitchen when you tap Send now.",
         "only_waiting_bill": "Put {w} waiting item(s) on the bill now? They go to the kitchen when you tap Send now.",
@@ -248,6 +251,9 @@ TEXT = {
         "free_help": "Un responsabile digita il codice manager. Su Clover non viene cambiato né cancellato nulla.",
         "free_go": "Libera il tavolo", "free_done": "Il tavolo {table} è libero.", "not_taken": "Questo tavolo è già libero.",
         "paid_unsent_n": "Pagato · {n} non inviati",
+        "two_bills_n": "{n} conti",
+        "two_bills": "Secondo conto aperto in Dining da {employee} alle {time}, {total}. Uniscilo in un solo conto o cancella quello in più su Clover prima che il cliente paghi.",
+        "two_bills_someone": "qualcuno",
         "paid_unsent_help": "I clienti hanno pagato su Clover, ma {n} articoli non sono mai stati inviati in cucina o al bar. Inviali o toglili: poi il tavolo si libera da solo.",
         "send_q_held": "Inviare {n} articoli a cucina e bar? {w} articolo/i in attesa vanno subito sul conto e in cucina quando tocchi Invia ora.",
         "only_waiting_bill": "Mettere ora sul conto {w} articolo/i in attesa? Vanno in cucina quando tocchi Invia ora.",
@@ -289,6 +295,11 @@ FINISH_EVERY = 10          # seconds between two looks for unclear sends, per re
 # A table frees itself once Clover shows its bill paid (Shelbi, 18 Dec 2026): looked at from the Tables poll,
 # at most every PAID_EVERY seconds per restaurant and web worker, after the answer (see service.free_if_paid).
 PAID_EVERY = 10
+# Two bills (Shelbi, 18 Dec 2026): a second bill opened in Clover Dining for a table open on the tablet is shown on
+# every tablet. Looked at from the Tables poll and the table's own poll, at most every TWO_BILLS_EVERY seconds per
+# restaurant and web worker, after the answer; Clover itself is read at most once a minute per restaurant for all
+# workers (see rfone_data_store/pos/two_bills.py). RFONE_POS_TWO_BILLS_WARNING=0 switches it off.
+TWO_BILLS_EVERY = 10
 
 
 def held_on_bill() -> bool:
@@ -661,6 +672,7 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
             account, location = account_and_location(db)
             server = current_server()
             tables = tables_with_kitchen(db, location, account)
+            two_bills_soon(db, location.id)
             servers = service.pos_servers(db, service.MOUNT_DORA_MERCHANT_ID)
             server_name = next((s["name"] for s in servers if s["employee_id"] == server), None)
             try:
@@ -698,7 +710,8 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
                                    kitchen=service_rules.kitchen_status(db, location.id, order, service_rules.load(db, location.id)),
                                    clover_ready=clover_ready(), tablet=is_tablet(),
                                    server_draft=drafts.get(db, a.id) if drafts.available(db) else None,
-                                   held_on_bill=held_on_bill())
+                                   held_on_bill=held_on_bill(),
+                                   two_bills=second_bills(db, location.id).get(a.physical_table_id, []))
 
     finish_last: dict[int, float] = {}
     finish_running: set[int] = set()
@@ -784,9 +797,53 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
         import threading
         threading.Thread(target=run, name=f"pos-paid-{location_id}", daemon=True).start()
 
+    two_last: dict[int, float] = {}
+    two_running: set[int] = set()
+
+    def two_bills_soon(db, location_id: int):
+        """Reads today's Clover orders for second bills, after the answer, in its own thread, at most every
+        TWO_BILLS_EVERY seconds per restaurant and worker (and once a minute for all workers, two_bills.refresh)."""
+        if not two_bills.enabled():
+            return
+        now = time.time()
+        if location_id in two_running or now - two_last.get(location_id, 0) < TWO_BILLS_EVERY:
+            return
+        two_last[location_id] = now
+        try:
+            client = clover()
+        except clover_pos.CloverNotConfigured:
+            return
+        two_running.add(location_id)
+
+        def run():
+            try:
+                with SessionFactory() as s2:
+                    try:
+                        two_bills.refresh(s2, client, location_id)
+                    except Exception as e:
+                        s2.rollback()
+                        app.logger.warning("POS: could not look for second bills: %s", e)
+            finally:
+                two_running.discard(location_id)
+
+        import threading
+        threading.Thread(target=run, name=f"pos-two-bills-{location_id}", daemon=True).start()
+
+    def second_bills(db, location_id: int) -> dict:
+        try:
+            return two_bills.by_table(db, location_id)
+        except Exception as e:
+            db.rollback()
+            app.logger.warning("POS: second bills not shown: %s", e)
+            return {}
+
     def tables_with_kitchen(db, location, account):
         """The server's own tables carry their countdown and whether the kitchen released the food."""
         tables = service.list_tables(db, location.id, account.id, current_server())
+        extra = second_bills(db, location.id)
+        for t in tables:
+            if t["state"] != "free" and extra.get(t["id"]):
+                t["two_bills"] = extra[t["id"]]        # every tablet sees it, not only the table's server
         rules = None
         for t in tables:
             if t.get("assignment_id"):
@@ -802,6 +859,7 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
             out = tables_with_kitchen(db, location, account)
             finish_unclear_soon(db, location.id)
             free_paid_soon(db, location.id)
+            two_bills_soon(db, location.id)
             return jsonify({"ok": True, "tables": out})
 
     @app.route("/restaurant/pos/api/tables/<int:table_id>/free-check")
@@ -819,6 +877,7 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
             except PosError as e:
                 db.rollback()
                 return error(str(e), 409)
+            info["two_bills"] = second_bills(db, location.id).get(table_id, [])
             db.rollback()
             names = {}
             if info["unsent"] and client is not None:
@@ -864,7 +923,9 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
                    "order": service.order_view(order)}
             if drafts.available(db):
                 out["draft_version"] = drafts.get(db, a.id)["version"]
+            out["two_bills"] = second_bills(db, location.id).get(a.physical_table_id, [])
             finish_unclear_soon(db, location.id)
+            two_bills_soon(db, location.id)
             return jsonify(out)
 
     @app.route("/restaurant/pos/api/rules")

@@ -34,8 +34,11 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 .tile.other{background:#c9ced2;border-color:#b5bcc1;color:#555}
 .tile .wait{font-size:11px;font-weight:800;background:#ffd76a;color:#5a4100;border-radius:5px;padding:0 4px}
 .tile .unsent{font-size:11px;font-weight:800;background:#c62828;color:#fff;border-radius:5px;padding:0 4px}
+.tile .two{font-size:11px;font-weight:800;background:#c62828;color:#fff;border-radius:5px;padding:0 4px}
+.tile.two-bills{box-shadow:0 0 0 3px #c62828}
 .fr-sheet{max-width:440px}.fr-sheet p{margin:0 0 10px}
 .fr-warn{background:#fff1cc;border:1px solid #e6c46a;border-radius:8px;padding:8px;font-weight:600}
+#free-two{background:#fde2df;border:2px solid #a3261b;color:#7a1a12}#free-two p{margin:0 0 6px}
 .fr-sheet input{width:100%;min-height:46px;font-size:18px;margin:4px 0 10px}
 .fr-go{width:100%;min-height:52px;border:0;border-radius:6px;background:#c62828;color:#fff;font-size:18px;font-weight:700}
 .legend{position:absolute;right:14px;bottom:10px;font-size:13px;color:#555;background:rgba(255,255,255,.8);border-radius:6px;padding:4px 8px}
@@ -141,6 +144,7 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
       <p id="free-who"></p>
       <p id="free-bill"></p>
       <p class="fr-warn" id="free-unsent" hidden></p>
+      <div class="fr-warn" id="free-two" role="alert" hidden></div>
       <p class="pos-mute">{{ t.free_help }}</p>
       <label for="free-code">{{ t.void_code }}</label>
       <input type="password" id="free-code" inputmode="numeric" autocomplete="off">
@@ -206,6 +210,9 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
     if (k.sent_at) return {text: '⏱ ' + fmt(T.open_m, {m: Math.max(0, Math.floor((Date.now() - Date.parse(k.sent_at)) / 60000))}), cls: ''};
     return null;
   }
+  function twoBillsText(bills){
+    return (bills || []).map(x => fmt(T.two_bills, {employee: x.employee || T.two_bills_someone, time: x.at, total: x.total_text})).join(' ');
+  }
   function render(){
     const areas = [...new Set(tables.map(t => t.area || ''))].sort((a, b) => {
       const ia = ROOM_ORDER.indexOf(a), ib = ROOM_ORDER.indexOf(b);
@@ -252,6 +259,8 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
       } else b.setAttribute('aria-label', t.label + ' · ' + T.free);
       // Paid on Clover but something was never sent: every tablet sees it (the table does not free itself).
       if (t.paid_unsent) { const x = document.createElement('span'); x.className = 'unsent'; x.textContent = fmt(T.paid_unsent_n, {n: t.paid_unsent}); x.title = fmt(T.paid_unsent_help, {n: t.paid_unsent}); b.appendChild(x); }
+      // A second bill opened in Clover Dining for this table: every tablet sees it (Shelbi, 18 Dec 2026).
+      if (t.two_bills && t.two_bills.length) { const x = document.createElement('span'); x.className = 'two'; x.textContent = fmt(T.two_bills_n, {n: t.two_bills.length + 1}); x.title = twoBillsText(t.two_bills); b.appendChild(x); b.classList.add('two-bills'); }
       areasEl.appendChild(b);
     });
     fitTiles();
@@ -334,6 +343,7 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
     document.getElementById('free-title').textContent = fmt(T.free_title, {table: t.label});
     document.getElementById('free-who').textContent = t.holder ? fmt(T.free_who, {holder: t.holder}) : '';
     document.getElementById('free-bill').textContent = ''; document.getElementById('free-unsent').hidden = true;
+    const fTwo = document.getElementById('free-two'); fTwo.hidden = true; fTwo.innerHTML = '';
     fGo.disabled = true; fModal.classList.add('open');
     try {
       const r = await fetch('/restaurant/pos/api/tables/' + t.id + '/free-check', {credentials: 'same-origin'});
@@ -343,6 +353,10 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
       document.getElementById('free-who').textContent = fmt(T.free_who, {holder: j.holder});
       document.getElementById('free-bill').textContent = {paid: T.free_paid, unpaid: T.free_unpaid, unknown: T.free_unknown, none: T.free_none}[j.bill] || '';
       document.getElementById('free-bill').className = j.bill === 'paid' || j.bill === 'none' ? '' : 'fr-warn';
+      if (j.two_bills && j.two_bills.length) {
+        fTwo.hidden = false;
+        j.two_bills.forEach(x => { const p = document.createElement('p'); p.textContent = fmt(T.two_bills, {employee: x.employee || T.two_bills_someone, time: x.at, total: x.total_text}); fTwo.appendChild(p); });
+      }
       if (j.unsent && j.unsent.length) {
         const u = document.getElementById('free-unsent'); u.hidden = false;
         u.textContent = fmt(T.free_unsent, {items: j.unsent.map(x => x.name + (x.qty > 1 ? ' ×' + x.qty : '')).join(', ')});

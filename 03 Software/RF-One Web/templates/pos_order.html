@@ -250,6 +250,7 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
   const T = {{ t|tojson }};
   const AID = {{ assignment_id }}, GUESTS = {{ guests }}, OPENED = {{ opened_at|tojson }};
   let ORDER = {{ order|tojson }}, KITCHEN = {{ kitchen|tojson }};
+  let TWO = {{ (two_bills or [])|tojson }};   // second bills opened in Clover Dining for this table
   const KEY = 'rf1pos:draft:' + AID;
   const $ = id => document.getElementById(id);
   const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
@@ -452,6 +453,7 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
     const box = $('seats'); box.innerHTML = '';
     if (NOTICE) { const n = document.createElement('div'); n.className = 'cl-rel'; n.setAttribute('role', 'status'); n.textContent = NOTICE; box.appendChild(n); }
     if (ORDER && ORDER.paid_unsent) { const n = document.createElement('div'); n.className = 'cl-rel'; n.setAttribute('role', 'alert'); n.textContent = fmt(T.paid_unsent_help, {n: ORDER.paid_unsent}); box.appendChild(n); }
+    const two = twoBills(); if (two) box.appendChild(two);
     const dup = otherBills(); if (dup) box.appendChild(dup);
     const rel = releasedWaiting(); if (rel) box.appendChild(rel);
     const sent = sentLines(); let sub = 0;
@@ -694,8 +696,16 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
   function stillWaits(){ return !released() && (draft.lines.some(kitchenLine) || !!(KITCHEN && KITCHEN.food_sent && !KITCHEN.released)); }
   function toSend(){ const w = stillWaits(); return draft.lines.filter(l => !l.hold || !w); }
   // One bill per table (17 Dec 2026): a bill typed on the Clover station for this same table, after the tablet sent.
+  // Two bills (Shelbi, 18 Dec 2026): read from Clover itself, once a minute for the whole restaurant.
+  function twoBills(){
+    if (!TWO || !TWO.length) return null;
+    const d = document.createElement('div'); d.className = 'cl-dup'; d.id = 'two-bills'; d.setAttribute('role', 'alert');
+    TWO.forEach(x => { const p = document.createElement('p'); p.style.margin = '0 0 6px'; p.textContent = fmt(T.two_bills, {employee: x.employee || T.two_bills_someone, time: x.at, total: x.total_text}); d.appendChild(p); });
+    return d;
+  }
   function otherBills(){
-    const bills = (KITCHEN && KITCHEN.other_bills) || [];
+    const shown = new Set((TWO || []).map(x => x.id));
+    const bills = ((KITCHEN && KITCHEN.other_bills) || []).filter(b => !shown.has(b.id));
     if (!bills.length) return null;
     const d = document.createElement('div'); d.className = 'cl-dup'; d.setAttribute('role', 'alert');
     d.textContent = fmt(T.other_bills, {table: {{ table_label|tojson }}, bills: bills.map(b => b.title).join(', ')});
@@ -749,8 +759,9 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
     try {
       const r = await fetch('/restaurant/pos/api/assignments/' + AID + '/kitchen', {credentials: 'same-origin'});
       const j = await r.json(); if (j.ok) {
-        const was = JSON.stringify(KITCHEN) + JSON.stringify(ORDER); KITCHEN = j.kitchen; if (j.order && !sending) ORDER = j.order;
-        if (was !== JSON.stringify(KITCHEN) + JSON.stringify(ORDER)) { renderLeft(); lockIfSent(); } tick();
+        const was = JSON.stringify(KITCHEN) + JSON.stringify(ORDER) + JSON.stringify(TWO); KITCHEN = j.kitchen; if (j.order && !sending) ORDER = j.order;
+        if (Array.isArray(j.two_bills)) TWO = j.two_bills;
+        if (was !== JSON.stringify(KITCHEN) + JSON.stringify(ORDER) + JSON.stringify(TWO)) { renderLeft(); lockIfSent(); } tick();
         if (j.draft_version != null && j.draft_version !== draft.version) pullDraft();
       }
     } catch (e) {}
