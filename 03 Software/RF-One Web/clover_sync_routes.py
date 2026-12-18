@@ -7,7 +7,7 @@ Local installations show Italian (RFONE_UI_LANGUAGE=it), shared ones English.
 """
 import os
 
-from flask import flash, redirect, render_template, request, url_for
+from flask import current_app, flash, redirect, render_template, request, url_for
 
 from rfone_data_store import hire_flow as hf, clover_role_sync as sync
 from rfone_data_store.technical.connectors.clover import employee_writer as clover
@@ -15,6 +15,37 @@ from rfone_data_store.technical.connectors.clover import employee_writer as clov
 
 def tr(en, it):
     return it if os.environ.get("RFONE_UI_LANGUAGE") == "it" else en
+
+
+def sync_person_after_save(db, card_id, companies, actor_id):
+    it = os.environ.get('RFONE_UI_LANGUAGE') == 'it'
+    try:
+        results = sync.sync_saved_person(db, card_id, companies, actor_id=actor_id)
+        db.commit()
+    except Exception:
+        db.rollback()
+        current_app.logger.exception("Registry card %s saved, Clover sync incomplete", card_id)
+        flash("Registry salvato; sincronizzazione Clover non completata. Salva di nuovo per riprovare."
+              if it else "Registry saved; Clover synchronization incomplete. Save again to retry.", 'error')
+        return
+    for result in results:
+        site, state = result['site'], result['state']
+        delta = ""
+        if all(key in result for key in ("added", "removed", "preserved")) and state != "MISSING_ROLE":
+            labels = ("Ruoli aggiunti", "Rimossi", "Preservati") if it else ("Roles added", "Removed", "Preserved")
+            delta = " " + " · ".join(f"{label}: {', '.join(result[key]) or '—'}"
+                                    for label, key in zip(labels, ("added", "removed", "preserved"))) + "."
+        if state in ('CREATED', 'LINKED', 'DONE', 'UNCHANGED'):
+            flash((f"Registry salvato · {site}: Clover allineato."
+                   if it else f"Registry saved · {site}: Clover up to date.") + delta, 'info')
+        elif state == 'KEPT':
+            # A 2026-12-17 rule keeps the current Clover role (protected, Clover-only, Training): not an error.
+            flash((f"Registry salvato · {site}: Clover allineato secondo le regole ({result.get('reason')})."
+                   if it else f"Registry saved · {site}: Clover up to date under the rules ({result.get('reason')}).") + delta, 'info')
+        else:
+            reason = result.get('reason') or state
+            flash((f"Registry salvato · {site}: Clover non allineato ({reason})."
+                   if it else f"Registry saved · {site}: Clover not synchronized ({reason}).") + delta, 'error')
 
 
 def register_clover_sync_routes(app, *, SessionFactory, require_admin, require_csrf):

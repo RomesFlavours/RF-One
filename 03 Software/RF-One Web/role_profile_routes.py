@@ -6,13 +6,13 @@ from flask import request, render_template, redirect, url_for, flash, abort, ses
 from sqlalchemy import select, or_
 from sqlalchemy.exc import IntegrityError
 from rfone_data_store import models as m, employee_directory as directory
-from rfone_data_store import access_profiles as profiles
+from rfone_data_store import access_profiles as profiles, clover_role_sync as clover_sync
 
 
 def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current_account,require_csrf,domains):
     from rfone_data_store.web_access import install_access_context
     install_access_context(app, SessionFactory, load_current_account)
-    from clover_sync_routes import register_clover_sync_routes  # HIRE_FLOW_001: Registry -> Clover per site
+    from clover_sync_routes import register_clover_sync_routes, sync_person_after_save  # Registry -> Clover per site
     register_clover_sync_routes(app, SessionFactory=SessionFactory, require_admin=require_admin, require_csrf=require_csrf)
 
     from registry_employee_actions import register
@@ -154,6 +154,8 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                 except ValueError:abort(400)
             if request.method=='POST':
                 require_csrf()
+                sync_card_id, sync_companies = None, set()
+                actor_id = account.id
                 try:
                     action=request.form.get('action','')
                     identity=int(request.form.get('id','0') or 0)
@@ -174,15 +176,22 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                         if kind!='employee' or not card_id.isdigit():raise ValueError('Save the person first, then send them to Training.')
                         return redirect('/training/manage/students?from_card='+card_id)
                     elif action=='person_create':
-                        record=profiles.create_profile_person(db,name=request.form.get('name'),company_ids=request.form.getlist('company_ids'),assignments=json.loads(request.form.get('person_roles','[]')),actor=account.id,same_clover_record=request.form.get('same_clover_record') or None,**{key:request.form[key] for key in ('email','phone') if key in request.form})
+                        record=profiles.create_profile_person(db,name=request.form.get('name'),company_ids=request.form.getlist('company_ids'),assignments=json.loads(request.form.get('person_roles','[]')),clover_roles=json.loads(request.form.get('clover_roles') or '{}'),actor=account.id,same_clover_record=request.form.get('same_clover_record') or None,**{key:request.form[key] for key in ('email','phone') if key in request.form})
                         person=f'employee:{record.id}';anchor='people-table'
+                        sync_card_id=record.id
+                        sync_companies=clover_sync.registry_company_ids(db,record.id)
                         for notice in getattr(record,'registry_notices',None) or []:flash(notice,'info')
                     elif action=='person_dismiss':
                         profiles.dismiss_profile_person(db,person,dismissal_date=request.form.get('dismissal_date'),actor=account.id)
                         anchor='dismissed-people'
                     elif action=='person_save':
-                        notices=profiles.save_person_profile(db,person,name=request.form.get('name'),company_ids=request.form.getlist('company_ids'),assignments=json.loads(request.form.get('person_roles','[]')),actor=account.id,**{key:request.form[key] for key in ('email','phone') if key in request.form})
+                        sync_card_id,_=profiles.person_target(db,person)
+                        if sync_card_id is not None:
+                            sync_companies=clover_sync.registry_company_ids(db,sync_card_id)
+                        notices=profiles.save_person_profile(db,person,name=request.form.get('name'),company_ids=request.form.getlist('company_ids'),assignments=json.loads(request.form.get('person_roles','[]')),clover_roles=json.loads(request.form.get('clover_roles') or '{}'),actor=account.id,**{key:request.form[key] for key in ('email','phone') if key in request.form})
                         for notice in notices or []:flash(notice,'info')
+                        if sync_card_id is not None:
+                            sync_companies |= clover_sync.registry_company_ids(db,sync_card_id)
                         anchor='people-table'
                     elif action=='area_save':
                         profiles.save_area(db,name=request.form.get('area_name',request.form.get('name')),area_id=identity or None,actor=account.id)
@@ -200,8 +209,18 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                         profiles.save_permissions(db,identity,values,domains,account.id)
                     elif action=='membership':
                         record=profiles.membership(db,person,int(request.form.get('company_id','')),account.id);anchor=f'membership-{record.id}'
-                    elif action=='assignment':profiles.assign_role(db,membership_id=int(request.form.get('membership_id','')),role_id=int(request.form.get('role_id','')),area_id=int(request.form['area_id']) if request.form.get('area_id') else None,actor=account.id,effective_from=request.form.get('effective_from') or None)
-                    elif action in ('withdraw_membership','withdraw_assignment'):profiles.withdraw(db,action.removeprefix('withdraw_'),identity,account.id)
+                        sync_card_id=record.employee_id;sync_companies={record.company_id}
+                    elif action=='assignment':
+                        record=profiles.assign_role(db,membership_id=int(request.form.get('membership_id','')),role_id=int(request.form.get('role_id','')),area_id=int(request.form['area_id']) if request.form.get('area_id') else None,actor=account.id,effective_from=request.form.get('effective_from') or None)
+                        member=db.get(profiles.CompanyMembership,record.membership_id)
+                        sync_card_id=member.employee_id;sync_companies={member.company_id}
+                    elif action in ('withdraw_membership','withdraw_assignment'):
+                        member=db.get(profiles.CompanyMembership,identity) if action=='withdraw_membership' else None
+                        if action=='withdraw_assignment':
+                            assignment=db.get(profiles.RoleProfileAssignment,identity)
+                            if assignment:member=db.get(profiles.CompanyMembership,assignment.membership_id)
+                        if member:sync_card_id=member.employee_id;sync_companies={member.company_id}
+                        profiles.withdraw(db,action.removeprefix('withdraw_'),identity,account.id)
                     else:raise ValueError('Unknown action.')
                     db.commit()
                 except (ValueError,IntegrityError,TypeError,KeyError) as exc:
@@ -211,6 +230,15 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                     dialog=request.form.to_dict(flat=False)
                     if isinstance(exc,profiles.SameCloverRecordQuestion):dialog['ask_same_clover']=['1']   # Yes / No buttons
                     return render_page(db,tab,person,dialog=dialog,error=error,company=company),422
+                # Registry is authoritative and already committed. The same request
+                # now writes only this person's affected Clover employee(s). Never
+                # report a Clover failure as if the Registry form had not saved.
+                if sync_card_id is not None and sync_companies:
+                    sync_person_after_save(db, sync_card_id, sync_companies, actor_id)
+                if action == 'person_dismiss':
+                    flash("Registry: persona dimessa. Clover non modificato: disattivazione non distruttiva non verificata."
+                          if os.environ.get('RFONE_UI_LANGUAGE') == 'it' else
+                          "Registry: person dismissed. Clover unchanged: non-destructive deactivation not verified.", 'info')
                 # The person query parameter opens the editor on the next page.
                 return_person = None if action == 'person_save' else person or None
                 return redirect(url_for('role_profiles_home',tab=tab,person=return_person,company=(company or None) if tab=='roles' else None,_anchor=anchor))
@@ -305,7 +333,9 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
             linked_account=account_by_id[account_ids[0]] if len(account_ids)==1 else None
             account_label=f'{linked_account.username} · {linked_account.status}' if linked_account else 'No unique RF1 account linked'
             people_rows.append({'key':key,'account_label':account_label,'email':target.email if kind=='employee' else target.contact_email,'phone':target.phone if kind=='employee' else target.contact_phone,'access_url':access_url,'training_accounts':related,'name':target.display_name or 'Name to complete','companies':sorted({v.company_id for v in current}),
-                'assignments':[role_row(db,company_map[a.membership_id],a) for a in current_roles]})
+                'assignments':[role_row(db,company_map[a.membership_id],a) for a in current_roles],
+                # PR #50: the role chosen for Clover per company, when the person has more than one there.
+                'clover_roles':{str(v.company_id):v.clover_role_id for v in current if v.clover_role_id}})
         if load_people:
             add_training_contacts(db, people_rows)
             add_registry_status(db, people_rows)

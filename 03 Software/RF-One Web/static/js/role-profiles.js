@@ -78,7 +78,20 @@
   var people = new Map(data.people.map(function(p){return [p.key,p];}));
   var editor = form('person-dialog'), roleRows = document.getElementById('person-role-rows');
   function selectedCompanies(){return Array.from(editor.querySelectorAll('[name=company_ids]:checked')).map(function(c){return c.value;});}
-  function syncPersonRoles(){editor.elements.person_roles.value=JSON.stringify(Array.from(roleRows.querySelectorAll('.person-role-row')).map(function(row){return {company_id:row.dataset.companyId,role_id:row.querySelector('[data-role]').value,effective_from:row.querySelector('[data-effective]').value};}));}
+  // PR #50 (Product Owner, 2026-12-17): Clover keeps one role per employee per site. With two or more roles
+  // in a company the manager chooses which one goes to Clover; RF-One never picks one by itself.
+  function cloverChoices(){
+    Array.from(roleRows.children).forEach(function(group){
+      var box=group.querySelector('[data-clover-role-box]');if(!box)return;
+      var select=box.querySelector('[data-clover-role]'),kept=select.value||select.dataset.initial||'',seen={};
+      var ids=Array.from(group.querySelectorAll('.person-role-row [data-role]')).map(function(el){return el.value;}).filter(function(v){if(!v||seen[v])return false;seen[v]=true;return true;});
+      select.replaceChildren(new Option('Choose the role for Clover',''));
+      ids.forEach(function(id){var r=data.roles.find(function(x){return String(x.id)===id;});select.add(new Option(r?r.name:id,id));});
+      select.value=ids.indexOf(kept)>=0?kept:'';box.hidden=ids.length<2;if(box.hidden)select.value='';
+    });
+  }
+  function syncCloverRoles(){var out={};Array.from(roleRows.children).forEach(function(group){var el=group.querySelector('[data-clover-role]');if(el)out[group.dataset.companyId]=el.value;});editor.elements.clover_roles.value=JSON.stringify(out);}
+  function syncPersonRoles(){syncCloverRoles();editor.elements.person_roles.value=JSON.stringify(Array.from(roleRows.querySelectorAll('.person-role-row')).map(function(row){return {company_id:row.dataset.companyId,role_id:row.querySelector('[data-role]').value,effective_from:row.querySelector('[data-effective]').value};}));}
   function systemAuthorizations(person){
     var link=document.getElementById('person-system-authorizations'),help=document.getElementById('person-authorizations-help');
     link.hidden=!person;document.getElementById('person-reset-password').hidden=!person;field(document.getElementById('person-password-form'),'person',person?person.key:'');
@@ -101,7 +114,11 @@
       var group=document.createElement('section');group.className='person-company-group';group.dataset.companyId=id;
       var title=document.createElement('h4');title.textContent=cb.parentElement.textContent.trim();group.append(title);
       var rows=document.createElement('div');rows.className='company-role-rows';group.append(rows);
-      var add=document.createElement('button');add.type='button';add.className='link-button';add.textContent='Add role';add.addEventListener('click',function(){roleRow({company_id:id});});group.append(add);roleRows.append(group);
+      var add=document.createElement('button');add.type='button';add.className='link-button';add.textContent='Add role';add.addEventListener('click',function(){roleRow({company_id:id});cloverChoices();});group.append(add);
+      var box=document.createElement('label');box.className='person-clover-role';box.hidden=true;box.setAttribute('data-clover-role-box','');box.textContent='Role on Clover ';
+      var choice=document.createElement('select');choice.setAttribute('data-clover-role','');choice.dataset.initial=String((editor.dataset.cloverRoles?JSON.parse(editor.dataset.cloverRoles):{})[id]||'');box.append(choice);
+      var hint=document.createElement('small');hint.className='muted';hint.textContent=' Clover keeps one role per employee at this site: choose the one to synchronize.';box.append(hint);
+      group.append(box);roleRows.append(group);
     });
   }
   function roleRow(value){
@@ -120,7 +137,7 @@
     var area=document.createElement('output');area.setAttribute('data-area-label','');areaWrap.append(area);row.append(areaWrap);
     var keptRole=String(value.role_id||''),keptArea=value.area_id||null;
     function showArea(){area.textContent=roleAreaLabel(value.company_id,role.value,role.value&&role.value===keptRole?keptArea:null);}
-    showArea();role.addEventListener('change',showArea);
+    showArea();role.addEventListener('change',showArea);role.addEventListener('change',cloverChoices);
     // REGISTRY_EFFECTIVE_DATE_001: the day the role took effect, separate from the day it was entered.
     var effWrap=document.createElement('label');effWrap.textContent='Effective from';
     var eff=document.createElement('input');eff.type='date';eff.setAttribute('data-effective','');
@@ -129,21 +146,22 @@
     if(value.entered_on&&value.entered_on!==value.effective_from){var entered=document.createElement('small');entered.className='person-role-entered';entered.textContent='Entered on '+value.entered_on;effWrap.append(entered);}
     else if(!value.effective_from){var hint=document.createElement('small');hint.className='person-role-entered';hint.textContent='Leave empty for today';effWrap.append(hint);}
     row.append(effWrap);
-    var remove=document.createElement('button');remove.type='button';remove.className='link-button';remove.textContent='Remove';remove.addEventListener('click',function(){row.remove();});row.append(remove);var group=Array.from(roleRows.children).find(function(g){return g.dataset.companyId===String(value.company_id);});if(group)group.querySelector('.company-role-rows').append(row);
+    var remove=document.createElement('button');remove.type='button';remove.className='link-button';remove.textContent='Remove';remove.addEventListener('click',function(){row.remove();cloverChoices();});row.append(remove);var group=Array.from(roleRows.children).find(function(g){return g.dataset.companyId===String(value.company_id);});if(group)group.querySelector('.company-role-rows').append(row);
   }
   function editPerson(p,b){
     if(!p)return;
     reset('person-dialog');field(editor,'person',p.key);field(editor,'name',p.name);field(editor,'email',p.email||'');field(editor,'phone',p.phone||'');field(editor,'tab','people');roleRows.replaceChildren();
     editor.querySelectorAll('[name=company_ids]').forEach(function(cb){cb.checked=p.companies.indexOf(Number(cb.value))>=0;cb.disabled=cb.dataset.companyActive==='false'&&!cb.checked;});
     field(editor,'action','person_save');document.getElementById('person-dialog-title').textContent='Edit person';document.getElementById('person-dismissal').hidden=p.key.indexOf('employee:')!==0;document.getElementById('person-dismiss-button').disabled=true;
-    systemAuthorizations(p);companyGroups();p.assignments.forEach(roleRow);dialogs['person-dialog'].open(b);
+    editor.dataset.cloverRoles=JSON.stringify(p.clover_roles||{});
+    systemAuthorizations(p);companyGroups();p.assignments.forEach(roleRow);cloverChoices();dialogs['person-dialog'].open(b);
   }
   document.addEventListener('click',function(e){var b=e.target.closest('[data-edit-person]');if(b)editPerson(people.get(b.dataset.editPerson),b);});
   editor.querySelectorAll('[name=company_ids]').forEach(function(cb){cb.addEventListener('change',companyGroups);});
   var dismissalDate=document.getElementById('person-dismissal-date'),dismissButton=document.getElementById('person-dismiss-button');
   dismissalDate.max=new Date().toISOString().slice(0,10);
   dismissalDate.addEventListener('input',function(){dismissButton.disabled=!dismissalDate.value||!dismissalDate.validity.valid;});
-  document.querySelector('[data-new-person]')?.addEventListener('click',function(e){reset('person-dialog');field(editor,'person','');field(editor,'action','person_create');systemAuthorizations(null);field(editor,'tab','people');roleRows.replaceChildren();document.getElementById('person-dialog-title').textContent='Add person';document.getElementById('person-dismissal').hidden=true;editor.querySelectorAll('[name=company_ids]').forEach(function(cb){cb.checked=false;cb.disabled=cb.dataset.companyActive==='false';});dialogs['person-dialog'].open(e.currentTarget);});
+  document.querySelector('[data-new-person]')?.addEventListener('click',function(e){reset('person-dialog');field(editor,'person','');field(editor,'action','person_create');systemAuthorizations(null);field(editor,'tab','people');roleRows.replaceChildren();editor.dataset.cloverRoles='{}';document.getElementById('person-dialog-title').textContent='Add person';document.getElementById('person-dismissal').hidden=true;editor.querySelectorAll('[name=company_ids]').forEach(function(cb){cb.checked=false;cb.disabled=cb.dataset.companyActive==='false';});dialogs['person-dialog'].open(e.currentTarget);});
   editor.addEventListener('submit',function(e){
     if(e.submitter===dismissButton){if(!dismissalDate.value||!dismissalDate.validity.valid){e.preventDefault();return;}field(editor,'action','person_dismiss');}
     syncPersonRoles();
@@ -170,7 +188,7 @@
       });
       if (id === 'permission-dialog') syncLevels(f);
       if (id === 'assignment-dialog') { assignmentAreas(); field(f, 'area_id', (data.reopen.area_id || [''])[0]); }
-      if (id === 'person-dialog') { systemAuthorizations(people.get(editor.elements.person.value)); document.getElementById('person-dialog-title').textContent=action==='person_create'?'Add person':'Edit person'; document.getElementById('person-dismissal').hidden=action==='person_create'||editor.elements.person.value.indexOf('employee:')!==0;dismissButton.disabled=!dismissalDate.value||!dismissalDate.validity.valid; roleRows.replaceChildren();companyGroups(); try { JSON.parse((data.reopen.person_roles || ['[]'])[0]).forEach(roleRow); } catch (e) {} }
+      if (id === 'person-dialog') { systemAuthorizations(people.get(editor.elements.person.value)); document.getElementById('person-dialog-title').textContent=action==='person_create'?'Add person':'Edit person'; document.getElementById('person-dismissal').hidden=action==='person_create'||editor.elements.person.value.indexOf('employee:')!==0;dismissButton.disabled=!dismissalDate.value||!dismissalDate.validity.valid; editor.dataset.cloverRoles=(data.reopen.clover_roles || ['{}'])[0] || '{}'; roleRows.replaceChildren();companyGroups(); try { JSON.parse((data.reopen.person_roles || ['[]'])[0]).forEach(roleRow); } catch (e) {} cloverChoices(); }
       if (data.error) { var error = document.createElement('p'); error.className = 'profile-form-error'; error.setAttribute('role', 'alert'); error.textContent = data.error; f.prepend(error); }
       // New person with the same name as a Clover record without a card: the manager answers, nothing is guessed.
       if (id === 'person-dialog' && data.reopen.ask_same_clover && error) {

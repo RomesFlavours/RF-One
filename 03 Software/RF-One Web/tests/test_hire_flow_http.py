@@ -284,7 +284,9 @@ class HireFlowHttpTest(unittest.TestCase):
         self.assertEqual(r.status_code, 302)
         after = self.entry(pc)
         self.assertEqual((after.employee_id, after.status, after.invite_state), (a_id, "TRAINEE", "DONE"))
+        # Rule 3 (Product Owner, 2026-12-17): a new Clover employee in Training gets Trainee, its one role.
         self.assertEqual(after.clover_entry_state, "DONE")
+        self.assertEqual(self.clover_roles(fx.WP_MERCHANT, after.clover_employee_id), ["Trainee"])
         self.assertEqual(len(self.invitations("elisa.new@example.invalid")), 1)
 
     def test_clover_timeout_is_verified_before_trying_again(self):
@@ -306,23 +308,31 @@ class HireFlowHttpTest(unittest.TestCase):
         self.assertEqual(len(self.invitations("fabio@example.invalid")), 1)   # the invitation was not resent
 
     def test_existing_clover_employee_at_the_same_site_gets_its_registry_roles(self):
-        # Registry is the source of roles (2026-12-03): no question, same Clover ID, roles = Registry roles + Trainee.
+        # Registry is the source of roles (2026-12-03): no question, same Clover ID. Rule 3 (2026-12-17): the
+        # operational role Host stays during Training; confirming the hire sends the planned role Server, chosen
+        # for Clover at WP because Registry then holds Host + Server (rule 2).
         with self.factory() as db:
             card = fx.add_card(db, name="Gina Host", email="gina@example.invalid",
                                jobs=[(self.sites["WP"], self.roles["Host"])], clover=[(self.sites["WP"], "WPGINA01")])
             db.commit(); card_id = card.id
-        fx.write_simulated_clover(self.clover_file, [(fx.WP_MERCHANT, "WPGINA01", "Gina Host", ["Host", "Head Kitchen"])])
+        fx.write_simulated_clover(self.clover_file, [(fx.WP_MERCHANT, "WPGINA01", "Gina Host", ["Host"])])
         pc = self.candidate(self.wp_job, "Gina Host", "gina@example.invalid")
         status, out = self.send_to_training(pc)
         self.assertEqual(out["steps"]["clover"], "DONE", out)
-        self.assertEqual(self.clover_roles(fx.WP_MERCHANT, "WPGINA01"), ["Host", "Trainee"])
+        self.assertEqual(self.clover_roles(fx.WP_MERCHANT, "WPGINA01"), ["Host"])
         self.assertEqual(self.entry(pc).clover_employee_id, "WPGINA01")
         page = self.client.get(f"/training/manage/entries/{self.entry(pc).id}").get_data(as_text=True)
         self.assertNotIn("clover_keep", page); self.assertNotIn("clover_change", page)
         self.activate(self.last_token(), "Gina", "Host")
         student, _ = self.student_id("gina@example.invalid")
         self.confirm_hire(student)
-        self.assertEqual(self.clover_roles(fx.WP_MERCHANT, "WPGINA01"), ["Host", "Server"])
+        self.assertEqual(self.clover_roles(fx.WP_MERCHANT, "WPGINA01"), ["Server"])
+        with self.factory() as db:
+            member = db.scalar(select(profiles.CompanyMembership).where(profiles.CompanyMembership.employee_id == card_id,
+                profiles.CompanyMembership.company_id == self.sites["WP"]["company_id"], profiles.CompanyMembership.valid_to.is_(None)))
+            self.assertEqual(member.clover_role_id, self.roles["Server"])
+            event = db.scalars(select(profiles.ProfileEvent).where(profiles.ProfileEvent.action == "CLOVER_ROLE_CHOICE")).all()[-1]
+            self.assertEqual((event.details["role_id"], event.details["source"]), (self.roles["Server"], "confirm_hire"))
         self.assertEqual(self.open_roles(card_id), sorted([(self.sites["WP"]["company_id"], "Host", "FOH-Front of the House"),
                                                            (self.sites["WP"]["company_id"], "Server", "FOH-Front of the House")]))
         self.assertEqual(len(self.clover()["merchants"][fx.WP_MERCHANT]["employees"]), 1)
@@ -446,18 +456,19 @@ class HireFlowHttpTest(unittest.TestCase):
         for site, merchant, emp in (("Rome's Flavours - WP", fx.WP_MERCHANT, "WPANTH01"), ("Rome's Flavours - MD", fx.MD_MERCHANT, "MDANTH01")):
             plan = cli.run(["--site", site])
             anthony = next(p for p in plan["people"] if p["name"] == "Anthony Example")
-            self.assertEqual((anthony["removed"], anthony["added"]), ([], ["BOH Manager"]), site)
+            # Rule 1 (2026-12-17): the protected role Admin is kept, whatever the Registry roles.
+            self.assertEqual((anthony["state"], anthony["removed"], anthony["added"]), ("KEPT", [], []), site)
             self.assertIn({"action": "MAPPED", "registry": "General Manager", "clover": "Admin"}, plan["roles"])
             self.assertNotIn("General Manager", [r["registry"] for r in plan["roles"] if r["action"] in ("CREATE", "RENAME")])
             cli.run(["--site", site, "--apply"])
-            self.assertEqual(self.clover_roles(merchant, emp), ["Admin", "BOH Manager"])           # Admin kept, same card
+            self.assertEqual(self.clover_roles(merchant, emp), ["Admin"])                          # Admin never dropped
             self.assertNotIn("General Manager", [r["name"] for r in self.clover()["merchants"][merchant]["roles"]])
 
     def test_partial_update_unknown_outcome_and_incomplete_link_check_are_reported(self):
         from rfone_data_store import clover_role_sync as sync
         from rfone_data_store.technical.connectors.clover import employee_writer as ew
         with self.factory() as db:
-            card = fx.add_card(db, name="Quinto Doppio", jobs=[(self.sites["MD"], self.roles["Server"]), (self.sites["MD"], self.roles["Host"])],
+            card = fx.add_card(db, name="Quinto Doppio", jobs=[(self.sites["MD"], self.roles["Server"])],
                                clover=[(self.sites["MD"], "MDQUIN01")])
             db.commit(); card_id = card.id
         fx.write_simulated_clover(self.clover_file, [(fx.MD_MERCHANT, "MDQUIN01", "Quinto Doppio", ["Bartender"])])
@@ -470,9 +481,9 @@ class HireFlowHttpTest(unittest.TestCase):
             fault("partial")
             state, detail = sync.sync_person(db, card_id, site, ew.get_writer(fx.MD_MERCHANT))
             self.assertEqual(state, "PARTIAL")
-            self.assertEqual(detail["requested"], ["Host", "Server"])
-            self.assertEqual(len(detail["after"]), 1)
-            self.assertIn("Host, Server", detail["reason"])
+            self.assertEqual(detail["requested"], ["Server"])
+            self.assertEqual(detail["after"], ["Bartender"])
+            self.assertIn("Server", detail["reason"])
             fault("readback_fail")
             data = self.clover(); data["merchants"][fx.MD_MERCHANT]["employees"]["MDQUIN01"]["roles"] = ["R-MD-BARTENDER"]
             with open(self.clover_file, "w", encoding="utf-8") as fh: json.dump(data, fh)
@@ -506,7 +517,8 @@ class HireFlowHttpTest(unittest.TestCase):
             self.assertTrue(pending_link_activation(db, rf))            # still closed until the personal link is used
 
     def test_trainee_without_registry_role_keeps_active_clover_roles(self):
-        # On Clover at MD as Host, no role in Registry at MD, enters MD Training: Host kept, Trainee added.
+        # On Clover at MD as Host, no role in Registry at MD, enters MD Training: rule 3 (2026-12-17), the
+        # operational role Host is kept during Training; the confirmed hire sends the Registry role.
         with self.factory() as db:
             card = fx.add_card(db, name="Piero Attivo", email="piero@example.invalid", jobs=[(self.sites["WP"], self.roles["Host"])],
                                clover=[(self.sites["MD"], "MDPIERO1")])
@@ -515,12 +527,27 @@ class HireFlowHttpTest(unittest.TestCase):
         pc = self.candidate(self.md_job, "Piero Attivo", "piero@example.invalid")
         status, out = self.send_to_training(pc)
         self.assertEqual(out["steps"]["clover"], "DONE", out)
-        self.assertEqual(self.clover_roles(fx.MD_MERCHANT, "MDPIERO1"), ["Host", "Trainee"])
+        self.assertEqual(self.clover_roles(fx.MD_MERCHANT, "MDPIERO1"), ["Host"])
         self.activate(self.last_token(), "Piero", "Attivo")
         student, _ = self.student_id("piero@example.invalid")
         self.confirm_hire(student)
         self.assertEqual(self.clover_roles(fx.MD_MERCHANT, "MDPIERO1"), ["Server"])          # Registry MD now has Server
         self.assertEqual(self.entry(pc).clover_employee_id, "MDPIERO1")
+
+    def test_trainee_with_the_generic_employee_role_gets_trainee(self):
+        # Rule 4 + rule 3 (2026-12-17): Employee is not protected nor operational, so Trainee replaces it.
+        with self.factory() as db:
+            fx.add_card(db, name="Remo Generico", email="remo@example.invalid", jobs=[], clover=[(self.sites["MD"], "MDREMO01")])
+            db.commit()
+        data = self.clover()
+        data["merchants"][fx.MD_MERCHANT]["roles"].append({"id": "MDEMPLOYEE", "name": "Employee", "systemRole": "EMPLOYEE"})
+        data["merchants"][fx.MD_MERCHANT]["employees"]["MDREMO01"] = {"name": "Remo Generico", "customId": None, "roles": ["MDEMPLOYEE"]}
+        with open(self.clover_file, "w", encoding="utf-8") as fh: json.dump(data, fh)
+        pc = self.candidate(self.md_job, "Remo Generico", "remo@example.invalid")
+        status, out = self.send_to_training(pc)
+        self.assertEqual(out["steps"]["clover"], "DONE", out)
+        self.assertEqual(self.clover_roles(fx.MD_MERCHANT, "MDREMO01"), ["Trainee"])
+        self.assertEqual(len(self.clover()["merchants"][fx.MD_MERCHANT]["employees"]), 1)
 
     def test_missing_trainee_role_is_created_with_the_registry_name(self):
         pc = self.candidate(self.md_job, "Ivo Block", "ivo@example.invalid")

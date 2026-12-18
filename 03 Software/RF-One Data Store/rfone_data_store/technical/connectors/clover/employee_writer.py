@@ -5,7 +5,7 @@ with the role update needed at Confirm hire. RF-One writes only these things, in
 
   * create one employee with one existing Clover role (`create_employee`);
   * replace the named roles of one existing employee with the roles assigned in Registry (`set_roles`, which sends
-    the name already on the Clover employee and the complete list of role IDs);
+    the existing name or, on an explicit Registry save, its updated name, and the complete list of role IDs);
   * align the merchant's role names to the Registry catalog (Product Owner 2026-12-03, Registry is the
     source of roles): rename a role that exists with a different name (`rename_role`, keeping the systemRole read from Clover), create a missing one
     (`create_role`, Clover tier EMPLOYEE).
@@ -25,8 +25,10 @@ Writing is OFF unless the installation enables it explicitly with RFONE_CLOVER_E
                    unless RF-One runs on a local SQLite database. Used by tests and the local preview;
                    it never contacts Clover.
 
-The token needs EMPLOYEES_R and EMPLOYEES_W. The Clover sandbox check was skipped by the Product Owner
-(2026-12-03); the request shapes are covered by tests. A write is never retried automatically: an uncertain answer is
+The token needs EMPLOYEES_R and EMPLOYEES_W. Verified on Clover production with the test employee RF1-TEST-PR50
+(2026-12-17): creation, name update and the ONE-ROLE rule — an employee keeps one role, and an update listing
+several role IDs answers 200 but keeps only the first one. `set_roles` therefore accepts exactly one role and
+refuses anything else without sending it. A write is never retried automatically: an uncertain answer is
 resolved first by reading Clover (custom ID for a creation, the employee's roles for an update).
 """
 from __future__ import annotations
@@ -48,6 +50,7 @@ MODES = ("sandbox", "production", "simulated")
 TIMEOUT_SECONDS = 20
 READ_RETRY_DELAYS = (0.5, 1.0, 2.0, 4.0)   # GET only; a write is never retried
 PAGE_SIZE = 100
+ONE_ROLE_MESSAGE = "Clover keeps one role per employee: nothing was sent."
 
 
 class WriterNotAvailable(ValueError):
@@ -267,8 +270,11 @@ class HttpCloverEmployeeWriter:
         return self._post(f"/v3/merchants/{self.merchant_id}/employees", body, "CREATED")
 
     def set_roles(self, employee_id, role_ids, *, name):
-        # Clover "update an employee": the name already on the Clover employee and the COMPLETE list of role IDs;
-        # the roles listed replace the current ones. Not proven in a Clover sandbox (skipped by the Product Owner).
+        # Clover "update an employee": the requested name and the employee's ONE role, which replaces the
+        # current one. Clover keeps only the first of several IDs (production test C1, 2026-12-17), so more
+        # than one is refused here and never sent.
+        if len(role_ids) != 1:
+            return WriteResult("REFUSED", message=ONE_ROLE_MESSAGE)
         body = {"name": name, "roles": [{"id": r} for r in role_ids]}
         return self._post(f"/v3/merchants/{self.merchant_id}/employees/{employee_id}", body, "UPDATED")
 
@@ -286,8 +292,16 @@ class HttpCloverEmployeeWriter:
             return EmployeeRead(None, READ_NETWORK, 0)
         if error or not isinstance(data, dict) or not data.get("id"):
             return EmployeeRead(None, READ_UNAVAILABLE, status)
-        roles = [{"id": str(r.get("id")), "name": r.get("name") or ""}
-                 for r in ((data.get("roles") or {}).get("elements") or []) if r.get("id")]
+        expanded = data.get("roles")
+        elements = expanded.get("elements") if isinstance(expanded, dict) else None
+        # An absent/malformed expansion is NOT proof of zero roles. Replacing
+        # roles without a complete read could revoke existing POS permissions.
+        if not isinstance(elements, list) or any(not isinstance(r, dict) or not r.get("id") for r in elements):
+            return EmployeeRead(None, READ_UNAVAILABLE, status)
+        total = expanded.get("total")
+        if expanded.get("next") or (isinstance(total, int) and total > len(elements)):
+            return EmployeeRead(None, READ_UNAVAILABLE, status)
+        roles = [{"id": str(r["id"]), "name": r.get("name") or ""} for r in elements]
         return EmployeeRead(EmployeeView(str(data["id"]), data.get("name") or "", data.get("customId"), roles), None, status)
 
     def _all(self, path, params=None):
@@ -345,7 +359,8 @@ class SimulatedCloverEmployeeWriter:
     """A JSON file per installation: {"merchants": {mid: {"roles": [{id,name}], "employees": {id: {...}}}},
     "faults": [{"merchant": mid, "action": "create"|"set_roles", "kind": "timeout_after"|"timeout_before"|"refuse"}]}.
     A fault is consumed once. `timeout_after` applies the write and then answers UNCERTAIN, like a lost answer;
-    `partial` (set_roles) keeps only the first role; `readback_fail` (set_roles) applies the write and makes the
+    `partial` (set_roles) answers UPDATED but leaves the roles as they were (seen on Clover, C1 2026-12-17);
+    `set_roles` refuses more or fewer than one role, like the HTTP writer; `readback_fail` (set_roles) applies the write and makes the
     next read fail."""
 
     mode = "simulated"
@@ -399,9 +414,10 @@ class SimulatedCloverEmployeeWriter:
                                                      message="Employee not found." if employee is None else "Simulated refusal.")
             if fault == "timeout_before":
                 self._save(data); return WriteResult("UNCERTAIN", message="Clover did not answer in time.")
-            if not role_ids and merchant.get("refuse_empty_roles"):
-                self._save(data); return WriteResult("REFUSED", status_code=400, message="An employee needs at least one role (simulated).")
-            employee["roles"] = list(role_ids)[:1] if fault == "partial" else list(role_ids)
+            if len(role_ids) != 1:                          # same contract as the HTTP writer
+                self._save(data); return WriteResult("REFUSED", message=ONE_ROLE_MESSAGE)
+            if fault != "partial":
+                employee["roles"] = list(role_ids)
             employee["name"] = name
             if fault == "readback_fail":
                 merchant["fail_next_read"] = True

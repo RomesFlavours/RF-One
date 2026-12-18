@@ -43,6 +43,9 @@ class CompanyMembership(m.Base):
     valid_from=Column(DateTime(timezone=True),nullable=False,default=lambda:datetime.now(timezone.utc))
     valid_to=Column(DateTime(timezone=True))
     recorded_at=Column(DateTime(timezone=True),nullable=False,default=lambda:datetime.now(timezone.utc),server_default=func.now())
+    # PR #50 (Product Owner, 2026-12-17): Clover keeps one role per employee per merchant. With more than one
+    # role at this company, the manager chooses the one synchronized to Clover; NULL = no choice made.
+    clover_role_id=Column(ForeignKey('restaurant_roles.id', name='fk_company_membership_clover_role'))
 
 
 class RoleProfileAssignment(m.Base):
@@ -667,7 +670,27 @@ def _contact(value,limit,label):
         if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',value):raise ValueError('Enter a valid email address.')
     return value or None
 
-def save_person_profile(db,target,*,name,company_ids,assignments,actor=None,email=_CONTACT_UNSET,phone=_CONTACT_UNSET):
+def set_clover_role_choices(db,members,desired,clover_roles,actor=None):
+    """PR #50, Product Owner 2026-12-17: the role chosen for Clover per company (= per site). `clover_roles`
+    maps company id -> role id or '' (no choice); a company missing from it keeps its choice. A choice must be
+    one of the person's roles at that company; a choice whose role is no longer assigned there is cleared."""
+    clover_roles={int(k):v for k,v in (clover_roles or {}).items()}
+    for company_id,member in members.items():
+        roles={role_id for c,role_id in desired if c==company_id}
+        before=member.clover_role_id
+        if company_id in clover_roles:
+            value=clover_roles[company_id]
+            after=int(value) if value not in (None,'') else None
+            if after is not None and after not in roles:raise ValueError('The role chosen for Clover must be one of the roles of that company.')
+        else:
+            after=before if before in roles else None
+        if after!=before:
+            member.clover_role_id=after
+            event(db,'CLOVER_ROLE_CHOICE',actor,membership_id=member.id,employee_id=member.employee_id,
+                  company_id=company_id,before_role_id=before,role_id=after)
+
+
+def save_person_profile(db,target,*,name,company_ids,assignments,actor=None,email=_CONTACT_UNSET,phone=_CONTACT_UNSET,clover_roles=None):
     """Atomic editor; preserve ended history and central identity, no POS writes."""
     employee,account=person_target(db,target)
     name=_name(name)
@@ -720,6 +743,7 @@ def save_person_profile(db,target,*,name,company_ids,assignments,actor=None,emai
             if key[0]==company_id:
                 assign_role(db,membership_id=member.id,role_id=key[1],actor=actor,effective_from=effective.get(key))
                 if key in effective:notices.append((company_id,effective[key]))
+    set_clover_role_choices(db,members,desired,clover_roles,actor)
     record=db.get(m.Employee,employee) if employee is not None else db.get(m.RFOneAccount,account)
     if employee is not None:
         directory.update_management(db,record,display_name=name,custom_id=record.custom_id,active=record.active,account_id=actor,
@@ -766,7 +790,7 @@ class SameCloverRecordQuestion(ValueError):
     (HIRE_FLOW_001: on a name-only match the person in charge chooses), so the manager answers."""
 
 
-def create_profile_person(db,*,name,company_ids,assignments,actor=None,email=_CONTACT_UNSET,phone=_CONTACT_UNSET,same_clover_record=None):
+def create_profile_person(db,*,name,company_ids,assignments,actor=None,email=_CONTACT_UNSET,phone=_CONTACT_UNSET,same_clover_record=None,clover_roles=None):
     existing=clover_record_without_card(db,name)
     if existing is not None and same_clover_record not in ('yes','no'):
         import os
@@ -782,7 +806,7 @@ def create_profile_person(db,*,name,company_ids,assignments,actor=None,email=_CO
         # The manager confirmed it is the same person: the card goes on that Clover record, never on a second one.
         ensure_profile_account(db,f'employee:{existing.id}',actor)
         directory._event(db,'REGISTRY_CARD_ON_CLOVER_RECORD',employee_id=existing.id,account_id=actor,details={'name':_name(name)})
-        notices=save_person_profile(db,f'employee:{existing.id}',name=name,company_ids=company_ids,assignments=assignments,actor=actor,email=email,phone=phone)
+        notices=save_person_profile(db,f'employee:{existing.id}',name=name,company_ids=company_ids,assignments=assignments,actor=actor,email=email,phone=phone,clover_roles=clover_roles)
         existing.registry_notices=[f'{_name(name)} was already in Clover: the card was added to that record, not created twice.',*(notices or [])]
         return existing
     person=directory.create_person(db,display_name=_name(name),account_id=actor)
@@ -793,7 +817,7 @@ def create_profile_person(db,*,name,company_ids,assignments,actor=None,email=_CO
         account=m.RFOneAccount(username='employee-'+uuid4().hex,display_name=person.display_name,password_hash='!',status='INACTIVE',is_admin=False,is_owner=False,session_version=1)
         db.add(account);db.flush()
         db.add(m.EmployeeContextLink(employee_id=person.id,rfone_account_id=account.id));db.flush()
-    person.registry_notices=save_person_profile(db,f'employee:{person.id}',name=name,company_ids=company_ids,assignments=assignments,actor=actor,email=email,phone=phone)
+    person.registry_notices=save_person_profile(db,f'employee:{person.id}',name=name,company_ids=company_ids,assignments=assignments,actor=actor,email=email,phone=phone,clover_roles=clover_roles)
     return person
 
 

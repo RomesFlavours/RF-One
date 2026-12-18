@@ -88,14 +88,22 @@ class WriterTest(unittest.TestCase):
         finally:
             os.environ.pop(ew.ENABLE_ENV, None); os.environ.pop("CLOVER_SANDBOX_API_TOKEN__MD123", None)
 
-    def test_set_roles_posts_the_named_roles_to_the_same_employee_only(self):
+    def test_set_roles_posts_the_named_role_to_the_same_employee_only(self):
         s = Session(post=Response(200, {"id": "EMP1"}))
-        result = writer(s).set_roles("EMP1", ["ROLE_ADMIN", "ROLE_BOH"], name="Anthony W.")
+        result = writer(s).set_roles("EMP1", ["ROLE_BOH"], name="Anthony W.")
         self.assertEqual((result.outcome, result.employee_id), ("UPDATED", "EMP1"))
         method, url, body, auth = s.calls[0]
         self.assertEqual((method, url, auth), ("POST", "https://apisandbox.dev.clover.com/v3/merchants/MD123/employees/EMP1", "Bearer tok"))
-        self.assertEqual(body, {"name": "Anthony W.", "roles": [{"id": "ROLE_ADMIN"}, {"id": "ROLE_BOH"}]})   # name + complete list
+        self.assertEqual(body, {"name": "Anthony W.", "roles": [{"id": "ROLE_BOH"}]})   # name + the one role
         self.assertEqual(len(s.calls), 1)
+
+    def test_set_roles_never_sends_more_or_fewer_than_one_role(self):
+        # Clover keeps one role per employee and drops the others silently (production test C1, 2026-12-17).
+        for role_ids in (["ROLE_ADMIN", "ROLE_BOH"], []):
+            s = Session(post=Response(200, {"id": "EMP1"}))
+            result = writer(s).set_roles("EMP1", role_ids, name="Anthony W.")
+            self.assertEqual(result.outcome, "REFUSED")
+            self.assertEqual(s.calls, [])
         for response, outcome in ((Response(404, {}), "REFUSED"), (requests.Timeout(), "UNCERTAIN"), (Response(503, {}), "UNCERTAIN")):
             s = Session(post=response)
             self.assertEqual(writer(s).set_roles("EMP1", ["R"], name="N").outcome, outcome)
@@ -120,6 +128,18 @@ class WriterTest(unittest.TestCase):
         self.assertEqual(sum(1 for c in s.calls if c[0] == "GET"), 3)
         self.assertEqual(w.set_roles("EMP1", ["R1"], name="N").outcome, "UNCERTAIN")
         self.assertEqual(sum(1 for c in s.calls if c[0] == "POST"), 1)                    # never retried
+
+    def test_incomplete_role_expansion_is_not_an_empty_role_list(self):
+        for malformed in ({}, {"roles": None}, {"roles": {}}, {"roles": {"elements": None}},
+                          {"roles": {"elements": [{}]}},
+                          {"roles": {"elements": [], "total": 1}},
+                          {"roles": {"elements": [], "next": "next-page"}}):
+            session = Session(get={"/employees/EMP1": Response(200, {"id": "EMP1", "name": "N", **malformed})})
+            result = writer(session).read_employee("EMP1")
+            self.assertIsNone(result.view, malformed)
+            self.assertEqual(result.problem, ew.READ_UNAVAILABLE)
+        explicit_empty = Session(get={"/employees/EMP1": Response(200, {"id": "EMP1", "roles": {"elements": []}})})
+        self.assertEqual(writer(explicit_empty).read_employee("EMP1").view.roles, [])
 
     def test_employee_read_back(self):
         s = Session(get={"/employees/EMP1": Response(200, {"id": "EMP1", "name": "N", "customId": "RF1-3",
