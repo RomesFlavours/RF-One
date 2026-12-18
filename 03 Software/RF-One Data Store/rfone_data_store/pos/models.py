@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, String, Text, text
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .. import models as m
@@ -119,3 +119,24 @@ class PosDraft(m.Base):
     draft: Mapped[dict] = mapped_column(JSON, nullable=False)          # {"lines": [...], "key": "...", "sending": [...]}
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PosCloverPace(m.Base):
+    """One Clover pace per restaurant, shared by every web worker of every instance (Shelbi, 18 Dec 2026)
+    (migration q6p120261218). `next_at` is the wall-clock second (epoch) at which the next Clover call of this
+    merchant may start; each call moves it on by 1/rate in one UPDATE, so calls from anywhere are spaced out."""
+    __tablename__ = "pos_clover_pace"
+
+    merchant_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    next_at: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+
+
+class PosCloverSlot(m.Base):
+    """The "at the same time" part of the shared pace: one row per slot (0 .. at-once limit - 1). A call holds a
+    slot while Clover answers; `lease_until` (epoch) frees the slot by itself if the worker holding it died."""
+    __tablename__ = "pos_clover_slots"
+
+    merchant_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    slot: Mapped[int] = mapped_column(Integer, primary_key=True)
+    holder: Mapped[str | None] = mapped_column(String(96), nullable=True)
+    lease_until: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)

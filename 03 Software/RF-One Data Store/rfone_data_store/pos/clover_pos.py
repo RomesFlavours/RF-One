@@ -15,11 +15,14 @@ check Clover (order marker) before trying again. Reads retry on rate limits and 
 
 Pacing (Shelbi, 18 Dec 2026: seven servers sending at once must all go through). Clover allows 16 requests a
 second and 5 at the same time per token (docs.clover.com/dev/docs/api-usage-rate-limits). Going over is answered
-with 429, and on 16 Dec 2026 a burst like that left orders without their server. Every call now waits for its
-turn in this process: at most RFONE_POS_CLOVER_RATE calls a second (default 7) and RFONE_POS_CLOVER_CONCURRENT at
-the same time (default 2). The web service runs 2 Gunicorn workers per instance, so one instance stays at 14 a
-second and 4 at once, under Clover's limits. App Runner can start more instances under heavy load (each paces
-itself); the 429 retry stays as the safety net for that case.
+with 429, and on 16 Dec 2026 a burst like that left orders without their server. Every call takes its turn from
+ONE line per restaurant, kept in the database (pos_clover_pace, pos_clover_slots, migration q6p120261218), so
+every Gunicorn worker of every App Runner instance shares it: at most RFONE_POS_CLOVER_RATE calls a second
+(default 14) and RFONE_POS_CLOVER_CONCURRENT at the same time (default 4) for the whole restaurant. The defaults
+leave room under Clover's 16 and 5 because the same Mount Dora token is also used by the kitchen screens' order
+reader (one GET at a time, every 15 seconds) and by the website's other Clover work. When the database cannot
+give a turn (tables not created yet, database busy), the worker paces itself as before (7 a second, 2 at once)
+and tries the shared line again a minute later; the 429 retry stays as the safety net.
 
 Catalog: categories in Clover order, the items of each category in Clover order, item modifier groups and
 their limits (minRequired / maxAllowed), read live because RF-One's Clover download does not keep the
@@ -29,8 +32,10 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import os
 import secrets
+import socket
 import threading
 import time
 import urllib.error
@@ -38,6 +43,8 @@ import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
+
+from sqlalchemy import create_engine, text
 
 MODE_ENV = "RFONE_POS_CLOVER_MODE"
 TOKEN_PREFIX = "RFONE_POS_CLOVER_TOKEN__"
@@ -53,8 +60,12 @@ PAGE = 1000
 RATE_ENV = "RFONE_POS_CLOVER_RATE"
 CONCURRENT_ENV = "RFONE_POS_CLOVER_CONCURRENT"
 BULK_ENV = "RFONE_POS_CLOVER_BULK"
-DEFAULT_RATE = 7.0
-DEFAULT_CONCURRENT = 2
+DEFAULT_RATE = 14.0             # per restaurant, shared by every worker (see "Pacing" above)
+DEFAULT_CONCURRENT = 4
+FALLBACK_RATE = 7.0             # per worker, only while the shared line cannot be used
+FALLBACK_CONCURRENT = 2
+SHARED_LEASE_SECONDS = TIMEOUT_SECONDS + 5   # a slot held longer than any call can last is free again
+SHARED_RETRY_SECONDS = 60       # after the shared line failed, this worker paces itself this long
 
 
 class CloverNotConfigured(RuntimeError):
@@ -76,7 +87,7 @@ def configured_mode() -> str | None:
 
 
 # ---------------------------------------------------------------------------
-# Pacing: every Clover call of this process takes its turn
+# Pacing: every Clover call takes its turn (shared per restaurant, or per worker as the fallback)
 # ---------------------------------------------------------------------------
 
 
@@ -108,8 +119,144 @@ class Pacer:
         return False
 
 
-_PACERS: dict[str, Pacer] = {}
+class SharedPacer:
+    """The same two rules as Pacer, but for the whole restaurant: the turn and the slots live in the database,
+    so every worker of every instance waits in the same line. Per call: one short UPDATE to take a slot (a few
+    more only while all slots are busy), one to take the turn, one to give the slot back. No database lock is
+    held while Clover answers: a slot is a row marked with this call and a lease, freed by the call or, if the
+    worker died, by the lease running out. Anything wrong with the database: this worker uses `fallback` (its
+    own pace) for SHARED_RETRY_SECONDS, then tries the shared line again."""
+
+    TAKE_SLOT = text(
+        "UPDATE pos_clover_slots SET holder = :h, lease_until = :lease "
+        "WHERE merchant_id = :m AND (holder IS NULL OR lease_until < :now) AND slot = ("
+        "  SELECT slot FROM pos_clover_slots WHERE merchant_id = :m AND slot < :n"
+        "  AND (holder IS NULL OR lease_until < :now) ORDER BY slot LIMIT 1) "
+        "RETURNING slot")
+    TAKE_TURN = text(
+        "UPDATE pos_clover_pace SET next_at = (CASE WHEN next_at > :now THEN next_at ELSE :now END) + :step "
+        "WHERE merchant_id = :m RETURNING next_at")
+    GIVE_BACK = text(
+        "UPDATE pos_clover_slots SET holder = NULL, lease_until = 0 WHERE merchant_id = :m AND slot = :s AND holder = :h")
+
+    def __init__(self, merchant_id: str, rate: float, concurrent: int, fallback: "Pacer", engine=None):
+        self.merchant_id = merchant_id
+        self.rate = float(rate)
+        self.concurrent = max(1, int(concurrent))
+        self.fallback = fallback
+        self._engine = engine            # None: the web service's database, opened on first use
+        self._ready = False
+        self._down_until = 0.0
+        self._local = threading.local()
+        self.shared_calls = 0            # for tests and the load test: calls that went through the shared line
+        self.fallback_calls = 0
+
+    def _db(self):
+        if self._engine is None:
+            self._engine = _pace_engine()
+        return self._engine
+
+    def _ensure(self, conn) -> None:
+        conn.execute(text("INSERT INTO pos_clover_pace (merchant_id, next_at) VALUES (:m, 0) "
+                          "ON CONFLICT DO NOTHING"), {"m": self.merchant_id})
+        for i in range(self.concurrent):
+            conn.execute(text("INSERT INTO pos_clover_slots (merchant_id, slot, holder, lease_until) "
+                              "VALUES (:m, :s, NULL, 0) ON CONFLICT DO NOTHING"), {"m": self.merchant_id, "s": i})
+
+    def _enter_shared(self):
+        eng = self._db()
+        if not self._ready:
+            with eng.begin() as c:
+                self._ensure(c)
+            self._ready = True
+        holder = f"{_HOST}:{os.getpid()}:{threading.get_ident()}:{secrets.token_hex(4)}"
+        pause = 0.01
+        while True:
+            now = time.time()
+            with eng.begin() as c:
+                row = c.execute(self.TAKE_SLOT, {"h": holder, "lease": now + SHARED_LEASE_SECONDS, "m": self.merchant_id,
+                                                 "now": now, "n": self.concurrent}).first()
+            if row is not None:
+                slot = int(row[0])
+                break
+            time.sleep(pause * (0.5 + secrets.randbelow(1000) / 1000))
+            pause = min(pause * 1.6, 0.1)
+        try:
+            now = time.time()
+            step = 1.0 / self.rate
+            with eng.begin() as c:
+                nxt = c.execute(self.TAKE_TURN, {"now": now, "step": step, "m": self.merchant_id}).scalar()
+            if nxt is None:                       # the pace row vanished: make it again next time
+                self._ready = False
+                raise RuntimeError("no pace row")
+            wait = (float(nxt) - step) - time.time()
+            if wait > 0:
+                time.sleep(wait)
+        except Exception:
+            self._give_back(slot, holder)
+            raise
+        return slot, holder
+
+    def _give_back(self, slot: int, holder: str) -> None:
+        try:
+            with self._db().begin() as c:
+                c.execute(self.GIVE_BACK, {"m": self.merchant_id, "s": slot, "h": holder})
+        except Exception:
+            pass                                  # the lease frees it
+
+    def __enter__(self):
+        stack = getattr(self._local, "stack", None)
+        if stack is None:
+            stack = self._local.stack = []
+        if self.rate <= 0:
+            stack.append(None)
+            return self
+        if time.monotonic() >= self._down_until:
+            try:
+                stack.append(self._enter_shared())
+                self.shared_calls += 1
+                return self
+            except Exception as e:
+                self._down_until = time.monotonic() + SHARED_RETRY_SECONDS
+                self._ready = False
+                _LOG.warning("Shared Clover pace unavailable (%s); this worker paces itself for %ss",
+                             type(e).__name__, SHARED_RETRY_SECONDS)
+        self.fallback.__enter__()
+        self.fallback_calls += 1
+        stack.append("local")
+        return self
+
+    def __exit__(self, *exc):
+        held = self._local.stack.pop()
+        if held == "local":
+            self.fallback.__exit__(*exc)
+        elif held is not None:
+            self._give_back(*held)
+        return False
+
+
+_PACERS: dict[str, "SharedPacer"] = {}
 _PACERS_LOCK = threading.Lock()
+_PACE_ENGINE = None
+_HOST = (os.environ.get("HOSTNAME") or socket.gethostname() or "web")[:40]
+_LOG = logging.getLogger(__name__)
+
+
+def _pace_engine():
+    """Its own small pool, outside any request's transaction: a request that holds a row lock while it calls
+    Clover must never wait on its own turn. Postgres: autocommit, one round trip per statement."""
+    global _PACE_ENGINE
+    with _PACERS_LOCK:
+        if _PACE_ENGINE is None:
+            url = os.environ.get("RFONE_DATABASE_URL", "").strip()
+            if not url:
+                raise RuntimeError("no database")
+            if url.startswith("sqlite"):
+                _PACE_ENGINE = create_engine(url, connect_args={"timeout": 2, "check_same_thread": False})
+            else:
+                _PACE_ENGINE = create_engine(url, pool_pre_ping=True, pool_size=2, max_overflow=6, pool_timeout=2,
+                                             isolation_level="AUTOCOMMIT")
+        return _PACE_ENGINE
 
 
 def _env_number(name: str, default: float) -> float:
@@ -119,12 +266,13 @@ def _env_number(name: str, default: float) -> float:
         return default
 
 
-def pacer_for(merchant_id: str) -> Pacer:
+def pacer_for(merchant_id: str) -> "SharedPacer":
     with _PACERS_LOCK:
         p = _PACERS.get(merchant_id)
         if p is None:
-            p = _PACERS[merchant_id] = Pacer(_env_number(RATE_ENV, DEFAULT_RATE),
-                                             int(_env_number(CONCURRENT_ENV, DEFAULT_CONCURRENT)))
+            p = _PACERS[merchant_id] = SharedPacer(
+                merchant_id, _env_number(RATE_ENV, DEFAULT_RATE), int(_env_number(CONCURRENT_ENV, DEFAULT_CONCURRENT)),
+                Pacer(FALLBACK_RATE, FALLBACK_CONCURRENT))
         return p
 
 

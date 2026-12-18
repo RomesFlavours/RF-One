@@ -2,6 +2,7 @@
 """Load test: seven servers send at the same time (Shelbi, 18 Dec 2026). Not part of the test run; run by hand:
 
     python load_pos_seven_servers.py [--tree "<...>/03 Software"] [--held] [--bulk] [--json out.json]
+                                     [--workers 4] [--pace shared|local]
 
 --tree runs the tablet code of another checkout (to measure the code before a change against the same fake).
 
@@ -14,7 +15,13 @@ What it does, against a FAKE Clover that behaves like the real one as far as lim
   * A send Clover did not answer clearly is retried by the "server" with the same key every 2 seconds
     (what the tablet does after "Check and send again"), up to 15 times.
 Measured per send: tap to created (the answer says CREATED) and tap to printed (Clover accepted the print
-request). Checked: every item on Clover exactly once, no second order, every round printed exactly once."""
+request). Checked: every item on Clover exactly once, no second order, every round printed exactly once.
+
+--workers N stands for N web workers (2 Gunicorn workers x 2 App Runner instances = 4): the servers are spread
+over them and each worker has its own pacer object, as separate processes would. --pace shared (default) gives
+each worker a SharedPacer with its own connection to one database file, so they take their turns from the same
+line; --pace local gives each worker its own in-process Pacer (how every worker paced itself before), with
+RFONE_POS_CLOVER_RATE / _CONCURRENT read per worker (default 7 and 2)."""
 from __future__ import annotations
 
 import argparse
@@ -36,6 +43,8 @@ ap.add_argument("--held", action="store_true", help="RFONE_POS_HELD_ON_BILL=1 (t
 ap.add_argument("--bulk", action="store_true", help="RFONE_POS_CLOVER_BULK=1")
 ap.add_argument("--json", default="")
 ap.add_argument("--seed", type=int, default=18)
+ap.add_argument("--workers", type=int, default=1, help="web workers the servers are spread over")
+ap.add_argument("--pace", choices=("shared", "local"), default="shared")
 args = ap.parse_args()
 
 WEB = os.path.join(args.tree, "RF-One Web")
@@ -95,10 +104,10 @@ _orig_start = threading.Thread.start
 
 def _start_on_same_table(self):
     """A thread a request starts (the waiting items going on the bill) works on that table's database."""
-    eng, run = getattr(_TL, "engine", None), self.run
+    eng, worker, run = getattr(_TL, "engine", None), getattr(_TL, "worker", 0), self.run
 
     def run_here():
-        _TL.engine = eng
+        _TL.engine, _TL.worker = eng, worker
         run()
     self.run = run_here
     _orig_start(self)
@@ -215,6 +224,20 @@ class LoadClover(clover_pos.HttpCloverPos):
 
 
 CLIENT = LoadClover(MD, "fake-token")
+
+# One pacer per web worker. Each worker of the live service is its own process with its own pacer; here each
+# server thread is told which worker it is on, and the client asks that worker's pacer.
+WORKER_PACERS = []
+if hasattr(clover_pos, "SharedPacer"):
+    _rate = float(os.environ.get("RFONE_POS_CLOVER_RATE") or (clover_pos.DEFAULT_RATE if args.pace == "shared" else clover_pos.FALLBACK_RATE))
+    _conc = int(os.environ.get("RFONE_POS_CLOVER_CONCURRENT") or (clover_pos.DEFAULT_CONCURRENT if args.pace == "shared" else clover_pos.FALLBACK_CONCURRENT))
+    for _w in range(max(1, args.workers)):
+        if args.pace == "shared":
+            WORKER_PACERS.append(clover_pos.SharedPacer(MD, _rate, _conc, clover_pos.Pacer(clover_pos.FALLBACK_RATE, clover_pos.FALLBACK_CONCURRENT),
+                                                        engine=_ce(os.environ["RFONE_DATABASE_URL"], connect_args={"timeout": 15, "check_same_thread": False})))
+        else:
+            WORKER_PACERS.append(clover_pos.Pacer(_rate, _conc))
+    clover_pos.pacer_for = lambda merchant_id: WORKER_PACERS[getattr(_TL, "worker", 0) % len(WORKER_PACERS)]  # noqa: E731
 clover_pos.client_for = lambda merchant_id, database_url="": CLIENT      # noqa: E731
 clover_pos.catalog(CLIENT)                                               # menu already loaded
 
@@ -315,7 +338,7 @@ class Server(threading.Thread):
         return None
 
     def run(self):
-        _TL.engine = self.engine
+        _TL.engine, _TL.worker = self.engine, self.i % max(1, args.workers)
         try:
             held = None
             if args.held:
@@ -414,7 +437,10 @@ def summary(rs, key):
 
 report = {
     "tree": args.tree, "held_on_bill": args.held, "bulk": args.bulk,
-    "pacing": {"rate": os.environ.get("RFONE_POS_CLOVER_RATE", "default"), "at_once": os.environ.get("RFONE_POS_CLOVER_CONCURRENT", "default")}
+    "pacing": {"rate": os.environ.get("RFONE_POS_CLOVER_RATE", "default"), "at_once": os.environ.get("RFONE_POS_CLOVER_CONCURRENT", "default"),
+               "mode": args.pace if WORKER_PACERS else "per worker (old code)", "workers": args.workers,
+               "shared_calls": sum(getattr(p, "shared_calls", 0) for p in WORKER_PACERS),
+               "fallback_calls": sum(getattr(p, "fallback_calls", 0) for p in WORKER_PACERS)}
     if hasattr(clover_pos, "Pacer") else "none",
     "first_send": {"created": summary(rows["first"], "created_s"), "printed": summary(rows["first"], "printed_s"),
                    "retries_by_server": sum(r["tries"] - 1 for r in rows["first"])},
@@ -430,6 +456,9 @@ if args.json:
         json.dump(report, f, indent=2)
 for srv in servers:
     srv.engine.dispose()
+for p in WORKER_PACERS:
+    if getattr(p, "_engine", None) is not None:
+        p._engine.dispose()
 for path in [_DB] + COPIES:
     try:
         os.remove(path)
