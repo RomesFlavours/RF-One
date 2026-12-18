@@ -17,6 +17,7 @@ from rfone_data_store import kitchen as _kitchen_tables  # noqa: F401
 from app import create_app
 from store import Board, Ticket, now, release, save_ticket
 from sync import run_cycle
+import sync
 
 VIEW, RELEASE, SECRET = 'v'*40, 'r'*40, 's'*40
 
@@ -1268,6 +1269,46 @@ class BarBoardTest(PickupTest):
         BoardTest.sync(self)
         self.assertEqual([l['id'] for l in self.board('?station=bar')[0]['lines']], ['juice'])
 
+    def _tablet_rounds(self, rounds):
+        with self.factory() as db:
+            db.execute(text('CREATE TABLE IF NOT EXISTS pos_orders (clover_order_id VARCHAR(64), payload JSON)'))
+            db.execute(text('DELETE FROM pos_orders'))
+            db.execute(text('INSERT INTO pos_orders (clover_order_id, payload) VALUES (:o, :p)'),
+                       {'o': 'order-1', 'p': json.dumps({'lines': [], 'rounds': rounds})})
+            db.commit()
+
+    def test_items_waiting_on_the_bill_stay_off_both_screens_until_sent(self):
+        # Shelbi, 18 Dec 2026: a dessert set to wait goes on the Clover bill at the first send, marked
+        # 'printed' so Clover keeps it off the ticket; the screens must not show it either.
+        self.clover.lines = self.clover.lines[:1] + [
+            {'id': 'dessert', 'name': 'Tiramisu', 'printed': True},
+            {'id': 'limoncello', 'name': 'Limoncello', 'printed': True, 'item': {'id': 'beer'}}]
+        waiting = {'n': 2, 'state': 'CREATED', 'held': True, 'fired': False, 'line_ids': ['dessert', 'limoncello']}
+        self._tablet_rounds([waiting])
+        BoardTest.sync(self)
+        self.assertEqual([[l['id'] for l in o['lines']] for o in self.board()], [['line-1']])
+        self.assertEqual(self.board('?station=bar'), [])
+        self.client.post('/api/locations/1/orders/order-1/release', headers=self.api, json={'released_by': 'Kitchen'})
+        BoardTest.sync(self)
+        self.assertEqual(self.board(), [])
+        # Send now: the tablet clears Clover's mark and the round counts as sent.
+        for line in self.clover.lines[1:]:
+            line['printed'] = False
+        self._tablet_rounds([dict(waiting, fired=True)])
+        self.clover.orders[0]['modifiedTime'] += 1000
+        BoardTest.sync(self)
+        self.assertEqual([(o['order_id'], [l['id'] for l in o['lines']]) for o in self.board()], [('order-1-add1', ['dessert'])])
+        self.assertEqual([[l['id'] for l in o['lines']] for o in self.board('?station=bar')], [['limoncello']])
+
+    def test_a_waiting_item_does_not_count_as_already_on_the_board(self):
+        self.clover.lines = self.clover.lines[:1] + [{'id': 'dessert', 'name': 'Tiramisu', 'printed': True}]
+        self._tablet_rounds([{'n': 2, 'state': 'CREATED', 'held': True, 'line_ids': ['dessert']}])
+        BoardTest.sync(self)
+        with self.factory() as db:
+            self.assertEqual(sync.tablet_held(db, 'order-1'), {'dessert'})
+            self.assertEqual(sync.tablet_sent(db, 'order-1'), set())
+        self.assertEqual([[l['id'] for l in o['lines']] for o in self.board()], [['line-1']])  # the dessert is not shown
+
     def test_bar_page_opens(self):
         with self.client.session_transaction() as s:
             s['board_view'] = True
@@ -1345,6 +1386,12 @@ class BarNowTest(PickupTest):
         self.assertEqual(self.phones.calls, [])
         self.assertEqual(self.pickups_at('?station=bar'), [])
         self.assertEqual(self.board('?station=bar'), [])
+
+    def test_a_waiting_drink_on_the_bill_does_not_show_at_once(self):
+        self.clover.lines[1]['printed'] = True    # added to wait: Clover's mark is set
+        BarBoardTest._tablet_rounds(self, [{'n': 2, 'state': 'CREATED', 'held': True, 'line_ids': ['beer-1']}])
+        BoardTest.sync(self)
+        self.assertEqual(self.bar_lines(), [])
 
     def test_other_locations_still_call(self):
         os.environ['KITCHEN_BOARD_BAR_NO_CALL'] = '2'

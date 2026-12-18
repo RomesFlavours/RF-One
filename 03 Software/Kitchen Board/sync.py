@@ -46,19 +46,41 @@ def sent_only():
     return os.environ.get('KITCHEN_BOARD_SENT_ONLY', '1').strip() != '0'
 
 
+def _tablet_rounds(session, order_id):
+    if not inspect(session.connection()).has_table('pos_orders'):
+        return []
+    out = []
+    for (payload,) in session.execute(text('SELECT payload FROM pos_orders WHERE clover_order_id = :o'), {'o': order_id}):
+        payload = json.loads(payload) if isinstance(payload, str) else payload
+        out.extend(r for r in (payload or {}).get('rounds') or [] if r.get('state') == 'CREATED')
+    return out
+
+
+def _waits(r):
+    return bool(r.get('held')) and not r.get('fired')
+
+
 def tablet_sent(session, order_id):
     """Clover line ids that a server sent from the tablet after the first send of the order.
     Clover does not always mark those 'printed' (Mount Dora, 16 Dec 2026), and a tablet only puts
-    on Clover what the server sent, so the board never waits for that mark to show them."""
-    if not inspect(session.connection()).has_table('pos_orders'):
-        return set()
+    on Clover what the server sent, so the board never waits for that mark to show them.
+    Items put on the bill to wait (a dessert, Shelbi 18 Dec 2026) count only once fired."""
     sent = set()
-    for (payload,) in session.execute(text('SELECT payload FROM pos_orders WHERE clover_order_id = :o'), {'o': order_id}):
-        payload = json.loads(payload) if isinstance(payload, str) else payload
-        for r in (payload or {}).get('rounds') or []:
-            if r.get('state') == 'CREATED':
-                sent.update(i for i in r.get('line_ids') or [] if i)
+    for r in _tablet_rounds(session, order_id):
+        if not _waits(r):
+            sent.update(i for i in r.get('line_ids') or [] if i)
     return sent
+
+
+def tablet_held(session, order_id):
+    """Clover line ids the tablet put on the bill to WAIT for the kitchen to release the food. They are on
+    Clover marked 'printed' (so Clover does not print them with the next round) and must never show on the
+    kitchen or bar screen until the server taps Send now on the tablet."""
+    held = set()
+    for r in _tablet_rounds(session, order_id):
+        if _waits(r):
+            held.update(i for i in r.get('line_ids') or [] if i)
+    return held
 
 
 # Shelbi and Pino, 17 Dec 2026: at Mount Dora both printers hang off Clover devices, so Clover
@@ -111,14 +133,16 @@ def bar_on():
     return os.environ.get('KITCHEN_BOARD_BAR', '0').strip() == '1'
 
 
-def ticket_payload(order_raw, lines, beverage_ids=frozenset(), drinks=False, sent=frozenset(), now_ids=frozenset()):
+def ticket_payload(order_raw, lines, beverage_ids=frozenset(), drinks=False, sent=frozenset(), now_ids=frozenset(),
+                   held=frozenset()):
     """Provider values stay verbatim; never infer seats, quantities or covers.
     Drinks (by Clover category) never reach the kitchen ticket; with drinks=True
     this is the bar ticket, which has only the drinks."""
     food = [line for line in lines if not line.get('isOrderFee')
             and ((line.get('id') in beverage_ids) if drinks else (line.get('id') not in beverage_ids))]
     now_ids = now_ids if drinks else frozenset()   # the kitchen ticket never skips Clover's mark
-    out = lambda line: line.get('printed') is True or line.get('id') in sent or line.get('id') in now_ids
+    out = lambda line: line.get('id') not in held and (
+        line.get('printed') is True or line.get('id') in sent or line.get('id') in now_ids)
     shown = [line for line in food if out(line)] if sent_only() else food
     return {
         'title': order_raw.get('title') or order_raw['id'],
@@ -183,15 +207,15 @@ def _process(session, client, raw, *, location_id, source_system_id, employees, 
     session.flush()
     categories = categories_by_line(session, location_id, [raw['id']])
     drinks = {line_id for line_id, names in categories.items() if is_beverage(names)}
-    sent = tablet_sent(session, raw['id'])
-    payload = ticket_payload(raw, capture.lines, drinks, sent=sent)
+    sent, held = tablet_sent(session, raw['id']), tablet_held(session, raw['id'])
+    payload = ticket_payload(raw, capture.lines, drinks, sent=sent, held=held)
     # A ticket also exists while kitchen dishes wait to be sent, so the minute
     # check can see them go out even if Clover does not mark the order modified.
     if payload['lines'] or (payload['unsent'] and not payload['paid']) \
             or session.get(Ticket, (location_id, raw['id'])) is not None:
         save_ticket(session, location_id=location_id, order=order, payload=payload, synced_at=end)
     if bar_on():
-        drinks_payload = ticket_payload(raw, capture.lines, drinks, drinks=True, sent=sent,
+        drinks_payload = ticket_payload(raw, capture.lines, drinks, drinks=True, sent=sent, held=held,
                                         now_ids=bar_now_ids(raw, capture.lines, categories))
         if drinks_payload['lines'] or (drinks_payload['unsent'] and not drinks_payload['paid']) \
                 or session.get(Ticket, (location_id, bar_id(raw['id']))) is not None:
@@ -224,6 +248,7 @@ def check_open_tickets(session, client, merchant_id, location_id, seen, process)
         items = (raw.get('lineItems') or {}).get('elements', [])
         printed = {l['id'] for l in items if l.get('id') and l.get('printed') is True and not l.get('isOrderFee')}
         printed |= tablet_sent(session, order_id) & {l.get('id') for l in items}
+        printed -= tablet_held(session, order_id)
         known = set()
         for t in _both(session, location_id, order_id):
             known.update(t.payload.get('printed_ids') or ())
