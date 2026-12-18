@@ -159,6 +159,7 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
     <div class="cl-btns">
       <button class="cl-btn" type="button" id="btn-release">{{ t.release }}</button>
       <button class="cl-btn" type="button" id="btn-close" hidden>{{ t.close_table }}</button>
+      <button class="cl-btn" type="button" id="btn-free" title="{{ t.free_help }}">{{ t.free_table }}</button>
       <button class="cl-btn go" type="button" id="btn-send">{{ t.send }}</button>
     </div>
   </aside>
@@ -450,6 +451,7 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
   function renderLeft(){
     const box = $('seats'); box.innerHTML = '';
     if (NOTICE) { const n = document.createElement('div'); n.className = 'cl-rel'; n.setAttribute('role', 'status'); n.textContent = NOTICE; box.appendChild(n); }
+    if (ORDER && ORDER.paid_unsent) { const n = document.createElement('div'); n.className = 'cl-rel'; n.setAttribute('role', 'alert'); n.textContent = fmt(T.paid_unsent_help, {n: ORDER.paid_unsent}); box.appendChild(n); }
     const dup = otherBills(); if (dup) box.appendChild(dup);
     const rel = releasedWaiting(); if (rel) box.appendChild(rel);
     const sent = sentLines(); let sub = 0;
@@ -833,6 +835,8 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background
     } catch (e) { alert(T.network); }
     sending = false; setBusy(false);
   };
+  // A manager frees this table with the manager passcode, on the Tables screen (Shelbi, 18 Dec 2026).
+  $('btn-free').onclick = () => { if (!sending) location.href = '/restaurant/pos?free={{ table_id }}'; };
   $('btn-close').onclick = async () => {
     if (sending || !confirm(fmt(T.close_q, {table: {{ table_label|tojson }}}))) return;
     sending = true; setBusy(true);

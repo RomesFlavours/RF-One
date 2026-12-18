@@ -160,6 +160,23 @@ def take(db, assignment_id: int, uids, *, new_key: bool = True) -> None:
     row.version, row.updated_at = int(row.version or 0) + 1, _now()
 
 
+def set_aside(db, assignment_id: int, record: dict) -> int:
+    """The table is closed: whatever was still in its draft is set aside (kept on the row under "set_aside", with
+    who closed the table and when), and the draft is empty, so no tablet can send it any more. Returns the number
+    of items set aside. Does not commit (the caller does)."""
+    row = _locked(db, assignment_id)
+    if row is None:
+        return 0
+    d = copy.deepcopy(row.draft or {})
+    lines = d.get("lines") or []
+    if not lines:
+        return 0
+    d["set_aside"] = {"lines": lines, **{k: record.get(k) for k in ("how", "by", "at")}}
+    d["lines"], d["sending"] = [], []
+    row.draft, row.version, row.updated_at = d, int(row.version or 0) + 1, _now()
+    return sum(int(ln.get("qty") or 1) for ln in lines)
+
+
 def waiting_counts(db, assignment_ids) -> dict[int, int]:
     """Items set to wait, per assignment, still in the draft (not on the bill yet)."""
     ids = list(assignment_ids)

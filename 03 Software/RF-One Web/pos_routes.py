@@ -133,6 +133,15 @@ TEXT = {
         "bill_pick": "Add to", "attached_to": "Added to the bill already open on Clover: {bill}. One bill for this table.",
         "other_bills": "Careful: table {table} also has a bill typed on the Clover station ({bills}). The guests must pay only one. Tell a manager now.",
         "held_tag": "Waiting · on the bill", "waiting_n": "{n} waiting",
+        "free_table": "Free this table", "free_title": "Free table {table}", "free_who": "Taken by {holder}.",
+        "free_paid": "Paid on Clover.", "free_unpaid": "This bill is not paid on Clover. It stays on Clover as it is.",
+        "free_unknown": "Clover could not be read, so it is not known if this bill is paid. It stays on Clover as it is.",
+        "free_none": "Nothing was sent to Clover for this table.",
+        "free_unsent": "Never sent to the kitchen or bar. Freeing the table drops them: {items}",
+        "free_help": "A manager types the manager passcode. Nothing is changed or deleted on Clover.",
+        "free_go": "Free the table", "free_done": "Table {table} is free.", "not_taken": "This table is already free.",
+        "paid_unsent_n": "Paid · {n} not sent",
+        "paid_unsent_help": "The guests paid on Clover, but {n} item(s) were never sent to the kitchen or bar. Send them or remove them: then the table frees itself.",
         "send_q_held": "Send {n} items to the kitchen and bar? {w} waiting item(s) go on the bill now and to the kitchen when you tap Send now.",
         "only_waiting_bill": "Put {w} waiting item(s) on the bill now? They go to the kitchen when you tap Send now.",
         "fire_q": "Send now to the kitchen: {items}?", "fire_done": "Sent to the kitchen: {items}.",
@@ -231,6 +240,15 @@ TEXT = {
         "bill_pick": "Aggiungi a", "attached_to": "Aggiunto al conto già aperto su Clover: {bill}. Un solo conto per questo tavolo.",
         "other_bills": "Attenzione: il tavolo {table} ha anche un conto battuto sulla cassa Clover ({bills}). I clienti devono pagarne uno solo. Avvisa subito un responsabile.",
         "held_tag": "In attesa · sul conto", "waiting_n": "{n} in attesa",
+        "free_table": "Libera il tavolo", "free_title": "Libera il tavolo {table}", "free_who": "Occupato da {holder}.",
+        "free_paid": "Pagato su Clover.", "free_unpaid": "Questo conto non risulta pagato su Clover. Resta su Clover così com'è.",
+        "free_unknown": "Non riesco a leggere Clover, quindi non so se il conto è pagato. Resta su Clover così com'è.",
+        "free_none": "Per questo tavolo non è stato inviato nulla a Clover.",
+        "free_unsent": "Mai inviati in cucina o al bar. Liberando il tavolo vengono tolti: {items}",
+        "free_help": "Un responsabile digita il codice manager. Su Clover non viene cambiato né cancellato nulla.",
+        "free_go": "Libera il tavolo", "free_done": "Il tavolo {table} è libero.", "not_taken": "Questo tavolo è già libero.",
+        "paid_unsent_n": "Pagato · {n} non inviati",
+        "paid_unsent_help": "I clienti hanno pagato su Clover, ma {n} articoli non sono mai stati inviati in cucina o al bar. Inviali o toglili: poi il tavolo si libera da solo.",
         "send_q_held": "Inviare {n} articoli a cucina e bar? {w} articolo/i in attesa vanno subito sul conto e in cucina quando tocchi Invia ora.",
         "only_waiting_bill": "Mettere ora sul conto {w} articolo/i in attesa? Vanno in cucina quando tocchi Invia ora.",
         "fire_q": "Inviare ora in cucina: {items}?", "fire_done": "Inviato in cucina: {items}.",
@@ -268,6 +286,9 @@ NO_PASSCODE_MARK = "!nopasscode"
 # proves Clover keeps a line added as "printed" off the next ticket and prints it once the mark is cleared.
 HELD_ON_BILL_ENV = "RFONE_POS_HELD_ON_BILL"
 FINISH_EVERY = 10          # seconds between two looks for unclear sends, per restaurant and web worker
+# A table frees itself once Clover shows its bill paid (Shelbi, 18 Dec 2026): looked at from the Tables poll,
+# at most every PAID_EVERY seconds per restaurant and web worker, after the answer (see service.free_if_paid).
+PAID_EVERY = 10
 
 
 def held_on_bill() -> bool:
@@ -671,7 +692,7 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
             server = service.assignment_server(db, a)
             return render_template("pos_order.html", t=texts(), lang=_lang(), ui=ui,
                                    user_name=service.server_name(db, server) if server else (account.display_name or account.username),
-                                   assignment_id=a.id, table_label=service.table_label(table),
+                                   assignment_id=a.id, table_label=service.table_label(table), table_id=a.physical_table_id,
                                    guests=a.guest_count, order=service.order_view(order),
                                    area=(table.area or "").strip(), opened_at=service._aware(a.opened_at).isoformat(),
                                    kitchen=service_rules.kitchen_status(db, location.id, order, service_rules.load(db, location.id)),
@@ -721,6 +742,48 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
         import threading
         threading.Thread(target=run, name=f"pos-finish-{location_id}", daemon=True).start()
 
+    paid_last: dict[int, float] = {}
+    paid_running: set[int] = set()
+
+    def free_paid_soon(db, location_id: int):
+        """Tables whose bill Clover shows paid are freed for every tablet, without anyone tapping Close table. It
+        runs after the answer of a Tables poll, in its own thread, at most every PAID_EVERY seconds per restaurant
+        and worker. The reader's copy of the Clover orders answers first; Clover itself is asked only when that copy
+        says nothing, at most once a minute per table (service.free_if_paid)."""
+        now = time.time()
+        if location_id in paid_running or now - paid_last.get(location_id, 0) < PAID_EVERY:
+            return
+        paid_last[location_id] = now
+        try:
+            todo = service.paid_candidates(db, location_id)
+        except Exception:
+            db.rollback()
+            return
+        if not todo:
+            return
+        try:
+            client = clover()
+        except clover_pos.CloverNotConfigured:
+            client = None
+        paid_running.add(location_id)
+
+        def run():
+            try:
+                for aid in todo:
+                    with SessionFactory() as s2:
+                        try:
+                            done = service.free_if_paid(s2, client, aid)
+                            if done:
+                                app.logger.info("POS: table %s paid on Clover: %s", aid, done)
+                        except Exception as e:
+                            s2.rollback()
+                            app.logger.warning("POS: could not look at a paid table (%s): %s", aid, e)
+            finally:
+                paid_running.discard(location_id)
+
+        import threading
+        threading.Thread(target=run, name=f"pos-paid-{location_id}", daemon=True).start()
+
     def tables_with_kitchen(db, location, account):
         """The server's own tables carry their countdown and whether the kitchen released the food."""
         tables = service.list_tables(db, location.id, account.id, current_server())
@@ -738,7 +801,57 @@ def register_pos_routes(app, *, SessionFactory, require_domain_access, load_curr
             account, location = account_and_location(db)
             out = tables_with_kitchen(db, location, account)
             finish_unclear_soon(db, location.id)
+            free_paid_soon(db, location.id)
             return jsonify({"ok": True, "tables": out})
+
+    @app.route("/restaurant/pos/api/tables/<int:table_id>/free-check")
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_free_check(table_id: int):
+        """What the manager sees before freeing a table. Reads only."""
+        try:
+            client = clover()
+        except clover_pos.CloverNotConfigured:
+            client = None
+        with SessionFactory() as db:
+            _, location = account_and_location(db)
+            try:
+                info = service.free_check(db, client, location_id=location.id, physical_table_id=table_id)
+            except PosError as e:
+                db.rollback()
+                return error(str(e), 409)
+            db.rollback()
+            names = {}
+            if info["unsent"] and client is not None:
+                try:
+                    names = {k: v.get("name") for k, v in clover_pos.catalog(client)["items"].items()}
+                except Exception:
+                    names = {}
+            for x in info["unsent"]:
+                x["name"] = x["name"] or names.get(x["item_id"]) or x["item_id"]
+            return jsonify({"ok": True, **info})
+
+    @app.route("/restaurant/pos/api/tables/<int:table_id>/free", methods=["POST"])
+    @require_domain_access(DOMAIN_CODE)
+    def pos_api_free(table_id: int):
+        """A manager frees any table with the manager passcode. Nothing is changed or deleted on Clover."""
+        require_csrf()
+        with SessionFactory() as db:
+            account, location = account_and_location(db)
+            wrong = manager_ok(db, request.form.get("passcode", ""))
+            if wrong:
+                db.rollback()
+                return error(wrong, 429 if wrong == "pc_wait" else 403)
+            sid = current_server()
+            by = (service.server_name(db, sid) if sid else (account.display_name or account.username)) + " (manager passcode)"
+            bill = request.form.get("bill", "")
+            bill = bill if bill in ("paid", "unpaid", "unknown", "none") else ""
+            try:
+                result = service.free_table(db, location_id=location.id, physical_table_id=table_id, by=by, bill=bill)
+            except PosError as e:
+                db.rollback()
+                return error(str(e), 409)
+            app.logger.info("POS: table %s freed with the manager passcode by %s (bill %s)", table_id, by, bill or "?")
+            return jsonify({"ok": True, **result})
 
     @app.route("/restaurant/pos/api/assignments/<int:assignment_id>/kitchen")
     @require_domain_access(DOMAIN_CODE)

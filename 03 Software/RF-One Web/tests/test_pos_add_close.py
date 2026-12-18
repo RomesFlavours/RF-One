@@ -29,6 +29,9 @@ from rfone_data_store.pos import models as _pm  # noqa: E402,F401
 import rfone_data_store.kitchen, rfone_data_store.kitchen_configuration  # noqa: E402,F401
 
 import app as web_app  # noqa: E402
+# These checks drive Close table by hand; the table freeing itself once paid has its own checks
+# (test_pos_free_table.py), so here the background look never runs.
+__import__("pos_routes").PAID_EVERY = float("inf")
 _eng = _ce(os.environ["RFONE_DATABASE_URL"])
 _m.Base.metadata.create_all(_eng)
 _eng.dispose()

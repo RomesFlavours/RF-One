@@ -199,6 +199,10 @@ def list_tables(db, location_id: int, account_id: int, server_id: int | None = N
     from . import drafts
     # Before migration p5d120261218 there is no server count: each tablet counts its own (no "waiting" key).
     waiting = _waiting_by_assignment(db, [a.id for a, _ in open_rows]) if drafts.available(db) else None
+    # Paid on Clover, but something ordered was never sent: every tablet sees it (the table is not freed).
+    paid_unsent = {o.assignment_id: ((o.payload or {}).get("paid_unsent") or {}).get("n") or 0
+                   for o in (db.scalars(select(PosOrder).where(PosOrder.assignment_id.in_([a.id for a, _ in open_rows])))
+                             if open_rows else [])}
     out = []
     for t in tables:
         row = {"id": t.id, "label": table_label(t), "area": (t.area or "").strip(), "state": "free",
@@ -210,6 +214,8 @@ def list_tables(db, location_id: int, account_id: int, server_id: int | None = N
                        assignment_id=a.id if mine else None, guests=a.guest_count)
             if mine and waiting is not None:
                 row["waiting"] = waiting.get(a.id, 0)
+            if paid_unsent.get(a.id):
+                row["paid_unsent"] = paid_unsent[a.id]
         out.append(row)
     out.sort(key=lambda r: (_natural(r["area"]), _natural(r["label"])))
     return out
@@ -1111,13 +1117,203 @@ def close_table(db, client, *, assignment: PosTableAssignment) -> dict:
         raise PosError("clover_read")
     if not gone and not _is_paid(seen.body) and int((seen.body or {}).get("total") or 0) != 0:
         raise PosError("not_paid")
+    _close_assignment(db, assignment, order, how="server")
+    return {"closed": True, "clover_order_missing": gone}
+
+
+def _close_assignment(db, assignment: PosTableAssignment, order: PosOrder | None, *, how: str, by: str = "",
+                      unpaid: bool = False) -> None:
+    """Closes a table the same way for every path (Close table, paid on Clover, a manager). Nothing is deleted,
+    here or on Clover: the assignment and its Table Service get the closing time, what was still in the draft
+    is set aside (kept on the draft row, not sent), and who closed it is written on the order. Commits."""
+    from . import drafts
     now = _now()
     assignment.status, assignment.closed_at = ASSIGNMENT_CLOSED, now
     ts = db.get(m.TableService, assignment.table_service_id) if assignment.table_service_id else None
     if ts is not None:
         ts.closed_at = now
+    record = {"how": how, "by": (by or "")[:120], "at": now.isoformat(), "unpaid": bool(unpaid)}
+    if drafts.available(db):
+        record["dropped"] = drafts.set_aside(db, assignment.id, record)
+    if order is not None:
+        order.payload = {**(order.payload or {}), "closed": record}
     db.commit()
-    return {"closed": True, "clover_order_missing": gone}
+
+
+# ---------------------------------------------------------------------------
+# A table frees itself once the guests paid, and a manager can free any table (Shelbi, 18 Dec 2026)
+# ---------------------------------------------------------------------------
+#
+# Until now a table stayed taken (gray, with the server's name, on every tablet) until its server tapped Close
+# table, even after the guests had paid; if the server forgot or went home, nobody could free it.
+#
+# Paid on Clover: where the answer comes from. The Mount Dora order reader of the kitchen screens (Kitchen Board
+# sync, every 15 seconds) already writes every Clover order it reads into `orders`, payment state included, and
+# notes the time of its last complete read on `kitchen_boards.last_sync`. Paying on Clover changes the order,
+# so the reader has the payment within about 15 to 20 seconds. That copy is used first: no Clover call at all.
+# Only when it says nothing (the reader is behind by more than PAID_FRESH, or has no copy of that bill) is
+# Clover asked directly, at most once per table every CLOVER_CHECK_EVERY seconds per web worker.
+#
+# A table is freed only when every send is finished and Clover shows the bill PAID. If something the guests
+# ordered was never sent (still in the draft, or waiting on the bill for Send now), the table is NOT freed: it
+# is flagged "paid, N not sent" so the server sends or removes them, and the next look frees it.
+# A bill that is not paid, or was deleted on Clover, is left to the server (Close table) or a manager.
+
+PAID_FRESH = timedelta(minutes=2)       # the reader's copy counts only if its last complete read is this recent
+CLOVER_CHECK_EVERY = 60                 # seconds between two direct Clover looks at the same table, per worker
+
+_checked_at: dict[int, float] = {}
+_BOARDS_TABLE: dict[str, bool] = {}
+
+
+def _boards_table(db) -> bool:
+    key = str(db.get_bind().url)
+    if not _BOARDS_TABLE.get(key):
+        from sqlalchemy import inspect
+        try:
+            _BOARDS_TABLE[key] = inspect(db.connection()).has_table("kitchen_boards")
+        except Exception:
+            db.rollback()
+            _BOARDS_TABLE[key] = False
+    return _BOARDS_TABLE[key]
+
+
+def paid_from_reader(db, location_id: int, clover_order_id: str, now: datetime | None = None) -> bool | None:
+    """True or False from the order reader's copy; None when that copy cannot be trusted or is missing."""
+    from sqlalchemy import text
+    if not clover_order_id or not _boards_table(db):
+        return None
+    row = db.execute(select(m.Order.payment_state).where(
+        m.Order.location_id == location_id, m.Order.source_order_id == clover_order_id)).first()
+    if row is not None and str(row.payment_state or "").upper() == "PAID":
+        return True
+    last = db.execute(text("SELECT last_sync FROM kitchen_boards WHERE location_id = :loc"), {"loc": location_id}).scalar()
+    if isinstance(last, str):
+        last = datetime.fromisoformat(last)
+    last = _aware(last)
+    if row is None or last is None or (now or _now()) - last > PAID_FRESH:
+        return None
+    return False
+
+
+def may_ask_clover(assignment_id: int, now_ts: float) -> bool:
+    """At most one direct Clover look per table every CLOVER_CHECK_EVERY seconds (in this worker)."""
+    last = _checked_at.get(assignment_id)
+    if last is not None and now_ts - last < CLOVER_CHECK_EVERY:
+        return False
+    _checked_at[assignment_id] = now_ts
+    if len(_checked_at) > 500:
+        for k in sorted(_checked_at, key=_checked_at.get)[:250]:
+            _checked_at.pop(k, None)
+    return True
+
+
+def _sends_done(order: PosOrder | None) -> bool:
+    return (order is not None and order.order_state == ORDER_CREATED and bool(order.clover_order_id)
+            and all(r["state"] == ORDER_CREATED for r in _rounds(order)))
+
+
+def paid_candidates(db, location_id: int) -> list[int]:
+    """Open tables of this location whose sends are all on Clover (cheap read, no lock, no Clover call)."""
+    rows = db.execute(select(PosTableAssignment.id, PosOrder).join(PosOrder, PosOrder.assignment_id == PosTableAssignment.id)
+                      .where(PosTableAssignment.location_id == location_id,
+                             PosTableAssignment.status == ASSIGNMENT_OPEN)).all()
+    return [aid for aid, order in rows if _sends_done(order)]
+
+
+def unsent_items(db, assignment: PosTableAssignment, order: PosOrder | None) -> list[dict]:
+    """What the guests ordered that the kitchen and bar never got: lines still in the draft, and items waiting
+    on the bill for Send now (voided ones not counted). Each {item_id, name, qty, waiting, on_bill}."""
+    from . import drafts
+    out = []
+    if drafts.available(db):
+        for ln in drafts.get(db, assignment.id)["lines"]:
+            out.append({"item_id": ln["item_id"], "name": "", "qty": int(ln.get("qty") or 1),
+                        "waiting": bool(ln.get("hold")), "on_bill": False})
+    if order is not None:
+        gone = {v["ref"] for v in _voids(order) if v.get("state") == VOIDED}
+        for r in _held(order):
+            for i, ln in enumerate(r.get("lines") or []):
+                if f"{r['n']}:{i}" not in gone:
+                    out.append({"item_id": ln.get("item_id") or "", "name": ln.get("name") or "", "qty": 1,
+                                "waiting": True, "on_bill": True})
+    return out
+
+
+def free_if_paid(db, client, assignment_id: int, *, now_ts: float | None = None) -> str | None:
+    """Frees one table if Clover shows its bill paid. Returns "closed", "unsent" (paid, but something was never
+    sent: flagged, not freed) or None (not paid, not known yet, or nothing to do). `client` may be None: then
+    only the reader's copy is used."""
+    import time as _time
+    a = db.get(PosTableAssignment, assignment_id)
+    order = order_for_assignment(db, assignment_id) if a is not None and a.status == ASSIGNMENT_OPEN else None
+    if not _sends_done(order):
+        db.rollback()
+        return None
+    paid = paid_from_reader(db, a.location_id, order.clover_order_id)
+    if paid is None and client is not None and may_ask_clover(assignment_id, _time.time() if now_ts is None else now_ts):
+        seen = client.get_order(order.clover_order_id)
+        paid = _is_paid(seen.body) if seen.ok else None
+    if not paid:
+        db.rollback()
+        return None
+    a = db.scalars(select(PosTableAssignment).where(PosTableAssignment.id == assignment_id).with_for_update()
+                   .execution_options(populate_existing=True)).first()
+    order = order_for_assignment(db, assignment_id) if a is not None and a.status == ASSIGNMENT_OPEN else None
+    if not _sends_done(order):                         # changed meanwhile (a new send started): next look
+        db.rollback()
+        return None
+    left = unsent_items(db, a, order)
+    if left:
+        n = sum(x["qty"] for x in left)
+        if ((order.payload or {}).get("paid_unsent") or {}).get("n") != n:
+            order.payload = {**(order.payload or {}), "paid_unsent": {"n": n, "at": _now().isoformat()}}
+        db.commit()
+        return "unsent"
+    _close_assignment(db, a, order, how="paid", by="Clover: paid")
+    return "closed"
+
+
+def table_to_free(db, *, location_id: int, physical_table_id: int, lock: bool = False) -> PosTableAssignment | None:
+    stmt = select(PosTableAssignment).where(PosTableAssignment.location_id == location_id,
+                                            PosTableAssignment.physical_table_id == physical_table_id,
+                                            PosTableAssignment.status == ASSIGNMENT_OPEN)
+    if lock:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    return db.scalars(stmt).first()
+
+
+def free_check(db, client, *, location_id: int, physical_table_id: int) -> dict:
+    """What a manager sees before freeing a table: who has it, whether its bill is paid, what was never sent.
+    Reads only (the reader's copy first, then one Clover look if needed)."""
+    a = table_to_free(db, location_id=location_id, physical_table_id=physical_table_id)
+    if a is None:
+        raise PosError("not_taken")
+    order = order_for_assignment(db, a.id)
+    bill = "none"
+    if order is not None and order.clover_order_id:
+        paid = paid_from_reader(db, location_id, order.clover_order_id)
+        if paid is None and client is not None:
+            seen = client.get_order(order.clover_order_id)
+            paid = _is_paid(seen.body) if seen.ok else (False if seen.status == 404 else None)
+        bill = "paid" if paid else ("unknown" if paid is None else "unpaid")
+    elif order is not None and order.order_state != ORDER_FAILED:
+        bill = "unknown"                               # a send was started and never confirmed
+    table = db.get(m.PhysicalTable, a.physical_table_id)
+    return {"assignment_id": a.id, "table": table_label(table) if table else "", "holder": _holder(db, a),
+            "bill": bill, "unsent": unsent_items(db, a, order)}
+
+
+def free_table(db, *, location_id: int, physical_table_id: int, by: str, bill: str = "") -> dict:
+    """A manager frees a table (after the manager passcode). Nothing on Clover is touched: an unpaid bill stays
+    there as it is. Commits."""
+    a = table_to_free(db, location_id=location_id, physical_table_id=physical_table_id, lock=True)
+    if a is None:
+        db.rollback()
+        raise PosError("not_taken")
+    order = order_for_assignment(db, a.id)
+    _close_assignment(db, a, order, how="manager", by=by, unpaid=bill != "paid")
+    return {"closed": True, "assignment_id": a.id}
 
 
 def order_view(order: PosOrder | None) -> dict | None:
@@ -1143,7 +1339,8 @@ def order_view(order: PosOrder | None) -> dict | None:
             "lines": shown(1, (order.payload or {}).get("lines")), "attempts": order.attempts, "rounds": rounds,
             "attached": (order.payload or {}).get("attached"), "choices": (order.payload or {}).get("choices") or [],
             "submission_key": order.submission_key if order.order_state in (ORDER_SUBMITTING, ORDER_UNCERTAIN) else None,
-            "waiting": waiting_on_bill(order)}
+            "waiting": waiting_on_bill(order),
+            "paid_unsent": ((order.payload or {}).get("paid_unsent") or {}).get("n") or 0}
 
 
 # ---------------------------------------------------------------------------

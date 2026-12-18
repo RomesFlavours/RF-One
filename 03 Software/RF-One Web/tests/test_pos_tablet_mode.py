@@ -135,7 +135,8 @@ def main() -> int:
     check("first the restaurant, then the name", 'id="kc-step-place"' in page and 'id="kc-step-name"' in page and 'id="kc-place-md"' in page)
     check("the servers are offered as big name cards", 'data-server="%d"' % anna in page and "Anna Friend" in page)
     check("no RF-One breadcrumb on the tablet", 'class="pos-crumbs"' not in page)
-    check("no PIN asked yet (waiting on Pino)", "password" not in page.lower())
+    # The only passcode on the Tables page is the manager's, in its own dialog for freeing a table (18 Dec 2026).
+    check("no PIN asked yet (waiting on Pino)", "password" not in page.split('id="free-modal"')[0].lower())
     check("the tablet cannot set up tablets or change the rules", tablet.get("/restaurant/pos/tablet-setup").status_code == 403
           and tablet.get("/restaurant/pos/rules").status_code == 403)
 
