@@ -127,6 +127,37 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                 choices[f'account:{account.id}']=f'{account.display_name} · external account'
         return choices
 
+    def add_clover_ids(db, people_rows):
+        """People list, column Clover ID: the Clover employee IDs already linked to each card, by site
+        (company name). Read from the database only; no Clover call."""
+        from rfone_data_store.hire_flow import sites
+        names = {c.id: c.name for c in db.scalars(select(profiles.CompanyContext))}
+        site_list = [s for s in sites(db) if s.merchant_id]                  # restaurant order: WP, then MD
+        site_of = {s.merchant_id: names.get(s.company_id) or s.name for s in site_list}
+        order = {s.merchant_id: i for i, s in enumerate(site_list)}
+        cards = {int(row['key'].split(':')[1]) for row in people_rows if row['key'].startswith('employee:')}
+        found = defaultdict(list)
+        if cards:
+            for link in db.scalars(select(m.EmployeeCloverLink).where(
+                    m.EmployeeCloverLink.employee_id.in_(cards),
+                    m.EmployeeCloverLink.state.not_in(clover_sync.INACTIVE_LINK_STATES))
+                    .order_by(m.EmployeeCloverLink.id)):
+                found[link.employee_id].append({'site': site_of.get(link.merchant_id, link.merchant_id),
+                                                'id': link.external_employee_id, 'order': order.get(link.merchant_id, len(order))})
+        for row in people_rows:
+            kind, _, identity = row['key'].partition(':')
+            row['clover_ids'] = sorted(found.get(int(identity), []), key=lambda x: x['order']) if kind == 'employee' else []
+
+    def replayed_create(db, token):
+        """REGISTRY_ADD_PERSON_001: answer a repeated Add person submission with the card the first one
+        created. No second card, no second Clover creation; the modal closes and the list is reloaded."""
+        card = profiles.card_for_create_token(db, token)
+        name = getattr(db.get(m.Employee, card), 'display_name', '') if card else ''
+        flash(f"Registry: {name} è già stata salvata da questo inserimento. Nessuna seconda creazione."
+              if os.environ.get('RFONE_UI_LANGUAGE') == 'it' else
+              f"Registry: {name} was already saved by this submission. Nothing was created twice.", 'info')
+        return redirect(url_for('role_profiles_home', tab='people', _anchor='people-table'))
+
     @app.route('/admin/roles',methods=['GET','POST'])
     @require_admin
     def role_profiles_home():
@@ -175,8 +206,13 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                         kind,_,card_id=person.partition(':')
                         if kind!='employee' or not card_id.isdigit():raise ValueError('Save the person first, then send them to Training.')
                         return redirect('/training/manage/students?from_card='+card_id)
+                    elif action=='person_create' and profiles.card_for_create_token(db,request.form.get('create_token','').strip()):
+                        # REGISTRY_ADD_PERSON_001: the same Add person submission arrived again (double click,
+                        # Enter, resend): the first one already saved the card; nothing is created twice.
+                        return replayed_create(db,request.form.get('create_token','').strip())
                     elif action=='person_create':
-                        record=profiles.create_profile_person(db,name=request.form.get('name'),company_ids=request.form.getlist('company_ids'),assignments=json.loads(request.form.get('person_roles','[]')),clover_roles=json.loads(request.form.get('clover_roles') or '{}'),actor=account.id,same_clover_record=request.form.get('same_clover_record') or None,**{key:request.form[key] for key in ('email','phone') if key in request.form})
+                        record=profiles.create_profile_person(db,name=request.form.get('name'),company_ids=request.form.getlist('company_ids'),assignments=json.loads(request.form.get('person_roles','[]')),clover_roles=json.loads(request.form.get('clover_roles') or '{}'),actor=account.id,same_clover_record=request.form.get('same_clover_record') or None,
+                            create_token=request.form.get('create_token','').strip() or None,duplicate_decision=request.form.get('duplicate_decision') or None,**{key:request.form[key] for key in ('email','phone') if key in request.form})
                         person=f'employee:{record.id}';anchor='people-table'
                         sync_card_id=record.id
                         sync_companies=clover_sync.registry_company_ids(db,record.id)
@@ -225,10 +261,16 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                     db.commit()
                 except (ValueError,IntegrityError,TypeError,KeyError) as exc:
                     db.rollback()
+                    token=request.form.get('create_token','').strip()
+                    if action=='person_create' and isinstance(exc,IntegrityError) and profiles.card_for_create_token(db,token):
+                        # A simultaneous submission of the same Add person won the token: return its card.
+                        return replayed_create(db,token)
                     error=str(exc) if isinstance(exc,ValueError) else 'A matching active record already exists. Nothing saved.'
                     # Reopen the same modal with its input and error.
                     dialog=request.form.to_dict(flat=False)
                     if isinstance(exc,profiles.SameCloverRecordQuestion):dialog['ask_same_clover']=['1']   # Yes / No buttons
+                    if isinstance(exc,profiles.RegistryDuplicateQuestion):
+                        dialog['ask_duplicate']=['1']; dialog['duplicate_matches']=[json.dumps(exc.matches)]
                     return render_page(db,tab,person,dialog=dialog,error=error,company=company),422
                 # Registry is authoritative and already committed. The same request
                 # now writes only this person's affected Clover employee(s). Never
@@ -239,8 +281,10 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                     flash("Registry: persona dimessa. Clover non modificato: disattivazione non distruttiva non verificata."
                           if os.environ.get('RFONE_UI_LANGUAGE') == 'it' else
                           "Registry: person dismissed. Clover unchanged: non-destructive deactivation not verified.", 'info')
-                # The person query parameter opens the editor on the next page.
-                return_person = None if action == 'person_save' else person or None
+                # The person query parameter opens the editor on the next page. Add person and Edit person close
+                # the modal after a successful Registry save (REGISTRY_ADD_PERSON_001): the list is reloaded and
+                # the Registry/Clover outcome is shown as a message; a second Save cannot create the person again.
+                return_person = None if action in ('person_save', 'person_create') else person or None
                 return redirect(url_for('role_profiles_home',tab=tab,person=return_person,company=(company or None) if tab=='roles' else None,_anchor=anchor))
             return render_page(db,tab,person,company=company)
 
@@ -339,6 +383,7 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
         if load_people:
             add_training_contacts(db, people_rows)
             add_registry_status(db, people_rows)
+            add_clover_ids(db, people_rows)
         dismissed_rows=[]
         dismissal_dates={}
         clover_people = directory.employee_options(db, include_inactive=True) if load_people else []

@@ -94,6 +94,18 @@ class ProfileEvent(m.Base):
     created_at=Column(DateTime(timezone=True),nullable=False,server_default=func.now())
 
 
+class RegistryCreateRequest(m.Base):
+    """REGISTRY_ADD_PERSON_001 (Product Owner, 2026-12-18): one Add person submission creates one card.
+    The modal sends a token generated when it opens; the primary key makes a repeated or simultaneous
+    submission of the same token wait for the first one and then find its card instead of creating another
+    (migration r1a120261218)."""
+    __tablename__='registry_person_create_requests'
+    token=Column(String(64),primary_key=True)
+    employee_id=Column(ForeignKey('employees.id'),index=True)
+    account_id=Column(ForeignKey('rfone_accounts.id'))
+    created_at=Column(DateTime(timezone=True),nullable=False,default=lambda:datetime.now(timezone.utc),server_default=func.now())
+
+
 def event(db,action,actor=None,**details):
     db.add(ProfileEvent(account_id=actor,action=action,details=details))
 
@@ -790,7 +802,67 @@ class SameCloverRecordQuestion(ValueError):
     (HIRE_FLOW_001: on a name-only match the person in charge chooses), so the manager answers."""
 
 
-def create_profile_person(db,*,name,company_ids,assignments,actor=None,email=_CONTACT_UNSET,phone=_CONTACT_UNSET,same_clover_record=None,clover_roles=None):
+class RegistryDuplicateQuestion(ValueError):
+    """REGISTRY_ADD_PERSON_001: Add person found Registry cards with the same full name, email or phone, in any
+    site. Nothing is merged or created until the manager opens the existing person or confirms a different one."""
+    def __init__(self,message,matches):
+        super().__init__(message)
+        self.matches=matches
+
+
+def _phone_digits(value):
+    import re
+    digits=re.sub(r'\D','',value or '')
+    return digits[-10:] if len(digits)>=7 else ''
+
+
+def registry_duplicates(db,*,name,email=None,phone=None,exclude=()):
+    """Registry cards (any site, current or dismissed; merged cards excluded) that may be the person being added:
+    same normalized full name (word order ignored), same email or same phone. Read-only."""
+    key=directory._normalized(name)
+    tokens=sorted(key.split())
+    mail=(email or '').strip().casefold() if isinstance(email,str) else ''
+    digits=_phone_digits(phone) if isinstance(phone,str) else ''
+    carded=set(db.scalars(select(CompanyMembership.employee_id).where(CompanyMembership.employee_id.is_not(None))))
+    if not carded:return []
+    companies={c.id:c.name for c in db.scalars(select(CompanyContext))}
+    found=[]
+    for card in db.scalars(directory.canonical_employees().where(m.Employee.id.in_(list(carded))).order_by(m.Employee.display_name,m.Employee.id)):
+        if card.id in exclude:continue
+        own=directory._normalized(card.display_name)
+        matched=[]
+        if key and (own==key or sorted(own.split())==tokens):matched.append('name')
+        if mail and (card.email or '').strip().casefold()==mail:matched.append('email')
+        if digits and _phone_digits(card.phone)==digits:matched.append('phone')
+        if not matched:continue
+        sites=[]
+        for member in db.scalars(select(CompanyMembership).where(CompanyMembership.employee_id==card.id,CompanyMembership.valid_to.is_(None)).order_by(CompanyMembership.id)):
+            roles=sorted(db.scalars(select(m.RestaurantRole.name).join(RoleProfileAssignment,RoleProfileAssignment.role_id==m.RestaurantRole.id)
+                .where(RoleProfileAssignment.membership_id==member.id,RoleProfileAssignment.valid_to.is_(None))))
+            sites.append({'site':companies.get(member.company_id,str(member.company_id)),'roles':roles})
+        dismissed=card.active is False or getattr(card,'dismissed_at',None) is not None
+        found.append({'key':f'employee:{card.id}','id':card.id,'name':card.display_name or '','email':card.email or '','phone':card.phone or '',
+                      'sites':sites,'dismissed':dismissed,'matched':matched})
+    return found
+
+
+def card_for_create_token(db,token):
+    """The card created by an earlier submission of the same Add person token, or None."""
+    if not token:return None
+    return db.scalar(select(RegistryCreateRequest.employee_id).where(RegistryCreateRequest.token==token))
+
+
+def _claim_create_token(db,token,actor):
+    """Insert the token first: a second submission of the same token blocks on the primary key until the first
+    commits, then fails with IntegrityError and the caller returns the first card instead of creating another."""
+    if not token:return None
+    if len(token)>64:raise ValueError('Invalid form: reopen Add person and try again.')
+    request=RegistryCreateRequest(token=token,account_id=actor)
+    db.add(request);db.flush()
+    return request
+
+
+def create_profile_person(db,*,name,company_ids,assignments,actor=None,email=_CONTACT_UNSET,phone=_CONTACT_UNSET,same_clover_record=None,clover_roles=None,create_token=None,duplicate_decision=None):
     existing=clover_record_without_card(db,name)
     if existing is not None and same_clover_record not in ('yes','no'):
         import os
@@ -804,12 +876,30 @@ def create_profile_person(db,*,name,company_ids,assignments,actor=None,email=_CO
         existing=None
     if existing is not None:
         # The manager confirmed it is the same person: the card goes on that Clover record, never on a second one.
+        request=_claim_create_token(db,create_token,actor)
+        if request is not None:request.employee_id=existing.id
         ensure_profile_account(db,f'employee:{existing.id}',actor)
         directory._event(db,'REGISTRY_CARD_ON_CLOVER_RECORD',employee_id=existing.id,account_id=actor,details={'name':_name(name)})
         notices=save_person_profile(db,f'employee:{existing.id}',name=name,company_ids=company_ids,assignments=assignments,actor=actor,email=email,phone=phone,clover_roles=clover_roles)
         existing.registry_notices=[f'{_name(name)} was already in Clover: the card was added to that record, not created twice.',*(notices or [])]
         return existing
+    # REGISTRY_ADD_PERSON_001: possible duplicates anywhere in Registry (name, email, phone). Never merged;
+    # a new card only after the manager's explicit "Different person", recorded in the new card's history.
+    duplicates=registry_duplicates(db,name=name,email=email if isinstance(email,str) else None,
+                                   phone=phone if isinstance(phone,str) else None)
+    if duplicates and duplicate_decision!='different':
+        import os
+        it=os.environ.get('RFONE_UI_LANGUAGE')=='it'
+        raise RegistryDuplicateQuestion(
+            'Possibile doppione: in Registry ci sono già persone con lo stesso nome, email o telefono. Apri la persona esistente oppure conferma che è una persona diversa.' if it else
+            'Possible duplicate: Registry already has people with the same name, email or phone. Open the existing person, or confirm that this is a different person.',
+            duplicates)
+    request=_claim_create_token(db,create_token,actor)
     person=directory.create_person(db,display_name=_name(name),account_id=actor)
+    if request is not None:request.employee_id=person.id
+    if duplicates:
+        directory._event(db,'REGISTRY_DUPLICATE_CONFIRMED',employee_id=person.id,account_id=actor,details={
+            'name':_name(name),'possible_duplicates':[{'employee_id':d['id'],'name':d['name'],'matched':d['matched']} for d in duplicates]})
     if hasattr(directory,'ensure_employee_account'):
         directory.ensure_employee_account(db,person)
     else:
