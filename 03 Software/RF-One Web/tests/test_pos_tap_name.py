@@ -107,7 +107,9 @@ def main() -> int:
     page = tablet.get("/restaurant/pos").data.decode()
     csrf = csrf_of(page.encode())
     check("signed-in tablet asks who is taking the order", "Who&#39;s taking the order?" in page or "Who's taking the order?" in page)
-    check("the names are buttons, no PIN field", 'data-server="%d"' % emp["Anna Friend"] in page and "password" not in page.lower())
+    # The only passcode on the Tables page is the manager's, in its own dialog for freeing a table (18 Dec 2026).
+    check("the names are buttons, no PIN field", 'data-server="%d"' % emp["Anna Friend"] in page
+          and "password" not in page.split('id="free-modal"')[0].lower())
     check("a cook is not offered", "Carl Cook" not in page)
 
     def tap(employee_id):

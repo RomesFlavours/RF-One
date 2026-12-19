@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, String, Text, text
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .. import models as m
@@ -105,3 +105,52 @@ class PosServiceRules(m.Base):
     rules: Mapped[dict] = mapped_column(JSON, nullable=False)
     updated_by_id: Mapped[int] = mapped_column(ForeignKey("rfone_accounts.id"), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PosDraft(m.Base):
+    """What a server has tapped in for a table but not sent yet, kept on the server (Shelbi, 18 Dec 2026)
+    (migration p5d120261218). Before, the draft lived only in the tablet's own storage: if that tablet died,
+    a dessert set to wait was lost. Now any tablet that opens the same table, after the server taps their
+    name, finds it. One row per table assignment; `version` goes up with every save, so two tablets writing
+    at once cannot overwrite each other unseen (the older one is told and reloads)."""
+    __tablename__ = "pos_drafts"
+
+    assignment_id: Mapped[int] = mapped_column(ForeignKey("pos_table_assignments.id"), primary_key=True)
+    draft: Mapped[dict] = mapped_column(JSON, nullable=False)          # {"lines": [...], "key": "...", "sending": [...]}
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PosCloverPace(m.Base):
+    """One Clover pace per restaurant, shared by every web worker of every instance (Shelbi, 18 Dec 2026)
+    (migration q6p120261218). `next_at` is the wall-clock second (epoch) at which the next Clover call of this
+    merchant may start; each call moves it on by 1/rate in one UPDATE, so calls from anywhere are spaced out."""
+    __tablename__ = "pos_clover_pace"
+
+    merchant_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    next_at: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+
+
+class PosCloverSlot(m.Base):
+    """The "at the same time" part of the shared pace: one row per slot (0 .. at-once limit - 1). A call holds a
+    slot while Clover answers; `lease_until` (epoch) frees the slot by itself if the worker holding it died."""
+    __tablename__ = "pos_clover_slots"
+
+    merchant_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    slot: Mapped[int] = mapped_column(Integer, primary_key=True)
+    holder: Mapped[str | None] = mapped_column(String(96), nullable=True)
+    lease_until: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+
+
+class PosTwoBills(m.Base):
+    """The "two bills" warning (Shelbi, 18 Dec 2026) (migration r7t120261218): one row per restaurant with the
+    last read of today's Clover orders that the tablet did not make, so every web worker of every instance
+    shares ONE read a minute. `next_read_at` (epoch) is taken by one UPDATE: the worker whose UPDATE changed
+    the row reads Clover, every other one uses `orders` as it is. `read_at` is the last read Clover answered;
+    an older read than a few minutes is never shown (see pos/two_bills.py)."""
+    __tablename__ = "pos_two_bills"
+
+    location_id: Mapped[int] = mapped_column(ForeignKey("locations.id"), primary_key=True)
+    next_read_at: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    read_at: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    orders: Mapped[list] = mapped_column(JSON, nullable=False, default=list)

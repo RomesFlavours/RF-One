@@ -31,8 +31,16 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 .tile.mine{background:#2f7bbf;border-color:#2f7bbf;box-shadow:none;color:#fff}
 .tile.mine.late{background:#c62828;border-color:#c62828}
 .tile.mine.done{background:#2e7d32;border-color:#2e7d32}
-.tile.other{background:#c9ced2;border-color:#b5bcc1;color:#555;cursor:not-allowed}
+.tile.other{background:#c9ced2;border-color:#b5bcc1;color:#555}
 .tile .wait{font-size:11px;font-weight:800;background:#ffd76a;color:#5a4100;border-radius:5px;padding:0 4px}
+.tile .unsent{font-size:11px;font-weight:800;background:#c62828;color:#fff;border-radius:5px;padding:0 4px}
+.tile .two{font-size:11px;font-weight:800;background:#c62828;color:#fff;border-radius:5px;padding:0 4px}
+.tile.two-bills{box-shadow:0 0 0 3px #c62828}
+.fr-sheet{max-width:440px}.fr-sheet p{margin:0 0 10px}
+.fr-warn{background:#fff1cc;border:1px solid #e6c46a;border-radius:8px;padding:8px;font-weight:600}
+#free-two{background:#fde2df;border:2px solid #a3261b;color:#7a1a12}#free-two p{margin:0 0 6px}
+.fr-sheet input{width:100%;min-height:46px;font-size:18px;margin:4px 0 10px}
+.fr-go{width:100%;min-height:52px;border:0;border-radius:6px;background:#c62828;color:#fff;font-size:18px;font-weight:700}
 .legend{position:absolute;right:14px;bottom:10px;font-size:13px;color:#555;background:rgba(255,255,255,.8);border-radius:6px;padding:4px 8px}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-1px;margin:0 4px 0 10px}
 .empty-card{background:#fff;border:1px solid var(--pos-line);border-radius:14px;padding:16px;margin:12px}
@@ -129,6 +137,22 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
     </div>
   </div>
 </div>
+<div class="pos-modal" id="free-modal" role="dialog" aria-modal="true" aria-labelledby="free-title">
+  <div class="pos-sheet fr-sheet">
+    <div class="pos-sheet-head"><h2 id="free-title"></h2><button class="pos-x" type="button" aria-label="{{ t.close }}" data-fclose>×</button></div>
+    <div class="pos-sheet-body">
+      <p id="free-who"></p>
+      <p id="free-bill"></p>
+      <p class="fr-warn" id="free-unsent" hidden></p>
+      <div class="fr-warn" id="free-two" role="alert" hidden></div>
+      <p class="pos-mute">{{ t.free_help }}</p>
+      <label for="free-code">{{ t.void_code }}</label>
+      <input type="password" id="free-code" inputmode="numeric" autocomplete="off">
+      <p class="pos-msg" id="free-msg" role="alert"></p>
+      <button class="fr-go" type="button" id="free-go">{{ t.free_go }}</button>
+    </div>
+  </div>
+</div>
 <input type="hidden" id="csrf" value="{{ csrf_token() }}">
 <script>
 (function(){
@@ -186,6 +210,9 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
     if (k.sent_at) return {text: '⏱ ' + fmt(T.open_m, {m: Math.max(0, Math.floor((Date.now() - Date.parse(k.sent_at)) / 60000))}), cls: ''};
     return null;
   }
+  function twoBillsText(bills){
+    return (bills || []).map(x => fmt(T.two_bills, {employee: x.employee || T.two_bills_someone, time: x.at, total: x.total_text})).join(' ');
+  }
   function render(){
     const areas = [...new Set(tables.map(t => t.area || ''))].sort((a, b) => {
       const ia = ROOM_ORDER.indexOf(a), ib = ROOM_ORDER.indexOf(b);
@@ -221,12 +248,19 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
       b.append(n, s);
       if (t.state === 'mine') {
         const c = clock(t.kitchen); if (c) { const x = document.createElement('span'); x.className = 'sub'; x.textContent = c.text; b.appendChild(x); if (c.cls) b.classList.add(c.cls); }
-        const w = waitingOn(t.assignment_id); if (w) { const x = document.createElement('span'); x.className = 'wait'; x.textContent = '⏸ ' + w; x.title = T.waiting; b.appendChild(x); }
+        // Items set to wait, on the bill or in the draft saved on the server (any tablet sees them). This tablet's
+        // own copy counts only when the server keeps no drafts yet (before migration p5d120261218).
+        const w = typeof t.waiting === 'number' ? t.waiting : waitingOn(t.assignment_id);
+        if (w) { const x = document.createElement('span'); x.className = 'wait'; x.textContent = '⏸ ' + fmt(T.waiting_n, {n: w}); x.title = T.waiting; b.appendChild(x); }
         b.setAttribute('aria-label', t.label + ' · ' + T.mine);
       } else if (t.state === 'other') {
         const x = document.createElement('span'); x.className = 'sub'; x.textContent = t.holder; b.appendChild(x);
-        b.setAttribute('aria-disabled', 'true'); b.title = fmt(T.taken, {holder: t.holder});
+        b.title = fmt(T.taken, {holder: t.holder}) + ' ' + T.free_table;
       } else b.setAttribute('aria-label', t.label + ' · ' + T.free);
+      // Paid on Clover but something was never sent: every tablet sees it (the table does not free itself).
+      if (t.paid_unsent) { const x = document.createElement('span'); x.className = 'unsent'; x.textContent = fmt(T.paid_unsent_n, {n: t.paid_unsent}); x.title = fmt(T.paid_unsent_help, {n: t.paid_unsent}); b.appendChild(x); }
+      // A second bill opened in Clover Dining for this table: every tablet sees it (Shelbi, 18 Dec 2026).
+      if (t.two_bills && t.two_bills.length) { const x = document.createElement('span'); x.className = 'two'; x.textContent = fmt(T.two_bills_n, {n: t.two_bills.length + 1}); x.title = twoBillsText(t.two_bills); b.appendChild(x); b.classList.add('two-bills'); }
       areasEl.appendChild(b);
     });
     fitTiles();
@@ -254,7 +288,7 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
     const b = e.target.closest('.tile'); if (!b) return;
     const t = tables.find(x => String(x.id) === b.dataset.id); if (!t) return;
     if (t.state === 'mine') { location.href = '/restaurant/pos/table/' + t.assignment_id; return; }
-    if (t.state === 'other') return;
+    if (t.state === 'other') { openFree(t); return; }
     current = t; msg.textContent = ''; num = String(Math.max(1, Math.min(40, t.seats || 2))); fresh = true; paintN();
     document.getElementById('guests-table').textContent = T.table + ' ' + t.label;
     modal.classList.add('open');
@@ -300,8 +334,58 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
       if (!r.ok) return; const j = await r.json(); if (j.ok) { tables = j.tables; render(); }
     } catch (e) {}
   }
+  // A manager frees any table (Shelbi, 18 Dec 2026): tap a gray table, or "Free this table" on your own table's
+  // page. The manager passcode is asked every time; nothing is changed or deleted on Clover.
+  const fModal = document.getElementById('free-modal'), fMsg = document.getElementById('free-msg'), fGo = document.getElementById('free-go');
+  let fTable = null, fBill = '';
+  async function openFree(t){
+    fTable = t; fBill = ''; fMsg.textContent = ''; document.getElementById('free-code').value = '';
+    document.getElementById('free-title').textContent = fmt(T.free_title, {table: t.label});
+    document.getElementById('free-who').textContent = t.holder ? fmt(T.free_who, {holder: t.holder}) : '';
+    document.getElementById('free-bill').textContent = ''; document.getElementById('free-unsent').hidden = true;
+    const fTwo = document.getElementById('free-two'); fTwo.hidden = true; fTwo.innerHTML = '';
+    fGo.disabled = true; fModal.classList.add('open');
+    try {
+      const r = await fetch('/restaurant/pos/api/tables/' + t.id + '/free-check', {credentials: 'same-origin'});
+      const j = await r.json().catch(() => ({}));
+      if (!j.ok) { fMsg.textContent = T[j.error] || j.error || r.status; if (j.error === 'not_taken') refresh(); return; }
+      fBill = j.bill;
+      document.getElementById('free-who').textContent = fmt(T.free_who, {holder: j.holder});
+      document.getElementById('free-bill').textContent = {paid: T.free_paid, unpaid: T.free_unpaid, unknown: T.free_unknown, none: T.free_none}[j.bill] || '';
+      document.getElementById('free-bill').className = j.bill === 'paid' || j.bill === 'none' ? '' : 'fr-warn';
+      if (j.two_bills && j.two_bills.length) {
+        fTwo.hidden = false;
+        j.two_bills.forEach(x => { const p = document.createElement('p'); p.textContent = fmt(T.two_bills, {employee: x.employee || T.two_bills_someone, time: x.at, total: x.total_text}); fTwo.appendChild(p); });
+      }
+      if (j.unsent && j.unsent.length) {
+        const u = document.getElementById('free-unsent'); u.hidden = false;
+        u.textContent = fmt(T.free_unsent, {items: j.unsent.map(x => x.name + (x.qty > 1 ? ' ×' + x.qty : '')).join(', ')});
+      }
+      fGo.disabled = false;
+    } catch (e) { fMsg.textContent = T.network; }
+  }
+  function closeFree(){ fModal.classList.remove('open'); fTable = null; }
+  fModal.querySelectorAll('[data-fclose]').forEach(b => b.addEventListener('click', closeFree));
+  fModal.addEventListener('click', e => { if (e.target === fModal) closeFree(); });
+  fGo.addEventListener('click', async () => {
+    if (!fTable || fGo.disabled) return;
+    fGo.disabled = true; fMsg.textContent = '';
+    const body = new FormData(); body.append('csrf_token', document.getElementById('csrf').value);
+    body.append('passcode', document.getElementById('free-code').value); body.append('bill', fBill);
+    try {
+      const r = await fetch('/restaurant/pos/api/tables/' + fTable.id + '/free', {method: 'POST', body, credentials: 'same-origin'});
+      const j = await r.json().catch(() => ({}));
+      if (j.ok) { const lbl = fTable.label; closeFree(); await refresh(); alert(fmt(T.free_done, {table: lbl})); return; }
+      fMsg.textContent = T[j.error] || j.error || r.status;
+    } catch (e) { fMsg.textContent = T.network; }
+    fGo.disabled = false;
+  });
+  // From a table's own page: /restaurant/pos?free=<table id>
+  const askFree = new URLSearchParams(location.search).get('free');
+
   render();
-  setInterval(() => { if (!modal.classList.contains('open') && !document.hidden) refresh(); }, 8000);
+  if (askFree) { const t = tables.find(x => String(x.id) === askFree && x.state !== 'free'); if (t) openFree(t); history.replaceState(null, '', location.pathname); }
+  setInterval(() => { if (!modal.classList.contains('open') && !fModal.classList.contains('open') && !document.hidden) refresh(); }, 8000);
 })();
 </script>
 {% include "_pos_kitchen_call.html" %}
