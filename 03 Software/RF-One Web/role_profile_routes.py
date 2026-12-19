@@ -257,12 +257,28 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                             if assignment:member=db.get(profiles.CompanyMembership,assignment.membership_id)
                         if member:sync_card_id=member.employee_id;sync_companies={member.company_id}
                         profiles.withdraw(db,action.removeprefix('withdraw_'),identity,account.id)
+                    elif action in ('clover_check','clover_release','clover_namesake'):
+                        # REGISTRY_CLOVER_DUPLICATION_FIX_001: «Clover to verify». The decision is committed with the
+                        # page's other changes; the sync below then runs the same checked creation as every save.
+                        creation=int(request.form.get('creation_id','0') or 0)
+                        sync_card_id,sync_companies,merchant=clover_sync.creation_target(db,creation)
+                        if action=='clover_namesake':
+                            clover_sync.confirm_namesake(db,creation,request.form.get('matches_digest',''),account.id)
+                        elif action=='clover_release':
+                            from rfone_data_store.technical.connectors.clover import employee_writer as clover_writer
+                            try:writer=clover_writer.get_writer(merchant)
+                            except clover_writer.WriterNotAvailable as exc:raise ValueError(str(exc))
+                            if not clover_sync.release_creation(db,creation,writer,account.id):
+                                flash('Clover mostra già il codice RF-One di questa persona: viene collegato quel dipendente, non ne viene creato un altro.'
+                                      if os.environ.get('RFONE_UI_LANGUAGE') == 'it' else
+                                      "Clover already shows this person's RF-One code: that employee is linked, no other one is created.",'info')
+                        anchor='clover-review'
                     else:raise ValueError('Unknown action.')
                     db.commit()
                 except (ValueError,IntegrityError,TypeError,KeyError) as exc:
                     db.rollback()
                     token=request.form.get('create_token','').strip()
-                    if action=='person_create' and isinstance(exc,IntegrityError) and profiles.card_for_create_token(db,token):
+                    if action=='person_create' and isinstance(exc,(IntegrityError,profiles.CreateTokenAlreadyUsed)) and profiles.card_for_create_token(db,token):
                         # A simultaneous submission of the same Add person won the token: return its card.
                         return replayed_create(db,token)
                     error=str(exc) if isinstance(exc,ValueError) else 'A matching active record already exists. Nothing saved.'
@@ -397,11 +413,12 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
         events=list(db.scalars(select(profiles.ProfileEvent).order_by(profiles.ProfileEvent.id.desc()).limit(25)))
         from registry_clover import pending_identities
         clover_pending = pending_identities(db) if tab == 'people' else []
+        clover_review = clover_sync.clover_reviews(db) if tab == 'people' else []
         from training_integration import check_training_authorization
         actor = load_current_account(db)
         is_registry_admin = bool(actor and actor.status == 'ACTIVE' and (actor.is_admin or actor.is_owner))
         trainer = check_training_authorization(db, actor).training_account if is_registry_admin and load_people else None
-        return render_template('role_profiles.html',clover_pending=clover_pending,
+        return render_template('role_profiles.html',clover_pending=clover_pending,clover_review=clover_review,
             can_assign_courses=trainer and trainer.role == 'trainer',
             # A Clover identity is linked only to someone still working: dismissed people stay in their own list.
             clover_people=[option for option in clover_people if option.is_active],
