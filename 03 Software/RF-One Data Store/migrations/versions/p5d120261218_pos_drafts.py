@@ -2,14 +2,14 @@
 
 What a server tapped in for a table but did not send yet (dishes, and items set to wait for the kitchen to
 release the food) used to live only on the tablet. This table keeps it on the server so a dead tablet loses
-nothing. Parent: c1r120261217, the revision applied on AWS rfone-dev on 17 Dec 2026 (PR #50). On AWS
+nothing. Parent: r1b120261218, the revision applied on AWS rfone-dev on 18 Dec 2026 (PR #54). On AWS
 apply exactly `alembic upgrade p5d120261218`. Additive: one new table, nothing existing changes.
 """
 from alembic import op
 import sqlalchemy as sa
 
 revision = 'p5d120261218'
-down_revision = 'c1r120261217'
+down_revision = 'r1b120261218'
 branch_labels = None
 depends_on = None
 
