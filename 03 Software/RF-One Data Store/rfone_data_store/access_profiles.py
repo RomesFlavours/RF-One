@@ -852,17 +852,76 @@ def card_for_create_token(db,token):
     return db.scalar(select(RegistryCreateRequest.employee_id).where(RegistryCreateRequest.token==token))
 
 
+class CreateTokenAlreadyUsed(ValueError):
+    """The same Add person submission was saved by a request that committed while this one waited."""
+
+
+def _valid_create_token(token):
+    """None when the form sent none. A value longer than the column or with control characters (the modal sends
+    a UUID) is refused before anything is read or stored."""
+    token=(token or '').strip()
+    if not token:return None
+    if len(token)>64 or any(ord(char)<32 or ord(char)==127 for char in token):raise ValueError('Invalid form: reopen Add person and try again.')
+    return token
+
+
 def _claim_create_token(db,token,actor):
     """Insert the token first: a second submission of the same token blocks on the primary key until the first
     commits, then fails with IntegrityError and the caller returns the first card instead of creating another."""
+    token=_valid_create_token(token)
     if not token:return None
-    if len(token)>64:raise ValueError('Invalid form: reopen Add person and try again.')
     request=RegistryCreateRequest(token=token,account_id=actor)
     db.add(request);db.flush()
     return request
 
 
+# REGISTRY_CLOVER_DUPLICATION_FIX_001 (Product Owner, 2026-12-18). Two Add person requests for the same person
+# with different tokens (two managers, two windows) must not both pass the duplicate check. Each request first
+# takes one transaction lock per identity key (normalized full name with word order ignored, email, phone
+# digits), in ascending order so two requests never wait on each other in a cycle, and only then reads Registry.
+# The second request waits for the first to commit and then sees its card. On PostgreSQL (shared and production)
+# the locks are pg_advisory_xact_lock: held across processes and workers, released at commit or rollback.
+# SQLite (local only) takes its database write lock instead. Nothing is unique on the name: namesakes stay allowed.
+def identity_keys(name,email=None,phone=None):
+    keys=[]
+    key=directory._normalized(name)
+    if key:keys.append('name:'+' '.join(sorted(key.split())))
+    mail=(email or '').strip().casefold() if isinstance(email,str) else ''
+    if mail:keys.append('email:'+mail)
+    digits=_phone_digits(phone) if isinstance(phone,str) else ''
+    if digits:keys.append('phone:'+digits)
+    return keys
+
+
+def _lock_number(key):
+    import hashlib
+    return int.from_bytes(hashlib.sha256(('rfone-registry-identity:'+key).encode('utf-8')).digest()[:8],'big',signed=True)
+
+
+def lock_registry_identity(db,keys):
+    dialect=db.get_bind().dialect.name
+    if dialect=='postgresql':
+        for number in sorted({_lock_number(key) for key in keys}):
+            db.execute(text('SELECT pg_advisory_xact_lock(:number)'),{'number':number})
+    elif dialect=='sqlite':
+        db.execute(text('UPDATE registry_person_create_requests SET token=token WHERE 1=0'))
+
+
+def identity_fingerprint(card):
+    """What an explicit "different person" answer was given for: it no longer applies once the card's name,
+    email or phone changes (REGISTRY_CLOVER_DUPLICATION_FIX_001, case E)."""
+    import hashlib
+    keys=identity_keys(getattr(card,'display_name',None),getattr(card,'email',None),getattr(card,'phone',None))
+    return hashlib.sha256('|'.join(keys).encode('utf-8')).hexdigest()[:32]
+
+
 def create_profile_person(db,*,name,company_ids,assignments,actor=None,email=_CONTACT_UNSET,phone=_CONTACT_UNSET,same_clover_record=None,clover_roles=None,create_token=None,duplicate_decision=None):
+    create_token=_valid_create_token(create_token)
+    # REGISTRY_CLOVER_DUPLICATION_FIX_001: lock this identity before any check; every read below sees the cards
+    # committed by a simultaneous Add person of the same person, whatever its token (or with none).
+    lock_registry_identity(db,identity_keys(name,email if isinstance(email,str) else None,phone if isinstance(phone,str) else None))
+    if create_token and card_for_create_token(db,create_token) is not None:
+        raise CreateTokenAlreadyUsed('This Add person was already saved.')
     existing=clover_record_without_card(db,name)
     if existing is not None and same_clover_record not in ('yes','no'):
         import os
@@ -908,6 +967,10 @@ def create_profile_person(db,*,name,company_ids,assignments,actor=None,email=_CO
         db.add(account);db.flush()
         db.add(m.EmployeeContextLink(employee_id=person.id,rfone_account_id=account.id));db.flush()
     person.registry_notices=save_person_profile(db,f'employee:{person.id}',name=name,company_ids=company_ids,assignments=assignments,actor=actor,email=email,phone=phone,clover_roles=clover_roles)
+    if duplicates:
+        # Case E: the answer covers exactly the cards examined, for this name, email and phone only.
+        directory._event(db,'REGISTRY_DUPLICATE_IDENTITY',employee_id=person.id,account_id=actor,details={
+            'registry_ids':sorted(d['id'] for d in duplicates),'identity':identity_fingerprint(person)})
     return person
 
 

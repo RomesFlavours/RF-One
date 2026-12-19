@@ -16,3 +16,24 @@
 </form></article>
 {% else %}<p>{{ 'Nessuna identità Clover in attesa.' if registry_it else 'No Clover identities awaiting confirmation.' }}</p>{% endfor %}
 </section>
+{% if clover_review %}
+<section id="clover-review">
+<h2>{{ 'Clover da verificare' if registry_it else 'Clover to verify' }} ({{ clover_review|length }})</h2>
+<p>{{ 'Per queste persone non è stato creato nulla su Clover: un possibile doppione o una creazione non confermata richiede una decisione.' if registry_it else 'Nothing was created on Clover for these people: a possible duplicate or an unconfirmed creation needs a decision.' }}</p>
+{% for item in clover_review %}
+<article class="domain-card" id="clover-review-{{ item.id }}" data-rr-key="clover-review:{{ item.id }}" data-clover-review="{{ item.id }}">
+<h3><a href="?tab=people&amp;person={{ item.key }}">{{ item.name }}</a> · {{ item.site }} · {{ item.code }}</h3>
+<p>{{ item.reason }}</p>
+{% if item.matches %}<div class="table-scroll"><table><thead><tr><th>{{ 'Nome su Clover' if registry_it else 'Name on Clover' }}</th><th>Clover ID</th><th>{{ 'Sede' if registry_it else 'Site' }}</th><th>Registry ID</th><th>{{ 'Motivo' if registry_it else 'Reason' }}</th></tr></thead><tbody>
+{% for match in item.matches %}<tr data-review-match="{{ match.clover_id or match.registry_id }}"><td>{{ match.clover_name or '—' }}</td><td>{{ match.clover_id or '—' }}</td><td>{{ match.site }}</td><td>{% if match.registry_id %}<a href="?tab=people&amp;person=employee:{{ match.registry_id }}" data-open-existing-card>{{ match.registry_id }} · {{ match.registry_name }}</a>{% if match.registry_dismissed %} ({{ 'cessata' if registry_it else 'dismissed' }}){% endif %}{% else %}—{% endif %}</td><td>{% if match.case == 'PENDING' %}{{ 'in creazione' if registry_it else 'being created' }}{% elif match.case == 'NO_CARD' %}{{ 'senza scheda' if registry_it else 'no card' }}{% elif match.case == 'LINK_TO_VERIFY' %}{{ 'collegamento da verificare' if registry_it else 'link to verify' }}{% else %}{{ 'altra scheda' if registry_it else 'another card' }}{% endif %} · {{ match.matched|join(', ') }}</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
+<form method="post" class="inline-form">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="tab" value="people"><input type="hidden" name="return_to" value="clover-review"><input type="hidden" name="creation_id" value="{{ item.id }}"><input type="hidden" name="matches_digest" value="{{ item.digest }}">
+<button type="submit" name="action" value="clover_check">{{ 'Ricontrolla Clover' if registry_it else 'Check Clover again' }}</button>
+{% if item.confirmable %}<button type="submit" name="action" value="clover_namesake">{{ 'Persona diversa: crea su Clover' if registry_it else 'Different person: create on Clover' }}</button>{% endif %}
+{% if item.releasable %}<button type="submit" name="action" value="clover_release">{{ 'Non è su Clover: consenti una nuova creazione' if registry_it else 'Not on Clover: allow a new creation' }}</button>
+<p class="muted">{{ 'Usalo solo dopo aver verificato su Clover che il dipendente non esiste. Se Clover mostra il codice ' ~ item.code ~ ', RF-One collega quel dipendente invece di crearne un altro.' if registry_it else 'Use it only after checking on Clover that the employee does not exist. If Clover shows the code ' ~ item.code ~ ', RF-One links that employee instead of creating another.' }}</p>{% endif %}
+</form></article>
+{% endfor %}
+</section>
+{% endif %}
