@@ -127,6 +127,27 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                 choices[f'account:{account.id}']=f'{account.display_name} · external account'
         return choices
 
+    def add_clover_ids(db, people_rows):
+        """People list, column Clover ID: the Clover employee IDs already linked to each card, by site
+        (company name). Read from the database only; no Clover call."""
+        from rfone_data_store.hire_flow import sites
+        names = {c.id: c.name for c in db.scalars(select(profiles.CompanyContext))}
+        site_list = [s for s in sites(db) if s.merchant_id]                  # restaurant order: WP, then MD
+        site_of = {s.merchant_id: names.get(s.company_id) or s.name for s in site_list}
+        order = {s.merchant_id: i for i, s in enumerate(site_list)}
+        cards = {int(row['key'].split(':')[1]) for row in people_rows if row['key'].startswith('employee:')}
+        found = defaultdict(list)
+        if cards:
+            for link in db.scalars(select(m.EmployeeCloverLink).where(
+                    m.EmployeeCloverLink.employee_id.in_(cards),
+                    m.EmployeeCloverLink.state.not_in(clover_sync.INACTIVE_LINK_STATES))
+                    .order_by(m.EmployeeCloverLink.id)):
+                found[link.employee_id].append({'site': site_of.get(link.merchant_id, link.merchant_id),
+                                                'id': link.external_employee_id, 'order': order.get(link.merchant_id, len(order))})
+        for row in people_rows:
+            kind, _, identity = row['key'].partition(':')
+            row['clover_ids'] = sorted(found.get(int(identity), []), key=lambda x: x['order']) if kind == 'employee' else []
+
     def replayed_create(db, token):
         """REGISTRY_ADD_PERSON_001: answer a repeated Add person submission with the card the first one
         created. No second card, no second Clover creation; the modal closes and the list is reloaded."""
@@ -362,6 +383,7 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
         if load_people:
             add_training_contacts(db, people_rows)
             add_registry_status(db, people_rows)
+            add_clover_ids(db, people_rows)
         dismissed_rows=[]
         dismissal_dates={}
         clover_people = directory.employee_options(db, include_inactive=True) if load_people else []
