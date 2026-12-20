@@ -37,7 +37,10 @@
       <input type="hidden" name="action" value="invite_card">
       <input type="hidden" name="card" value="card:{{ card.id }}">
       {% if not card.email %}<label>Invitation email<input type="email" name="email" required maxlength="255" value="{{ email }}"></label>{% endif %}
-      {% if login %}
+      {% if match and match.dismissed %}
+      <p>Card #{{ match.dismissed }} has the same name and email. It is dismissed and its login was never used.</p>
+      <label class="check"><input type="checkbox" name="confirmation" required value="{{ match.key }}">Invite {{ card.name }} using active card #{{ card.id }}. Leave #{{ match.dismissed }} dismissed.</label>
+      {% elif login %}
       <p>The name and email match RF-One login <strong>{{ login.username }}</strong>.</p>
       <p class="muted">This invitation will use the existing login and keep its password.</p>
       <label class="check"><input type="checkbox" name="confirmation" required value="{{ match.key }}">Use this login for {{ card.name }}</label>

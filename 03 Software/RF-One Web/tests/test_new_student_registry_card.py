@@ -265,6 +265,40 @@ class NewStudentRegistryCardTest(unittest.TestCase):
         with self.factory() as db:
             self.assertEqual(hf.placeholder_login(db,cid).id,stub)
 
+    def test_dismissed_unused_duplicate(self):
+        cid, stub = self.registry_card()
+        old, unused = self.registry_card()
+        key = f'dismissed:{old}:{unused}'
+        self.assertEqual(self.post_card(cid, confirmation=key).status_code, 400)
+        with self.factory() as db:
+            db.get(m.Employee, old).active = False
+            db.commit()
+        page = self.client.get(f'/training/manage/students?from_card={cid}')
+        self.assertIn(f'using active card #{cid}', page.text)
+        self.assertEqual(self.post_card(cid).status_code, 400)
+        self.assertEqual(self.post_card(cid, confirmation=f'account:{unused}').status_code, 400)
+        self.assertFalse(self.mails)
+        response = self.post_card(cid, confirmation=key)
+        self.assertEqual(response.status_code, 302, response.text)
+        with self.factory() as db:
+            self.assertEqual(hf.placeholder_login(db, old).id, unused)
+            self.assertFalse(db.get(m.Employee, old).active)
+            self.assertEqual(db.get(m.RFOneAccount, stub).status, 'ACTIVE')
+            self.assertEqual(hf.card_for_account(db, stub), cid)
+        self.assertEqual(len(self.mails), 1)
+
+    def test_dismissed_login_with_credentials_stays_blocked(self):
+        cid, stub = self.registry_card()
+        old, unused = self.registry_card()
+        with self.factory() as db:
+            db.get(m.Employee, old).active = False
+            db.get(m.RFOneAccount, unused).password_hash = 'real'
+            db.commit()
+        response = self.post_card(cid, confirmation=f'dismissed:{old}:{unused}')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('dismissed Registry card', response.text)
+        self.assertFalse(self.mails)
+
     def test_from_card_failed_link_rolls_back(self):
         from unittest.mock import patch
         cid, stub = self.registry_card()

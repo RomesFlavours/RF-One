@@ -392,6 +392,7 @@ def list_training_students(session) -> list["m.RFOneAccount"]:
 def create_student_via_rf_one(
     session, *, username: str, display_name: str, password: str, email: str,
     confirmation: str | None = None, placeholder: "m.RFOneAccount | None" = None,
+    reviewed_stub_id: int | None = None,
 ) -> tuple["m.RFOneAccount", "m.TrainingAccount"]:
     """One transaction over Registry, qualification, login and existing Training data.
 
@@ -404,8 +405,24 @@ def create_student_via_rf_one(
     if not display_name.strip() or len(display_name.strip()) > 255 or not username.strip() or len(username.strip()) > 64:
         raise StudentCreationError('Enter a valid name and username.')
     email = account_service._validate_email_format(email)
-    person, rfone_account = registry.resolve(session, name=display_name, email=email,
-        username=username, confirmation=confirmation, placeholder_id=placeholder.id if placeholder else None)
+    if reviewed_stub_id is not None:
+        from rfone_data_store import hire_flow as hf, people_registry as people
+        people.lock_identity_evidence(session, display_name, email, username)
+        old_id = hf.card_for_account(session, reviewed_stub_id)
+        old = session.get(m.Employee, old_id, with_for_update=True) if old_id else None
+        stub = hf.placeholder_login(session, old_id) if old else None
+        matches = {row['key'] for row in registry.candidates(session, display_name, email, username)}
+        if (not old or old.active is not False or not stub or stub.id != reviewed_stub_id
+                or not placeholder or placeholder.id == stub.id
+                or confirmation != f'dismissed:{old_id}:{stub.id}'
+                or matches - {f'account:{placeholder.id}'} != {f'account:{stub.id}'}):
+            raise StudentCreationError('Registry changed. Review the active card again.')
+        person = people.create_identity(session, full_name=display_name.strip(), email=email,
+            normalized_name=' '.join(display_name.casefold().split()))
+        rfone_account = None
+    else:
+        person, rfone_account = registry.resolve(session, name=display_name, email=email,
+            username=username, confirmation=confirmation, placeholder_id=placeholder.id if placeholder else None)
     if placeholder is not None and rfone_account is not None:
         raise StudentCreationError('This person has two RF-One logins to review: one on the Registry card and one on the match you confirmed. Nothing was created.')
     new_account = rfone_account is None

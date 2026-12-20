@@ -74,6 +74,18 @@ def review(db, card, email, phone, *, lock):
         raise ValueError('The login changed. Reload this page.')
     other = hf.card_for_account(db, login.id)
     if other is not None:
+        old = db.get(m.Employee, other, with_for_update=lock, populate_existing=True)
+        if old and old.active is False:
+            # A dismissed duplicate can have an automatically generated stub with no credentials.
+            # Leave both cards in place. Only the active card's own stub may become a student.
+            if (placeholder and kind == 'account' and hf.placeholder_login(db, other) == login
+                    and (old.email or '').strip().casefold() == email.casefold()
+                    and (card.email or '').strip().casefold() == email.casefold()
+                    and hf._name_key(old.display_name) == hf._name_key(name)
+                    and not continuous.linked_identities(db, other)[1]):
+                return dict(match, key=f'dismissed:{other}:{login.id}', dismissed=other,
+                            unused_id=login.id), None, placeholder
+            raise ValueError(f'A matching login belongs to dismissed Registry card #{other}. Ask a Registry administrator to check the login on #{other} before inviting from #{card.id}.')
         raise ValueError(f'A matching login belongs to Registry card #{other}. Check that card before inviting.')
     if not login.email or login.email.strip().casefold() != email.casefold():
         raise ValueError('The name matches an RF-One login with a different email. Check the email in Registry or ask an administrator to review the login.')
@@ -130,7 +142,8 @@ def registry_invitation(factory, auth, card_id):
                 password = integration.generate_initial_password() if not login else None
                 account, student = integration.create_student_via_rf_one(db, username=username,
                     display_name=card.display_name, password=password, email=email, confirmation=confirmation,
-                    placeholder=None if login else placeholder)
+                    placeholder=None if login else placeholder,
+                    **({'reviewed_stub_id': match['unused_id']} if match and 'unused_id' in match else {}))
                 if (login and account.id != login.id) or (not login and account.username != username.lower()):
                     raise ValueError('The login changed. Reload and check the employee again.')
                 if login and placeholder:
