@@ -227,7 +227,11 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                         # Registry > Send to Training: New student prefilled from this card, linked to it on save.
                         kind,_,card_id=person.partition(':')
                         if kind!='employee' or not card_id.isdigit():raise ValueError('Save the person first, then send them to Training.')
-                        return redirect('/training/manage/students?from_card='+card_id)
+                        from registry_employee_actions import card_training_destination
+                        destination = card_training_destination(db, account, int(card_id))
+                        if request.headers.get('Accept') == 'application/json':
+                            return {'next': destination}
+                        return redirect(destination)
                     elif action=='person_create' and profiles.card_for_create_token(db,request.form.get('create_token','').strip()):
                         # REGISTRY_ADD_PERSON_001: the same Add person submission arrived again (double click,
                         # Enter, resend): the first one already saved the card; nothing is created twice.
@@ -309,6 +313,9 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                         # A simultaneous submission of the same Add person won the token: return its card.
                         return replayed_create(db,token)
                     error=str(exc) if isinstance(exc,ValueError) else 'A matching active record already exists. Nothing saved.'
+                    if action == 'person_training' and request.headers.get('Accept') == 'application/json':
+                        from rfone_data_store.training.continuous import ArchivedStudent
+                        return {'error': error, 'archived': isinstance(exc, ArchivedStudent)}, 422
                     # Reopen the same modal with its input and error.
                     dialog=request.form.to_dict(flat=False)
                     if isinstance(exc,profiles.SameCloverRecordQuestion):dialog['ask_same_clover']=['1']   # Yes / No buttons

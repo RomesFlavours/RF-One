@@ -6,6 +6,10 @@ from ..student_registry import TrainingPersonLink
 from . import service, workspace as ws
 
 
+class ArchivedStudent(ValueError):
+    """A linked student must be restored explicitly in Training."""
+
+
 def linked_identities(db, employee_id):
     """Explicit card bridges only. Never select an identity by email or name."""
     links = list(db.scalars(select(m.EmployeeContextLink).where(
@@ -56,6 +60,10 @@ def linked_identities(db, employee_id):
     student = db.get(m.TrainingAccount, next(iter(students)), with_for_update=True) if students else None
     if student:
         profile = db.get(ws.TrainingStudentProfile, student.id)
+        if profile and profile.archived_at and profile.employee_id in (None, employee_id):
+            inactive = ' The linked RF-One login is inactive.' if account and account.status == 'INACTIVE' else ''
+            raise ArchivedStudent('This student is archived in Training.' + inactive +
+                                  ' Review the archived student and restore it before continuing.')
         if student.role not in ('student', 'trainer') or (profile and (
                 profile.archived_at or profile.employee_id not in (None, employee_id))):
             raise ValueError('Training identity unavailable. Review its role, status and links.')

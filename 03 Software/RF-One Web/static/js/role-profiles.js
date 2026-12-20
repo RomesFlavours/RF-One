@@ -93,6 +93,11 @@
   function syncCloverRoles(){var out={};Array.from(roleRows.children).forEach(function(group){var el=group.querySelector('[data-clover-role]');if(el)out[group.dataset.companyId]=el.value;});editor.elements.clover_roles.value=JSON.stringify(out);}
   function syncPersonRoles(){syncCloverRoles();editor.elements.person_roles.value=JSON.stringify(Array.from(roleRows.querySelectorAll('.person-role-row')).map(function(row){return {company_id:row.dataset.companyId,role_id:row.querySelector('[data-role]').value,effective_from:row.querySelector('[data-effective]').value};}));}
   function systemAuthorizations(person){
+    if (trainingRequest) {
+      trainingRequest.abort();
+      trainingRequest = null;
+      document.getElementById('person-send-training').disabled = false;
+    }
     var link=document.getElementById('person-system-authorizations'),help=document.getElementById('person-authorizations-help');
     link.hidden=!person;document.getElementById('person-reset-password').hidden=!person;field(document.getElementById('person-password-form'),'person',person?person.key:'');
     var accessForm=document.getElementById('person-access-form');field(accessForm,'person',person?person.key:'');
@@ -148,6 +153,63 @@
     row.append(effWrap);
     var remove=document.createElement('button');remove.type='button';remove.className='link-button';remove.textContent='Remove';remove.addEventListener('click',function(){row.remove();cloverChoices();});row.append(remove);var group=Array.from(roleRows.children).find(function(g){return g.dataset.companyId===String(value.company_id);});if(group)group.querySelector('.company-role-rows').append(row);
   }
+  let trainingRequest;
+  function trainingNotice(message, archived) {
+    editor.querySelector('[data-training-notice]')?.remove();
+    const notice = document.createElement('p');
+    notice.dataset.trainingNotice = '';
+    notice.className = 'profile-form-error';
+    notice.setAttribute('role', 'alert');
+    notice.tabIndex = -1;
+    notice.textContent = message;
+    if (archived) {
+      const link = document.createElement('a');
+      link.href = '/training/manage/students?archived=1';
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.textContent = 'Open archived students';
+      notice.append(' ', link);
+    }
+    editor.prepend(notice);
+    notice.focus();
+    notice.scrollIntoView({block:'nearest'});
+  }
+  async function openTraining(url, form) {
+    if (trainingRequest) return;
+    const controller = new AbortController();
+    trainingRequest = controller;
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    const button = document.getElementById('person-send-training');
+    button.disabled = true;
+    const current = () => controller === trainingRequest && !editor.closest('.profile-overlay').hidden;
+    try {
+      const response = await fetch(url, {
+        method: form ? 'POST' : 'GET', body: form ? new FormData(form) : undefined,
+        headers: {Accept:'application/json'}, redirect:'error', signal:controller.signal
+      });
+      if (!current()) return;
+      if (response.status === 403) return trainingNotice('Access denied. Ask an administrator to verify your Registry and Training trainer permissions.');
+      if (response.status === 400) return trainingNotice('The request expired or is invalid. Reopen Registry and try again.');
+      const result = await response.json();
+      if (!current()) return;
+      if (result.error) return trainingNotice(result.error, result.archived);
+      if (!response.ok || !result.next) throw new Error();
+      location.assign(result.next);
+    } catch (err) {
+      if (current()) trainingNotice('Could not open Training. Check your session and try again. Your edits are still here.');
+    } finally {
+      clearTimeout(timeout);
+      if (controller === trainingRequest) { trainingRequest = null; button.disabled = false; }
+    }
+  }
+  document.getElementById('person-training-form')?.addEventListener('submit', function (event) {
+    event.preventDefault();
+    openTraining(location.href, this);
+  });
+  editor.querySelector('[data-employee-action]')?.addEventListener('click', function (event) {
+    event.preventDefault();
+    openTraining(this.href);
+  });
   function editPerson(p,b){
     if(!p)return;
     reset('person-dialog');clearCreateAnswers('');field(editor,'person',p.key);field(editor,'name',p.name);field(editor,'email',p.email||'');field(editor,'phone',p.phone||'');field(editor,'tab','people');roleRows.replaceChildren();
@@ -186,6 +248,12 @@
     var name=document.getElementById('filter-name').value,company=document.getElementById('filter-company').value,role=document.getElementById('filter-role').value,count=0;
     document.querySelectorAll('[data-person-row]').forEach(function(row){var p=people.get(row.dataset.personRow);var matches=(!name||p.key===name)&&(!company||p.companies.indexOf(Number(company))>=0)&&(!role||p.assignments.some(function(a){return a.role_id===Number(role)&&(!company||a.company_id===Number(company));}));row.hidden=!matches;if(matches)count++;});document.getElementById('people-empty').hidden=count>0;
   });});
+  if (data.reopen?.action?.[0] === 'person_training') {
+    // This form carries only the card key. Rebuild the editor from the full saved card.
+    data.returnPerson = data.reopen.person[0];
+    data.cardErrors = [data.error];
+    data.reopen = null;
+  }
   if (data.reopen) {
     var action = (data.reopen.action || [''])[0], id = { role_save: 'roles-manager', area_save: 'areas-manager', archive: null, restore: null, permissions: 'permission-dialog', membership: 'membership-dialog', assignment: 'assignment-dialog', person_save: 'person-dialog', person_create: 'person-dialog', person_dismiss: 'person-dialog' }[action];
     if (id === 'roles-manager' || id === 'areas-manager') {
@@ -260,6 +328,7 @@
       var table=document.getElementById('people-table');if(table)table.open=true;
       var button=Array.from(document.querySelectorAll('[data-edit-person]')).find(function(b){return b.dataset.editPerson===data.returnPerson;});
       editPerson(returnPerson,button);
+      if (data.cardErrors?.length) trainingNotice(data.cardErrors.join(' '));
     }
   }
   var summary = document.getElementById('sync-summary');
