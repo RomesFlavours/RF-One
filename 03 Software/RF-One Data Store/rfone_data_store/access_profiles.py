@@ -1049,3 +1049,12 @@ def _placeholder_credentials(account):
             and re.fullmatch(r'employee-[0-9a-f]{32}', account.username) is not None
             and not (account.is_admin or account.is_owner or account.email or account.email_verified_at)
             and account.session_version == 1)
+
+
+class RegistrySyncJob(m.Base):
+    __tablename__ = 'registry_sync_jobs'
+    id = Column(Integer, primary_key=True)
+    card = Column(Integer, nullable=False, index=True)
+    actor = Column(Integer, nullable=False)
+    companies = Column(JSON, nullable=False)
+    result = Column(JSON(none_as_null=True))
