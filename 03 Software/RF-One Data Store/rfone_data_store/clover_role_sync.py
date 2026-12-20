@@ -576,24 +576,38 @@ def clover_identity_matches(db, employees, card, site):
     tokens = sorted(key.split())
     email = (card.email or "").strip().casefold()
     out = []
-    for employee in employees:
+    # A linked employee can be absent from a delayed Clover listing. Check local evidence too.
+    linked = {link.external_employee_id: link for link in db.scalars(select(m.EmployeeCloverLink).where(
+        m.EmployeeCloverLink.merchant_id == site.merchant_id))}
+    candidates = {entry["id"]: entry for entry in employees}
+    for external_id, link in linked.items():
+        if link.employee_id is not None and link.employee_id != card.id:
+            candidates.setdefault(external_id, dict(link.snapshot or {}, id=external_id))
+    for employee in candidates.values():
         matched = []
         if key and sorted(directory._normalized(employee.get("name")).split()) == tokens:
             matched.append("name")
         if email and (employee.get("email") or "").strip().casefold() == email:
             matched.append("email")
+        link = linked.get(employee["id"])
+        owner = directory.resolve_employee_id(db, link.employee_id) if link is not None and link.employee_id is not None else None
+        other = db.get(m.Employee, owner) if owner is not None else None
+        if other is not None and owner != card.id:
+            common = set(profiles.identity_keys(card.display_name, card.email, card.phone)).intersection(
+                profiles.identity_keys(other.display_name, other.email, other.phone))
+            for field in ("name", "email", "phone"):
+                if field not in matched and any(k.startswith(field + ":") for k in common):
+                    matched.append(field)
         if not matched:
             continue
-        link = db.scalar(select(m.EmployeeCloverLink).where(m.EmployeeCloverLink.merchant_id == site.merchant_id,
-                                                            m.EmployeeCloverLink.external_employee_id == employee["id"]))
-        owner = directory.resolve_employee_id(db, link.employee_id) if link is not None and link.employee_id is not None else None
         if owner is None:
             case = NO_CARD
         elif owner == card.id:
             case = SAME_CARD if link.state not in INACTIVE_LINK_STATES else LINK_TO_VERIFY
         else:
             case = OTHER_CARD
-        other = db.get(m.Employee, owner) if owner is not None else None
+        if owner != card.id and profiles.same_name_and_contact(matched):
+            case = "CONTACT_CONFLICT"
         out.append(dict(case=case, clover_id=employee["id"], clover_name=employee.get("name") or "", site=site.name,
                         matched=matched, registry_id=owner, registry_name=(other.display_name if other is not None else None),
                         registry_dismissed=bool(other is not None and other.active is False)))
@@ -659,6 +673,11 @@ def _match_line(match):
 
 
 def _review_reason(blocking):
+    for match in blocking:
+        if match["case"] == "CONTACT_CONFLICT":
+            ref = f"Registry #{match['registry_id']}" if match.get("registry_id") else f"Clover {match['clover_id']}"
+            return _t(f"Name and contact match {ref}. Check the existing record. No Clover employee created.",
+                      f"Nome e recapito coincidono con {ref}. Controlla il record esistente. Nessun dipendente creato su Clover.")
     lines = "; ".join(_match_line(b) for b in blocking)
     if len(blocking) > 1:
         return _t(f"More than one possible match on Clover: {lines}. Verify in Registry (Clover to verify); nothing was created.",

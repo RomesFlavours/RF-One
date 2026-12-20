@@ -149,6 +149,16 @@ class AddPersonBrowserTest(unittest.TestCase):
         self.assertEqual(len(self.employees('MD')), 1)
 
 
+    def test_existing_contact_only_offers_existing_card(self):
+        for n in range(2):
+            self.fill_new_person('Example Person', site='MD')
+            self.page.fill('#person-editor [name=email]', 'example@example.invalid')
+            self.page.click('#person-save-button')
+            self.page.wait_for_selector('[data-open-existing]' if n else '.flash', timeout=10000)
+        self.assertEqual(self.page.locator('[data-create-anyway]').count(), 0)
+        self.assertEqual(len(self.cards('Example Person')), 1)
+        self.assertEqual(len(self.employees('MD')), 1)
+
     def test_edit_returns_before_clover(self):
         self.test_save_closes_the_modal_reloads_the_list_and_shows_clover()
         page = self.page

@@ -212,7 +212,7 @@
   });
   function editPerson(p,b){
     if(!p)return;
-    reset('person-dialog');clearCreateAnswers('');field(editor,'person',p.key);field(editor,'name',p.name);field(editor,'email',p.email||'');field(editor,'phone',p.phone||'');field(editor,'tab','people');roleRows.replaceChildren();
+    reset('person-dialog');clearCreateAnswers('');field(editor,'edit_token',newCreateToken());field(editor,'person',p.key);field(editor,'name',p.name);field(editor,'email',p.email||'');field(editor,'phone',p.phone||'');field(editor,'tab','people');roleRows.replaceChildren();
     editor.querySelectorAll('[name=company_ids]').forEach(function(cb){cb.checked=p.companies.indexOf(Number(cb.value))>=0;cb.disabled=cb.dataset.companyActive==='false'&&!cb.checked;});
     field(editor,'action','person_save');document.getElementById('person-dialog-title').textContent='Edit person';document.getElementById('person-dismissal').hidden=p.key.indexOf('employee:')!==0;document.getElementById('person-dismiss-button').disabled=true;
     editor.dataset.cloverRoles=JSON.stringify(p.clover_roles||{});
@@ -231,8 +231,14 @@
     return Array.from(bytes).map(function(b){return b.toString(16).padStart(2,'0');}).join('');
   }
   function clearCreateAnswers(token){field(editor,'create_token',token||'');field(editor,'same_clover_record','');field(editor,'duplicate_decision','');}
+  editor.addEventListener('input',function(e){
+    if (['name','email','phone'].includes(e.target.name)) {
+      field(editor,'duplicate_decision',''); field(editor,'same_clover_record','');
+      editor.querySelectorAll('.profile-form-error').forEach(function(el){ el.remove(); });
+    }
+  });
   var saveButton=document.getElementById('person-save-button'),saveLabel=saveButton?saveButton.textContent:'';
-  function unlockSave(){delete editor.dataset.submitting;if(saveButton){saveButton.disabled=false;saveButton.textContent=saveLabel;}}
+  function unlockSave(){delete editor.dataset.submitting;editor.querySelectorAll('.profile-same-clover button').forEach(function(b){ b.disabled=false; });if(saveButton){saveButton.disabled=false;saveButton.textContent=saveLabel;}}
   window.addEventListener('pageshow',function(event){if(event.persisted)unlockSave();});   // back/forward cache
   document.querySelector('[data-new-person]')?.addEventListener('click',function(e){reset('person-dialog');clearCreateAnswers(newCreateToken());field(editor,'person','');field(editor,'action','person_create');systemAuthorizations(null);field(editor,'tab','people');roleRows.replaceChildren();editor.dataset.cloverRoles='{}';document.getElementById('person-dialog-title').textContent='Add person';document.getElementById('person-dismissal').hidden=true;editor.querySelectorAll('[name=company_ids]').forEach(function(cb){cb.checked=false;cb.disabled=cb.dataset.companyActive==='false';});dialogs['person-dialog'].open(e.currentTarget);});
   editor.addEventListener('submit',function(e){
@@ -241,6 +247,7 @@
     if(e.submitter===dismissButton){if(!dismissalDate.value||!dismissalDate.validity.valid){e.preventDefault();return;}field(editor,'action','person_dismiss');}
     syncPersonRoles();
     editor.dataset.submitting='1';
+    editor.querySelectorAll('.profile-same-clover button').forEach(function(b){ b.disabled=true; });
     if(saveButton){saveButton.disabled=true;saveButton.textContent=document.documentElement.lang==='it'?'Salvataggio…':'Saving...';}
     dismissButton.disabled=true;
   });
@@ -312,7 +319,8 @@
         var cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'link-button';
         cancel.textContent = itd ? 'Annulla' : 'Cancel'; cancel.setAttribute('data-duplicate-cancel', '');
         cancel.addEventListener('click', function () { dialogs['person-dialog'].close(); });
-        actions.append(create, cancel); box.append(table, actions); error.append(box);
+        if (!matches.some(function(match){ return match.blocked; })) actions.append(create);
+        actions.append(cancel); box.append(table, actions); error.append(box);
       }
       dialogs[id].open();
     }

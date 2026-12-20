@@ -248,6 +248,17 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                         anchor='dismissed-people'
                     elif action=='person_save':
                         sync_card_id,_=profiles.person_target(db,person)
+                        edit_token = request.form.get('edit_token', '').strip()
+                        if edit_token and sync_card_id is not None:
+                            # One receipt per editor opening. Rollback also releases the receipt on validation errors.
+                            import hashlib
+                            key = hashlib.sha256(f'edit:{actor_id}:{sync_card_id}:{edit_token}'.encode()).hexdigest()
+                            profiles.lock_registry_identity(db, ['edit:' + key])
+                            if profiles.card_for_create_token(db, key) is not None:
+                                flash('Modifiche già salvate.' if os.environ.get('RFONE_UI_LANGUAGE') == 'it'
+                                      else 'Changes already saved.', 'info')
+                                return redirect(url_for('role_profiles_home', tab='people', _anchor='people-table'))
+                            db.add(profiles.RegistryCreateRequest(token=key, employee_id=sync_card_id, account_id=actor_id))
                         if sync_card_id is not None:
                             sync_companies=clover_sync.registry_company_ids(db,sync_card_id)
                         notices=profiles.save_person_profile(db,person,name=request.form.get('name'),company_ids=request.form.getlist('company_ids'),assignments=json.loads(request.form.get('person_roles','[]')),clover_roles=json.loads(request.form.get('clover_roles') or '{}'),actor=account.id,**{key:request.form[key] for key in ('email','phone') if key in request.form})
@@ -320,6 +331,7 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                     dialog=request.form.to_dict(flat=False)
                     if isinstance(exc,profiles.SameCloverRecordQuestion):dialog['ask_same_clover']=['1']   # Yes / No buttons
                     if isinstance(exc,profiles.RegistryDuplicateQuestion):
+                        dialog.pop('duplicate_decision', None)
                         dialog['ask_duplicate']=['1']; dialog['duplicate_matches']=[json.dumps(exc.matches)]
                     return render_page(db,tab,person,dialog=dialog,error=error,company=company),422
                 if queued:

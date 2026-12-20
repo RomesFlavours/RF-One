@@ -816,6 +816,10 @@ def _phone_digits(value):
     return digits[-10:] if len(digits)>=7 else ''
 
 
+def same_name_and_contact(matched):
+    return 'name' in matched and ('email' in matched or 'phone' in matched)
+
+
 def registry_duplicates(db,*,name,email=None,phone=None,exclude=()):
     """Registry cards (any site, current or dismissed; merged cards excluded) that may be the person being added:
     same normalized full name (word order ignored), same email or same phone. Read-only."""
@@ -922,6 +926,17 @@ def create_profile_person(db,*,name,company_ids,assignments,actor=None,email=_CO
     lock_registry_identity(db,identity_keys(name,email if isinstance(email,str) else None,phone if isinstance(phone,str) else None))
     if create_token and card_for_create_token(db,create_token) is not None:
         raise CreateTokenAlreadyUsed('This Add person was already saved.')
+    # Recheck even when a previous form explicitly confirmed a namesake or an uncarded Clover record.
+    duplicates=registry_duplicates(db,name=name,email=email if isinstance(email,str) else None,
+                                   phone=phone if isinstance(phone,str) else None)
+    exact=[match for match in duplicates if same_name_and_contact(match['matched'])]
+    if exact:
+        import os
+        for match in exact:
+            match['blocked']=True
+        raise RegistryDuplicateQuestion(
+            'Nome e recapito coincidono. Apri la scheda esistente o correggi i dati.' if os.environ.get('RFONE_UI_LANGUAGE')=='it' else
+            'Name and contact match. Open the existing card or correct the details.', exact)
     existing=clover_record_without_card(db,name)
     if existing is not None and same_clover_record not in ('yes','no'):
         import os
@@ -944,8 +959,6 @@ def create_profile_person(db,*,name,company_ids,assignments,actor=None,email=_CO
         return existing
     # REGISTRY_ADD_PERSON_001: possible duplicates anywhere in Registry (name, email, phone). Never merged;
     # a new card only after the manager's explicit "Different person", recorded in the new card's history.
-    duplicates=registry_duplicates(db,name=name,email=email if isinstance(email,str) else None,
-                                   phone=phone if isinstance(phone,str) else None)
     if duplicates and duplicate_decision!='different':
         import os
         it=os.environ.get('RFONE_UI_LANGUAGE')=='it'

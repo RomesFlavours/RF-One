@@ -167,6 +167,18 @@ class AddPersonOnceTest(unittest.TestCase):
         self.assertEqual(self.employees('MD'), {})
 
     # 8. A real namesake, explicitly confirmed: a new card, the decision in its history, Clover created at once.
+    def test_name_with_same_contact_cannot_be_created_twice(self):
+        self.prepare()
+        jobs = [('MD', 'Server')]
+        self.assertEqual(self.create(jobs, email='demo@example.invalid', phone='4075550101').status_code, 302)
+        for key, value in [('email', 'DEMO@example.invalid'), ('phone', '+1 (407) 555-0101')]:
+            response = self.create(jobs, name='person NEW', token=key, duplicate_decision='different', **{key: value})
+            self.assertEqual(response.status_code, 422)
+            [match] = json.loads(self.page_data(response)['reopen']['duplicate_matches'][0])
+            self.assertTrue(match['blocked'])
+        self.assertEqual(len(self.cards('New Person')), 1)
+        self.assertEqual(len(self.employees('MD')), 1)
+
     def test_confirmed_namesake_is_created_and_recorded(self):
         self.prepare()
         self.assertEqual(self.create([('WP', 'Server')], name='Sam Lee', token='first').status_code, 302)
