@@ -389,6 +389,41 @@ def list_training_students(session) -> list["m.RFOneAccount"]:
     return [a for a in candidates if is_pure_training_student(session, a)]
 
 
+def dismissed_invitation_stub(db, card):
+    """Identify an inert duplicate for exclusion only. Never activate or modify this login."""
+    import re
+    from sqlalchemy import select
+    from rfone_data_store import access_profiles as profiles, hire_flow as hf, people_registry as people
+
+    if not card or card.active is not False:
+        return None
+    original = hf.placeholder_login(db, card.id)
+    if original:
+        return original
+    # Registry dismissal invalidates every non-owner session, including never-used stubs.
+    # Account activation elsewhere still requires the original version 1 invariant.
+    linked = list(db.scalars(select(m.RFOneAccount).join(m.EmployeeContextLink,
+        m.EmployeeContextLink.rfone_account_id == m.RFOneAccount.id).where(
+        m.EmployeeContextLink.employee_id == card.id)))
+    if len(linked) != 1:
+        return None
+    login = linked[0]
+    if (login.session_version != 2 or login.status != 'INACTIVE' or login.password_hash != '!'
+            or not re.fullmatch(r'employee-[0-9a-f]{32}', login.username)
+            or login.is_admin or login.is_owner or login.email or login.email_verified_at
+            or profiles.has_additional_role_access(db, card.id, login.id)):
+        return None
+    events = list(db.scalars(select(m.EmployeeDirectoryEvent.details).where(
+        m.EmployeeDirectoryEvent.employee_id == card.id, m.EmployeeDirectoryEvent.action == 'DISMISSED')))
+    if len(events) != 1 or (events[0] or {}).get('reason') != 'MANUAL_RF1':
+        return None
+    for column in (m.RFOneAccountDomainAccess.account_id, m.RFOneAccountDomainItemAccess.account_id,
+                   m.RFOneTrainingIdentityLink.rfone_account_id, people.PersonAccountLink.account_id):
+        if db.scalar(select(column).where(column == login.id).limit(1)) is not None:
+            return None
+    return login
+
+
 def create_student_via_rf_one(
     session, *, username: str, display_name: str, password: str, email: str,
     confirmation: str | None = None, placeholder: "m.RFOneAccount | None" = None,
@@ -410,7 +445,7 @@ def create_student_via_rf_one(
         people.lock_identity_evidence(session, display_name, email, username)
         old_id = hf.card_for_account(session, reviewed_stub_id)
         old = session.get(m.Employee, old_id, with_for_update=True) if old_id else None
-        stub = hf.placeholder_login(session, old_id) if old else None
+        stub = dismissed_invitation_stub(session, old)
         matches = {row['key'] for row in registry.candidates(session, display_name, email, username)}
         if (not old or old.active is not False or not stub or stub.id != reviewed_stub_id
                 or not placeholder or placeholder.id == stub.id

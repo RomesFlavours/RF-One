@@ -78,7 +78,7 @@ def review(db, card, email, phone, *, lock):
         if old and old.active is False:
             # A dismissed duplicate can have an automatically generated stub with no credentials.
             # Leave both cards in place. Only the active card's own stub may become a student.
-            if (placeholder and kind == 'account' and hf.placeholder_login(db, other) == login
+            if (placeholder and kind == 'account' and integration.dismissed_invitation_stub(db, old) == login
                     and (old.email or '').strip().casefold() == email.casefold()
                     and (card.email or '').strip().casefold() == email.casefold()
                     and hf._name_key(old.display_name) == hf._name_key(name)

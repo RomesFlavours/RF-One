@@ -287,6 +287,58 @@ class NewStudentRegistryCardTest(unittest.TestCase):
             self.assertEqual(hf.card_for_account(db, stub), cid)
         self.assertEqual(len(self.mails), 1)
 
+    def dismiss_in_registry(self, old):
+        from datetime import date
+        from rfone_data_store import access_profiles as profiles
+        with self.factory() as db:
+            profiles.dismiss_profile_person(db, f'employee:{old}', dismissal_date=date(2026, 1, 1).isoformat(),
+                                            actor=self.owner_id)
+            db.commit()
+
+    def test_registry_dismissal_invalidates_sessions_without_using_login(self):
+        cid, stub = self.registry_card()
+        old, unused = self.registry_card()
+        self.dismiss_in_registry(old)
+        path = f'/training/manage/students?from_card={cid}'
+        with self.factory() as db:
+            self.assertEqual(db.get(m.RFOneAccount, unused).session_version, 2)
+            self.assertIsNone(hf.placeholder_login(db, old))
+            count = db.scalar(select(func.count()).select_from(m.RFOneAccount))
+        self.assertIn(f'using active card #{cid}', self.client.get(path).text)
+        self.assertEqual(self.post_card(cid).status_code, 400)
+        key = f'dismissed:{old}:{unused}'
+        self.assertEqual(self.post_card(cid, confirmation=key).status_code, 302)
+        self.assertEqual(self.post_card(cid, confirmation=key).status_code, 400)
+        self.assertEqual(len(self.mails), 1)
+        with self.factory() as db:
+            self.assertEqual(db.scalar(select(func.count()).select_from(m.RFOneAccount)), count)
+            self.assertEqual(hf.card_for_account(db, stub), cid)
+            self.assertEqual(hf.card_for_account(db, unused), old)
+            self.assertFalse(db.get(m.Employee, old).active)
+            account = db.get(m.RFOneAccount, unused)
+            self.assertEqual((account.session_version, account.status, account.password_hash), (2, 'INACTIVE', '!'))
+            links = list(db.scalars(select(m.RFOneTrainingIdentityLink.rfone_account_id).where(
+                m.RFOneTrainingIdentityLink.rfone_account_id.in_([stub, unused]))))
+            self.assertEqual(links, [stub])
+
+    def test_unexplained_version_or_changed_credentials_block_invite(self):
+        cid, stub = self.registry_card()
+        old, unused = self.registry_card()
+        key = f'dismissed:{old}:{unused}'
+        with self.factory() as db:
+            db.get(m.Employee, old).active = False
+            db.get(m.RFOneAccount, unused).session_version = 2
+            db.commit()
+        self.assertEqual(self.post_card(cid, confirmation=key).status_code, 400)
+        self.dismiss_in_registry(old)
+        self.assertEqual(self.post_card(cid, confirmation=key).status_code, 400)
+        with self.factory() as db:
+            db.get(m.RFOneAccount, unused).session_version = 2
+            db.get(m.RFOneAccount, unused).password_hash = 'real'
+            db.commit()
+        self.assertEqual(self.post_card(cid, confirmation=key).status_code, 400)
+        self.assertFalse(self.mails)
+
     def test_dismissed_login_with_credentials_stays_blocked(self):
         cid, stub = self.registry_card()
         old, unused = self.registry_card()
