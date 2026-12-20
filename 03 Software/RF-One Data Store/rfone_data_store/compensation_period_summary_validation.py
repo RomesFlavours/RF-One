@@ -250,6 +250,14 @@ def _test_finalized_tips_are_summed_once_and_only_when_covering(session: Session
     result.check("an employee with tips only is still a row", hrow is not None and hrow.worked_hours == Decimal("0.00")
                  and hrow.tips_payable == Decimal("25.00"))
 
+    extra = _summary(session, site, WEEK1, WEEK2 + timedelta(days=7))
+    result.check("extra uncovered day retains both weeks", extra.tips_status == ps.TIPS_AVAILABLE
+                 and _row(extra,server).tips_payable == Decimal("150.50")
+                 and extra.tip_gaps[0][1] == [WEEK2 + timedelta(days=7)])
+    _final_run(session, site, WEEK2 + timedelta(days=8), WEEK2 + timedelta(days=8), {server.id: 100})
+    middle = _summary(session, site, WEEK1, WEEK2 + timedelta(days=8))
+    result.check("internal gap keeps later tips too", _row(middle,server).tips_payable == Decimal("151.50")
+                 and middle.tip_gaps[0][1] == [WEEK2 + timedelta(days=7)])
     one_day_more = _summary(session, site, WEEK1, WEEK2)
     result.check("a range cutting a FINAL run is not available (never prorated)",
                  one_day_more.tips_status == ps.TIPS_NOT_AVAILABLE
@@ -268,8 +276,8 @@ def _test_zero_is_distinct_from_not_available(session: Session, result: Validati
     cook = _employee(session, site, "Giulia Neri")
     _shift(session, cook, _local(WEEK1, 9), 8)
     available = _summary(session, site, WEEK1, WEEK1 + timedelta(days=6))
-    result.check("no FINAL run -> tips not available (None), not zero",
-                 available.tips_status == ps.TIPS_NOT_AVAILABLE and _row(available, cook).tips_payable is None)
+    result.check("no FINAL run -> zero and informational dates",
+                 available.tips_status == ps.TIPS_AVAILABLE and _row(available, cook).tips_payable == Decimal("0.00") and len(available.tip_gaps[0][1]) == 7)
     _final_run(session, site, WEEK1, WEEK1 + timedelta(days=6), {})
     finalized = _summary(session, site, WEEK1, WEEK1 + timedelta(days=6))
     result.check("FINAL run without an entitlement for this person -> 0.00",

@@ -123,7 +123,7 @@ def main() -> int:
         query = f"/compensation/period-summary?location_id={location_id}&first_business_date={week1}&last_business_date={week2 + timedelta(days=6)}"
         resp = client.get(query)
         html = resp.data.decode("utf-8")
-        check("without a Workweek, overtime is stated as not available", "Overtime hours not available" in html, html[:0])
+        check("without a restaurant week, use the selected start", "7 days from the selected start" in html, html[:0])
         check("hours are still shown (80.00)", "80.00" in html)
 
         workweek_page = client.get("/admin/workweek")
@@ -140,13 +140,13 @@ def main() -> int:
         check("Workweek set to Monday from a Monday Business Date", b"starts on Monday" in ok.data)
 
         html = client.get(query).data.decode("utf-8")
-        row_ceban = re.search(r"Tatiana C\.(?:(?!</td>).)*</td>\s*<td>([^<]+)</td>\s*<td>([^<]+)</td>\s*<td>(.*?)</td>", html, re.S)
-        check("employee shown as 'Tatiana C.' (first name + surname initial) with 80.00 worked and 5.00 overtime",
+        row_ceban = re.search(r"Tatiana Ceban(?:(?!</td>).)*</td>\s*<td>([^<]+)</td>\s*<td>([^<]+)</td>\s*<td>(.*?)</td>", html, re.S)
+        check("employee shown as 'Tatiana Ceban' (full name) with 80.00 worked and 5.00 overtime",
               bool(row_ceban) and row_ceban.group(1) == "80.00" and row_ceban.group(2) == "5.00",
               row_ceban.groups() if row_ceban else "row missing")
         check("hours-only employee gets $0.00 from a finalized period (a real zero)",
               bool(row_ceban) and "$0.00" in row_ceban.group(3))
-        check("tips-only employee is a row with $42.00", "Andrew M." in html and "$42.00" in html)
+        check("tips-only employee is a row with $42.00", "Andrew Muller" in html and "$42.00" in html)
         check("Surname-first format is not used on this page", "Ceban T." not in html and "Muller A." not in html)
         check("home-Location attribution is visible (10 of 10 Shifts)", "10 of 10 Shifts" in html and "home Location &times;10" in html)
         check("the FINAL run used is linked", f'href="/tips/runs/{run_id}"' in html)

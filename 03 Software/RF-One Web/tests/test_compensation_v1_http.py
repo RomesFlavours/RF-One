@@ -117,7 +117,7 @@ def main() -> int:
                 s.add(m.Shift(employee_id=employee.id, location_id=location.id,
                               clock_in=day, clock_out=day + timedelta(hours=1)))
 
-            add_shifts(employee, (7, 8, 9, 10, 11), 9)  # 45 h -> 40 Regular + 5 Overtime
+            add_shifts(employee, (8, 9, 10, 11, 12), 9)  # 45 h -> 40 Regular + 5 Overtime
             term = m.EmployeeCompensationTerm(
                 employee_id=employee.id, legal_entity_id=legal_entity.id, function_label="Server",
                 compensation_basis="HOURLY", hourly_rate_minor=2000,
@@ -160,6 +160,35 @@ def main() -> int:
             employee_id = employee.id
             term_id = term.id
             salaried_employee_id = salaried_employee.id
+            nina_id = no_term_employee.id
+            restaurant_id = restaurant.id
+            location_id = location.id
+            other_location = m.Location(merchant_id=merchant.id, name="Elsewhere", timezone="America/New_York",
+                                        operating_day_cutoff_time=time(4, 0))
+            s.add(other_location)
+            s.flush()
+            outsider = m.Employee(location_id=other_location.id, display_name="Other Registry Site")
+            s.add(outsider)
+            s.commit()
+            outsider_id = outsider.id
+            from rfone_data_store import access_profiles as profiles
+            company = profiles.CompanyContext(name="Payroll site", legal_entity_id=legal_entity_id)
+            area = m.OperationalArea(name="Test floor")
+            s.add_all([company, area])
+            s.flush()
+            member = profiles.CompanyMembership(employee_id=nina_id, company_id=company.id)
+            s.add(member)
+            # The active employee without shifts has an open Registry membership.
+            s.add(profiles.CompanyMembership(employee_id=idle_employee.id, company_id=company.id))
+            other_site_id = other_location.id
+            payroll_company = company.id
+            s.flush()
+            for name in ("Service", "Manager", "Other"):
+                role = m.RestaurantRole(name=name)
+                s.add(role)
+                s.flush()
+                s.add(profiles.RoleProfileAssignment(membership_id=member.id, role_id=role.id, area_id=area.id))
+            s.commit()
 
             admin = account_service.create_account(
                 s, username="RFone", display_name="Pino Miraglia", password="AdminPass123!",
@@ -184,6 +213,7 @@ def main() -> int:
         resp = no_access_client.get("/compensation")
         check("a user with no COMPENSATION domain access is refused (403)", resp.status_code == 403)
 
+        check("terms restricted to compensation", no_access_client.get("/compensation/terms").status_code == 403)
         # Grant operator COMPENSATION access, as an admin would.
         admin_client = web_app.app.test_client()
         resp = admin_client.get("/login")
@@ -195,7 +225,7 @@ def main() -> int:
         csrf = extract_csrf(resp.data)
         resp = admin_client.post(
             f"/admin/accounts/{operator_id}/access",
-            data={"enabled_COMPENSATION": "on", "csrf_token": csrf},
+            data={"enabled_COMPENSATION": "on", "enabled_EMPLOYEES": "on", "csrf_token": csrf},
         )
         check("admin grants operator COMPENSATION access (redirects)", resp.status_code in (302, 303))
 
@@ -217,8 +247,13 @@ def main() -> int:
         # -----------------------------------------------------------------
         resp = operator_client.get("/compensation")
         check("operator can open /compensation (200)", resp.status_code == 200)
+        directory_page = operator_client.get(f"/administration/employees/{employee_id}")
+        check("directory links to employee terms for authorized operator",
+              directory_page.status_code == 200 and
+              f"/compensation/terms?employee_id={employee_id}".encode() in directory_page.data)
 
         resp = operator_client.get("/compensation/runs/new")
+        check("run dates display location clock and timezone", b"04:00" in resp.data and b"America/New_York" in resp.data)
         csrf = extract_csrf(resp.data)
         resp = operator_client.post(
             "/compensation/runs/new",
@@ -255,6 +290,41 @@ def main() -> int:
         )
         csrf = extract_csrf(resp.data)
 
+        base = f"/compensation/runs/{run_id}"
+        terms_url = f"/compensation/terms?employee_id={nina_id}&entity_id={legal_entity_id}&run_id={run_id}"
+
+        def post(path, **data):
+            token = extract_csrf(operator_client.get(terms_url).data)
+            return operator_client.post(path, data=dict(data, csrf_token=token), follow_redirects=True)
+
+        check("terms POST requires CSRF", operator_client.post(terms_url, data={}).status_code == 400)
+        wages = f"/compensation/hourly-wages?site={legal_entity_id}-{location_id}&run_id={run_id}"
+        wage_page = operator_client.get(wages).data
+        check("wages show only site Registry including people without shifts",
+              b"Ivan Idle" in wage_page and b"Nina Noterm" in wage_page and b"Other Registry Site" not in wage_page)
+        check("out-of-site employee blocked on write", post(wages, employee_id=outsider_id,
+              label="Service", amount="15", start="2026-09-01").status_code == 400)
+        check("full name in hours grid and shift evidence", "Alex Verification" in alex_hours and
+              "Clover clock times" in page and "2026-09-08 10:00:00" in page and "2026-09-15 04:00" in page)
+        check("terms selector without context opens", operator_client.get("/compensation/terms").status_code == 200)
+        check("terms page reachable", b"Nina Noterm" in operator_client.get(terms_url).data)
+        check("missing FINAL Tips: modal and zero, no block",
+              b'id="tip-gaps"' in operator_client.get(base).data and
+              b"Calculated 1 new" in post(base + "/calculate-pending").data)
+        from datetime import date
+        from types import SimpleNamespace
+        from rfone_data_store.compensation_period_validation import _final_tips
+        with SessionFactory() as s:
+            _final_tips(s, SimpleNamespace(restaurant=s.get(m.Restaurant, restaurant_id)),
+                        date(2026, 9, 1), date(2026, 9, 13), {employee_id: 10000})
+            s.commit()
+        check("mismatched source hours rejected", b"Allocate exactly" in post(
+            base + f"/employees/{employee_id}/calculate", term_0=str(term_id), hours_0="45").data)
+        check("negative bonus rejected", b"non-negative amount" in post(
+            base + f"/employees/{employee_id}/calculate", term_0=str(term_id), hours_0="40", bonus_amount="-2").data)
+        check("mismatched source tips rejected", b"FINAL Tips changed" in post(
+            base + f"/employees/{employee_id}/calculate", term_0=str(term_id), hours_0="40", tips_amount="0").data)
+        csrf = extract_csrf(operator_client.get(base).data)
         resp = operator_client.post(
             f"/compensation/runs/{run_id}/employees/{employee_id}/incentives",
             data={
@@ -304,6 +374,50 @@ def main() -> int:
 
         # -----------------------------------------------------------------
         # 2. Approvazione.
+        check("recalculate accepts persisted precision", b"Compensation calculated" in post(
+            base + f"/employees/{employee_id}/calculate", term_0=str(term_id), hours_0="40.0000").data)
+        with SessionFactory() as s:
+            alex = s.scalar(select(m.EmployeePayrollCalculation).where(m.EmployeePayrollCalculation.employee_id == employee_id))
+            live_id = alex.id
+        check("active draft cannot be discarded", post(base + f"/discard/{live_id}").status_code == 409)
+        check("partial run cannot be marked calculated", b"Review required" in post(base + "/mark-calculated").data)
+        with SessionFactory() as s:
+            check("partial status remains open", s.get(m.CompensationPreparationRun, run_id).status == "OPEN")
+        values = dict(action="new", label="Service", basis="HOURLY", amount="15.25", start="2026-01-01")
+        rate_data = {f"label_{nina_id}": "Service", f"amount_{nina_id}": "15.25", f"start_{nina_id}": "2026-01-01"}
+        check("invalid batch rolls back every rate", b"No rates saved" in post(
+            wages, employee_id=[nina_id, employee_id], **rate_data, **{f"amount_{employee_id}": "1"}).data)
+        check("create dated rate from Registry table", b"Hourly wages saved: 1" in post(
+            wages, employee_id=nina_id, **rate_data).data)
+        check("invalid money rejected", b"two decimals" in post(
+            terms_url, **dict(values, amount="10.999")).data)
+        check("overlap rejected", b"Overlapping" in post(terms_url, **values).data)
+        with SessionFactory() as s:
+            old = s.scalar(select(m.EmployeeCompensationTerm).where(m.EmployeeCompensationTerm.employee_id == nina_id))
+            old_id = old.id
+        change = dict(action="change", previous_id=old_id, basis="HOURLY", amount="16.00", start="2026-09-01")
+        page = post(terms_url, **change).data
+        check("rate replacement retains history", b"15.25" in page and b"16.00" in page)
+        check("stale replacement rejected", b"Refresh its history" in post(terms_url, **change).data)
+        check("batch fills only uncalculated employees", b"Calculated 1 new" in post(base + "/calculate-pending").data)
+        check("idempotent batch", b"Calculated 0 new" in post(base + "/calculate-pending").data)
+        with SessionFactory() as s:
+            nina = s.scalar(select(m.EmployeePayrollCalculation).where(
+                m.EmployeePayrollCalculation.employee_id == nina_id))
+            check("batch uses active rate and FINAL zero", nina and nina.regular_pay == Decimal("192")
+                  and nina.tips_amount == 0)
+        post(base + "/mark-calculated")
+        with SessionFactory() as s:
+            check("complete run is calculated", s.get(m.CompensationPreparationRun, run_id).status == "CALCULATED")
+            incentive = s.scalar(select(m.IncentiveContribution).where(m.IncentiveContribution.amount == 200))
+            incentive.amount = 201
+            s.commit()
+        check("approval revalidates changed incentives", b"recalculate incentives" in post(base + "/approve").data)
+        with SessionFactory() as s:
+            incentive = s.scalar(select(m.IncentiveContribution).where(m.IncentiveContribution.amount == 201))
+            incentive.amount = 200
+            s.commit()
+
         # -----------------------------------------------------------------
         resp = operator_client.get(f"/compensation/runs/{run_id}")
         csrf = extract_csrf(resp.data)
@@ -336,6 +450,24 @@ def main() -> int:
             )
 
         # -----------------------------------------------------------------
+        check("salary is per period", b"1500.55" in post(
+            terms_url, **dict(values, label="Manager", basis="SALARIED", amount="1500.55", start="2026-10-01")).data)
+        with SessionFactory() as s:
+            salary = s.scalar(select(m.EmployeeCompensationTerm).where(
+                m.EmployeeCompensationTerm.employee_id == nina_id, m.EmployeeCompensationTerm.function_label == "Manager"))
+            check("salary stored without hourly amount", salary and salary.hourly_rate_minor is None
+                  and salary.salaried_period_amount_minor == 150055)
+            salary_id = salary.id
+        check("salary ended with audit", b"Closed 2026-11-01" in post(
+            terms_url, action="close", previous_id=salary_id, start="2026-11-01").data)
+        from rfone_data_store.payroll_calculation import compensation_period
+        with SessionFactory() as s:
+            one_day = m.CompensationPreparationRun(legal_entity_id=legal_entity_id,
+                period_start=datetime(2026,10,1,tzinfo=timezone.utc), period_end=datetime(2026,10,1,tzinfo=timezone.utc))
+            check("single-day period includes a term beginning on that day",
+                  salary_id in [r.id for r in compensation_period.effective_terms(s, one_day, compensation_basis="SALARIED")])
+        check("retroactive term blocked", b"approved period" in post(
+            terms_url, **dict(values, label="Other")).data)
         # 3. Prospetto/export — manual view + CSV, missing provider mapping
         # correctly flagged (never invented).
         # -----------------------------------------------------------------
@@ -413,6 +545,7 @@ def main() -> int:
                 select2(m.CompensationReconciliationLine).where(
                     m.CompensationReconciliationLine.reconciliation_id == reconciliation_id,
                     m.CompensationReconciliationLine.component_label == "Regular Pay",
+                    m.CompensationReconciliationLine.employee_id == employee_id,
                 )
             ).one()
             diff_line_id = diff_line.id
@@ -441,7 +574,8 @@ def main() -> int:
         with SessionFactory() as s:
             approved_result = s.scalars(
                 select(m.ApprovedEmployeeCompensationResult).where(
-                    m.ApprovedEmployeeCompensationResult.snapshot_id == snapshot_id
+                    m.ApprovedEmployeeCompensationResult.snapshot_id == snapshot_id,
+                    m.ApprovedEmployeeCompensationResult.employee_id == employee_id,
                 )
             ).one()
             check(
@@ -449,6 +583,35 @@ def main() -> int:
                 "different reported value (800.00, never overwritten to 790.00)",
                 approved_result.regular_pay == Decimal("800.00"),
             )
+
+        with SessionFactory() as s:
+            former = m.Employee(display_name="Former Worker", active=False, location_id=location_id)
+            stale = m.Employee(display_name="Stale Worker", active=False, location_id=location_id)
+            origin = m.Employee(display_name="Origin Only", active=True, location_id=location_id)
+            assigned = m.Employee(display_name="Registry Only", active=True, location_id=other_site_id)
+            s.add_all([former, stale, origin, assigned])
+            s.flush()
+            for worker in (assigned, stale):
+                s.add(profiles.CompanyMembership(employee_id=worker.id, company_id=payroll_company))
+            for worker, site, day in ((former, location_id, 5), (stale, other_site_id, 5),
+                                      (stale, location_id, 16), (origin, other_site_id, 5)):
+                start = datetime(2026, 9, day, 14, tzinfo=timezone.utc)
+                s.add(m.Shift(employee_id=worker.id, location_id=site, clock_in=start,
+                              clock_out=start + timedelta(hours=2)))
+            stale_id, assigned_id = stale.id, assigned.id
+            s.commit()
+        roster = operator_client.get(wages).data
+        check("active Registry membership without local Clover origin", b"Registry Only" in roster)
+        check("inactive worked here with visible badge", b"Former Worker" in roster and b">Inactive<" in roster)
+        check("other site and outside period do not qualify", b"Stale Worker" not in roster)
+        check("site origin alone does not qualify", b"Origin Only" not in roster)
+        general = operator_client.get(wages.split("&")[0]).data
+        check("without run only active assigned staff", b"Former Worker" not in general and b"Registry Only" in general)
+        check("excluded employee cannot be submitted", post(wages, employee_id=stale_id).status_code == 400)
+        detail = operator_client.get(f"/compensation/terms?entity_id={legal_entity_id}&location_id={location_id}"
+                                     f"&employee_id={assigned_id}&run_id={run_id}&from_wages=1")
+        check("history selector uses the same roster", detail.status_code == 200 and b"Registry Only" in detail.data
+              and b"Stale Worker" not in detail.data)
 
     finally:
         for suffix in ("", "-wal", "-shm", "-journal"):

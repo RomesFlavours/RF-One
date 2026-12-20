@@ -11,7 +11,7 @@
   <form method="get" action="{{ url_for('compensation_period_summary') }}">
     <div class="field-row">
       <label for="location_id">Location</label>
-      <select id="location_id" name="location_id" required>
+      <select id="location_id" name="location_id" data-payroll-site autocomplete="off" required>
         {% if locations|length != 1 %}<option value="">Select a Location&hellip;</option>{% endif %}
         {% for loc in locations %}
           <option value="{{ loc.id }}" {{ 'selected' if loc.id == location_id else '' }}>{{ loc.name }}</option>
@@ -30,7 +30,9 @@
   </form>
 </div>
 
+<div data-payroll-results>
 {% if summary %}
+  {% with tip_gaps=summary.tip_gaps %}{% include '_compensation_tip_gaps.html' %}{% endwith %}
   {% set tz = summary.timezone_name %}
   {% if summary.blocked_reason %}
     <div class="error">{{ summary.blocked_reason }}</div>
@@ -47,7 +49,7 @@
         <tr><th>Period window</th><td>{{ summary.period_start_utc|local_dt(tz) }} &rarr; {{ summary.period_end_utc|local_dt(tz) }}</td></tr>
         <tr><th>Workweek</th><td>
           {% if summary.workweek_start_weekday is not none %}
-            {{ weekday_names[summary.workweek_start_weekday] }} &rarr; {{ weekday_names[(summary.workweek_start_weekday + 6) % 7] }}, starting at the cutoff (Restaurant setting since {{ summary.workweek_valid_from.date() }})
+            {{ weekday_names[summary.workweek_start_weekday] }} &rarr; {{ weekday_names[(summary.workweek_start_weekday + 6) % 7] }}, starting at the cutoff (7 days from the selected start, except confirmed joint employment)
           {% else %}<span class="badge warn">not configured</span>{% endif %}
         </td></tr>
         <tr><th>Overtime hours</th><td>hours past {{ '%g' % summary.overtime_threshold_hours }} in each Workweek, allocated to this Location. For Locations with a Legal Entity, hours at the same employer and any confirmed joint employers count toward the shared threshold.</td></tr>
@@ -61,11 +63,12 @@
         </td></tr>
         <tr><th>Tips + Gratuity source</th><td>
           {% if summary.tips_status == TIPS_AVAILABLE %}
-            FINAL Tips run{{ 's' if summary.tip_runs_used|length > 1 }}
+            {% if summary.tip_runs_used %}FINAL Tips run{{ 's' if summary.tip_runs_used|length > 1 }}
             {% for ref in summary.tip_runs_used %}
               <a href="{{ url_for('tips_validation_run', run_id=ref.run_id) }}">#{{ ref.run_id }}</a> ({{ ref.first_business_date }} &ndash; {{ ref.last_business_date }}){{ ',' if not loop.last }}
             {% endfor %}
             &mdash; amount due to each person after distribution
+            {% else %}$0.00{% endif %}
           {% else %}
             <span class="badge bad">not available</span> {{ summary.tips_unavailable_reason }}
           {% endif %}
@@ -104,7 +107,7 @@
         <tbody>
           {% for row in summary.rows %}
           <tr>
-            <td>{{ row.display_name|first_name_initial }}{% if not row.hours_complete %} <span class="badge warn" title="{% for i in row.issues %}{{ i.detail }} {% endfor %}">check shifts</span>{% endif %}{% if row.home_location_fallback_shifts %} <span class="badge warn" title="{{ row.home_location_fallback_shifts }} Shift(s) without their own Location, attributed through the home Location">home Location &times;{{ row.home_location_fallback_shifts }}</span>{% endif %}</td>
+            <td>{{ row.display_name }}{% if not row.hours_complete %} <span class="badge warn" title="{% for i in row.issues %}{{ i.detail }} {% endfor %}">check shifts</span>{% endif %}{% if row.home_location_fallback_shifts %} <span class="badge warn" title="{{ row.home_location_fallback_shifts }} Shift(s) without their own Location, attributed through the home Location">home Location &times;{{ row.home_location_fallback_shifts }}</span>{% endif %}</td>
             <td>{{ row.worked_hours }}</td>
             <td>{% if summary.overtime_available and row.overtime_hours is not none %}{{ row.overtime_hours }}{% else %}<span class="muted">n/a</span>{% endif %}</td>
             <td>{% if row.tips_payable is not none %}${{ row.tips_payable }}{% else %}<span class="muted">not available</span>{% endif %}</td>
@@ -149,4 +152,6 @@
 
   {% endif %}
 {% endif %}
+</div>
+<script defer src="{{ url_for('static', filename='js/compensation-site.js') }}?v=1"></script>
 {% endblock %}

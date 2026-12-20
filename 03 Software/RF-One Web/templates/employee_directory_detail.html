@@ -88,6 +88,7 @@
 {% if can_org %}<p><a href="{{ url_for('admin_organization') }}">Apri l’organizzazione RF-One</a></p>{% endif %}
 {% endif %}
 {% if can_compensation %}<h2>Termini di Compensation</h2>
+<a href="{{ url_for('compensation_terms', employee_id=employee.id) }}">Gestisci termini e storico</a>
 <ul>{% for term in terms %}<li>{{ term.function_label }} · {{ term.compensation_basis }} · {{ 'In corso' if not term.valid_to else 'Storico' }}</li>{% else %}<li>Nessun termine registrato.</li>{% endfor %}</ul>
 {% if can_compensation %}<p><a href="{{ url_for('compensation_home') }}">Apri Compensation</a></p>{% endif %}
 

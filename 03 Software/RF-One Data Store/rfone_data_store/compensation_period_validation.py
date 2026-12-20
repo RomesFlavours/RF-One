@@ -358,8 +358,8 @@ def _test_complete_data_when_wage_and_tips_are_known(session: Session, result: V
     _week(session, emp, WEEK1, [8])
     run = _run(session, site.legal_entity, WEEK1, WEEK1 + timedelta(days=6))
     before = _row(_hours(session, run), emp)
-    result.check("no FINAL Tips run: Tips NOT AVAILABLE, data INCOMPLETE, hours still COMPLETE",
-                 before is not None and before.tips is None and before.data_status == cp.DATA_INCOMPLETE
+    result.check("no FINAL Tips run: zero tips, data and hours COMPLETE",
+                 before is not None and before.tips == Decimal("0.00") and before.data_status == cp.DATA_COMPLETE
                  and before.hours_status == cp.HOURS_COMPLETE, before and before.data_reasons)
     _final_tips(session, site, WEEK1, WEEK1 + timedelta(days=6), {emp.id: 12345})
     after = _row(_hours(session, run), emp)
@@ -404,10 +404,15 @@ def _test_no_workweek_keeps_total_hours(session: Session, result: ValidationResu
     emp = _employee(session, site, "Andrew Muller")
     _week(session, emp, WEEK1, [10, 10, 10, 10, 6])
     row = _row(_hours(session, _run(session, site.legal_entity, WEEK1, WEEK1 + timedelta(days=6))), emp)
-    result.check("no Workweek configured: Total 46 h still shown, Regular/Overtime NOT AVAILABLE, hours INCOMPLETE",
-                 row is not None and row.total_hours == Decimal("46.00") and row.overtime_hours is None
-                 and row.regular_hours is None and row.hours_status == cp.HOURS_INCOMPLETE
-                 and any("Workweek" in r for r in row.hours_reasons), row and (row.total_hours, row.hours_reasons))
+    result.check("without a restaurant week, split the selected seven days at 40 h",
+                 row is not None and _split(row) == (Decimal("40"), Decimal("6"), Decimal("46"))
+                 and row.hours_status == cp.HOURS_COMPLETE, row)
+    _week(session, emp, WEEK1 + timedelta(days=7), [9, 9, 9, 9, 9])
+    _week(session, emp, WEEK1 + timedelta(days=14), [8])
+    row = _row(_hours(session, _run(session, site.legal_entity, WEEK1, WEEK1 + timedelta(days=14))), emp)
+    result.check("15 days split into 7+7+1 with no overtime averaging",
+                 row and [week[3] for week in row.weekly_hours] == [6, 5, 0]
+                 and row.regular_hours == 88 and row.overtime_hours == 11 and len(row.punches) == 11, row)
 
 
 def _test_period_still_open_is_provisional_not_incomplete(session: Session, result: ValidationResult) -> None:

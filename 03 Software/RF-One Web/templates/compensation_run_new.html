@@ -23,16 +23,50 @@
     </div>
 
     <div class="field-row">
-      <label for="period_start">Period start</label>
+      <label for="period_start">First business date · from <output id="first-time"></output></label>
       <input type="date" id="period_start" name="period_start" required>
     </div>
 
     <div class="field-row">
-      <label for="period_end">Period end</label>
+      <label for="period_end">Last business date · included until <output id="last-time"></output> the next day</label>
       <input type="date" id="period_end" name="period_end" required>
     </div>
 
+    <div id="period-window" class="info" aria-live="polite">Select a legal entity to see the local start and end times.</div>
     <button type="submit">Create run</button>
   </form>
 </div>
+<script>
+(() => {
+  const cutoffs = {{ cutoffs|tojson }};
+  const get = id => document.getElementById(id);
+  const first = get('period_start'), last = get('period_end'), entity = get('legal_entity_id');
+  const box = get('period-window');
+  function render() {
+    const sites = cutoffs[entity.value] || [];
+    const times = new Set(sites.map(s => s.time));
+    const label = times.size === 1 && sites[0].time ? sites[0].time : 'local cutoff';
+    get('first-time').textContent = get('last-time').textContent = label;
+    last.min = first.value;
+    box.replaceChildren();
+    const line = text => {
+      const p = document.createElement('div');
+      p.textContent = text;
+      box.append(p);
+    };
+    if (!sites.length) return line(entity.value ? 'No linked location.' : 'Select a legal entity to see local times.');
+    const days = (last.valueAsNumber - first.valueAsNumber) / 86400000 + 1;
+    if (days <= 0) return line('Last date cannot precede the first.');
+    const end = days > 0 ? new Date(last.valueAsNumber + 86400000).toISOString().slice(0,10) : '';
+    if (days > 0) line(days + ' business day' + (days === 1 ? '' : 's') + ' · ' + Math.ceil(days / 7) + ' weekly block(s)');
+    for (const s of sites) {
+      if (!s.zone || !s.time) { line(s.site + ' · Missing timezone or cutoff'); continue; }
+      line(s.site + ' · ' + (end ? first.value + ' ' + s.time + ' → ' + end + ' ' + s.time + ' (exclusive)' : 'Daily cutoff ' + s.time) + ' · ' + s.zone);
+    }
+  }
+  for (const input of [entity, first, last]) input.addEventListener('input', render);
+  window.addEventListener('pageshow', render);
+  render();
+})();
+</script>
 {% endblock %}
