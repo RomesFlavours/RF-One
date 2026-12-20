@@ -158,6 +158,28 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
               f"Registry: {name} was already saved by this submission. Nothing was created twice.", 'info')
         return redirect(url_for('role_profiles_home', tab='people', _anchor='people-table'))
 
+    import registry_background as background
+    dispatcher = background.Dispatcher(app, SessionFactory)
+
+    @app.get('/admin/roles/sync-status')
+    @require_admin
+    def registry_sync_status():
+        with SessionFactory() as db:
+            account = load_current_account(db)
+            if not account.is_owner:
+                employee = directory.context_person_id(db, 'RFONE_ACCOUNT', account.id)
+                if employee is not None and not directory.employee_is_active(db.get(m.Employee, employee), []):
+                    abort(403)
+            cards = request.args.getlist('card', type=int)[:100]
+            rows = [{'key': f'employee:{card}'} for card in cards]
+            add_clover_ids(db, rows)
+            jobs = background.latest(db, cards)
+            for card, row in zip(cards, rows):
+                row['result'] = jobs[card].result if card in jobs else []
+            if any(row['result'] is None for row in rows):
+                dispatcher.start()
+            return {'rows': rows}, 200, {'Cache-Control': 'no-store'}
+
     @app.route('/admin/roles',methods=['GET','POST'])
     @require_admin
     def role_profiles_home():
@@ -274,6 +296,11 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                                       "Clover already shows this person's RF-One code: that employee is linked, no other one is created.",'info')
                         anchor='clover-review'
                     else:raise ValueError('Unknown action.')
+                    queued = (action == 'person_save' and request.form.get('background_sync') == '1'
+                              and sync_card_id is not None and bool(sync_companies))
+                    if queued:
+                        db.add(profiles.RegistrySyncJob(card=sync_card_id, actor=actor_id,
+                                                       companies=sorted(sync_companies)))
                     db.commit()
                 except (ValueError,IntegrityError,TypeError,KeyError) as exc:
                     db.rollback()
@@ -288,10 +315,10 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                     if isinstance(exc,profiles.RegistryDuplicateQuestion):
                         dialog['ask_duplicate']=['1']; dialog['duplicate_matches']=[json.dumps(exc.matches)]
                     return render_page(db,tab,person,dialog=dialog,error=error,company=company),422
-                # Registry is authoritative and already committed. The same request
-                # now writes only this person's affected Clover employee(s). Never
-                # report a Clover failure as if the Registry form had not saved.
-                if sync_card_id is not None and sync_companies:
+                if queued:
+                    dispatcher.start()
+                    flash('Registry salvato.' if os.environ.get('RFONE_UI_LANGUAGE')=='it' else 'Registry saved.', 'info')
+                elif sync_card_id is not None and sync_companies:
                     sync_person_after_save(db, sync_card_id, sync_companies, actor_id)
                 if action == 'person_dismiss':
                     flash("Registry: persona dimessa. Clover non modificato: disattivazione non distruttiva non verificata."
@@ -400,6 +427,11 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
             add_training_contacts(db, people_rows)
             add_registry_status(db, people_rows)
             add_clover_ids(db, people_rows)
+            cards = {int(r['key'].split(':')[1]): r for r in people_rows if r['key'].startswith('employee:')}
+            if db.scalar(select(profiles.RegistrySyncJob.id).where(profiles.RegistrySyncJob.result.is_(None)).limit(1)):
+                dispatcher.start()
+            for card, job in background.latest(db, list(cards)).items():
+                cards[card]['sync_result'] = job.result
         dismissed_rows=[]
         dismissal_dates={}
         clover_people = directory.employee_options(db, include_inactive=True) if load_people else []

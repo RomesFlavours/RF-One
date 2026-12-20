@@ -372,7 +372,7 @@ def _keep_role(db, card_id, site, writer, employee_id, name, view, target_name, 
     if len(view.roles) != 1:
         detail["reason"] += _t(" The name was not sent: Clover shows more or fewer than one role.",
                                " Il nome non è stato inviato: Clover mostra più o meno di un ruolo.")
-        return decision.state, detail
+        return "PARTIAL", detail
     result = writer.set_roles(employee_id, [view.roles[0]["id"]], name=target_name)
     after_view = writer.get_employee(employee_id) if result.outcome != "REFUSED" else None
     if (after_view is not None and after_view.name == target_name
@@ -383,6 +383,7 @@ def _keep_role(db, card_id, site, writer, employee_id, name, view, target_name, 
         detail["reason"] += _t(" Name updated.", " Nome aggiornato.")
     else:
         detail["reason"] += _t(" Clover did not confirm the new name.", " Clover non ha confermato il nuovo nome.")
+        return "PARTIAL", detail
     return decision.state, detail
 
 

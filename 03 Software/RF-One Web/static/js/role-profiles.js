@@ -262,4 +262,82 @@
       editPerson(returnPerson,button);
     }
   }
+  var summary = document.getElementById('sync-summary');
+  if (summary) {
+    var italian = document.documentElement.lang === 'it';
+    var filters = Array.from(document.querySelectorAll('[data-person-filter]'));
+    var saved = null, pending = new Set(), list = document.getElementById('people-table');
+    var originY = window.scrollY;
+    var panes = Array.from(list.querySelectorAll('.table-scroll,.registry-table-card'));
+    document.addEventListener('click', function(e) {
+      if (e.target.closest('[data-edit-person]')) originY = window.scrollY;
+    }, true);
+    editor.addEventListener('submit', function(e) {
+      if (e.defaultPrevented || editor.elements.action.value !== 'person_save') return;
+      try {
+        sessionStorage.setItem('registry-return', JSON.stringify({
+          key: editor.elements.person.value, y: originY, offsets: panes.map(p => p.scrollLeft), filters: filters.map(f => f.value)
+        }));
+      } catch (_) {}
+    });
+    try {
+      saved = JSON.parse(sessionStorage.getItem('registry-return'));
+      sessionStorage.removeItem('registry-return');
+    } catch (_) {}
+    if (saved) {
+      list.open = true;
+      filters.forEach(function(f,i){ f.value = saved.filters[i] || ''; });
+      if (filters.length) filters[0].dispatchEvent(new Event('change'));
+      if (!data.reopen) window.addEventListener('pageshow', function(){
+        requestAnimationFrame(function(){ window.scrollTo(0,saved.y); panes.forEach((p,i) => {p.scrollLeft = saved.offsets[i];}); });
+      }, {once:true});
+    }
+    function render(p) {
+      var row = document.querySelector('[data-person-row="' + p.key + '"]');
+      if (!row) return;
+      var label = row.querySelector('[data-sync-status]');
+      if (p.sync_result === null) {
+        pending.add(p.key);
+        label.textContent = italian ? '🟡 Clover in corso' : '🟡 Syncing Clover';
+      } else {
+        pending.delete(p.key);
+        label.textContent = p.sync_result.map(function(r) {
+          var ok = ['DONE','UNCHANGED','LINKED','CREATED','KEPT'].includes(r.state);
+          var status = ok ? (italian ? '🟢 Allineato' : '🟢 Synced') :
+            (italian ? '🔴 Non allineato' : '🔴 Not synced');
+          return r.site + ' · ' + status + (r.reason ? ' — ' + r.reason : '');
+        }).join(' | ') || (italian ? 'Clover non applicabile' : 'Clover not applicable');
+      }
+      if (saved && p.key === saved.key && row.hidden) summary.textContent = p.name + ' · ' + label.textContent;
+    }
+    people.forEach(function(p){ if (p.sync_result !== undefined) render(p); });
+    async function poll() {
+      if (!pending.size) return;
+      var url = new URL(summary.dataset.url, location.href);
+      Array.from(pending).slice(0,100).forEach(k => url.searchParams.append('card', k.split(':')[1]));
+      try {
+        var res = await fetch(url, {cache:'no-store'});
+        if (!res.ok) throw new Error();
+        var rows = (await res.json()).rows;
+        summary.textContent = '';
+        rows.forEach(function(r) {
+          var p = people.get(r.key);
+          p.sync_result = r.result;
+          var cell = document.querySelector('[data-person-row="' + r.key + '"] [data-links]');
+          cell.replaceChildren();
+          r.clover_ids.forEach(function(link) {
+            var line = document.createElement('div');
+            line.textContent = link.site + ': ' + link.id;
+            cell.append(line);
+          });
+          if (!r.clover_ids.length) cell.textContent = '—';
+          render(p);
+        });
+        if (pending.size) setTimeout(poll, 2000);
+      } catch (_) {
+        summary.textContent = italian ? 'Stato Clover non disponibile. Ricarica la pagina.' : 'Clover status unavailable. Reload the page.';
+      }
+    }
+    if (pending.size) setTimeout(poll, 1000);
+  }
 }());

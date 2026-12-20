@@ -43,7 +43,7 @@ class AddPersonBrowserTest(unittest.TestCase):
         from playwright.sync_api import sync_playwright
         self.playwright = sync_playwright().start()
         self.addCleanup(self.playwright.stop)
-        self.browser = self.playwright.chromium.launch(channel='msedge', headless=True)
+        self.browser = self.playwright.chromium.launch(**({"executable_path":os.environ["RFONE_CHROMIUM"]} if os.getenv("RFONE_CHROMIUM") else {"channel":"msedge"}), headless=True)
         self.addCleanup(self.browser.close)
         self.page = self.browser.new_page()
         self.posts = []
@@ -148,6 +148,32 @@ class AddPersonBrowserTest(unittest.TestCase):
         self.assertEqual(len(self.cards('Alexus Beyer')), 2)
         self.assertEqual(len(self.employees('MD')), 1)
 
+
+    def test_edit_returns_before_clover(self):
+        self.test_save_closes_the_modal_reloads_the_list_and_shows_clover()
+        page = self.page
+        page.evaluate("document.querySelector('#people-table').open=true")
+        key = page.locator('[data-person-row]').filter(has_text='Browser Person').get_attribute('data-person-row')
+        page.select_option('#filter-name', key)
+        page.click('[data-edit-person="'+key+'"]')
+        page.fill('#person-editor [name=name]', 'Edited Person')
+        gate = threading.Event()
+        cls = writer_module.SimulatedCloverEmployeeWriter
+        original = cls.set_roles
+        def slow(instance, *args, **kwargs):
+            gate.wait(15)
+            return original(instance, *args, **kwargs)
+        with patch.object(cls, 'set_roles', slow):
+            try:
+                page.click('#person-save-button', timeout=5000)
+                page.wait_for_selector('[data-sync-status]:has-text("Syncing")',timeout=5000)
+                self.assertFalse(self.dialog_open())
+                self.assertEqual(page.input_value('#filter-name'), key)
+                self.assertIn('Edited Person',page.inner_text('#people-table'))
+            finally:
+                gate.set()
+            page.wait_for_selector('[data-sync-status]:has-text("Synced")',timeout=6000)
+            self.assertEqual(len(self.employees('MD')),1)
 
 if __name__ == '__main__':
     unittest.main()
