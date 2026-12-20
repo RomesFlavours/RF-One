@@ -86,7 +86,7 @@ def prepare_entry(db, state, account, actor, form):
     site_id, role_id = map(int, values)
     hf._site_and_role(db, site_id, role_id)
     if not card_id:
-        if form.get('create_card') != 'yes' or not state['name']:
+        if not state['name']:
             raise ValueError('Confirm the new Registry card before converting.')
         card = directory.create_person(db, display_name=state['name'], email=state['email'],
                                        phone=state['phone'], account_id=actor.id)

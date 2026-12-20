@@ -10,7 +10,7 @@ Passing everything unlocks the hire, and a person confirms it.
   lead shows "Confirm hire" to trainers. Pressing it adds the EMPLOYEE company
   status to their Registry person; who and when is kept in the existing event log
   (rfone_access_profile_events, action 'registry.hire_confirmed').
-- Before that, only the owner sees the button, and must write a reason.
+- Before sign-off, only the owner can confirm early. Conversion records explicit consent.
 - Conversion requires a Registry card and a site-specific hire record in the same transaction.
 
 HIRE_FLOW_001 (Product Owner 2026-12-03): the checks above are unchanged. For a person sent to Training from
@@ -186,7 +186,13 @@ def install(app, *, SessionFactory, auth, trainer):
                         is_owner=actor.is_owner, override=override)
                 if override and not actor.is_owner:
                     raise ValueError('Confirm hire opens when the course is complete and the lead has signed the practical checks.')
-                if override and len(reason) < 5:
+                converting = 'conversion' in request.form
+                if converting:
+                    confirmation = 'early' if override else 'signed'
+                    if request.form.getlist('confirm_hire') != [confirmation]:
+                        raise ValueError('Review the current course status and tick the confirmation box.')
+                    reason = ''
+                elif override and len(reason) < 5:
                     raise ValueError('Write the reason for confirming before the course is complete (at least 5 characters).')
                 # Older Release forms can only confirm a previously prepared hire.
                 if not entry or 'conversion' in request.form:
@@ -197,7 +203,8 @@ def install(app, *, SessionFactory, auth, trainer):
                     db.add(people.PersonCompanyStatus(person_id=person, code='EMPLOYEE', assigned_at=datetime.now(timezone.utc)))
                 profiles.event(db, ACTION, actor=actor.id, person_id=person, training_account_id=student_id,
                                rfone_account_id=account.id, by_name=shared.account_display_name(actor),
-                               override=override, reason=reason, course=course, entry_id=entry.id)
+                               override=override, reason=reason, course=course, entry_id=entry.id,
+                               confirmation='checkbox' if converting else 'legacy')
                 entry_id, actor_id = entry.id, actor.id
                 db.commit()
             except (ValueError, IntegrityError) as exc:

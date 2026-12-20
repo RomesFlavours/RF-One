@@ -26,7 +26,7 @@ class Conversion(unittest.TestCase):
         self.course = course.start()
         self.addCleanup(course.stop)
         self.path = f'/training/manage/students/{self.sid}/confirm-hire'
-        self.data = dict(conversion='new', create_card='yes', reason='Owner test reason',
+        self.data = dict(conversion='new', confirm_hire='early',
                          restaurant_id=self.sites['WP']['restaurant_id'], planned_role_id=self.roles['Server'])
 
     def submit(self, **changes):
@@ -41,8 +41,9 @@ class Conversion(unittest.TestCase):
     def test_conversion(self):
         self.assertIn('Convert to Employee', self.client.get('/training/manage/students').text)
         page = self.client.get(self.path)
-        self.assertIn('create_card', page.text)
-        self.assertIn('Reason for early confirmation', page.text)
+        self.assertEqual(page.text.count('name="confirm_hire"'), 1)
+        self.assertNotIn('name="reason"', page.text)
+        self.assertIn('Confirm hire without course sign-off', page.text)
         self.assertEqual(self.submit().status_code, 302)
         self.submit()
         with self.factory() as db:
@@ -61,7 +62,7 @@ class Conversion(unittest.TestCase):
 
     def test_invalid_or_legacy(self):
         self.assertIn(self.client.post(self.path, data=self.data).status_code, (400,403))
-        for changes in (dict(reason='abcd'), dict(create_card=''), dict(restaurant_id='999999'),
+        for changes in (dict(confirm_hire='signed'), dict(confirm_hire='',reason='Old note'), dict(restaurant_id='999999'),
                         dict(planned_role_id='999999'), dict(conversion='card:1')):
             self.submit(**changes)
             self.unchanged()
@@ -85,7 +86,7 @@ class Conversion(unittest.TestCase):
         self.client.post(self.path.replace('confirm-hire','registry-card'),
                          data=dict(csrf_token=self.csrf(), choice=f'card:{cid}'))
         self.course.return_value = {self.aid:dict(signed=True)}
-        self.submit(conversion=f'card:{cid}',reason='')
+        self.submit(conversion=f'card:{cid}',confirm_hire='signed')
         with self.factory() as db:
             self.assertEqual(hf.card_for_account(db,self.aid),cid)
             self.assertEqual(hf.entry_for_card(db,cid).status,'EMPLOYEE')
