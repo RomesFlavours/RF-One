@@ -9,6 +9,24 @@ import training_integration as integration
 from training_account_routes import invite
 
 
+def card_training_destination(db, actor, employee_id):
+    from rfone_data_store import hire_flow
+    trainer = integration.check_training_authorization(db, actor).training_account
+    if not trainer or trainer.role != 'trainer':
+        raise ValueError('Trainer access is required. Ask an administrator to review your Training permissions.')
+    employee = db.get(m.Employee, employee_id)
+    if not employee or employee.active is False:
+        raise ValueError('Choose an active Registry employee first.')
+    account, student = continuous.linked_identities(db, employee_id)
+    if student:
+        if account and account.status != 'ACTIVE':
+            raise ValueError('The linked RF-One login is inactive. Ask an administrator to review it.')
+        raise ValueError('Already linked to Training. Use Assign Courses for this person.')
+    if account and hire_flow.placeholder_login(db, employee_id) is None:
+        raise ValueError('This person already has an RF-One login. Review the login or use Assign Courses.')
+    return '/training/manage/students?from_card=' + str(employee_id)
+
+
 def register(app, factory, require_admin, load, csrf):
     def authorized_employee(db, employee_id):
         actor = load(db)
@@ -45,6 +63,14 @@ def register(app, factory, require_admin, load, csrf):
             trainer = require_trainer(db, actor)
             try:
                 account, student = continuous.linked_identities(db, employee.id)
+                if request.method == 'GET' and request.headers.get('Accept') == 'application/json':
+                    if employee.active is False:
+                        raise ValueError('Choose an active Registry employee first.')
+                    if account and account.status == 'INACTIVE' and student:
+                        raise ValueError('The linked RF-One login is inactive. Ask an administrator to review it.')
+                    if not ((account and account.email) or employee.email):
+                        raise ValueError('Add an email address to this card and save it before assigning courses.')
+                    return {'next': url_for('registry_courses', employee_id=employee_id)}
                 if request.method != 'POST' or request.form.get('action') == 'resend':
                     courses = {a.pill_id: a.pill.title for a in service.student_assignments(db, student.id)} if student else {}
                     last = db.scalar(select(m.EmployeeDirectoryEvent).where(
@@ -75,6 +101,8 @@ def register(app, factory, require_admin, load, csrf):
             except (ValueError, SQLAlchemyError) as exc:
                 db.rollback()
                 message = str(exc) if isinstance(exc, ValueError) else 'Could not save courses. Review the card and retry.'
+                if request.headers.get('Accept') == 'application/json':
+                    return {'error': message, 'archived': isinstance(exc, continuous.ArchivedStudent)}, 422
                 flash(message, 'error')
                 return redirect(url_for('role_profiles_home', tab='people', person=f'employee:{employee_id}'))
             try:

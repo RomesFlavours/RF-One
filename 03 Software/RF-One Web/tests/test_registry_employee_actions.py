@@ -313,6 +313,29 @@ class EmployeeActions(unittest.TestCase):
             self.assertEqual(account.status, 'INACTIVE')
             self.assertEqual(len(service.student_assignments(db, student.id)), 1)
 
+    def test_training_buttons_report_archived_student_without_sending_mail(self):
+        from rfone_data_store.training import workspace
+        headers = {'Accept': 'application/json'}
+        form = dict(action='person_training', person=f'employee:{self.eid}', tab='people', csrf_token='token')
+        url = '/admin/roles?tab=people'
+        self.assertEqual(self.client.post(url, data=form, headers=headers).json['next'],
+                         f'/training/manage/students?from_card={self.eid}')
+        self.assertEqual(self.client.get(self.path('courses'), headers=headers).json['next'],
+                         self.path('courses'))
+        self.post('courses', course=self.ids[:1])
+        with self.factory() as db:
+            account, student = continuous.linked_identities(db, self.eid)
+            workspace.archive_student(db, student.id, True)
+            account.status = 'INACTIVE'
+            db.commit()
+        sent = len(self.flow.mails)
+        for response in (self.client.post(url, data=form, headers=headers),
+                         self.client.get(self.path('courses'), headers=headers)):
+            self.assertEqual(response.status_code, 422)
+            self.assertTrue(response.json['archived'])
+            self.assertIn('inactive', response.json['error'])
+        self.assertEqual(len(self.flow.mails), sent)
+
     def test_registry_actions_follow_trainer_authorization(self):
         page = self.client.get('/admin/roles?tab=people')
         self.assertEqual(page.status_code, 200)

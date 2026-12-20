@@ -155,6 +155,21 @@ class AddPersonBrowserTest(unittest.TestCase):
         page.evaluate("document.querySelector('#people-table').open=true")
         key = page.locator('[data-person-row]').filter(has_text='Browser Person').get_attribute('data-person-row')
         page.select_option('#filter-name', key)
+        company = str(self.sites['MD']['company_id'])
+        role = str(self.roles['Server'])
+        page.select_option('#filter-company', company)
+        page.select_option('#filter-role', role)
+
+        def assert_filters():
+            self.assertEqual(page.input_value('#filter-name'), key)
+            self.assertEqual(page.input_value('#filter-company'), company)
+            self.assertEqual(page.input_value('#filter-role'), role)
+            self.assertEqual(page.locator('[data-person-row]:visible').count(), 1)
+
+        page.click('[data-edit-person="'+key+'"]')
+        page.keyboard.press('Escape')
+        self.assertFalse(self.dialog_open())
+        assert_filters()
         page.click('[data-edit-person="'+key+'"]')
         page.fill('#person-editor [name=name]', 'Edited Person')
         gate = threading.Event()
@@ -168,11 +183,13 @@ class AddPersonBrowserTest(unittest.TestCase):
                 page.click('#person-save-button', timeout=5000)
                 page.wait_for_selector('[data-sync-status]:has-text("Syncing")',timeout=5000)
                 self.assertFalse(self.dialog_open())
-                self.assertEqual(page.input_value('#filter-name'), key)
+                page.wait_for_function("key => document.getElementById('filter-name').value === key", arg=key)
+                assert_filters()
                 self.assertIn('Edited Person',page.inner_text('#people-table'))
             finally:
                 gate.set()
             page.wait_for_selector('[data-sync-status]:has-text("Synced")',timeout=6000)
+            assert_filters()
             self.assertEqual(len(self.employees('MD')),1)
 
 if __name__ == '__main__':
