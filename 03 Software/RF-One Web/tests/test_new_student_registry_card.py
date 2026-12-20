@@ -88,10 +88,10 @@ class NewStudentRegistryCardTest(unittest.TestCase):
     def test_send_to_training_from_registry_prefills_new_student(self):
         card_id = self.brooke()
         page = self.client.get(f"/training/manage/students?from_card={card_id}").get_data(as_text=True)
-        self.assertIn("data-reopen", page)
-        self.assertIn('value="Brooke"', page)
-        self.assertIn('value="Lankford"', page)
-        self.assertIn(f'value="card:{card_id}" required checked', page)
+        self.assertIn("Send to Training", page)
+        self.assertIn("Brooke Lankford", page)
+        self.assertNotIn("Already in Registry?", page)
+        self.assertIn(f'type="hidden" name="card" value="card:{card_id}"', page)
 
     def registry_card(self, name="Peyton Cole Edge", email="peyton@example.invalid", phone="4075550101"):
         from rfone_data_store import access_profiles as profiles
@@ -140,7 +140,7 @@ class NewStudentRegistryCardTest(unittest.TestCase):
         """16 Dec 2026: Registry makes a never-used login with every new card, and Send to Training refused it."""
         card_id, login_id = self.registry_card()
         page = self.client.get(f"/training/manage/students?from_card={card_id}").get_data(as_text=True)
-        self.assertIn(f'value="card:{card_id}" required checked', page)
+        self.assertIn(f'type="hidden" name="card" value="card:{card_id}"', page)
         self.assertNotIn("already has an RF-One login", page)
         form = dict(first_name="Peyton", last_name="Cole Edge", email="peyton@example.invalid", phone="4075550101")
         asked = self.save(**form)
@@ -160,7 +160,7 @@ class NewStudentRegistryCardTest(unittest.TestCase):
                 m.Employee.display_name == "Peyton Cole Edge")), 1)
             self.assertIsNone(hf.placeholder_login(db, card_id))                        # a real login from now on
         again = self.client.get(f"/training/manage/students?from_card={card_id}").get_data(as_text=True)
-        self.assertIn("already has an RF-One login", again)
+        self.assertIn("already has a Training account", again)
 
     def test_a_dismissed_card_says_so(self):
         card_id, _ = self.registry_card(name="Nikita Example", email="nikita@example.invalid", phone="4075550102")
@@ -176,6 +176,107 @@ class NewStudentRegistryCardTest(unittest.TestCase):
             db.get(m.RFOneAccount, login_id).password_hash = "real"
             db.commit()
             self.assertIsNone(hf.placeholder_login(db, card_id))
+
+
+
+    def post_card(self, cid, **extra):
+        data = dict(card=f'card:{cid}', csrf_token=self.csrf(), action='invite_card',
+                    original_name='Peyton Cole Edge', original_email='peyton@example.invalid')
+        data.update(extra)
+        return self.client.post(f'/training/manage/students?from_card={cid}', data=data)
+
+    def real_login(self, email='peyton@example.invalid'):
+        from rfone_data_store import rfone_account_service as accounts
+        with self.factory() as db:
+            login = accounts.create_account(db, username='existingdemo', display_name='Peyton Cole Edge',
+                email=email, password='SyntheticPass!87')
+            db.commit()
+            return login.id, login.password_hash
+
+    def test_from_card_reuse_login(self):
+        cid, stub = self.registry_card()
+        aid, password = self.real_login()
+        page = self.client.get(f'/training/manage/students?from_card={cid}').text
+        self.assertIn('existingdemo', page)
+        self.assertIn('type="checkbox" name="confirmation"', page)
+        self.assertNotIn('type="radio"', page)
+        self.assertEqual(self.post_card(cid).status_code, 400)
+        self.assertEqual(self.post_card(cid, confirmation=f'account:{stub}').status_code, 400)
+        self.assertFalse(self.mails)
+        response = self.post_card(cid, confirmation=f'account:{aid}')
+        self.assertEqual(response.status_code, 302, response.text[:1500])
+        with self.factory() as db:
+            self.assertEqual(hf.card_for_account(db, aid), cid)
+            self.assertIsNone(hf.card_for_account(db, stub))
+            self.assertEqual(db.get(m.RFOneAccount, stub).status, 'INACTIVE')
+            self.assertEqual(db.get(m.RFOneAccount, aid).password_hash, password)
+            self.assertEqual(db.scalar(select(func.count()).select_from(m.RFOneTrainingIdentityLink).where(
+                m.RFOneTrainingIdentityLink.rfone_account_id == aid)),1)
+        self.assertEqual(self.post_card(cid, confirmation=f'account:{aid}').status_code,400)
+        self.assertEqual(len(self.mails),1)
+
+    def test_from_card_only_stub(self):
+        cid, stub = self.registry_card()
+        self.assertEqual(self.post_card(cid, original_email='old@example.invalid').status_code,400)
+        self.assertEqual(self.post_card(cid, card='new').status_code,400)
+        self.assertEqual(self.post_card(cid).status_code,302)
+        with self.factory() as db:
+            self.assertEqual(hf.card_for_account(db,stub),cid)
+            self.assertEqual(db.get(m.RFOneAccount,stub).email,'peyton@example.invalid')
+        self.assertEqual(len(self.mails),1)
+
+    def test_from_card_reject_same_name_and_different_email(self):
+        cid, stub = self.registry_card()
+        aid, _ = self.real_login('other@example.invalid')
+        r = self.post_card(cid,confirmation=f'account:{aid}')
+        self.assertEqual(r.status_code,400)
+        self.assertIn('different email',r.text)
+        self.assertNotIn('Send invitation',r.text)
+        self.assertFalse(self.mails)
+        with self.factory() as db:
+            self.assertEqual(hf.placeholder_login(db,cid).id,stub)
+
+    def test_from_card_reject_changed_access(self):
+        cid, stub = self.registry_card()
+        aid, _ = self.real_login()
+        with self.factory() as db:
+            db.get(m.RFOneAccount,aid).is_admin=True
+            db.commit()
+        self.assertEqual(self.post_card(cid,confirmation=f'account:{aid}').status_code,400)
+        self.assertFalse(self.mails)
+
+    def test_from_card_foreign_login_and_permission(self):
+        from unittest.mock import patch
+        cid, stub = self.registry_card()
+        aid, _ = self.real_login()
+        path = f'/training/manage/students?from_card={cid}'
+        with patch('training_registry_invitation.may_choose_identity', return_value=False):
+            self.assertEqual(self.client.get(path).status_code, 403)
+            self.assertEqual(self.post_card(cid).status_code, 403)
+        self.assertIn(self.client.post(path).status_code, (400,403))
+        with self.factory() as db:
+            other = fx.add_card(db, name='Other Person', jobs=[])
+            hf.link_account_to_card(db,account_id=aid,employee_id=other.id,actor_id=self.owner_id)
+            db.commit()
+        response = self.post_card(cid, confirmation=f'account:{aid}')
+        self.assertEqual(response.status_code,400)
+        self.assertIn('belongs to Registry card', response.text)
+        self.assertFalse(self.mails)
+        with self.factory() as db:
+            self.assertEqual(hf.placeholder_login(db,cid).id,stub)
+
+    def test_from_card_failed_link_rolls_back(self):
+        from unittest.mock import patch
+        cid, stub = self.registry_card()
+        aid, _ = self.real_login()
+        with patch.object(hf,'link_account_to_card',side_effect=ValueError('Link changed')):
+            self.assertEqual(self.post_card(cid, confirmation=f'account:{aid}').status_code,400)
+        with self.factory() as db:
+            self.assertEqual(hf.placeholder_login(db,cid).id,stub)
+            self.assertIsNone(hf.card_for_account(db,aid))
+            self.assertIsNone(db.scalar(select(m.RFOneTrainingIdentityLink.training_account_id).where(
+                m.RFOneTrainingIdentityLink.rfone_account_id==aid)))
+        self.assertFalse(self.mails)
 
 
 if __name__ == "__main__":

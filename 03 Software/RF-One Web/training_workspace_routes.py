@@ -49,18 +49,6 @@ def card_matches(db,name,email,phone):
     return out
 
 
-def card_draft(db,card_id):
-    """Prefill for New student from a Registry card (Registry > Send to Training)."""
-    from rfone_data_store import hire_flow as hf, employee_directory as directory
-    card=db.get(m.Employee,directory.resolve_employee_id(db,card_id))
-    if card is None:
-        return None,[]
-    first,_,last=(card.display_name or '').strip().partition(' ')
-    draft=dict(first_name=first,last_name=last,email=card.email or '',phone=card.phone or '',card=f'card:{card.id}')
-    cards=[c for c in card_matches(db,card.display_name or '',card.email or '',card.phone or '') if c['key']==f'card:{card.id}']
-    return draft,cards
-
-
 def install(app, *, SessionFactory, auth):
     from training_account_routes import install as install_account_routes
     install_account_routes(app, SessionFactory=SessionFactory, auth=auth)
@@ -125,6 +113,12 @@ def install(app, *, SessionFactory, auth):
     @app.route('/training/manage/students',methods=['GET','POST'])
     @trainer
     def tw_students():
+        if 'from_card' in request.args:
+            from training_registry_invitation import registry_invitation
+            card_id = request.args.get('from_card', type=int)
+            if not card_id or not 0 < card_id <= 2147483647:
+                abort(400)
+            return registry_invitation(SessionFactory, auth, card_id)
         error=None; status=200; matches=[]; card_options=[]; draft=None
         session.setdefault('tw_submission',secrets.token_urlsafe(32))
         if request.method=='POST':
@@ -151,9 +145,6 @@ def install(app, *, SessionFactory, auth):
                             if not first or not last:raise ValueError('Enter first name and surname.')
                             current=auth.load_current_account(db)
                             card_choice=request.form.get('card','')
-                            origin = request.args.get('from_card')
-                            if origin and card_choice != f'card:{origin}':
-                                raise ValueError('Keep the original Registry card or cancel and review the person.')
                             chosen=int(card_choice.split(':',1)[1]) if card_choice.startswith('card:') else None
                             if chosen is not None and not 0 < chosen <= 2147483647:
                                 raise ValueError('Invalid Registry card.')
@@ -236,13 +227,7 @@ def install(app, *, SessionFactory, auth):
             rows=[r for r in ws.roster(db) if r['archived']==archived
                   and (not q or q in (r['name']+' '+r['username']+' '+(r['email'] or '')).lower())]
             current=auth.load_current_account(db)
-            if request.method=='GET' and request.args.get('from_card','').isdigit():
-                draft,card_options=card_draft(db,int(request.args['from_card']))
-                if draft and not card_options and db.get(m.Employee,int(draft['card'].split(':',1)[1])).active is False:
-                    flash('This person is dismissed in Registry. Bring the card back before sending them to Training.','error');draft=None
-                elif draft and not card_options:
-                    flash('This Registry card already has an RF-One login. Find the person in the list below.','info');draft=None
-            elif error and request.form.get('action')=='save':
+            if error and request.form.get('action')=='save':
                 draft=request.form
             return render('students',students=rows,archived=archived,q=request.args.get('q',''),error=error,
                           hires=hire_rows(db,app.secret_key,current,rows),is_owner=bool(current and current.is_owner),release_reasons=__import__('rfone_data_store.hire_flow',fromlist=['x']).RELEASE_REASONS,
