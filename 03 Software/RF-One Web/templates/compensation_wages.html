@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_nav_macros.html" import breadcrumb %}
+{% block page_title %}Hourly wages · RF-One{% endblock %}
+{% block wrap_class %}wrap-wide{% endblock %}
+{% block head_extra %}
+<style>
+.wages input, .wages select {box-sizing:border-box; width:100%; min-width:7rem; margin:0}
+.wages tr:focus, .wages tr:target {background:#edf3e2}
+.wages td {vertical-align:middle}
+.wages form {margin:0}
+</style>
+{% endblock %}
+{% block content %}
+{{ breadcrumb([('RF-One',url_for('home')),('Compensation',url_for('compensation_home')),('Hourly wages',None)]) }}
+<h1>Hourly wages</h1>
+{% if run %}<p><a href="{{ url_for('compensation_run_detail', run_id=run.id) }}">← Run #{{ run.id }}</a> · {{ run.period_start.date() }} – {{ run.period_end.date() }}</p>{% endif %}
+<form method="get" class="btn-row">
+  {% if run %}<input type="hidden" name="run_id" value="{{ run.id }}">{% endif %}
+  <label>Registry location
+    <select name="site" data-payroll-site autocomplete="off" required>
+      <option value="" disabled {% if not selected %}selected{% endif %}>Choose a location</option>
+      {% for eid, loc in sites %}<option value="{{ eid }}-{{ loc.id }}" {% if selected == eid|string ~ '-' ~ loc.id|string %}selected{% endif %}>{{ loc.name|compensation_site }} · {{ loc.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <button data-location-submit>Show employees</button>
+</form>
+<div data-payroll-results>
+{% if location %}
+<h2>{{ location.name|compensation_site }} · {{ entity.legal_name }} · {{ people|length }} people</h2>
+<p>Active Registry employees assigned to this location{% if run %} and anyone who worked here during this run{% endif %}. Rates apply to the legal entity. {{ 'Showing terms for this run.' if run else 'Showing current terms.' }}</p>
+<form method="post" action="{{ url_for('compensation_wages',site=selected,run_id=run.id if run else none) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="card table-scroll"><table class="wages">
+<thead><tr><th>Employee</th><th>Registry role</th><th>Rate (USD)</th><th>Effective from</th><th>Action</th></tr></thead>
+<tbody>
+{% for person in people %}
+  {% set history = url_for('compensation_terms',employee_id=person.id,entity_id=entity_id,location_id=location.id,from_wages=1,run_id=run.id if run else none) %}
+  {% set entries = rates.get(person.id,[]) %}
+  {% set roles = functions.get(person.id, []) %}
+
+  <tr tabindex="-1" id="wage-{{ person.id }}">
+    <td><a href="{{ history }}">{{ person.display_name or ('Employee #' ~ person.id) }}</a>
+      {% if person.active is sameas false %}<span class="badge" style="color:#873e08;background:#fff0db;padding:.15rem .45rem;border-radius:.5rem">Inactive</span>{% endif %}</td>
+    {% if entries %}
+    <td>{% for r in entries %}<div>{{ r.function_label }}</div>{% endfor %}</td>
+    <td>{% for r in entries %}<div>${{ '%.2f'|format((r.hourly_rate_minor if r.compensation_basis=='HOURLY' else r.salaried_period_amount_minor)/100) }} {{ '/ hr' if r.compensation_basis=='HOURLY' else '/ period' }}</div>{% endfor %}</td>
+    <td>{% for r in entries %}<div>{{ r.valid_from.date() }}{% if r.valid_to %} → {{ r.valid_to.date() }} (exclusive){% endif %}</div>{% endfor %}</td>
+    <td><a href="{{ history }}">Change / history</a></td>
+    {% elif not roles %}
+    <td><span class="muted">Not assigned in Registry</span></td>
+    <td colspan="2">Assign a role at this location first.</td>
+    <td><a href="{{ history }}">More</a></td>
+    {% else %}
+    <td>{% if roles|length == 1 %}
+      {{ roles[0] }}<input type="hidden" name="label_{{ person.id }}" value="{{ roles[0] }}">
+    {% else %}
+      <select name="label_{{ person.id }}" aria-label="Registry role for {{ person.display_name }}">
+        <option value="">Choose a role</option>
+        {% for role in roles %}<option {% if request.form.get('label_' ~ person.id) == role %}selected{% endif %}>{{ role }}</option>{% endfor %}
+      </select>
+    {% endif %}</td>
+    <td><input name="amount_{{ person.id }}" value="{{ request.form.get('amount_' ~ person.id, '') }}" aria-label="Hourly wage for {{ person.display_name }}" type="number" min="0.01" max="21474836.47" step="0.01" placeholder="USD / hr"></td>
+    <td><input name="start_{{ person.id }}" data-first-clock="{{ first_dates.get(person.id, '') }}" value="{{ request.form.get('start_' ~ person.id, '') }}" aria-label="Effective from for {{ person.display_name }}" type="date"></td>
+    <td><input type="hidden" name="employee_id" value="{{ person.id }}"><a href="{{ history }}">More</a></td>
+    {% endif %}
+  </tr>
+{% else %}<tr><td colspan="5">No Registry employees linked to this location.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if functions.keys()|reject("in", rates)|list|length %}<p>Enter a rate to fill in the first recorded Clover clock-in date at this location, when available. You can edit the date. Choose a role if more than one is assigned.</p>
+<button type="submit">Save hourly wages</button>{% endif %}
+</form>
+{% endif %}
+</div>
+{% include '_wage_feedback.html' %}
+<script defer src="{{ url_for('static', filename='js/compensation-site.js') }}?v=1"></script>
+{% endblock %}

@@ -122,6 +122,7 @@ def _reject_if_any_calculation_incomplete(
 
 def approve_compensation_preparation(
     session: Session, *, calculation_run_id: int, approved_by: str,
+    verify_shift_inputs: bool = False,
 ) -> m.ApprovedCompensationSnapshot:
     """Approves one `CompensationPreparationRun`, creating its immutable
     `ApprovedCompensationSnapshot` (Product Owner decision: one canonical
@@ -209,6 +210,14 @@ def approve_compensation_preparation(
     _reject_if_any_calculation_incomplete(session, employee_calculations)
 
     run_hours = compensation_period.build_run_hours(session, run)
+    if verify_shift_inputs:
+        # Use the very same source rows that will populate the snapshot.
+        from .preparation import review
+        issues = review(run_hours, {c.employee_id: c for c in employee_calculations})
+        if issues:
+            raise CompensationPreparationIncompleteDataError(
+                f"Review required ({len(issues)}): " + " ".join(issues[:3])
+            )
     hours_by_employee = {row.employee_id: row for row in run_hours.rows}
     calculated_ids = {calc.employee_id for calc in employee_calculations}
     missing = [row.display_name or str(row.employee_id) for row in run_hours.rows

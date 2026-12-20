@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% from "_nav_macros.html" import breadcrumb %}
+{% block page_title %}Compensation Terms · RF-One{% endblock %}
+{% block wrap_class %}wrap-wide{% endblock %}
+{% block head_extra %}
+<style>
+.terms-grid {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 13rem),1fr));gap:1rem;align-items:end}
+.terms-grid :is(select,input,button) {width:100%;box-sizing:border-box}
+.terms-grid label {display:grid;gap:.4rem}
+.term-actions {margin-top:1rem}
+.term-actions summary {cursor:pointer;font-weight:600}
+</style>
+{% endblock %}
+{% block content %}
+{{ breadcrumb([('RF-One',url_for('home')),('Compensation',url_for('compensation_home')),('Terms',None)]) }}
+<h1>Compensation Terms</h1>
+<a href="{{ url_for('compensation_wages',focus=employee.id if employee else none,site=(entity.id|string ~ '-' ~ site_id|string) if site_id else none,run_id=run.id if run else none) }}">Hourly wages by location</a>
+{% if run %}<p><a href="{{ url_for('compensation_run_detail',run_id=run.id) }}#hours-{{ employee.id if employee else '' }}">← Run #{{ run.id }}</a> · {{ run.period_start.date() }} – {{ run.period_end.date() }}</p>{% endif %}
+<form class="card terms-grid" method="get" action="{{ url_for('compensation_terms') }}">
+  {% if run %}<input type="hidden" name="run_id" value="{{ run.id }}">{% endif %}
+  <label>Payroll location
+    <select name="site" data-payroll-site required autocomplete="off">
+      <option value="" disabled {% if not site_id %}selected{% endif %}>Choose a location</option>
+      {% for eid, loc in sites %}
+      <option value="{{ eid }}-{{ loc.id }}" {% if entity and entity.id == eid and loc.id == site_id %}selected{% endif %}>{{ loc.name|compensation_site }} · {{ loc.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button data-location-submit>Show employees</button>
+</form>
+<div data-payroll-results>
+{% if site_id %}
+<form class="card terms-grid" method="get" action="{{ url_for('compensation_terms') }}">
+  {% if run %}<input type="hidden" name="run_id" value="{{ run.id }}">{% endif %}
+  {% if request.args.get('from_wages') == '1' %}<input type="hidden" name="from_wages" value="1">{% endif %}
+  <input type="hidden" name="entity_id" value="{{ entity.id }}">
+  <input type="hidden" name="location_id" value="{{ site_id }}">
+  <label>Employee · {{ entity.legal_name }}<select name="employee_id" data-payroll-employee required autocomplete="off">
+    <option value="">Choose employee</option>
+    {% for e in employees %}<option value="{{ e.id }}" {% if employee and e.id == employee.id %}selected{% endif %}>{{ e.display_name }} · #{{ e.id }}{% if e.active is sameas false %} · Inactive{% endif %}</option>{% endfor %}
+  </select></label>
+  <button>View terms</button>
+</form>
+{% endif %}
+{% macro editor(action, previous=none) %}
+<form method="post" class="terms-grid">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="action" value="{{ action }}">
+  {% if previous %}<input type="hidden" name="previous_id" value="{{ previous.id }}">
+  {% else %}<label>Registry role
+    {% if role_names|length == 1 %}<strong>{{ role_names[0] }}</strong><input type="hidden" name="label" value="{{ role_names[0] }}">
+    {% else %}<select name="label" required><option value="">Choose a role</option>
+    {% for role in role_names %}<option {% if request.form.get('label') == role %}selected{% endif %}>{{ role }}</option>{% endfor %}
+    </select>{% endif %}</label>{% endif %}
+  {% if action != 'close' %}
+  <label>Basis<select name="basis" required>
+    <option value="">Choose basis</option>
+    <option value="HOURLY">Hourly</option><option value="SALARIED">Salary per pay period</option>
+  </select></label>
+  <label>Amount (USD)<input type="number" name="amount" required min="0.01" max="21474836.47" step="0.01"></label>
+  {% endif %}
+  <label>{{ 'First day off this term' if action=='close' else 'Effective from' }}<input type="date" name="start" required></label>
+  {% if action!='close' %}<label>End (exclusive, optional)<input type="date" name="end"></label>{% endif %}
+  <label>Source / reason<input name="note"></label>
+  <button>{{ {'new':'Add term','change':'Save new rate','close':'End term'}[action] }}</button>
+</form>
+{% endmacro %}
+{% if employee and entity %}
+<div data-rate-details>
+<h2>{{ employee.display_name }} · #{{ employee.id }} · {{ entity.legal_name }}</h2>
+<div class="card">
+<h3>Rate history</h3>
+<p>Change creates a new term for the same function and ends the old one on that date. End dates are excluded.</p>
+{% for r in history %}
+<section class="term-actions">
+<strong>{{ r.function_label }} · ${{ '%.2f'|format((r.hourly_rate_minor if r.compensation_basis=='HOURLY' else r.salaried_period_amount_minor)/100) }} {{ '/ hour' if r.compensation_basis=='HOURLY' else '/ pay period' }}</strong>
+ · {{ r.valid_from.date() }} → {{ r.valid_to.date() if r.valid_to else 'Open end' }}
+{% if r.source_note %}<p class="muted" style="white-space:pre-line">{{ r.source_note }}</p>{% endif %}
+{% if not r.valid_to %}
+<details><summary>Change rate · {{ r.function_label }}</summary>{{ editor('change',r) }}</details>
+<details><summary>End term · {{ r.function_label }}</summary>{{ editor('close',r) }}</details>
+{% endif %}
+</section>
+{% else %}<p>No terms recorded for this employee and entity.</p>{% endfor %}
+</div>
+<div class="card"><h3>Add a rate</h3>{% if role_names %}{{ editor('new') }}{% else %}No role assigned in Registry for this location.{% endif %}</div>
+</div>
+{% endif %}
+</div>
+{% include '_wage_feedback.html' %}
+<script defer src="{{ url_for('static', filename='js/compensation-site.js') }}?v=1"></script>
+{% endblock %}

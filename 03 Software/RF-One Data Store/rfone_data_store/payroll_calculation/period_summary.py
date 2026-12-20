@@ -29,8 +29,8 @@ money from hours. It only CONSUMES what already exists:
     (gross - given out + received: what they are entitled to AFTER
     distribution, never what the Server collected) from FINAL Tips runs
     only (`Finalized Tips Period.md` §7). Runs are summed only when they
-    lie wholly inside the requested range and cover every date exactly
-    once. Anything else is "not available" — never zero, never prorated.
+    lie wholly inside the requested range. Uncovered dates add zero.
+    Never prorate a FINAL run or double count a date.
 
 Hours above the threshold (Product Owner rule for this summary): inside each
 Workweek, hours past the 40th, in chronological order, are overtime hours.
@@ -142,6 +142,7 @@ class PeriodSummary:
     overtime_unavailable_reason: str = ""
     tips_status: str = TIPS_NOT_AVAILABLE
     tips_unavailable_reason: str = ""
+    tip_gaps: list[tuple[str, list[date]]] = field(default_factory=list)
     tip_runs_used: list[TipRunReference] = field(default_factory=list)
     tip_runs_not_used: list[TipRunReference] = field(default_factory=list)
     rows: list[EmployeeSummaryRow] = field(default_factory=list)
@@ -211,7 +212,7 @@ def _run_reference(run: m.TipDistributionCalculationRun) -> TipRunReference:
 def _resolve_finalized_tips(
     session: Session, summary: PeriodSummary, location: m.Location,
 ) -> dict[int, int]:
-    """Per-Employee payable minor units from FINAL runs exactly covering the
+    """Per-Employee payable minor units from whole FINAL runs in the
     range, or {} with `summary.tips_unavailable_reason` set."""
     first, last = summary.first_business_date, summary.last_business_date
     restaurant_id = summary.restaurant_id
@@ -259,19 +260,16 @@ def _resolve_finalized_tips(
             "Which one is payable is an open decision, so no Tips figure is shown."
         )
         return {}
-    if missing:
-        text = (
-            f"No FINAL Tips run covers {len(missing)} of the requested Business Dates "
-            f"(first missing: {missing[0]})."
+    # A date covered by a FINAL distribution extending beyond the requested
+    # range is not an empty date. Its amount cannot be split reliably.
+    if missing and straddling:
+        summary.tips_unavailable_reason = (
+            "FINAL Tips run(s) " + ", ".join(f"#{r.id}" for r in straddling)
+            + " extend beyond this period and cannot be split."
         )
-        if straddling:
-            text += (
-                " FINAL run(s) " + ", ".join(f"#{r.id} ({r.first_business_date} to {r.last_business_date})"
-                                             for r in straddling)
-                + " also cover dates outside this period and are never split."
-            )
-        summary.tips_unavailable_reason = text
         return {}
+    if missing:
+        summary.tip_gaps.append((location.name, missing))
 
     summary.tips_status = TIPS_AVAILABLE
     summary.tip_runs_used = [_run_reference(r) for r in inside]
@@ -305,7 +303,7 @@ resolve_finalized_tips = _resolve_finalized_tips
 
 def build_period_summary(
     session: Session, *, location_id: int, first_business_date: date, last_business_date: date,
-    now: datetime | None = None,
+    now: datetime | None = None, period_aligned: bool = False,
 ) -> PeriodSummary:
     """Build the read-only summary. Never raises for a data condition: every
     gap is stated on the returned object instead."""
@@ -343,6 +341,9 @@ def build_period_summary(
         first_business_date=first_business_date, last_business_date=last_business_date,
         period_start=period_start,
     )
+    if period_aligned:
+        windows = wt.period_weeks(location, first_business_date, last_business_date)
+        summary.workweek_start_weekday = first_business_date.weekday()
     weeks = windows.weeks
     window_start, window_end = windows.window_start, period_end
     summary.overtime_unavailable_reason = windows.unavailable_reason
@@ -391,7 +392,7 @@ def build_period_summary(
             period_start=datetime.combine(first_business_date, time.min),
             period_end=datetime.combine(last_business_date, time.min),
         )
-        allocated = {row.employee_id: row for row in build_run_hours(session, preview, now=now, hours_only=True).rows}
+        allocated = {row.employee_id: row for row in build_run_hours(session, preview, now=now, hours_only=True, period_aligned=period_aligned).rows}
         for employee_id, row in rows.items():
             allocation = allocated.get(employee_id)
             if allocation is None or allocation.overtime_by_location is None or (

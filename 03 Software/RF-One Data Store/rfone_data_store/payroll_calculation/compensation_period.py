@@ -23,7 +23,7 @@ Two statuses are kept apart, per person:
 
   * Hours: COMPLETE, or INCOMPLETE with the reason — the person's own
     open/invalid/overlapping Shifts, an overtime split that cannot be made
-    (no Workweek, ...), or a Shift history starting too late at a Location
+    (e.g. incompatible joint Workweeks), or late Shift history at a Location
     they worked at. Every Location-wide note is also stated once for the
     run (`hours_warnings`).
   * Compensation data: COMPLETE, or INCOMPLETE with the reason (hourly wage
@@ -46,7 +46,7 @@ READY FOR PAYMENT is deliberately not modeled yet."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -99,6 +99,8 @@ class PersonRow:
     hours_by_location: list[tuple[str, Decimal]] = field(default_factory=list)
     joint_employment: bool = False
     overtime_by_location: dict[int, float] | None = None
+    weekly_hours: list[tuple] = field(default_factory=list)
+    punches: list[tuple] = field(default_factory=list)
     joint_workweeks: list[dict[str, str]] = field(default_factory=list)
     hours_issues: list[wt.ShiftIssue] = field(default_factory=list)
     hours_reasons: list[str] = field(default_factory=list)
@@ -173,6 +175,7 @@ class RunHours:
     unattributed: list[UnattributedHours] = field(default_factory=list)
     tips_available: bool = False
     tips_unavailable_reason: str = ""
+    tip_gaps: list[tuple[str, list[date]]] = field(default_factory=list)
     location_names: list[str] = field(default_factory=list)
 
 
@@ -197,7 +200,8 @@ def effective_terms(
     )
     if employee_ids is not None:
         query = query.where(m.EmployeeCompensationTerm.employee_id.in_(employee_ids))
-    period_start, period_end = _naive(run.period_start), _naive(run.period_end)
+    period_start = _naive(run.period_start)
+    period_end = datetime.combine(run.period_end.date() + timedelta(days=1), datetime.min.time())
     active = []
     for term in session.scalars(query).all():
         valid_from = _naive(term.valid_from)
@@ -367,7 +371,7 @@ def _joint_overtime(
 
 
 def build_run_hours(
-    session: Session, run: m.CompensationPreparationRun, *, now: datetime | None = None, hours_only: bool = False,
+    session: Session, run: m.CompensationPreparationRun, *, now: datetime | None = None, hours_only: bool = False, period_aligned: bool = True,
 ) -> RunHours:
     """Never raises for a data condition: every gap is stated on the result."""
     first, last = run_business_dates(run)
@@ -377,7 +381,8 @@ def build_run_hours(
     # Load the run's Locations and the Locations explicitly confirmed for joint employment.
     groups_by_employee: dict[int, list[m.JointEmploymentGroup]] = {}
     entity_ids = {run.legal_entity_id}
-    for group in joint_employment.groups_in_window(session, first - timedelta(days=6), last + timedelta(days=6)):
+    margin = timedelta(days=0 if period_aligned else 6)
+    for group in joint_employment.groups_in_window(session, first - margin, last + margin):
         members = {member.legal_entity_id for member in group.members}
         if run.legal_entity_id in members:
             groups_by_employee.setdefault(group.employee_id, []).append(group)
@@ -467,7 +472,11 @@ def build_run_hours(
 
     # --- Per Employee, per Location ----------------------------------------
     per_employee: dict[int, list[tuple[_LocationContext, list, list]]] = {}
+    punches = {}
     for ctx in contexts:
+        ordinary = ctx
+        if period_aligned:
+            ordinary = replace(ctx, windows=wt.period_weeks(ctx.location, first, last))
         by_employee: dict[int, list[m.Shift]] = {}
         for shift in wt.load_location_shifts(
             session, location_id=ctx.location.id, window_start=ctx.windows.window_start, window_end=ctx.period_end,
@@ -475,10 +484,21 @@ def build_run_hours(
             if ctx.legal_entity_id == run.legal_entity_id or shift.employee_id in groups_by_employee:
                 by_employee.setdefault(shift.employee_id, []).append(shift)
         for employee_id, shifts in by_employee.items():
+            # Confirmed joint employers must use the same anchored workweek across their runs.
+            site = ctx if employee_id in groups_by_employee else ordinary
             intervals, issues = wt.employee_intervals(
-                shifts, window_start=ctx.windows.window_start, window_end=ctx.period_end,
+                shifts, window_start=site.windows.window_start, window_end=site.period_end,
             )
-            per_employee.setdefault(employee_id, []).append((ctx, intervals, issues))
+            if not hours_only and ctx.legal_entity_id == run.legal_entity_id:
+                zone = ZoneInfo(ctx.location.timezone)
+                for shift in wt.shifts_in_period(shifts, period_start=ctx.period_start, period_end=ctx.period_end):
+                    start, end = wt.official_interval(shift)
+                    if start:
+                        punches.setdefault(employee_id, []).append((
+                            start.astimezone(zone), end.astimezone(zone) if end else None,
+                            ctx.location.name, bool(shift.override_in_time or shift.override_out_time),
+                        ))
+            per_employee.setdefault(employee_id, []).append((site, intervals, issues))
 
     unlocated_by_employee: dict[int, list[tuple[datetime, datetime]]] = {}
     own_contexts = [ctx for ctx in contexts if ctx.legal_entity_id == run.legal_entity_id]
@@ -511,6 +531,7 @@ def build_run_hours(
             continue  # only a week-context Shift before the period: not in the run
 
         row = PersonRow(employee_id=employee_id, display_name=None, hours_issues=issues)
+        row.punches = sorted(punches.get(employee_id, []), key=lambda v: v[0])
         row.hours_reasons.extend(i.detail for i in issues)
         display_parts = active or worked_parts[:1]
         # An earlier-only Shift in a different Location still consumes the week's threshold.
@@ -546,6 +567,17 @@ def build_run_hours(
                 row.hours_reasons.append(f"Overtime hours not available: {ctx.windows.unavailable_reason}")
             elif not groups:
                 row.overtime_seconds = overtime
+                if not hours_only:
+                    for start, end in ctx.windows.weeks:
+                        lower, upper = max(start, ctx.period_start), min(end, ctx.period_end)
+                        seconds, extra = wt.count_hours(
+                            intervals, period_start=lower, period_end=upper,
+                            weeks=[(start, end)], threshold_seconds=_THRESHOLD_SECONDS,
+                        )
+                        total, ot = wt.hours(seconds), wt.hours(extra)
+                        row.weekly_hours.append((lower.astimezone(zone).date(),
+                                                 upper.astimezone(zone).date() - timedelta(days=1),
+                                                 total - ot, ot, total))
                 if not overlapped:
                     row.overtime_by_location = {}
                     site_intervals = sorted((start, end, site.location.id)
@@ -571,7 +603,7 @@ def build_run_hours(
                 row.hours_reasons.append(
                     f"Shift history starts after the beginning of the period ({ctx.location.name})."
                 )
-            elif ctx.coverage.history_starts_late:
+            elif ctx.windows.window_start < ctx.period_start and ctx.coverage.history_starts_late:
                 row.hours_reasons.append(
                     f"Shift history starts after the beginning of the period's first Workweek "
                     f"({ctx.location.name}): overtime hours may be understated."
@@ -678,8 +710,7 @@ def _resolve_tips(
     session: Session, result: RunHours, contexts: list[_LocationContext], rows: dict[int, PersonRow],
 ) -> None:
     """FINAL Tips per Restaurant of this Legal Entity, through the Period
-    Summary's own rule (whole FINAL runs covering every date exactly once;
-    otherwise not available — never zero, never prorated)."""
+    Summary's own rule. Missing dates contribute zero and only inform the UI."""
     if not contexts:
         result.tips_unavailable_reason = "no configured Location of this Legal Entity to read them for."
         return
@@ -694,6 +725,7 @@ def _resolve_tips(
             first_business_date=result.first_business_date, last_business_date=result.last_business_date,
         )
         amounts = period_summary_service.resolve_finalized_tips(session, stub, ctx.location)
+        result.tip_gaps.extend(stub.tip_gaps)
         result.hours_warnings.extend(f"{ctx.location.name}: {w}" for w in stub.hours_warnings)
         if stub.tips_status != period_summary_service.TIPS_AVAILABLE:
             result.tips_unavailable_reason = f"{ctx.location.name}: {stub.tips_unavailable_reason}"

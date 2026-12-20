@@ -257,6 +257,17 @@ class WorkweekWindows:
     definition: m.WorkweekDefinition | None = None
 
 
+def period_weeks(location, first: date, last: date) -> WorkweekWindows:
+    """Group business dates in sevens from the selected start, including a short final group."""
+    weeks = []
+    cursor = first
+    while cursor <= last:
+        stop = min(cursor + timedelta(days=6), last)
+        weeks.append(business_date_window_utc(location, cursor, stop))
+        cursor = stop + timedelta(days=1)
+    return WorkweekWindows(weeks, weeks[0][0])
+
+
 def workweek_windows(
     session: Session, *, restaurant_id: int, location: m.Location,
     first_business_date: date, last_business_date: date, period_start: datetime,

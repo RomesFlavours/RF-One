@@ -192,7 +192,8 @@ def _validate_hourly_term_effective(
         day_start = datetime(work_date.year, work_date.month, work_date.day)
         window_start, window_end = day_start, day_start + timedelta(days=1)
     else:
-        window_start, window_end = _as_naive_utc(period_start), _as_naive_utc(period_end)
+        window_start = _as_naive_utc(period_start)
+        window_end = datetime.combine(period_end.date() + timedelta(days=1), datetime.min.time())
 
     active = compensation_helpers.terms_valid_during([normalized], window_start, window_end)
     if not active:
@@ -316,6 +317,9 @@ def calculate_employee_payroll(
     incentive_recognized_amount = incentive_helpers.calculate_recognized_incentive(contributions)
 
     gross_pay = total_regular_pay + tips_amount + bonus_amount + incentive_recognized_amount
+
+    if not gross_pay.is_finite() or gross_pay >= 10**10:
+        raise ValueError("Gross pay exceeds the supported amount.")
 
     existing = session.scalars(
         select(m.EmployeePayrollCalculation).where(

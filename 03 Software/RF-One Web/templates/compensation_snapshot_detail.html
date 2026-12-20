@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_nav_macros.html" import breadcrumb %}
+{% block wrap_class %}wrap-wide{% endblock %}
 {% block page_title %}Approved Snapshot {{ snapshot.id }} · RF-One{% endblock %}
 {% block content %}
 {{ breadcrumb([('RF-One', url_for('home')), ('Compensation', url_for('compensation_home')), ('Run #' ~ run.id, url_for('compensation_run_detail', run_id=run.id)), ('Approved Snapshot #' ~ snapshot.id, None)]) }}
@@ -12,6 +13,14 @@
 </p>
 
 <div class="card">
+  {% set unresolved = rows|rejectattr('provider_mapping_status','equalto','RESOLVED')|list %}
+  <p><strong>{{ rows|length }} employees</strong> · {{ rows|sum(attribute='regular_hours') }} regular hours ·
+  {% if rows|selectattr('overtime_hours','none')|list %}Overtime incomplete{% else %}{{ rows|sum(attribute='overtime_hours') }} overtime hours{% endif %}
+  · ${{ rows|sum(attribute='tips_amount') }} tips</p>
+  {% if unresolved %}<details class="info" open><summary>Verify {{ unresolved|length }} provider IDs before manual entry</summary>
+    <ul>{% for r in unresolved %}<li>{{ r.employee_display_name }} · {{ r.provider_mapping_status }}</li>{% endfor %}</ul>
+  </details>{% endif %}
+  <p class="info">Hourly handoff only. Enter overtime hours separately with the provider. Gross pay shown here excludes provider-calculated overtime and any separate salaried compensation. Verify missing provider IDs before communication.</p>
   <h2>Manual export view (for transcription into the Payroll Provider)</h2>
   <div class="btn-row">
     <a class="btn" href="{{ url_for('compensation_snapshot_export_csv', snapshot_id=snapshot.id) }}">Download CSV</a>

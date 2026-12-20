@@ -1,9 +1,23 @@
 {% extends "base.html" %}
 {% from "_nav_macros.html" import breadcrumb %}
 {% block page_title %}Compensation Run {{ run.id }} · RF-One{% endblock %}
+{% block wrap_class %}wrap-wide{% endblock %}
 {% block head_extra %}
 {{ super() }}
 <style>
+  .run-stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.8rem;margin:1rem 0}
+  .run-stats div {padding:.85rem 1rem;background:#f3f6ed;border-radius:.6rem;color:#495532}
+  .run-stats strong {display:block;font-size:1.35rem;font-variant-numeric:tabular-nums}
+  #period-hours table {font-variant-numeric:tabular-nums;width:100%}
+  #period-hours th {vertical-align:bottom}
+  #period-hours td:first-child {min-width:8rem}
+  #period-hours :is(th,td) {padding:.6rem .55rem}
+  #period-hours tbody tr:target, .card[id^="employee-"]:target {outline:2px solid var(--olive-700);outline-offset:-2px}
+  .card[id^="employee-"] .line-slot-grid {display:grid;grid-template-columns:2fr 1fr 1fr;gap:.8rem}
+  .card[id^="employee-"] .line-slot-grid :is(input,select) {width:100%;box-sizing:border-box}
+  @media(max-width:740px){.card[id^="employee-"] .line-slot-grid{grid-template-columns:1fr}}
+  .btn-row button:disabled {opacity:.55;cursor:not-allowed}
+  .info summary {cursor:pointer}
   #period-hours button.compensation-incomplete { border: 1px solid #ecd6a5; margin: 0; line-height: inherit; }
   #period-hours button.compensation-incomplete:hover { background: #f9e8c8; color: #8a5a10; }
   #period-hours button.compensation-incomplete:focus-visible { outline: 2px solid var(--olive-700); outline-offset: 3px; }
@@ -27,30 +41,41 @@
   </div>
 {% endif %}
 
-{% if editable and (not_yet_calculated_count > 0 or salaried_rows) %}
-  <div class="info">
-    <strong>To complete before approving:</strong>
-    {% if not_yet_calculated_count > 0 %}
-      {{ not_yet_calculated_count }} Employee{{ "s" if not_yet_calculated_count != 1 }} below still need{{ "s" if not_yet_calculated_count == 1 }} to be calculated —
-    {% endif %}
-    {% if salaried_rows %}
-      {{ salaried_rows|length }} SALARIED Employee{{ "s" if salaried_rows|length != 1 }} cannot be calculated in V1 (see below) —
-    {% endif %}
-    approving now creates an immutable snapshot that includes <strong>only</strong> the Employees already calculated; anyone left incomplete is silently excluded from that snapshot, never included with a zero or placeholder value.
-  </div>
+{% if editable %}
+<div class="run-stats">
+  <div><strong>{{ employee_rows|length }}</strong>Hourly rows</div>
+  <div><strong>{{ run_hours.rows|sum(attribute='total_hours') }}</strong>Shift hours</div>
+  <div><strong>{{ employee_rows|length - not_yet_calculated_count }}</strong>Calculated</div>
+  <div><strong>{{ run_hours.rows|rejectattr('hourly_terms')|list|length }}</strong>Missing hourly terms</div>
+  <div><strong>{{ ('Included' if run_hours.tip_gaps else 'FINAL') if run_hours.tips_available else 'Unavailable' }}</strong>Tips</div>
+</div>
+{% with tip_gaps=run_hours.tip_gaps %}{% include '_compensation_tip_gaps.html' %}{% endwith %}
+{% if issues %}
+<details class="info"><summary>Review required · {{ issues|length }} items</summary>
+<ul>{% for problem in issues %}<li>{{ problem }}</li>{% endfor %}</ul></details>
 {% endif %}
-
+{% if salaried_rows %}<p class="info">{{ salaried_rows|length }} salaried employees require separate processing. Their salaries are excluded from this hourly snapshot.</p>{% endif %}
+<p>Calculate pending uses regular shift hours, a single full-period rate, FINAL Tips and recognized incentives. Existing results stay unchanged. Review multiple rates and changes manually.</p>
+{% endif %}
 <div class="btn-row">
+  {% if editable %}
+    <form method="post" action="{{ url_for('compensation_calculate_pending', run_id=run.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" {% if not pending_count %}disabled{% endif %}>Calculate pending ({{ pending_count }})</button>
+    </form>
+    <a class="btn btn-secondary" href="{{ url_for('compensation_terms',run_id=run.id,entity_id=run.legal_entity_id) }}">Compensation Terms</a>
+    <a class="btn" href="{{ url_for('compensation_wages', run_id=run.id) }}">Hourly wages by location</a>
+  {% endif %}
   {% if run.status == 'OPEN' %}
     <form method="post" action="{{ url_for('compensation_mark_calculated', run_id=run.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button type="submit">Mark as Calculated</button>
+      <button type="submit" {% if issues %}disabled{% endif %}>Mark as Calculated</button>
     </form>
   {% elif run.status == 'CALCULATED' %}
     <form method="post" action="{{ url_for('compensation_approve_run', run_id=run.id) }}"
           onsubmit="return confirm('Approve this compensation? An immutable Approved Compensation Snapshot will be created.');">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button type="submit">Approve</button>
+      <button type="submit" {% if issues %}disabled{% endif %}>Approve</button>
     </form>
   {% endif %}
 </div>
@@ -87,11 +112,14 @@
   <h2>Hours worked in the period</h2>
   <p class="muted">
     Business Dates {{ run_hours.first_business_date }} &ndash; {{ run_hours.last_business_date }}
-    {% if run_hours.location_names %}&middot; Locations: {{ run_hours.location_names|join(', ') }}{% endif %}.
+    {% if run_hours.location_names %}&middot; Locations: {{ run_hours.location_names|map('compensation_site')|join(', ') }}{% endif %}.
     Everyone with Clover Shifts in the period appears here, with or without a Compensation Term (SALARIED people are listed separately below).
-    In each Workweek the first 40 hours are Regular and the rest are Overtime; the overtime amount
-    is determined by the Payroll Provider.
+    {% if editable %}Overtime starts after 40 hours in each 7-day block from the first selected date. The final block can be shorter. Confirmed joint employment uses the shared Workweek.{% else %}These are current Clover hours. See the immutable snapshot for the approved hours.{% endif %}
+    Select an employee for weekly totals and Clover clock times.
   </p>
+  {% for c in cutoffs %}
+    {% if c.time and c.zone %}<div><b>{{ c.site }}</b> · {{ run_hours.first_business_date }} {{ c.time }} → {{ end_exclusive }} {{ c.time }} (exclusive) · {{ c.zone }}</div>{% endif %}
+  {% endfor %}
   {% if run_hours.provisional %}
     <p><span class="badge warn">PROVISIONAL &mdash; period still open</span> The period has not ended yet: the hours shown are complete up to now and will grow.</p>
   {% endif %}
@@ -107,19 +135,19 @@
         <thead>
           <tr>
             <th>Employee</th><th>Regular Hours</th><th>Overtime Hours</th><th>Total Hours (this Legal Entity)</th><th>Hours by Location</th>
-            <th>Hourly Wage</th><th>Bonus</th><th>Tips</th><th>Hours</th><th>Compensation data</th>
+            <th>Hourly Wage</th><th>Incentive</th><th>Tips</th><th>Hours</th><th>Compensation data</th><th>Calculation</th>
           </tr>
         </thead>
         <tbody>
           {% for p in run_hours.rows %}
             <tr id="hours-{{ p.employee_id }}">
-              <td><a href="#employee-{{ p.employee_id }}">{{ p.display_name|short_name if p.display_name else ('Employee ' ~ p.employee_id) }}</a></td>
+              <td><a href="#employee-{{ p.employee_id }}">{{ p.display_name if p.display_name else ('Employee ' ~ p.employee_id) }}</a></td>
               <td>{{ p.regular_hours if p.regular_hours is not none else 'NOT AVAILABLE' }}</td>
               <td>{{ p.overtime_hours if p.overtime_hours is not none else 'NOT AVAILABLE' }}</td>
               <td>{{ p.total_hours }}</td>
               <td>
                 {% for location, hours in p.hours_by_location %}
-                  <div>{{ location }} · {{ hours }} h</div>
+                  <div title="{{ location }}">{{ location|compensation_site }} · {{ hours }} h</div>
                 {% endfor %}
                 {% if p.joint_employment %}<small>Joint employment · overtime shown for this Legal Entity</small>{% endif %}
               </td>
@@ -127,11 +155,16 @@
                 {% if p.hourly_wage is not none %}${{ p.hourly_wage }}/hr
                 {% elif p.hourly_rates %}{% for rate in p.hourly_rates %}${{ rate }}/hr{{ ', ' if not loop.last }}{% endfor %}
                 {% else %}MISSING{% endif %}
+                {% if editable %}<br><a href="{{ url_for('compensation_terms',employee_id=p.employee_id,entity_id=run.legal_entity_id,run_id=run.id) }}">{{ 'Review' if p.hourly_terms else 'Add term' }}</a>{% endif %}
               </td>
               <td>{{ ('$' ~ p.bonus) if p.bonus is not none else '—' }}</td>
               <td>{{ ('$' ~ p.tips) if p.tips is not none else 'NOT AVAILABLE' }}</td>
               <td>{% if p.hours_status == HOURS_COMPLETE %}<span class="badge ok">COMPLETE</span>{% else %}<button type="button" class="badge warn compensation-incomplete" data-compensation-check="{{ p.employee_id }}" data-person-name="{{ p.display_name or ('Employee ' ~ p.employee_id) }}" aria-haspopup="dialog" aria-controls="compensation-check-dialog" aria-label="Show incomplete details for {{ p.display_name or ('Employee ' ~ p.employee_id) }}">INCOMPLETE</button>{% endif %}</td>
               <td>{% if p.data_status == DATA_COMPLETE %}<span class="badge ok">COMPLETE</span>{% else %}<button type="button" class="badge warn compensation-incomplete" data-compensation-check="{{ p.employee_id }}" data-person-name="{{ p.display_name or ('Employee ' ~ p.employee_id) }}" aria-haspopup="dialog" aria-controls="compensation-check-dialog" aria-label="Show incomplete details for {{ p.display_name or ('Employee ' ~ p.employee_id) }}">INCOMPLETE</button>{% endif %}</td>
+              <td>
+                {% set result = calc_by_employee.get(p.employee_id) %}
+                <a href="#employee-{{ p.employee_id }}">{{ ('$' ~ result.gross_pay) if result else 'Pending' }}</a>
+              </td>
             </tr>
           {% endfor %}
         </tbody>
@@ -160,14 +193,36 @@
 
 {% for row in employee_rows %}
   <div class="card" id="employee-{{ row.employee_id }}">
+    <a href="#hours-{{ row.employee_id }}">↑ Back to hours</a>
     <h2>{{ row.display_name or ('Employee ' ~ row.employee_id) }}</h2>
     <p class="muted">
       Regular {{ row.person.regular_hours if row.person.regular_hours is not none else 'NOT AVAILABLE' }} h &middot;
       Overtime {{ row.person.overtime_hours if row.person.overtime_hours is not none else 'NOT AVAILABLE' }} h &middot;
       Total {{ row.person.total_hours }} h
-      {% if row.person.location_names %}&middot; {{ row.person.location_names|join(', ') }}{% endif %}
+      {% if row.person.location_names %}&middot; {{ row.person.location_names|map('compensation_site')|join(', ') }}{% endif %}
     </p>
 
+    {% if row.person.weekly_hours %}
+    <div class="table-scroll"><table>
+      <thead><tr><th>Business dates</th><th>Regular</th><th>Overtime</th><th>Total hours</th></tr></thead>
+      <tbody>{% for first, last, regular, overtime, total in row.person.weekly_hours %}
+        <tr><td>{{ first }}{% if last != first %} – {{ last }}{% endif %}</td><td>{{ regular }}</td><td>{{ overtime }}</td><td>{{ total }}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    {% elif row.person.joint_workweeks %}
+      {% for week in row.person.joint_workweeks %}<p>Shared week of {{ week.workweek_start }} · {{ week.regular_hours }} regular · {{ week.overtime_hours }} overtime</p>{% endfor %}
+    {% endif %}
+    <details>
+      <summary>Clover clock times · {{ row.person.punches|length }} closed shifts</summary>
+      <p>Local times for each shift. Totals count only time inside the period and exclude duplicated overlaps.</p>
+      <div class="table-scroll"><table>
+        <thead><tr><th>Location</th><th>Clock in</th><th>Clock out</th><th>Source</th></tr></thead>
+        <tbody>{% for start, end, location, adjusted in row.person.punches %}
+          <tr><td>{{ location|compensation_site }}</td><td>{{ start.strftime('%Y-%m-%d %H:%M:%S %Z') }}</td><td>{{ end.strftime('%Y-%m-%d %H:%M:%S %Z') }}</td><td>{{ 'Manager override' if adjusted else 'Clover' }}</td></tr>
+        {% endfor %}</tbody>
+      </table></div>
+      {% for issue in row.person.hours_reasons %}<p>{{ issue }}</p>{% endfor %}
+    </details>
     {% set calc = row.calculation %}
     {% if calc %}
       <div class="table-scroll">
@@ -250,29 +305,34 @@
         <form method="post" action="{{ url_for('compensation_calculate_employee', run_id=run.id, employee_id=row.employee_id) }}" class="compact-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
+          {% if row.person.hours_reasons or row.person.tips is none %}<p class="info">Resolve hours and FINAL Tips before calculating.</p>{% endif %}
+          {% if not row.auto and row.terms %}
+            <p>Review the terms and allocate regular hours. Enter the work date for a rate covering only part of this period.</p>
+          {% endif %}
           {% for slot in earning_line_slots %}
+            {% set saved = calc.earning_lines[slot] if calc and slot < calc.earning_lines|length else none %}
             <div class="line-slot-grid">
               <div>
                 <label>Compensation Term (slot {{ slot + 1 }})</label>
                 <select name="term_{{ slot }}">
                   <option value="">&mdash;</option>
                   {% for term in row.terms %}
-                    <option value="{{ term.id }}">{{ term.function_label }} (${{ '%.2f'|format(term.hourly_rate_minor / 100) }}/hr)</option>
+                    <option value="{{ term.id }}" {% if (saved and saved.compensation_term_id==term.id) or (not calc and not slot and row.auto and row.auto.id==term.id) %}selected{% endif %}>{{ term.function_label }} (${{ '%.2f'|format(term.hourly_rate_minor / 100) }}/hr) · {{ term.valid_from.date() }} → {{ term.valid_to.date() if term.valid_to else 'open' }}</option>
                   {% endfor %}
                 </select>
               </div>
-              <div><label>Hours</label><input type="number" step="0.01" name="hours_{{ slot }}"></div>
-              <div><label>Work date (optional)</label><input type="date" name="work_date_{{ slot }}"></div>
+              <div><label>Hours</label><input type="number" step="0.01" min="0" name="hours_{{ slot }}" value="{{ saved.regular_hours if saved else (row.person.regular_hours if not calc and not slot and row.auto else '') }}"></div>
+              <div><label>Work date (optional)</label><input type="date" name="work_date_{{ slot }}" value="{{ saved.work_date if saved and saved.work_date else '' }}"></div>
             </div>
           {% endfor %}
 
           <div class="line-slot-grid">
-            <div><label>Tips</label><input type="number" step="0.01" name="tips_amount" value="{{ calc.tips_amount if calc else '' }}"></div>
+            <div><label>Tips</label><input type="number" step="0.01" name="tips_amount" readonly value="{{ row.person.tips if row.person.tips is not none else '' }}"></div>
             <div><label>Bonus</label><input type="number" step="0.01" name="bonus_amount" value="{{ calc.bonus_amount if calc else '' }}"></div>
             <div><label>Tip Credit Make-Up (leave blank if unknown)</label><input type="number" step="0.01" name="tip_credit_makeup_amount" value="{{ calc.tip_credit_makeup_amount if calc and calc.tip_credit_makeup_amount is not none else '' }}"></div>
           </div>
 
-          <button type="submit">{{ "Recalculate" if calc else "Calculate" }}</button>
+          <button type="submit" {% if row.person.hours_reasons or row.person.tips is none %}disabled{% endif %}>{{ "Recalculate" if calc else "Calculate" }}</button>
         </form>
       </div>
     {% endif %}
@@ -281,8 +341,8 @@
 
 {% if calculated_without_hours %}
   <div class="card">
-    <h2>Calculated, but no Shift hours in this period</h2>
-    <p class="muted">These calculations were saved earlier; no Clover Shift of this period at a Location of this Legal Entity supports them. They would still be part of an approval, so they are shown, never hidden.</p>
+    <h2>Calculations without a matching hourly row</h2>
+    <p class="muted">The hourly roster has changed since these calculations were saved. Review the source data. Unmatched drafts block approval.</p>
     <div class="table-scroll">
       <table>
         <thead><tr><th>Employee</th><th>Hours</th><th>Gross Pay</th></tr></thead>
@@ -290,7 +350,15 @@
           {% for row in calculated_without_hours %}
             <tr>
               <td>{{ row.employee.display_name if row.employee else ('Employee ' ~ row.employee_id) }}</td>
-              <td>{{ row.calculation.regular_hours }}</td>
+              <td>{{ row.calculation.regular_hours }}
+                {% if editable and not run_hours.problems %}
+                <form method="post" action="{{ url_for('compensation_discard_orphan',run_id=run.id,calc_id=row.calculation.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <details><summary>Remove unmatched draft</summary>
+                  <p>Only this calculation and its rate lines will be removed. Incentives stay on the run.</p>
+                  <button type="submit">Confirm removal</button></details>
+                </form>
+                {% endif %}</td>
               <td>${{ row.calculation.gross_pay }}</td>
             </tr>
           {% endfor %}
@@ -317,7 +385,9 @@
             {% for term in row.terms %}
               <tr>
                 <td>{{ row.display_name or ('Employee ' ~ row.employee_id) }}</td>
-                <td>{{ term.function_label }}</td>
+                <td>{{ term.function_label }}
+                  {% if editable %}<a href="{{ url_for('compensation_terms', employee_id=row.employee_id, entity_id=run.legal_entity_id, run_id=run.id) }}">Review terms</a>{% endif %}
+                </td>
                 <td>${{ '%.2f'|format(term.salaried_period_amount_minor / 100) }} <span class="badge warn">TO COMPLETE OUTSIDE RF-ONE</span></td>
                 <td>{{ (row.informational_hours ~ ' h') if row.informational_hours is not none else 'no Shift in the period' }}</td>
               </tr>

@@ -1,0 +1,114 @@
+<dialog id="wage-error" aria-labelledby="wage-heading" aria-describedby="wage-message">
+  <h2 id="wage-heading">Check the rate</h2>
+  <p id="wage-message"></p>
+  <form method="dialog"><button autofocus>Close</button></form>
+</dialog>
+<style>
+#wage-error {max-width:min(30rem,85vw);border:1px solid #bcc6a5;border-radius:12px;padding:1.5rem}
+#wage-error h2 {margin-top:0}
+#wage-error::backdrop {background:rgba(20,28,15,.42)}
+</style>
+<script>
+(() => {
+  const dialog = document.getElementById('wage-error');
+  const rowFor = id => document.getElementById('wage-' + id);
+  const selected = rowFor(new URLSearchParams(location.search).get('focus'));
+  if (selected) window.addEventListener('pageshow', event => {
+    if (event.persisted) return;
+    selected.focus({preventScroll:true});
+    selected.scrollIntoView({block:'center'});
+  });
+  let target;
+  function warn(message, field) {
+    target = field;
+    document.getElementById('wage-message').textContent = message;
+    dialog.showModal();
+  }
+  dialog.addEventListener('close', () => {
+    if (!target) return;
+    target.scrollIntoView({block:'center'});
+    target.focus({preventScroll:true});
+  });
+  function format(input) {
+    if (!input.matches('input[type=number]') || !input.validity.valid) return;
+    const [whole, fraction = ''] = input.value.split('.');
+    if (/^[0-9]+$/.test(whole) && /^[0-9]{0,2}$/.test(fraction))
+      input.value = whole + '.' + fraction.padEnd(2, '0');
+  }
+  const area = document.querySelector('[data-payroll-results]');
+  if (!area) return;
+  window.addEventListener('pageshow', () => { area.inert = false; });
+  let last = null;
+  area.addEventListener('input', event => {
+    const row = event.target.closest('tr');
+    if (!row) return;
+    last = row.querySelector('[name=employee_id]')?.value;
+    const date = row.querySelector('[data-first-clock]');
+    if (!date || !date.dataset.firstClock) return;
+    if (event.target === date) {
+      delete date.dataset.suggested;
+    } else if (event.target.matches('input[name^=amount_]')) {
+      if (event.target.valueAsNumber > 0 && !date.value && !date.validity.badInput) {
+        date.value = date.dataset.firstClock;
+        date.dataset.suggested = '1';
+      } else if (!event.target.value && date.dataset.suggested) {
+        date.value = '';
+        delete date.dataset.suggested;
+      }
+    }
+  });
+  area.addEventListener('focusout', event => format(event.target));
+  area.querySelectorAll('form[method=post]').forEach(form => {
+    form.noValidate = true;
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (area.inert) return;
+      for (const field of form.querySelectorAll('input:not([type=hidden]),select')) {
+        format(field);
+        const row = field.closest('tr');
+        const prefix = row ? row.cells[0].textContent.trim() + ': ' : '';
+        if (!field.validity.valid) {
+          const message = field.type === 'number' ?
+            'Enter a rate from $0.01 to $21,474,836.47 with up to two decimal places.' :
+            field.validationMessage;
+          return warn(prefix + message, field);
+        }
+      }
+      for (const row of form.querySelectorAll('tr[id^=wage-]')) {
+        const amount = row.querySelector('[name^=amount_]');
+        if (!amount) continue;
+        const date = row.querySelector('[name^=start_]');
+        const role = row.querySelector('select');
+        if (!amount.value && !date.value && !role?.value) continue;
+        const prefix = row.cells[0].textContent.trim() + ': ';
+        if (!amount.value) return warn(prefix + 'Enter an hourly rate.', amount);
+        if (!date.value) return warn(prefix + 'Enter the effective date.', date);
+        if (role && !role.value) return warn(prefix + 'Choose a Registry role.', role);
+      }
+      const body = new FormData(form);
+      if (last) body.set('last_employee', last);
+      area.inert = true;
+      let leaving = false;
+      try {
+        const response = await fetch(form.getAttribute('action') || location.href, {
+          method:'POST', body, headers:{Accept:'application/json'}, redirect:'error',
+          signal: AbortSignal.timeout(60000)
+        });
+        const result = await response.json();
+        if (response.ok && result.next) {
+          location.assign(result.next);
+          leaving = true;
+          return;
+        }
+        if (response.status !== 422 || !result.error) throw new Error();
+        warn(result.error, rowFor(result.row)?.querySelector('input[type=number]') ||
+             form.querySelector('input[type=number],input[type=date]'));
+      } catch {
+        warn('Save could not be confirmed. Your entries are still here. Check the rate history in another tab before retrying.', event.submitter);
+      } finally {
+        if (!leaving) area.inert = false;
+      }
+    });
+  });
+})();
+</script>
