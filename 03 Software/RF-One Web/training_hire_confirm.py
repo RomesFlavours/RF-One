@@ -11,7 +11,7 @@ Passing everything unlocks the hire, and a person confirms it.
   status to their Registry person; who and when is kept in the existing event log
   (rfone_access_profile_events, action 'registry.hire_confirmed').
 - Before that, only the owner sees the button, and must write a reason.
-- The employee record for payroll and scheduling stays a separate step.
+- Conversion requires a Registry card and a site-specific hire record in the same transaction.
 
 HIRE_FLOW_001 (Product Owner 2026-12-03): the checks above are unchanged. For a person sent to Training from
 Selection (a hire-flow entry) the click also records Hired in Selection and makes the same Registry card an
@@ -25,8 +25,9 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
-from flask import abort, flash, redirect, request, url_for
-from sqlalchemy import inspect, select
+from flask import render_template, abort, flash, redirect, request, url_for
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from rfone_data_store import models as m, people_registry as people, hire_flow as hf
 from rfone_data_store import access_profiles as profiles
@@ -152,11 +153,16 @@ def install(app, *, SessionFactory, auth, trainer):
         flash('Released from Training: archived, reason recorded. History is preserved; Restore is in Archive.', 'info')
         return redirect(url_for('tw_students'))
 
-    @app.post('/training/manage/students/<int:student_id>/confirm-hire')
+    @app.route('/training/manage/students/<int:student_id>/confirm-hire', methods=['GET', 'POST'])
     @trainer
     def tw_confirm_hire(student_id):
-        auth.require_csrf()
+        from training_conversion import conversion_state, prepare_entry
+        from training_hire_flow_routes import hire_choices, may_choose_identity
+        post = request.method == 'POST'
+        if post:
+            auth.require_csrf()
         reason = ' '.join(request.form.get('reason', '').split())[:500]
+        back = url_for('tw_students') + f'#student-{student_id}'
         with SessionFactory() as db:
             actor = auth.load_current_account(db)
             training = db.get(m.TrainingAccount, student_id)
@@ -164,44 +170,43 @@ def install(app, *, SessionFactory, auth, trainer):
             person = person_for(db, account.id if account else None)
             if person is None:
                 flash('This trainee is not in the Registry yet, so the hire cannot be confirmed here.', 'error')
-                return redirect(url_for('tw_students'))
-            entry = hf.entry_for_card(db, hf.card_for_account(db, account.id))
-            entry = entry if entry is not None and entry.status == hf.S_TRAINEE else None
-            already = 'EMPLOYEE' in people.company_statuses(db, person)
-            if already and entry is None:
-                flash('Already an employee in the Registry.', 'info')
-                return redirect(url_for('tw_students'))
-            if not inspect(db.connection()).has_table('person_company_statuses'):
-                abort(503)
-            c = (course_status(app.secret_key, actor, [account.id]) or {}).get(account.id) or {}
-            override = not c.get('signed')
-            if override and not actor.is_owner:
-                flash('Confirm hire opens when the course is complete and the lead has signed the practical checks.', 'error')
-                return redirect(url_for('tw_students'))
-            if override and len(reason) < 5:
-                flash('Write the reason for confirming before the course is complete.', 'error')
-                return redirect(url_for('tw_students'))
-            if entry is not None:
-                try:
-                    hf.confirm_hire(db, entry, actor=actor)
-                except ValueError as exc:
-                    db.rollback()
-                    flash(str(exc), 'error')
-                    return redirect(url_for('tw_students') + f'#student-{student_id}')
-            if not already:
-                db.add(people.PersonCompanyStatus(person_id=person, code='EMPLOYEE', assigned_at=datetime.now(timezone.utc)))
-            profiles.event(db, ACTION, actor=actor.id, person_id=person, training_account_id=student_id,
-                           rfone_account_id=account.id, by_name=shared.account_display_name(actor),
-                           override=override, reason=reason, course=c, entry_id=entry.id if entry else None)
-            db.commit()
-            entry_id, actor_id = (entry.id if entry else None), actor.id
-        if entry_id is None:
-            flash('Hire confirmed: now an Employee in the Registry. Create their employee record for payroll and '
-                  'scheduling as usual.', 'info')
-            return redirect(url_for('tw_students'))
+                return redirect(back)
+            course = (course_status(app.secret_key, actor, [account.id]) or {}).get(account.id) or {}
+            override = not course.get('signed')
+            try:
+                state = conversion_state(db, training, account, person, lock=post)
+                entry = state['entry']
+                if not entry and not may_choose_identity(db, actor):
+                    abort(403)
+                if not post:
+                    sites, roles = hire_choices(db)
+                    return render_template('training_workspace/convert_employee.html', active_tab='students',
+                        help_section='training_students', student=training, account=account, state=state,
+                        plan=entry_summary(db, entry) if entry else None, sites=sites, roles=roles,
+                        is_owner=actor.is_owner, override=override)
+                if override and not actor.is_owner:
+                    raise ValueError('Confirm hire opens when the course is complete and the lead has signed the practical checks.')
+                if override and len(reason) < 5:
+                    raise ValueError('Write the reason for confirming before the course is complete (at least 5 characters).')
+                # Older Release forms can only confirm a previously prepared hire.
+                if not entry or 'conversion' in request.form:
+                    entry = prepare_entry(db, state, account, actor, request.form)
+                hf._site_and_role(db, entry.restaurant_id, entry.planned_role_id)
+                hf.confirm_hire(db, entry, actor=actor)
+                if 'EMPLOYEE' not in people.company_statuses(db, person):
+                    db.add(people.PersonCompanyStatus(person_id=person, code='EMPLOYEE', assigned_at=datetime.now(timezone.utc)))
+                profiles.event(db, ACTION, actor=actor.id, person_id=person, training_account_id=student_id,
+                               rfone_account_id=account.id, by_name=shared.account_display_name(actor),
+                               override=override, reason=reason, course=course, entry_id=entry.id)
+                entry_id, actor_id = entry.id, actor.id
+                db.commit()
+            except (ValueError, IntegrityError) as exc:
+                db.rollback()
+                flash(str(exc) if isinstance(exc, ValueError) else 'Registry changed. Review the student before retrying.', 'error')
+                return redirect(back)
         from training_hire_flow_routes import run_clover_hire, tr
-        flash(tr('Hire confirmed: Hired in Selection, Employee in the Registry with the planned role at the site.',
-                 'Assunzione confermata: Hired in Selection, Employee in Anagrafica con il ruolo previsto nella sede.'), 'info')
+        flash(tr('Hire confirmed: Employee in the Registry with the planned role at the site.',
+                 'Assunzione confermata: Employee in Anagrafica con il ruolo previsto nella sede.'), 'info')
         state, message = run_clover_hire(SessionFactory, entry_id, actor_id=actor_id)
         flash((tr('Clover: role updated.', 'Clover: ruolo aggiornato.') if state == hf.DONE else
                tr('Clover: ', 'Clover: ') + (message or state)), 'info' if state == hf.DONE else 'error')

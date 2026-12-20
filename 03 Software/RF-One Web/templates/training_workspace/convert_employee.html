@@ -1,0 +1,41 @@
+{% extends 'training_workspace/_base.html' %}
+{% set crumb = hf_t('Convert to Employee', 'Converti in dipendente') %}
+{% block title %}{{ crumb }} · Training{% endblock %}
+{% block main %}
+<div class="tw-heading"><h1>{{ crumb }}</h1></div>
+<section class="tw-card">
+<h2>{{ state.name }}</h2>
+<p>{{ account.username }} · {{ state.email or '' }} · {{ state.phone or '' }}</p>
+{% if state.match %}
+<p role="alert">A Registry card may already exist. Check the matching cards, including dismissed employees, before continuing.</p>
+<a class="btn" href="{{ url_for('tw_student_card',student_id=student.id) }}">Link to Registry card</a>
+{% elif override and not is_owner %}
+<p role="alert">Complete the course and obtain the lead’s sign-off. Only the owner may confirm early with a reason.</p>
+{% else %}
+<form method="post" onsubmit="this.querySelector('button[type=submit]').disabled=true">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="conversion" value="{{ 'entry:' ~ plan.id if plan else 'card:' ~ state.card_id if state.card_id else 'new' }}">
+{% if state.card_id %}
+<p>Keep Registry card #{{ state.card_id }} ({{ state.card_name }}) and its existing assignments.</p>
+{% else %}
+<label class="tw-check"><input type="checkbox" required name="create_card" value="yes"> I checked Registry and Clover. Create one new Registry card for this student using the current login.</label>
+{% endif %}
+{% if plan %}
+<p><strong>{{ plan.site }} · {{ plan.role }}</strong></p>
+{% else %}
+<div class="tw-form-grid">
+<label>Site<select required name="restaurant_id"><option value="">Choose a site</option>{% for site in sites %}<option value="{{ site.restaurant_id }}">{{ site.name }}</option>{% endfor %}</select></label>
+<label>Planned role<select required name="planned_role_id"><option value="">Choose a role</option>{% for role in roles %}<option value="{{ role.id }}">{{ role.name }}</option>{% endfor %}</select></label>
+</div>
+{% endif %}
+{% if override %}
+<p>The course signature is missing or unavailable. Early confirmation requires an owner’s reason.</p>
+<label>Reason for early confirmation (at least 5 characters)<input name="reason" required minlength="5" maxlength="500" pattern=".*\S.*"></label>
+{% endif %}
+<p>Training history stays with this account. The role is assigned in Registry. Clover synchronization is reported separately.</p>
+<div class="tw-modal-actions"><button type="submit">{{ crumb }}</button></div>
+</form>
+{% endif %}
+<a href="{{ url_for('tw_students') }}#student-{{ student.id }}">Back to Students</a>
+</section>
+{% endblock %}

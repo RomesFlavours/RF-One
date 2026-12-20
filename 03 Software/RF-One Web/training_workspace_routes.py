@@ -151,7 +151,12 @@ def install(app, *, SessionFactory, auth):
                             if not first or not last:raise ValueError('Enter first name and surname.')
                             current=auth.load_current_account(db)
                             card_choice=request.form.get('card','')
+                            origin = request.args.get('from_card')
+                            if origin and card_choice != f'card:{origin}':
+                                raise ValueError('Keep the original Registry card or cancel and review the person.')
                             chosen=int(card_choice.split(':',1)[1]) if card_choice.startswith('card:') else None
+                            if chosen is not None and not 0 < chosen <= 2147483647:
+                                raise ValueError('Invalid Registry card.')
                             if chosen is not None:
                                 if not hire_routes.may_choose_identity(db,current):
                                     raise ValueError('Ask an administrator to link a Registry card.')
@@ -171,6 +176,14 @@ def install(app, *, SessionFactory, auth):
                                                  '). Ask an administrator to add them, so they are not created twice.')
                             if cards and card_choice not in {c['key'] for c in cards}|{'new'}:
                                 raise CardChoiceRequired(cards)
+                            if chosen is not None:
+                                from training_card_checks import check_training_recipient
+                                from rfone_data_store.training import continuous
+                                existing, learner = continuous.linked_identities(db, chosen)
+                                if learner:
+                                    raise ValueError('Already linked to Training. Use Assign Courses.')
+                                check_training_recipient(db, card, existing, learner, extra=(
+                                    f'{first} {last}', request.form.get('email'), request.form.get('phone')))
                             username=integration.generate_username(db,first,last)
                             initial=integration.generate_initial_password()
                             from rfone_data_store import hire_flow as hf

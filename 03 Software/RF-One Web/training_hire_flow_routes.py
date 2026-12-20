@@ -128,7 +128,16 @@ def install(app, *, SessionFactory, auth, trainer):
                     if choice not in allowed:
                         raise ValueError(tr('The list of cards changed or no card was chosen. Choose again.',
                                             "L'elenco delle schede è cambiato o non hai scelto una scheda. Scegli di nuovo."))
-                    hf.link_account_to_card(db, account_id=account.id, employee_id=int(choice.split(':', 1)[1]), actor_id=actor.id)
+                    from training_card_checks import check_card_owner
+                    card_id = int(choice.split(':', 1)[1])
+                    check_card_owner(db, card_id, account, training)
+                    if account.status != 'ACTIVE' or ws.profile(db, student_id).archived_at:
+                        raise ValueError('Restore the student before linking a Registry card.')
+                    if person and hf.card_for_person(db, person.id) not in (None, card_id):
+                        raise ValueError('This person is already linked to another Registry card.')
+                    if not any(c['id'] == card_id for c in hf.card_candidates(db, name=name, email=email, phone=phone)):
+                        raise ValueError('The card changed. Review the match again.')
+                    hf.link_account_to_card(db, account_id=account.id, employee_id=card_id, actor_id=actor.id)
                     db.commit()
                 except ValueError as exc:
                     db.rollback(); flash(str(exc), 'error')

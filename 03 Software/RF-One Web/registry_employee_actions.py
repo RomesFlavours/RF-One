@@ -7,6 +7,7 @@ from rfone_data_store import employee_directory as directory, models as m
 from rfone_data_store.training import continuous, service
 import training_integration as integration
 from training_account_routes import invite
+from training_card_checks import check_training_recipient
 
 
 def card_training_destination(db, actor, employee_id):
@@ -24,6 +25,7 @@ def card_training_destination(db, actor, employee_id):
         raise ValueError('Already linked to Training. Use Assign Courses for this person.')
     if account and hire_flow.placeholder_login(db, employee_id) is None:
         raise ValueError('This person already has an RF-One login. Review the login or use Assign Courses.')
+    check_training_recipient(db, employee, account, student)
     return '/training/manage/students?from_card=' + str(employee_id)
 
 
@@ -63,6 +65,7 @@ def register(app, factory, require_admin, load, csrf):
             trainer = require_trainer(db, actor)
             try:
                 account, student = continuous.linked_identities(db, employee.id)
+                check_training_recipient(db, employee, account, student)
                 if request.method == 'GET' and request.headers.get('Accept') == 'application/json':
                     if employee.active is False:
                         raise ValueError('Choose an active Registry employee first.')
