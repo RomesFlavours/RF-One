@@ -330,6 +330,10 @@ class NewStudentRegistryCardTest(unittest.TestCase):
             db.get(m.RFOneAccount, unused).session_version = 2
             db.commit()
         self.assertEqual(self.post_card(cid, confirmation=key).status_code, 400)
+        # Restore the synthetic active state before exercising the real Registry action.
+        with self.factory() as db:
+            db.get(m.Employee, old).active = True
+            db.commit()
         self.dismiss_in_registry(old)
         self.assertEqual(self.post_card(cid, confirmation=key).status_code, 400)
         with self.factory() as db:
