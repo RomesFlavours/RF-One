@@ -265,9 +265,16 @@ class NewStudentRegistryCardTest(unittest.TestCase):
         with self.factory() as db:
             self.assertEqual(hf.placeholder_login(db,cid).id,stub)
 
+    def legacy_duplicate_card(self):
+        # Reproduce a historical pair predating Registry duplicate prevention.
+        # Only fixture creation is exempt. All invitation checks run unpatched.
+        from unittest.mock import patch
+        with patch("rfone_data_store.access_profiles.registry_duplicates", return_value=[]):
+            return self.registry_card()
+
     def test_dismissed_unused_duplicate(self):
         cid, stub = self.registry_card()
-        old, unused = self.registry_card()
+        old, unused = self.legacy_duplicate_card()
         key = f'dismissed:{old}:{unused}'
         self.assertEqual(self.post_card(cid, confirmation=key).status_code, 400)
         with self.factory() as db:
@@ -297,7 +304,7 @@ class NewStudentRegistryCardTest(unittest.TestCase):
 
     def test_registry_dismissal_invalidates_sessions_without_using_login(self):
         cid, stub = self.registry_card()
-        old, unused = self.registry_card()
+        old, unused = self.legacy_duplicate_card()
         self.dismiss_in_registry(old)
         path = f'/training/manage/students?from_card={cid}'
         with self.factory() as db:
@@ -323,7 +330,7 @@ class NewStudentRegistryCardTest(unittest.TestCase):
 
     def test_unexplained_version_or_changed_credentials_block_invite(self):
         cid, stub = self.registry_card()
-        old, unused = self.registry_card()
+        old, unused = self.legacy_duplicate_card()
         key = f'dismissed:{old}:{unused}'
         with self.factory() as db:
             db.get(m.Employee, old).active = False
@@ -345,7 +352,7 @@ class NewStudentRegistryCardTest(unittest.TestCase):
 
     def test_dismissed_login_with_credentials_stays_blocked(self):
         cid, stub = self.registry_card()
-        old, unused = self.registry_card()
+        old, unused = self.legacy_duplicate_card()
         with self.factory() as db:
             db.get(m.Employee, old).active = False
             db.get(m.RFOneAccount, unused).password_hash = 'real'
