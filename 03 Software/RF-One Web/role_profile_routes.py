@@ -17,6 +17,10 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
 
     from registry_employee_actions import register
     register(app, SessionFactory, require_admin, load_current_account, require_csrf)
+    # REGISTRY_DUPLICATE_WATCH_001: the daily duplicate check, its banner and list page (admins only).
+    from registry_duplicate_watch_routes import register_duplicate_watch_routes, banner as duplicate_banner
+    register_duplicate_watch_routes(app, SessionFactory=SessionFactory, require_admin=require_admin,
+                                    load_current_account=load_current_account, require_csrf=require_csrf)
 
     @app.context_processor
     def role_profile_context():
@@ -469,7 +473,8 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
         actor = load_current_account(db)
         is_registry_admin = bool(actor and actor.status == 'ACTIVE' and (actor.is_admin or actor.is_owner))
         trainer = check_training_authorization(db, actor).training_account if is_registry_admin and load_people else None
-        return render_template('role_profiles.html',clover_pending=clover_pending,clover_review=clover_review,
+        duplicate_watch = duplicate_banner(db, actor) if tab == 'people' else None
+        return render_template('role_profiles.html',clover_pending=clover_pending,clover_review=clover_review,duplicate_watch=duplicate_watch,
             can_assign_courses=trainer and trainer.role == 'trainer',
             # A Clover identity is linked only to someone still working: dismissed people stay in their own list.
             clover_people=[option for option in clover_people if option.is_active],
