@@ -820,18 +820,31 @@ def same_name_and_contact(matched):
     return 'name' in matched and ('email' in matched or 'phone' in matched)
 
 
+def _clover_sites(db,card_id):
+    """Where a card with no company membership exists: the Clover sites with a present link, with the Clover roles."""
+    out=[]
+    for link,site in db.execute(select(m.EmployeeCloverLink,m.Location.name).join(m.Location,m.Location.id==m.EmployeeCloverLink.location_id)
+            .where(m.EmployeeCloverLink.employee_id==card_id,m.EmployeeCloverLink.state=='PRESENT').order_by(m.EmployeeCloverLink.id)):
+        roles=sorted({(r.get('name') or '').strip() for r in ((link.snapshot or {}).get('roles') or []) if isinstance(r,dict)}-{''})
+        out.append({'site':f'{site} (Clover)','roles':roles,'clover_only':True})
+    return out
+
+
 def registry_duplicates(db,*,name,email=None,phone=None,exclude=()):
     """Registry cards (any site, current or dismissed; merged cards excluded) that may be the person being added:
-    same normalized full name (word order ignored), same email or same phone. Read-only."""
+    same normalized full name (word order ignored), same email or same phone (email compared without case). Read-only.
+    REGISTRY_DUPLICATE_CLOVER_ONLY_001 (18 Dec 2026): a card the nightly Clover auto-filing made, with a Clover link and
+    no company membership yet, is a card too (Alexus Beyer, Isabelle Kopp, Giulia Pagliaro got a second card and a
+    second Clover employee because it was not shown). Its sites are the Clover sites where it is present."""
     key=directory._normalized(name)
     tokens=sorted(key.split())
     mail=(email or '').strip().casefold() if isinstance(email,str) else ''
     digits=_phone_digits(phone) if isinstance(phone,str) else ''
+    if not (key or mail or digits):return []
     carded=set(db.scalars(select(CompanyMembership.employee_id).where(CompanyMembership.employee_id.is_not(None))))
-    if not carded:return []
     companies={c.id:c.name for c in db.scalars(select(CompanyContext))}
     found=[]
-    for card in db.scalars(directory.canonical_employees().where(m.Employee.id.in_(list(carded))).order_by(m.Employee.display_name,m.Employee.id)):
+    for card in db.scalars(directory.canonical_employees().order_by(m.Employee.display_name,m.Employee.id)):
         if card.id in exclude:continue
         own=directory._normalized(card.display_name)
         matched=[]
@@ -844,6 +857,7 @@ def registry_duplicates(db,*,name,email=None,phone=None,exclude=()):
             roles=sorted(db.scalars(select(m.RestaurantRole.name).join(RoleProfileAssignment,RoleProfileAssignment.role_id==m.RestaurantRole.id)
                 .where(RoleProfileAssignment.membership_id==member.id,RoleProfileAssignment.valid_to.is_(None))))
             sites.append({'site':companies.get(member.company_id,str(member.company_id)),'roles':roles})
+        if card.id not in carded:sites=_clover_sites(db,card.id)
         dismissed=card.active is False or getattr(card,'dismissed_at',None) is not None
         found.append({'key':f'employee:{card.id}','id':card.id,'name':card.display_name or '','email':card.email or '','phone':card.phone or '',
                       'sites':sites,'dismissed':dismissed,'matched':matched})
@@ -929,7 +943,11 @@ def create_profile_person(db,*,name,company_ids,assignments,actor=None,email=_CO
     # Recheck even when a previous form explicitly confirmed a namesake or an uncarded Clover record.
     duplicates=registry_duplicates(db,name=name,email=email if isinstance(email,str) else None,
                                    phone=phone if isinstance(phone,str) else None)
-    exact=[match for match in duplicates if same_name_and_contact(match['matched'])]
+    existing=clover_record_without_card(db,name)
+    # The uncarded Clover record found by name is answered by the "same person?" question below (Yes puts the card
+    # on it), unless the manager already said it is someone else: then name and contact matching it still block.
+    asked=existing.id if existing is not None and same_clover_record!='no' else None
+    exact=[match for match in duplicates if same_name_and_contact(match['matched']) and match['id']!=asked]
     if exact:
         import os
         for match in exact:
@@ -937,16 +955,17 @@ def create_profile_person(db,*,name,company_ids,assignments,actor=None,email=_CO
         raise RegistryDuplicateQuestion(
             'Nome e recapito coincidono. Apri la scheda esistente o correggi i dati.' if os.environ.get('RFONE_UI_LANGUAGE')=='it' else
             'Name and contact match. Open the existing card or correct the details.', exact)
-    existing=clover_record_without_card(db,name)
     if existing is not None and same_clover_record not in ('yes','no'):
         import os
         it=os.environ.get('RFONE_UI_LANGUAGE')=='it'
         raise SameCloverRecordQuestion(
             f'In Clover c\'è già {_name(name)}, senza scheda Registry. È la stessa persona? Sì: la scheda va su quel record Clover. No: si crea una persona nuova.' if it else
             f'{_name(name)} is already in Clover, with no Registry card. Is this the same person? Yes: the card goes on that Clover record. No: a new person is created.')
+    answered=set()
     if existing is not None and same_clover_record=='no':
         # The manager said it is someone else with the same name: a new person, and the answer is recorded.
         directory._event(db,'REGISTRY_NEW_PERSON_NOT_CLOVER_RECORD',employee_id=existing.id,account_id=actor,details={'name':_name(name)})
+        answered.add(existing.id)
         existing=None
     if existing is not None:
         # The manager confirmed it is the same person: the card goes on that Clover record, never on a second one.
@@ -959,7 +978,8 @@ def create_profile_person(db,*,name,company_ids,assignments,actor=None,email=_CO
         return existing
     # REGISTRY_ADD_PERSON_001: possible duplicates anywhere in Registry (name, email, phone). Never merged;
     # a new card only after the manager's explicit "Different person", recorded in the new card's history.
-    if duplicates and duplicate_decision!='different':
+    # The Clover record just answered "No, someone else" is not asked about a second time.
+    if any(d['id'] not in answered for d in duplicates) and duplicate_decision!='different':
         import os
         it=os.environ.get('RFONE_UI_LANGUAGE')=='it'
         raise RegistryDuplicateQuestion(
