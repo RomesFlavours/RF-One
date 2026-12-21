@@ -937,6 +937,47 @@ class RegistryCloverDuplicationFixTest(unittest.TestCase):
         self.assertEqual(self.creation(card, 'WP').state, sync.C_REVIEW)
 
     # =========================================================================================================
+    # F - REGISTRY_DUPLICATE_CLOVER_ONLY_001: a card the nightly Clover auto-filing made (Clover link, no company
+    #     membership), then Add person with "create in Clover" for the same person (18 Dec 2026)
+    # =========================================================================================================
+    def test_F01_clover_only_card_same_name_and_email_other_case(self):
+        alexus = self.seed_card('Alexus Beyer', email='AlexusBeyer@icloud.com')
+        self.seed_clover('WP', 'CLOVER-ALEXUS', 'Alexus Beyer', email='AlexusBeyer@icloud.com', card=alexus)
+        resp = self.create([('WP', 'Server')], name='Alexus Beyer', token='f01', email='alexusbeyer@icloud.com')
+        self.assertEqual(resp.status_code, 422)
+        self.assertIn('is already in Clover, with no Registry card', resp.get_data(as_text=True))
+        resp = self.create([('WP', 'Server')], name='Alexus Beyer', token='f01', email='alexusbeyer@icloud.com',
+                           same_clover_record='no', duplicate_decision='different')
+        self.assertEqual(resp.status_code, 422)                                     # name and email: never a second card
+        [match] = json.loads(self.page_data(resp)['reopen']['duplicate_matches'][0])
+        self.assertEqual((match['id'], match['blocked']), (alexus, True))
+        self.assertIn('(Clover)', match['sites'][0]['site'])
+        self.assertEqual(self.cards('Alexus Beyer'), [alexus])
+        self.assertEqual(self.posts('WP'), 0)
+
+    def test_F02_clover_only_card_same_email_is_listed(self):
+        isabelle = self.seed_card('Isabelle Kopp', email='Isabelle.Kopp@example.invalid')
+        self.seed_clover('WP', 'CLOVER-ISABELLE', 'Isabelle Kopp', card=isabelle)
+        resp = self.create([('WP', 'Server')], name='Isa Kopp', token='f02', email='isabelle.kopp@EXAMPLE.invalid')
+        self.assertEqual(resp.status_code, 422)
+        [match] = json.loads(self.page_data(resp)['reopen']['duplicate_matches'][0])
+        self.assertEqual((match['id'], match['matched']), (isabelle, ['email']))
+        self.assertEqual(self.posts('WP'), 0)
+
+    def test_F03_second_card_already_made_gets_no_second_clover_employee(self):
+        giulia = self.seed_card('Giulia Pagliaro')
+        self.seed_clover('WP', 'CLOVER-GIULIA', 'Giulia Pagliaro', card=giulia)
+        second = self.seed_card('Giulia Pagliaro', [('WP', 'Server')])            # made before this fix, no warning
+        self.assertEqual(self.save(second, [('WP', 'Server')], name='Giulia Pagliaro').status_code, 302)
+        self.assertEqual(self.posts('WP'), 0)
+        self.assertIn('already has a Clover profile', self.messages())
+        row = self.creation(second, 'WP')
+        self.assertEqual((row.state, [x['case'] for x in row.matches]), (sync.C_REVIEW, [sync.CLOVER_PROFILE_EXISTS]))
+        self.assertEqual(self.review_action('clover_namesake', row.id).status_code, 422)   # open the existing card
+        self.assertEqual(self.posts('WP'), 0)
+        self.assertEqual(self.all_links('WP')['CLOVER-GIULIA'], giulia)              # nothing moved on Clover
+
+    # =========================================================================================================
     # E - Registry regression (the existing suites run separately; these cover what they do not)
     # =========================================================================================================
     def test_E04_clover_id_column_per_site(self):

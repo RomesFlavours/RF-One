@@ -672,6 +672,54 @@ def _match_line(match):
               f"{clover} a {match['site']}, già collegato alla scheda Registry {card}{dismissed}, stesso {_matched_words(match['matched'])}")
 
 
+CLOVER_PROFILE_EXISTS = "CLOVER_PROFILE_EXISTS"
+
+
+def existing_clover_profiles(db, card, site, registry_ids=()):
+    """REGISTRY_DUPLICATE_CLOVER_ONLY_001 (18 Dec 2026): other Registry cards with the same name (word order, case
+    and spacing ignored) or the same email (case ignored) that already have a Clover employee PRESENT at this
+    merchant. The person already has a Clover profile there: no second one is created (Alexus Beyer, Isabelle Kopp,
+    Giulia Pagliaro). Only an explicit, still valid "different person" answer for that card (`registry_ids`, case
+    E) lets a namesake through. Read-only."""
+    key = directory._normalized(card.display_name)
+    tokens = sorted(key.split())
+    email = (card.email or "").strip().casefold()
+    if not tokens and not email:
+        return []
+    out = []
+    for link in db.scalars(select(m.EmployeeCloverLink).where(m.EmployeeCloverLink.merchant_id == site.merchant_id,
+            m.EmployeeCloverLink.state == "PRESENT", m.EmployeeCloverLink.employee_id.is_not(None)).order_by(m.EmployeeCloverLink.id)):
+        owner = directory.resolve_employee_id(db, link.employee_id)
+        if owner == card.id or owner in registry_ids:
+            continue
+        other = db.get(m.Employee, owner)
+        if other is None:
+            continue
+        matched = []
+        if tokens and sorted(directory._normalized(other.display_name).split()) == tokens:
+            matched.append("name")
+        if email and (other.email or "").strip().casefold() == email:
+            matched.append("email")
+        if not matched:
+            continue
+        out.append(dict(case=CLOVER_PROFILE_EXISTS, clover_id=link.external_employee_id,
+                        clover_name=(link.snapshot or {}).get("name") or other.display_name or "", site=site.name,
+                        matched=matched, registry_id=owner, registry_name=other.display_name,
+                        registry_dismissed=other.active is False))
+    return out
+
+
+def _existing_profile_reason(found):
+    lines = "; ".join(
+        f"{x['registry_id']} {x['registry_name'] or ''}".strip() + (_t(" (dismissed)", " (cessata)") if x["registry_dismissed"] else "")
+        + f" (Clover ID {x['clover_id']})" for x in found)
+    site = found[0]["site"]
+    return _t(f"This person already has a Clover profile at {site}: Registry card {lines}. "
+              "Open the existing card instead. No Clover employee was created.",
+              f"Questa persona ha già un profilo Clover a {site}: scheda Registry {lines}. "
+              "Apri la scheda esistente. Nessun dipendente creato su Clover.")
+
+
 def _review_reason(blocking):
     for match in blocking:
         if match["case"] == "CONTACT_CONFLICT":
@@ -818,6 +866,11 @@ def _create_now(db, card, site, writer, roles, code, *, sync_name, actor_id):
             _set_creation(db, row.id, C_CLEAR)
             return sync_person(db, card_id, site, writer, employee_id=same[0]["clover_id"], sync_name=sync_name, actor_id=actor_id)
         clover_ids, registry_ids = namesake_answers(db, card, row)
+        existing = existing_clover_profiles(db, card, site, registry_ids)
+        if existing:                                                 # already on Clover: never a second one
+            reason = _existing_profile_reason(existing)
+            _set_creation(db, row.id, C_REVIEW, reason=reason, matches=existing)
+            return "VERIFY", dict(name=name, reason=reason, matches=existing)
         considered = matches + _pending_namesakes(db, card, site)
         blocking = [x for x in considered if not _covered(x, clover_ids, registry_ids)]
         if blocking:                                                 # cases B, C, D: nothing is created
@@ -898,6 +951,9 @@ def _create_person(db, card_id, site, writer, employees, *, apply, sync_name=Fal
             existing = same[0]["clover_id"]
         else:
             clover_ids, registry_ids = namesake_answers(db, card, row)
+            existing_profiles = existing_clover_profiles(db, card, site, registry_ids)
+            if existing_profiles:
+                return "VERIFY", dict(name=name, reason=_existing_profile_reason(existing_profiles), matches=existing_profiles)
             blocking = [x for x in matches + _pending_namesakes(db, card, site) if not _covered(x, clover_ids, registry_ids)]
             if blocking:
                 return "VERIFY", dict(name=name, reason=_review_reason(blocking), matches=blocking)
