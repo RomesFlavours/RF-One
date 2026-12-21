@@ -1,0 +1,71 @@
+{% extends 'training_workspace/_base.html' %}
+{% set crumb = hf_t('Send to Training', 'Invia al Training') %}
+{% block title %}{{ crumb }} · Training{% endblock %}
+{% block main %}
+<style>
+.invite-card {max-width:720px;margin:0 auto 32px}
+.invite-card h1 {margin:0 0 16px}
+.invite-card .tw-card {padding:0;overflow:hidden;overflow-wrap:anywhere}
+.invite-card .identity {padding:20px 24px;background:#f5f7ef;border-bottom:1px solid var(--line)}
+.invite-card h2 {margin:0 0 6px;font-size:1.25rem}
+.invite-card p {margin:5px 0;line-height:1.45}
+.invite-card .body {padding:20px 24px}
+.invite-card .check {display:flex;align-items:center;gap:10px;cursor:pointer;margin-top:12px;font-weight:600;color:var(--ink)}
+.invite-card .check input {appearance:auto;flex:none;width:18px;height:18px;margin:0;padding:0;accent-color:var(--olive-700)}
+.invite-card .actions {display:flex;flex-wrap:wrap;align-items:center;gap:14px;justify-content:space-between;margin-top:22px}
+.invite-card button:disabled {opacity:.5}
+.invite-card .error {margin:12px 0}
+@media(max-width:560px){.invite-card .body,.invite-card .identity{padding:16px}.invite-card button{width:100%}}
+</style>
+<div class="invite-card">
+<h1>{{ crumb }}</h1>
+<section class="tw-card">
+  <div class="identity">
+    <h2>{{ card.name }}</h2>
+    <p class="muted">Registry #{{ card.id }}{% for m in card.memberships %} · {{ m.company }}{% if m.roles %} ({{ m.roles|join(', ') }}){% endif %}{% endfor %}</p>
+    {% if card.email %}<p>{{ card.email }}</p>{% endif %}
+  </div>
+  <div class="body">
+    {% if problem %}<div class="error" role="alert">{{ problem }}</div>{% endif %}
+    {% if blocked %}
+    <div class="actions"><a href="{{ url_for('tw_students') }}">Students</a><a class="btn" href="/admin/roles?tab=people&amp;person=employee:{{ card.id }}">Review Registry card</a></div>
+    {% else %}
+    <form method="post" id="registry-invite">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="original_email" value="{{ card.email }}">
+      <input type="hidden" name="original_name" value="{{ card.name }}">
+      <input type="hidden" name="action" value="invite_card">
+      <input type="hidden" name="card" value="card:{{ card.id }}">
+      {% if not card.email %}<label>Invitation email<input type="email" name="email" required maxlength="255" value="{{ email }}"></label>{% endif %}
+      {% if match and match.dismissed %}
+      <p>Card #{{ match.dismissed }} has the same name and email. It is dismissed and its login was never used.</p>
+      <label class="check"><input type="checkbox" name="confirmation" required value="{{ match.key }}">Invite {{ card.name }} using active card #{{ card.id }}. Leave #{{ match.dismissed }} dismissed.</label>
+      {% elif login %}
+      <p>The name and email match RF-One login <strong>{{ login.username }}</strong>.</p>
+      <p class="muted">This invitation will use the existing login and keep its password.</p>
+      <label class="check"><input type="checkbox" name="confirmation" required value="{{ match.key }}">Use this login for {{ card.name }}</label>
+      {% elif match %}
+      <p>Selection already lists <strong>{{ match.name }}</strong>.</p>
+      <label class="check"><input type="checkbox" name="confirmation" required value="{{ match.key }}">This is the same person</label>
+      {% else %}
+      <p>Send an activation email to {{ card.name }} using this Registry card.</p>
+      {% endif %}
+      <p class="muted">The employee’s sites, roles and Clover IDs stay the same.</p>
+      <div class="actions"><a href="{{ url_for('tw_students') }}">Cancel</a><button type="submit">Send invitation</button></div>
+    </form>
+    <script>
+    (() => {
+      const form = document.getElementById('registry-invite');
+      const send = form.querySelector('button');
+      const sync = () => { send.disabled = !form.matches(':valid'); };
+      form.addEventListener('input', sync);
+      form.addEventListener('submit', () => { send.disabled = true; });
+      window.addEventListener('pageshow', sync);
+      sync();
+    })();
+    </script>
+    {% endif %}
+  </div>
+</section>
+</div>
+{% endblock %}

@@ -212,7 +212,7 @@
   });
   function editPerson(p,b){
     if(!p)return;
-    reset('person-dialog');clearCreateAnswers('');field(editor,'person',p.key);field(editor,'name',p.name);field(editor,'email',p.email||'');field(editor,'phone',p.phone||'');field(editor,'tab','people');roleRows.replaceChildren();
+    reset('person-dialog');clearCreateAnswers('');field(editor,'edit_token',newCreateToken());field(editor,'person',p.key);field(editor,'name',p.name);field(editor,'email',p.email||'');field(editor,'phone',p.phone||'');field(editor,'tab','people');roleRows.replaceChildren();
     editor.querySelectorAll('[name=company_ids]').forEach(function(cb){cb.checked=p.companies.indexOf(Number(cb.value))>=0;cb.disabled=cb.dataset.companyActive==='false'&&!cb.checked;});
     field(editor,'action','person_save');document.getElementById('person-dialog-title').textContent='Edit person';document.getElementById('person-dismissal').hidden=p.key.indexOf('employee:')!==0;document.getElementById('person-dismiss-button').disabled=true;
     editor.dataset.cloverRoles=JSON.stringify(p.clover_roles||{});
@@ -231,16 +231,24 @@
     return Array.from(bytes).map(function(b){return b.toString(16).padStart(2,'0');}).join('');
   }
   function clearCreateAnswers(token){field(editor,'create_token',token||'');field(editor,'same_clover_record','');field(editor,'duplicate_decision','');}
+  editor.addEventListener('input',function(e){
+    if (['name','email','phone'].includes(e.target.name)) {
+      field(editor,'duplicate_decision',''); field(editor,'same_clover_record','');
+      editor.querySelectorAll('.profile-form-error').forEach(function(el){ el.remove(); });
+    }
+  });
   var saveButton=document.getElementById('person-save-button'),saveLabel=saveButton?saveButton.textContent:'';
-  function unlockSave(){delete editor.dataset.submitting;if(saveButton){saveButton.disabled=false;saveButton.textContent=saveLabel;}}
+  function unlockSave(){delete editor.dataset.submitting;editor.querySelectorAll('.profile-same-clover button').forEach(function(b){ b.disabled=false; });if(saveButton){saveButton.disabled=false;saveButton.textContent=saveLabel;}}
   window.addEventListener('pageshow',function(event){if(event.persisted)unlockSave();});   // back/forward cache
   document.querySelector('[data-new-person]')?.addEventListener('click',function(e){reset('person-dialog');clearCreateAnswers(newCreateToken());field(editor,'person','');field(editor,'action','person_create');systemAuthorizations(null);field(editor,'tab','people');roleRows.replaceChildren();editor.dataset.cloverRoles='{}';document.getElementById('person-dialog-title').textContent='Add person';document.getElementById('person-dismissal').hidden=true;editor.querySelectorAll('[name=company_ids]').forEach(function(cb){cb.checked=false;cb.disabled=cb.dataset.companyActive==='false';});dialogs['person-dialog'].open(e.currentTarget);});
   editor.addEventListener('submit',function(e){
     // One submission only: a second click, Enter or the dismissal button while saving sends nothing.
     if(editor.dataset.submitting){e.preventDefault();return;}
     if(e.submitter===dismissButton){if(!dismissalDate.value||!dismissalDate.validity.valid){e.preventDefault();return;}field(editor,'action','person_dismiss');}
+    else if(editor.elements.action.value==='person_dismiss') field(editor,'action','person_save');
     syncPersonRoles();
     editor.dataset.submitting='1';
+    editor.querySelectorAll('.profile-same-clover button').forEach(function(b){ b.disabled=true; });
     if(saveButton){saveButton.disabled=true;saveButton.textContent=document.documentElement.lang==='it'?'Salvataggio…':'Saving...';}
     dismissButton.disabled=true;
   });
@@ -312,7 +320,8 @@
         var cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'link-button';
         cancel.textContent = itd ? 'Annulla' : 'Cancel'; cancel.setAttribute('data-duplicate-cancel', '');
         cancel.addEventListener('click', function () { dialogs['person-dialog'].close(); });
-        actions.append(create, cancel); box.append(table, actions); error.append(box);
+        if (!matches.some(function(match){ return match.blocked; })) actions.append(create);
+        actions.append(cancel); box.append(table, actions); error.append(box);
       }
       dialogs[id].open();
     }
@@ -334,33 +343,7 @@
   var summary = document.getElementById('sync-summary');
   if (summary) {
     var italian = document.documentElement.lang === 'it';
-    var filters = Array.from(document.querySelectorAll('[data-person-filter]'));
-    var saved = null, pending = new Set(), list = document.getElementById('people-table');
-    var originY = window.scrollY;
-    var panes = Array.from(list.querySelectorAll('.table-scroll,.registry-table-card'));
-    document.addEventListener('click', function(e) {
-      if (e.target.closest('[data-edit-person]')) originY = window.scrollY;
-    }, true);
-    editor.addEventListener('submit', function(e) {
-      if (e.defaultPrevented || editor.elements.action.value !== 'person_save') return;
-      try {
-        sessionStorage.setItem('registry-return', JSON.stringify({
-          key: editor.elements.person.value, y: originY, offsets: panes.map(p => p.scrollLeft), filters: filters.map(f => f.value)
-        }));
-      } catch (_) {}
-    });
-    try {
-      saved = JSON.parse(sessionStorage.getItem('registry-return'));
-      sessionStorage.removeItem('registry-return');
-    } catch (_) {}
-    if (saved) {
-      list.open = true;
-      filters.forEach(function(f,i){ f.value = saved.filters[i] || ''; });
-      if (filters.length) filters[0].dispatchEvent(new Event('change'));
-      if (!data.reopen) window.addEventListener('pageshow', function(){
-        requestAnimationFrame(function(){ window.scrollTo(0,saved.y); panes.forEach((p,i) => {p.scrollLeft = saved.offsets[i];}); });
-      }, {once:true});
-    }
+    var pending = new Set();
     function render(p) {
       var row = document.querySelector('[data-person-row="' + p.key + '"]');
       if (!row) return;
@@ -377,7 +360,6 @@
           return r.site + ' · ' + status + (r.reason ? ' — ' + r.reason : '');
         }).join(' | ') || (italian ? 'Clover non applicabile' : 'Clover not applicable');
       }
-      if (saved && p.key === saved.key && row.hidden) summary.textContent = p.name + ' · ' + label.textContent;
     }
     people.forEach(function(p){ if (p.sync_result !== undefined) render(p); });
     async function poll() {

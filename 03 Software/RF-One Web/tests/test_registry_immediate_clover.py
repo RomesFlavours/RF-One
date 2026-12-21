@@ -129,6 +129,16 @@ class RegistryImmediateCloverTest(unittest.TestCase):
         self.assertEqual(len(self.employees('MD')), 2)
         self.assertEqual(len(self.employees('WP')), 1)
 
+    def test_repeated_edit_does_not_revert_a_later_save(self):
+        self.prepare()
+        jobs = [('MD','Server')]
+        self.assertEqual(self.save(jobs).status_code, 302)
+        person = 'employee:' + str(self.card('New Person'))
+        for token, name in [('one', 'First Edit'), ('two', 'Second Edit'), ('one', 'First Edit')]:
+            self.assertEqual(self.save(jobs, person=person, name=name, edit_token=token).status_code, 302)
+        self.assertIsNotNone(self.card('Second Edit'))
+        self.assertEqual(len(self.employees('MD')), 1)
+
     def test_name_only_edit_and_private_contacts_not_sent_to_clover(self):
         self.prepare()
         self.assertEqual(self.save([('MD', 'Server')], email='test@example.invalid',

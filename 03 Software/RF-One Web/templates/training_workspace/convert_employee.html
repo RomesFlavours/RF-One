@@ -1,0 +1,74 @@
+{% extends 'training_workspace/_base.html' %}
+{% set crumb = hf_t('Convert to Employee', 'Converti in dipendente') %}
+{% block title %}{{ crumb }} · Training{% endblock %}
+{% block main %}
+<style>
+.hire {max-width:760px;margin:0 auto 36px}
+.hire h1 {margin:0 0 18px}
+.hire .tw-card {padding:0;overflow:hidden}
+.hire .person,.hire .assignment,.hire .decision {padding:20px 26px}
+.hire .person {background:#f5f7ef;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.hire h2 {font-size:1.25rem;margin:0 0 4px}
+.hire p {margin:4px 0;line-height:1.45}
+.hire .detail {font-size:.94rem;color:#535d48}
+.hire .tw-form-grid label {font-weight:600;color:var(--ink)}
+.hire select {width:100%;margin:6px 0 0;font-weight:400}
+.hire .decision {border-top:1px solid var(--line)}
+.hire .confirm {display:flex;align-items:center;gap:10px;color:var(--ink);font-weight:600;cursor:pointer;margin:12px 0 0}
+.hire .confirm input {appearance:auto;flex:none;width:19px;height:19px;margin:0;padding:0;accent-color:var(--olive-700);cursor:pointer}
+.hire .actions {display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:22px}
+.hire button:disabled {opacity:.5;cursor:default}
+@media(max-width:560px){.hire .person,.hire .assignment,.hire .decision {padding:16px}.hire .actions button {width:100%}}
+</style>
+<div class="hire">
+<h1>{{ crumb }}</h1>
+<section class="tw-card">
+  <div class="person">
+    <h2>{{ state.name }}</h2>
+    <p class="detail">{{ account.username }}{% if state.email %} · {{ state.email }}{% endif %}{% if state.phone %} · {{ state.phone }}{% endif %}</p>
+  </div>
+  {% if state.match or (override and not is_owner) %}
+  <div class="assignment">
+    {% if state.match %}
+    <p role="alert">A Registry card may already exist. Check active and dismissed employees before continuing.</p>
+    <p><a class="btn" href="{{ url_for('tw_student_card',student_id=student.id) }}">Link to Registry card</a></p>
+    {% else %}
+    <p role="alert">The course needs the lead’s signature. Only the owner can confirm early.</p>
+    {% endif %}
+    <p><a href="{{ url_for('tw_students') }}#student-{{ student.id }}">Back to Students</a></p>
+  </div>
+  {% else %}
+  <form method="post" id="convert-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="conversion" value="{{ 'entry:' ~ plan.id if plan else 'card:' ~ state.card_id if state.card_id else 'new' }}">
+    <div class="assignment tw-form-grid">
+      {% if plan %}
+      <div>Site<p><strong>{{ plan.site }}</strong></p></div>
+      <div>Role<p><strong>{{ plan.role }}</strong></p></div>
+      {% else %}
+      <label>Site<select required name="restaurant_id"><option value="">Choose a site</option>{% for site in sites %}<option value="{{ site.restaurant_id }}">{{ site.name }}</option>{% endfor %}</select></label>
+      <label>Role<select required name="planned_role_id"><option value="">Choose a role</option>{% for role in roles %}<option value="{{ role.id }}">{{ role.name }}</option>{% endfor %}</select></label>
+      {% endif %}
+    </div>
+    <div class="decision">
+      <p>{% if state.card_id %}Registry card #{{ state.card_id }} · {{ state.card_name }}{% else %}RF-One will create a new Registry card. Check Registry and Clover for duplicates first.{% endif %}</p>
+      <p class="detail">The login and training history stay the same. Clover sync is reported separately.</p>
+      <label class="confirm"><input type="checkbox" name="confirm_hire" required value="{{ 'early' if override else 'signed' }}"><span>{{ 'Confirm hire without course sign-off' if override else 'Confirm hire' }}</span></label>
+      <div class="actions"><a href="{{ url_for('tw_students') }}#student-{{ student.id }}">Cancel</a><button type="submit" disabled>{{ crumb }}</button></div>
+    </div>
+  </form>
+  <script>
+  (() => {
+    const form = document.getElementById('convert-form');
+    const button = form.querySelector('button');
+    const sync = () => { button.disabled = !form.matches(':valid'); };
+    form.addEventListener('change', sync);
+    form.addEventListener('submit', () => { button.disabled = true; });
+    window.addEventListener('pageshow', sync);
+    sync();
+  })();
+  </script>
+  {% endif %}
+</section>
+</div>
+{% endblock %}

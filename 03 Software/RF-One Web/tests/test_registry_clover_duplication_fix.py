@@ -300,6 +300,40 @@ class RegistryCloverDuplicationFixTest(unittest.TestCase):
     # A01 double click (real browser): test_registry_add_person_browser.test_double_click_and_enter_send_one_request_while_saving
     # A02 same token again: test_registry_add_person_once/_postgres.test_same_submission_twice_creates_once,
     #     test_registry_add_person_postgres.test_simultaneous_submissions_at_the_same_instant (4 at once, same token)
+    def test_duplicate_contact_cannot_be_overridden(self):
+        jobs = [('MD', 'Server')]
+        contact = dict(email='sample@example.invalid', phone='4075550123')
+        self.assertEqual(self.create(jobs, name='Sample Person', token='first', **contact).status_code, 302)
+        for key, data in [('email', {'email':'SAMPLE@example.invalid'}), ('phone', {'phone':'+1 (407) 555-0123'})]:
+            resp = self.create(jobs, name=' PERSON sample ', token=key, duplicate_decision='different', **data)
+            self.assertEqual(resp.status_code, 422)
+            self.assertTrue(json.loads(self.page_data(resp)['reopen']['duplicate_matches'][0])[0]['blocked'])
+        self.assertEqual(self.posts('MD'), 1)
+        self.assertEqual(len(self.cards('Sample Person')), 1)
+
+    def test_concurrent_edit_receipt(self):
+        card = self.seed_card('Test Editor', [('MD', 'Server')])
+        clients = [self.app.test_client(), self.app.test_client()]
+        results = self.together(*(lambda c=c: self.save(card, [('WP','Server')], name='Test Editor',
+                                                       client=c, edit_token='same-edit') for c in clients))
+        self.assertEqual([r.status_code for r, _ in results], [302,302])
+        self.assertEqual(self.posts('WP'), 1)
+        with self.factory() as db:
+            self.assertEqual(db.scalar(select(func.count()).select_from(profiles.ProfileEvent).where(
+                profiles.ProfileEvent.action=='PERSON_PROFILE_SAVE')), 2)  # seed + one edit
+
+    def test_existing_clover_hidden_same_email(self):
+        jobs = [('WP', 'Server')]
+        old = self.seed_card('Test One', jobs, email='one@example.invalid', active=False)
+        self.seed_clover('WP', 'CLOVER-OLD', 'Legacy', card=old)
+        self.clover.hidden.add('CLOVER-OLD')
+        card = self.seed_card('Test One', jobs, email='one@example.invalid')
+        self.assertEqual(self.save(card, jobs, name='Test One', email='one@example.invalid').status_code, 302)
+        row = self.creation(card, 'WP')
+        self.assertEqual(row.state, sync.C_REVIEW)
+        self.assertEqual(self.review_action('clover_namesake', row.id).status_code, 422)
+        self.assertEqual(self.posts('WP'), 0)
+
     def test_A02_same_token_while_the_first_waits_on_the_identity_lock(self):
         results, statuses, clients = self.concurrent_add('A02', [('Elena Neri', 'same-token'), ('Elena Neri', 'same-token')])
         self.assertEqual(statuses, [302, 302])
