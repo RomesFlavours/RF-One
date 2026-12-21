@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% from '_nav_macros.html' import breadcrumb %}
+{% block page_title %}{{ t('Possible duplicate people', 'Possibili persone doppie') }} · Registry · RF-One{% endblock %}
+{% macro group_table(group) %}
+<article class="domain-card" data-duplicate-group="{{ group.key }}">
+{% if group.kind == 'cards' %}
+<h3>{{ group.name }} · {{ group.members|length }} {{ t('Registry cards, same', 'schede Registry, stesso') }} {{ group.matched|join(t(' and ', ' e ')) }}</h3>
+{% if group.marked_different %}<p class="muted"><strong>{{ t('Marked as different people', 'Segnate come persone diverse') }}</strong></p>{% endif %}
+<div class="table-scroll"><table><thead><tr><th>{{ t('Card', 'Scheda') }}</th><th>{{ t('Name', 'Nome') }}</th><th>Email</th><th>{{ t('State', 'Stato') }}</th><th>Clover</th><th>{{ t('Shifts on the card', 'Turni sulla scheda') }}</th></tr></thead><tbody>
+{% for x in group.members %}<tr><td><a href="{{ card_url(x.card_id) }}">{{ x.card_id }}</a></td><td>{{ x.name }}</td><td>{{ x.email or '-' }}</td>
+<td>{{ t('dismissed', 'cessata') if x.dismissed else t('active', 'attiva') }}</td>
+<td>{% for c in x.clover %}<div>{{ c.site }}: {{ c.clover_id }}</div>{% else %}{{ t('no Clover profile', 'nessun profilo Clover') }}{% endfor %}</td>
+<td>{{ x.shifts }}{% if x.last_shift %} ({{ t('last', 'ultimo') }} {{ x.last_shift }}){% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}
+<h3>{{ group.name }} · {{ group.site }} · {{ group.members|length }} {{ t('Clover employees with the same name', 'dipendenti Clover con lo stesso nome') }}</h3>
+{% if group.marked_different %}<p class="muted"><strong>{{ t('Marked as different people', 'Segnate come persone diverse') }}</strong></p>{% endif %}
+<div class="table-scroll"><table><thead><tr><th>Clover ID</th><th>{{ t('Name on Clover', 'Nome su Clover') }}</th><th>{{ t('Site', 'Sede') }}</th><th>{{ t('Card', 'Scheda') }}</th><th>{{ t('State', 'Stato') }}</th><th>{{ t('Shifts on the card', 'Turni sulla scheda') }}</th></tr></thead><tbody>
+{% for x in group.members %}<tr><td>{{ x.clover_id }}</td><td>{{ x.clover_name or '-' }}</td><td>{{ x.site }}</td>
+<td>{% if x.card_id %}<a href="{{ card_url(x.card_id) }}">{{ x.card_id }} {{ x.name }}</a>{% else %}{{ t('no Registry card', 'nessuna scheda Registry') }}{% endif %}</td>
+<td>{% if x.card_id %}{{ t('dismissed', 'cessata') if x.dismissed else t('active', 'attiva') }}{% else %}-{% endif %}</td>
+<td>{% if x.card_id %}{{ x.shifts }}{% if x.last_shift %} ({{ t('last', 'ultimo') }} {{ x.last_shift }}){% endif %}{% else %}-{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+</article>
+{% endmacro %}
+{% block content %}
+{{ breadcrumb([('RF-One', url_for('home')), ('Registry', url_for('role_profiles_home', tab='people')), (t('Possible duplicate people', 'Possibili persone doppie'), none)]) }}
+<h1>{{ t('Possible duplicate people', 'Possibili persone doppie') }}</h1>
+<p>{{ t('Every morning after the Clover download RF-One lists Registry cards with the same name or email, and Clover employees with the same name at the same site. Nothing is changed, merged or deleted: open the cards and fix each one before anyone works a shift on the wrong one.',
+        'Ogni mattina, dopo lo scarico da Clover, RF-One elenca le schede Registry con lo stesso nome o email e i dipendenti Clover con lo stesso nome nella stessa sede. Non cambia, unisce o cancella nulla: apri le schede e sistema ognuna prima che qualcuno lavori un turno su quella sbagliata.') }}</p>
+{% if not ready %}<p class="error" role="alert">{{ t('The duplicate check is not installed on this database yet.', 'Il controllo dei doppioni non è ancora installato su questo database.') }}</p>
+{% else %}
+<form method="post" action="{{ url_for('registry_duplicates_run') }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">{{ t('Run check now', 'Esegui il controllo ora') }}</button></form>
+{% if result %}
+<p role="status" id="duplicate-summary">{{ t('Last check', 'Ultimo controllo') }}: {{ result.date }} {{ result.time }} · {{ result.unresolved }} {{ t('to fix', 'da sistemare') }} · {{ marked_groups|length }} {{ t('marked as different people', 'segnate come persone diverse') }}</p>
+<h2>{{ t('To fix', 'Da sistemare') }} ({{ open_groups|length }})</h2>
+{% for group in open_groups %}{{ group_table(group) }}{% else %}<p>{{ t('No possible duplicates.', 'Nessun possibile doppione.') }}</p>{% endfor %}
+{% if marked_groups %}<h2>{{ t('Marked as different people', 'Segnate come persone diverse') }} ({{ marked_groups|length }})</h2>
+{% for group in marked_groups %}{{ group_table(group) }}{% endfor %}{% endif %}
+{% else %}<p>{{ t('Not checked yet. The first check runs after 7:00 AM, or now with the button.', 'Non ancora controllato. Il primo controllo parte dopo le 7:00, oppure ora con il pulsante.') }}</p>{% endif %}
+{% endif %}
+{% endblock %}
