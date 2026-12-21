@@ -8,6 +8,7 @@
 .wages tr:focus, .wages tr:target {background:#edf3e2}
 .wages td {vertical-align:middle}
 .wages form {margin:0}
+[data-wage-save]:disabled {opacity:.5; cursor:not-allowed}
 </style>
 {% endblock %}
 {% block content %}
@@ -67,10 +68,38 @@
 {% else %}<tr><td colspan="5">No Registry employees linked to this location.</td></tr>{% endfor %}
 </tbody></table></div>
 {% if functions.keys()|reject("in", rates)|list|length %}<p>Enter a rate to fill in the first recorded Clover clock-in date at this location, when available. You can edit the date. Choose a role if more than one is assigned.</p>
-<button type="submit">Save hourly wages</button>{% endif %}
+<button type="submit" data-wage-save>Save hourly wages</button>{% endif %}
 </form>
 {% endif %}
 </div>
 {% include '_wage_feedback.html' %}
+<script>
+(() => {
+  const save = document.querySelector('[data-wage-save]');
+  if (!save) return;
+  const form = save.form;
+  const area = form.closest('[data-payroll-results]');
+  const label = save.textContent;
+  const amounts = Array.from(form.querySelectorAll('input[name^="amount_"]'));
+  function syncSave() {
+    save.disabled = area.inert || !amounts.some(field => field.value !== '');
+    save.textContent = area.inert ? 'Saving…' : label;
+  }
+  form.addEventListener('input', syncSave);
+  form.addEventListener('change', syncSave);
+  form.addEventListener('submit', event => {
+    syncSave();
+    if (save.disabled) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+  // The shared validation handler sets inert only after validation succeeds.
+  form.addEventListener('submit', syncSave);
+  new MutationObserver(syncSave).observe(area, {attributes:true, attributeFilter:['inert']});
+  window.addEventListener('pageshow', syncSave);
+  syncSave();
+})();
+</script>
 <script defer src="{{ url_for('static', filename='js/compensation-site.js') }}?v=1"></script>
 {% endblock %}
