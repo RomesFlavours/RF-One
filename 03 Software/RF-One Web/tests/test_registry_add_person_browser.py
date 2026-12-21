@@ -4,6 +4,8 @@ Opt-in: RFONE_TEST_BROWSER=1. The Registry page and its real JavaScript are serv
 disposable fixture as test_registry_add_person_once.py (SQLite, local JSON Clover). No network, no real merchant.
 """
 import os
+import sqlite3
+from contextlib import closing
 import threading
 import time
 import unittest
@@ -32,6 +34,9 @@ class AddPersonBrowserTest(unittest.TestCase):
 
     def setUp(self):
         once.AddPersonOnceTest.setUp(self)
+        # The redirected GET reads while the simulated Clover worker commits.
+        with closing(sqlite3.connect(self.engine.url.database)) as conn:
+            conn.execute("PRAGMA journal_mode=WAL")
         self.prepare()
         self.app.static_folder = str(once.immediate.base.ROOT / 'RF-One Web/static')
         self.app.jinja_loader = ChoiceLoader([DictLoader({'base.html': BASE}), self.app.jinja_loader])
@@ -159,6 +164,28 @@ class AddPersonBrowserTest(unittest.TestCase):
         self.assertEqual(len(self.cards('Example Person')), 1)
         self.assertEqual(len(self.employees('MD')), 1)
 
+    def test_enter_from_person_link_saves_without_dismissing(self):
+        self.test_save_closes_the_modal_reloads_the_list_and_shows_clover()
+        page = self.page
+        key = page.locator('[data-person-row]').filter(has_text='Browser Person').get_attribute('data-person-row')
+        page.goto(self.url + '&person=' + key + '#dismissed-people')
+        page.fill('#person-dismissal-date', '2025-01-01')
+        page.fill('#person-editor [name=name]', 'Still Active')
+        page.press('#person-editor [name=name]', 'Enter')
+        page.wait_for_url(self.url + '#people-table', timeout=6000)
+        self.assertFalse(self.dialog_open())
+        self.assertIn('Still Active', page.inner_text('#people-table'))
+
+    def test_explicit_dismissal_closes_editor(self):
+        self.test_save_closes_the_modal_reloads_the_list_and_shows_clover()
+        page = self.page
+        page.locator('[data-person-row]').filter(has_text='Browser Person').locator('[data-edit-person]').click()
+        page.fill('#person-dismissal-date', '2025-01-01')
+        page.click('#person-dismiss-button')
+        page.wait_for_url(self.url + '#dismissed-people', timeout=6000)
+        self.assertFalse(self.dialog_open())
+        self.assertIn('Browser Person', page.text_content('#dismissed-people'))
+
     def test_edit_returns_before_clover(self):
         self.test_save_closes_the_modal_reloads_the_list_and_shows_clover()
         page = self.page
@@ -169,6 +196,14 @@ class AddPersonBrowserTest(unittest.TestCase):
         role = str(self.roles['Server'])
         page.select_option('#filter-company', company)
         page.select_option('#filter-role', role)
+
+        def assert_list_start():
+            self.assertEqual(page.url, self.url + '#people-table')
+            self.assertFalse(self.dialog_open())
+            self.assertEqual(page.locator('[data-person-filter]').evaluate_all('els => els.map(el => el.value)'), ['', '', ''])
+            self.assertTrue(page.locator('#people-table[open]').is_visible())
+            self.assertLess(page.locator('[data-person-row]').first.bounding_box()['y'], page.viewport_size['height'])
+            self.assertGreaterEqual(page.locator('#people-table').bounding_box()['y'], -1)
 
         def assert_filters():
             self.assertEqual(page.input_value('#filter-name'), key)
@@ -193,13 +228,12 @@ class AddPersonBrowserTest(unittest.TestCase):
                 page.click('#person-save-button', timeout=5000)
                 page.wait_for_selector('[data-sync-status]:has-text("Syncing")',timeout=5000)
                 self.assertFalse(self.dialog_open())
-                page.wait_for_function("key => document.getElementById('filter-name').value === key", arg=key)
-                assert_filters()
+                assert_list_start()
                 self.assertIn('Edited Person',page.inner_text('#people-table'))
             finally:
                 gate.set()
             page.wait_for_selector('[data-sync-status]:has-text("Synced")',timeout=6000)
-            assert_filters()
+            assert_list_start()
             self.assertEqual(len(self.employees('MD')),1)
 
 if __name__ == '__main__':

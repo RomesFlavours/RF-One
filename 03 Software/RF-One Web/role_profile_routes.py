@@ -346,7 +346,7 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                 # The person query parameter opens the editor on the next page. Add person and Edit person close
                 # the modal after a successful Registry save (REGISTRY_ADD_PERSON_001): the list is reloaded and
                 # the Registry/Clover outcome is shown as a message; a second Save cannot create the person again.
-                return_person = None if action in ('person_save', 'person_create') else person or None
+                return_person = None if action in ('person_save', 'person_create', 'person_dismiss') else person or None
                 return redirect(url_for('role_profiles_home',tab=tab,person=return_person,company=(company or None) if tab=='roles' else None,_anchor=anchor))
             return render_page(db,tab,person,company=company)
 
