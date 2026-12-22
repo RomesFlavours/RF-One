@@ -19,6 +19,9 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
     register(app, SessionFactory, require_admin, load_current_account, require_csrf)
     # REGISTRY_DUPLICATE_WATCH_001: the daily duplicate check, its banner and list page (admins only).
     from registry_duplicate_watch_routes import register_duplicate_watch_routes, banner as duplicate_banner
+    from monthly_staff_check_routes import register_monthly_staff_check_routes
+    register_monthly_staff_check_routes(app, SessionFactory=SessionFactory, load_current_account=load_current_account,
+                                        require_csrf=require_csrf)
     register_duplicate_watch_routes(app, SessionFactory=SessionFactory, require_admin=require_admin,
                                     load_current_account=load_current_account, require_csrf=require_csrf)
 

@@ -145,7 +145,8 @@ def server_name(db, employee_id: int) -> str:
 
 def pos_servers(db, merchant_id: str) -> list[dict]:
     """Who can tap their name: an active Server, Server Assistant or Bartender role in the Registry
-    and exactly one present Clover login at this restaurant (so the order goes under them)."""
+    and exactly one present Clover login at this restaurant (so the order goes under them). Somebody marked
+    as dismissed in the Registry is off the list at once, also with the role still open (Shelbi, 22 Dec 2026)."""
     from .. import access_profiles as P
     role_ids = set(db.scalars(select(m.RestaurantRole.id).where(m.RestaurantRole.name.in_(FOH_ROLES))))
     if not role_ids:
@@ -156,6 +157,9 @@ def pos_servers(db, merchant_id: str) -> list[dict]:
         roles = set(db.scalars(select(P.RoleProfileAssignment.role_id).where(
             P.RoleProfileAssignment.membership_id == mm.id, P.RoleProfileAssignment.valid_to.is_(None))))
         if not roles & role_ids or mm.employee_id in out:
+            continue
+        card = db.get(m.Employee, mm.employee_id)
+        if card is None or card.active is False:
             continue
         if _clover_for_employees(db, {mm.employee_id}, merchant_id)[1] != "LINKED":
             continue
