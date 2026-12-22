@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% from '_nav_macros.html' import breadcrumb %}
+{% block page_title %}{{ t('Who no longer works with us?', 'Chi non lavora più con noi?') }} · RF-One{% endblock %}
+{% block content %}
+{{ breadcrumb([('RF-One', url_for('home')), (t('Who no longer works with us?', 'Chi non lavora più con noi?'), none)]) }}
+<h1>{{ t('Who no longer works with us?', 'Chi non lavora più con noi?') }}</h1>
+{% if people %}
+<p>{{ t('These people had no shift in', 'Queste persone non hanno fatto turni a') }} {{ month }}. {{ t('Mark each one. "No longer works here" removes them from the tablets and turns off their RF-One login; their history is kept.', 'Segna ognuna. "Non lavora più qui" le toglie dai tablet e chiude il loro accesso a RF-One; lo storico resta.') }}</p>
+{% for x in people %}
+<article class="domain-card" data-card="{{ x.card_id }}">
+<h3>{{ x.name }}</h3>
+<p>{{ x.where }} · {% if x.last_shift %}{{ t('last shift', 'ultimo turno') }} {{ x.last_shift }}{% else %}{{ t('no shift recorded', 'nessun turno registrato') }}{% endif %}</p>
+<div style="display:flex;gap:.75rem;flex-wrap:wrap">
+<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="card_id" value="{{ x.card_id }}"><button name="answer" value="works">{{ t('Still works here', 'Lavora ancora qui') }}</button></form>
+<details><summary>{{ t('No longer works here', 'Non lavora più qui') }}</summary>
+<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="card_id" value="{{ x.card_id }}"><button name="answer" value="gone">{{ t('Yes, remove', 'Sì, togli') }} {{ x.name }}</button></form></details>
+</div>
+</article>
+{% endfor %}
+{% else %}<p>{{ t('Nobody to check for', 'Nessuno da controllare per') }} {{ month }}.</p>{% endif %}
+{% endblock %}
