@@ -1,0 +1,5 @@
+{% set team_rows = dashboard.team if dashboard is defined else team %}
+<div class="myrf-table-wrap"><table class="myrf-table">
+<thead><tr><th>Person</th><th>Activities</th><th>Project tasks</th><th>Overdue</th><th>Blocked</th></tr></thead>
+<tbody>{% for row in team_rows %}<tr><td>{{ row.name }}</td><td>{{ row.open }}</td><td>{{ row.projects }}</td><td>{{ row.late }}</td><td>{{ row.blocked }}</td></tr>{% else %}<tr><td colspan="5">No participants configured.</td></tr>{% endfor %}</tbody>
+</table></div>

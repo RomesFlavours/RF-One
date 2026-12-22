@@ -59,6 +59,7 @@ from bank_routes import register_bank_routes  # noqa: E402
 from tips_validation_routes import register_tips_validation_routes  # noqa: E402
 from clover_acquisition_routes import register_clover_acquisition_routes  # noqa: E402
 from restaurant_wines_routes import register_restaurant_wines_routes  # noqa: E402
+from management_routes import register_management_routes, home_dashboard  # noqa: E402
 from projects_routes import register_projects_routes  # noqa: E402
 from dev_journal_routes import register_dev_journal_routes  # noqa: E402
 from employee_directory_routes import register_employee_directory_routes  # noqa: E402
@@ -369,8 +370,9 @@ def home():
             key=lambda d: (d.code in _HOME_WORK_IN_PROGRESS_CODES, d.display_name.casefold()),
         )
 
+        dashboard = home_dashboard(db, account)
         return render_template(
-            "home.html", account=account, domains_view=domains_view,
+            "home.html", account=account, domains_view=domains_view, dashboard=dashboard,
             # Released = operational (see the rules above): the card's colour
             # follows this, never a per-Domain choice in the template.
             work_in_progress_codes=_HOME_WORK_IN_PROGRESS_CODES,
@@ -434,6 +436,8 @@ def _allowed_items(domain_code: str):
             allowed = set(shared_session.allowed_domain_items(
                 db, load_current_account(db), domain_code, [i.code for i in domain.items],
             ))
+            if domain_code == "MANAGEMENT" and not shared_session.account_is_domain_admin(db, load_current_account(db), domain_code):
+                allowed.discard("control")
         cache[domain_code] = [i for i in domain.items if i.code in allowed]
     return cache[domain_code]
 
@@ -593,6 +597,8 @@ register_employee_directory_routes(
 register_projects_routes(
     app, require_domain_access=require_domain_access, SessionFactory=SessionFactory, require_csrf=require_csrf,
 )
+register_management_routes(app, require_domain_access=require_domain_access, SessionFactory=SessionFactory,
+                           require_csrf=require_csrf, load_current_account=load_current_account)
 
 
 # ---------------------------------------------------------------------------

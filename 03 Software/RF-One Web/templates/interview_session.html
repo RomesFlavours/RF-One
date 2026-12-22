@@ -4,7 +4,7 @@
 {% include "_interview_test_banner.html" %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/interviews.css') }}?v=4">
 <div class="interview-page">
-<p class="breadcrumb"><a href="{{ url_for('home') }}">MyRFOne</a> / Interview</p>
+<p class="breadcrumb"><a href="{{ url_for('home') }}">MyRF</a> / Interview</p>
 <div class="interview-heading"><div><h1>Interview</h1><p class="interview-meta">Requested by {{ requester.display_name|short_name }}</p></div>
 <span id="interview-state" class="interview-state">{{ interview_status_labels[row.status] }}</span></div>
 {% if person %}<p class="interview-meta">Interview for {{ person.full_name }}</p>{% endif %}
@@ -16,7 +16,7 @@
 <section class="interview-panel">
 <h2>Interview completed</h2>
 <p>Thank you. The results are available to the person who requested this interview and to RF-One's Organization administrators.</p>
-<a href="{{ url_for('home') }}">Back to MyRFOne</a>
+<a href="{{ url_for('home') }}">Back to MyRF</a>
 </section>
 {% else %}
 <div id="interview" data-status="{{ row.status }}">
@@ -72,7 +72,7 @@
   <div id="interview-transcript">{% for message in messages %}<section class="interview-message interview-message-{{ message.role }}"><h2>{{ 'You' if message.role == 'user' else 'AI' }}</h2><p>{{ message.text }}</p></section>{% endfor %}</div>
   </details>
   <div class="interview-finish-row">
-  <div><a href="{{ url_for('home') }}">Pause and return to MyRFOne</a><p class="interview-hint">Submitted answers are saved.</p></div>
+  <div><a href="{{ url_for('home') }}">Pause and return to MyRF</a><p class="interview-hint">Submitted answers are saved.</p></div>
   <form method="post" id="interview-complete" class="interview-action">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="revision" value="{{ row.revision }}">
