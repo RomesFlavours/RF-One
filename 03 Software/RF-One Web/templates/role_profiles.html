@@ -55,7 +55,7 @@
 {% for row in people_rows %}<tr data-person-row="{{ row.key }}"><td>{{ row.name }}</td><td>{% for id in row.companies %}<span class="profile-chip">{{ company_by_id[id].name }}</span>{% else %}—{% endfor %}</td><td>{{ row.status or '—' }}</td><td class="person-clover-ids"><div data-links>{% for link in row.clover_ids %}<div>{{ link.site }}: {{ link.id }}</div>{% else %}—{% endfor %}</div><div role="status" data-sync-status></div></td><td>{% for item in row.assignments %}<div>{{ role_by_id[item.role_id].name }} · {{ company_by_id[item.company_id].name }} · {{ area_by_id[item.area_id].name }}</div>{% else %}—{% endfor %}</td><td>{% if row.readonly %}<span class="muted">Activates from the Training invitation</span>{% else %}<button type="button" class="link-button" data-edit-person="{{ row.key }}">Edit</button>{% endif %}</td></tr>{% endfor %}
 <tr id="people-empty" hidden><td colspan="4">No matching people.</td></tr></tbody></table></div></div></details>
 
-<details id="dismissed-people" class="profile-archive"><summary>Dismissis ({{ dismissed_rows|length }})</summary><div class="registry-table-card"><table><thead><tr><th>Name</th><th>Dismissal date</th></tr></thead><tbody>{% for row in dismissed_rows %}<tr><td>{{ row.name }}</td><td>{{ row.date or 'Not recorded' }}</td></tr>{% else %}<tr><td colspan="2">No dismissed people.</td></tr>{% endfor %}</tbody></table></div></details>
+<details id="dismissed-people" class="profile-archive"><summary>Dismissed people ({{ dismissed_rows|length }})</summary><div class="registry-table-card"><table><thead><tr><th>Name</th><th>Email</th><th>Last role by site</th><th>Dismissal date</th></tr></thead><tbody>{% for row in dismissed_rows %}<tr><td>{{ row.name }}</td><td>{{ row.email or row.clover_email or 'Not recorded' }}{% if row.clover_email %} (Clover){% endif %}</td><td>{% for role in row.last_roles %}<div>{{ role }}</div>{% else %}Not recorded{% endfor %}</td><td>{{ row.date or 'Not recorded' }}</td></tr>{% else %}<tr><td colspan="4">No dismissed people.</td></tr>{% endfor %}</tbody></table></div></details>
 {% endif %}
 
 <details class="profile-archive"><summary>Recent changes</summary><ul>{% for event in events %}<li>{{ event.action|replace('_',' ')|title }}</li>{% else %}<li>No changes yet.</li>{% endfor %}</ul></details>
@@ -68,11 +68,12 @@
 <fieldset><legend>Roles by company · area inherited from the role</legend><div id="person-role-rows"></div><p class="muted">Select companies above, then add their roles here.</p></fieldset>
 <input type="hidden" name="person_roles" value="[]"><input type="hidden" name="clover_roles" value=""><input type="hidden" name="edit_token" value=""><input type="hidden" name="create_token" value=""><input type="hidden" name="same_clover_record" value=""><input type="hidden" name="duplicate_decision" value="">
 <div class="person-extra"><button type="submit" id="person-system-authorizations" form="person-access-form" hidden>Other system authorizations</button><button type="submit" id="person-reset-password" form="person-password-form" hidden>Reset password</button><button type="submit" id="person-send-training" form="person-training-form" hidden>Send to Training</button>
-{% if can_assign_courses %}<a class="person-authorizations-button" hidden data-employee-action="{{ url_for('registry_courses', employee_id=0) }}">Assign Courses</a>{% endif %}
+{% if can_manage_profiles %}<a class="person-authorizations-button" hidden data-employee-action="{{ url_for('registry_banking', employee_id=0) }}">Bank &amp; Zelle</a>{% endif %}
+{% if can_assign_courses %}<a class="person-authorizations-button" hidden data-courses data-employee-action="{{ url_for('registry_courses', employee_id=0) }}">Assign Courses</a>{% endif %}
 <p id="person-authorizations-help" class="muted">Save the person first to manage their system authorizations.</p></div>
 {# Enter must save the edit, even when a dismissal date has been entered. #}
 <button type="submit" hidden>Save changes</button>
-<section class="person-dismissal" id="person-dismissal"><div><h3>Dismiss person</h3><p>Keep their history and remove them from active selections.</p></div><label>Dismissal date <input type="date" name="dismissal_date" id="person-dismissal-date"></label><button type="submit" id="person-dismiss-button" disabled formnovalidate>Dismiss person</button></section>
+<section class="person-dismissal" id="person-dismissal"><div><h3>Dismiss person</h3><p>Dismissal permanently deletes bank and Zelle details. The last role at each site stays in history.</p></div><label>Dismissal date <input type="date" name="dismissal_date" id="person-dismissal-date"></label><button type="submit" id="person-dismiss-button" disabled formnovalidate>Dismiss person</button></section>
 <div class="btn-row"><button id="person-save-button">Save changes</button><button type="button" class="link-button" data-modal-close>Cancel</button></div></form>{% endcall %}
 {% call profile_modal('roles-manager','Manage roles') %}
 <form method="post" class="manager-create">{{ hidden('role_save','roles-manager') }}<input name="id" type="hidden" value="0"><label>New role <input name="name" maxlength="255" required placeholder="Role name"></label><button>Create role</button></form>
@@ -109,5 +110,5 @@
 <form id="person-training-form" method="post">{{ hidden('person_training') }}</form>
 <script id="profile-data" type="application/json">{{ {'people':people_rows,'companies':companies|map(attribute='id')|list,'roles':role_payload,'areas':area_payload,'companyRoleArea':company_role_area,'memberCompany':member_company,'reopen':dialog,'error':error,'returnPerson':person,'cardErrors':get_flashed_messages(category_filter=['error']) if person else []}|tojson }}</script>
 <script defer src="{{ url_for('static',filename='js/rf-one-row-return.js') }}"></script>
-<script defer src="{{ url_for('static',filename='js/role-profiles.js') }}?v=registry-list-start-20261220"></script>
+<script defer src="{{ url_for('static',filename='js/role-profiles.js') }}?v=registry-bank-20261223"></script>
 {% endblock %}

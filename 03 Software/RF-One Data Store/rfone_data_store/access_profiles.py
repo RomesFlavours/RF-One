@@ -1016,6 +1016,8 @@ def dismiss_profile_person(db,target,*,dismissal_date,actor=None):
     employee,account=person_target(db,target)
     if employee is None:raise ValueError('Dismiss person applies to employees, not external accounts.')
     person=db.scalar(select(m.Employee).where(m.Employee.id==employee).with_for_update())
+    from .dismissed_history import archive
+    archive(db, employee, actor, day.isoformat())
     person.active=False
     if hasattr(person,'dismissed_at'):person.dismissed_at=datetime.combine(day,datetime.min.time(),tzinfo=timezone.utc)
     if hasattr(person,'directory_eligible'):person.directory_eligible=True

@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% from '_nav_macros.html' import breadcrumb %}
+{% block page_title %}Banking Information · Registry · RF-One{% endblock %}
+{% block content %}
+{{ breadcrumb([('RF-One', url_for('home')), ('Registry', url_for('role_profiles_home', tab='people')), (employee.display_name or 'Employee', back), ('Banking Information', none)]) }}
+<section class="card">
+  <h1>Banking Information</h1>
+  <h2>{{ employee.display_name or 'Employee' }}</h2>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if banking is not none %}
+  <p class="muted">Optional payment details. Dismissing this person deletes all bank and Zelle details. Leave a field blank to keep its current value.</p>
+  <form method="post" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Routing Number
+      <span class="muted">{{ banking.routing_number or 'Not set' }}</span>
+      <input type="password" name="routing_number" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" autocomplete="new-password">
+    </label>
+    <label>Account Number
+      <span class="muted">{{ banking.account_number or 'Not set' }}</span>
+      <input type="password" name="account_number" maxlength="34" autocomplete="new-password">
+    </label>
+    <label>Zelle registration
+      <span class="muted">{{ banking.zelle_registration or 'Not set' }} · Email or US mobile number enrolled with Zelle</span>
+      <input type="password" name="zelle_registration" maxlength="254" autocomplete="new-password">
+    </label>
+    <label>Account Type
+      <select name="account_type">
+        <option value="">{{ ('Keep ' ~ banking.account_type|title) if banking.account_type else 'Not set' }}</option>
+        <option value="CHECKING">Checking</option>
+        <option value="SAVINGS">Savings</option>
+      </select>
+    </label>
+    <div class="btn-row"><button type="submit" name="action" value="save">Save banking information</button><a href="{{ back }}">Cancel</a></div>
+  </form>
+  {% if banking.routing_number or banking.account_number or banking.account_type or banking.zelle_registration %}
+  <form method="post" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label><input type="checkbox" name="confirm_clear" value="yes" required> Confirm removal of all bank and Zelle details.</label>
+    <button type="submit" name="action" value="clear">Remove banking information</button>
+  </form>
+  {% endif %}
+  {% endif %}
+  <p><a href="{{ back }}">Return to employee card</a></p>
+</section>
+{% endblock %}

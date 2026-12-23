@@ -240,6 +240,9 @@ def consolidate(db, *, from_employee_id, into_employee_id, account_id=None):
     if len(locked) != 2:
         raise ValueError("Employee identity not found.")
     old = next(e for e in locked if e.id == from_employee_id)
+    if next(e for e in locked if e.id == into_employee_id).active is False and db.scalar(
+            select(m.EmployeeBankingInformation.id).where(m.EmployeeBankingInformation.employee_id == from_employee_id)):
+        raise ValueError("Cannot transfer banking information to a dismissed employee.")
     old_values = {key: getattr(old, key) for key in ("display_name", "email", "phone", "custom_id", "active", "location_id")}
     moved = {}
     try:
@@ -515,6 +518,11 @@ def update_management(db, employee, *, display_name, custom_id, active, account_
     employee.email, employee.phone = (email or "").strip() or None, (phone or "").strip() or None
     employee.display_name = display_name
     employee.custom_id = custom_id or None
+    if employee.id is not None and active is False and employee.active is not False:
+        from .dismissed_history import archive
+        from .access_profiles import local_day
+        db.execute(select(m.Employee.id).where(m.Employee.id == employee.id).with_for_update())
+        archive(db, employee.id, account_id, local_day(datetime.now(timezone.utc)).isoformat())
     employee.active = active
     if employee.id is not None:
         _event(db, "MANAGEMENT", employee_id=employee.id, account_id=account_id,

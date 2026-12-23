@@ -206,7 +206,7 @@
     event.preventDefault();
     openTraining(location.href, this);
   });
-  editor.querySelector('[data-employee-action]')?.addEventListener('click', function (event) {
+  editor.querySelector('[data-courses]')?.addEventListener('click', function (event) {
     event.preventDefault();
     openTraining(this.href);
   });
