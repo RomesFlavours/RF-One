@@ -11,8 +11,7 @@ Registry is the official source of roles. For one site (one Clover merchant):
    employee at the site, when Registry has one or more roles there, the Clover-managed operational assignments become that list
    (plus Trainee while the card is a Trainee there); Clover-only and native POS access roles are preserved, on the same Clover employee ID. When Registry has no role
    there (no assignment, or no presence at the site) nothing is written: the person is reported as
-   "Role missing in Registry". A Trainee with no Registry role there keeps the Clover roles already active and
-   gets Trainee added.
+   "Role missing in Registry". An explicit Registry correction to Trainee overrides an existing operational role.
 3. "Link to verify" only when the identity is uncertain, and nothing is created: a card with more than one
    Clover employee at the site, a Clover employee linked to no card, a linked Clover employee that Clover does
    not find at the site (HTTP 404: "Clover employee not found at this site"; the person is skipped, the others
@@ -32,7 +31,7 @@ sends exactly one role, chosen by the four rules approved by the Product Owner o
    one chosen in Registry for that site (`CompanyMembership.clover_role_id`); RF-One never picks one
    (CHOOSE_ROLE until a choice is made).
 3. In Training a new Clover employee gets Trainee; a Clover employee that already has an operational role
-   keeps it during Training (KEPT); at hire the planned role is synchronized under the other rules.
+   keeps it during Training (KEPT) unless Registry explicitly corrects it to Trainee; at hire the planned role is synchronized under the other rules.
 4. The generic Clover role Employee is not protected: the Registry role replaces it.
 When no role is written the name is still updated, sent with the employee's one current role.
 """
@@ -47,7 +46,7 @@ from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, Uniq
 from sqlalchemy.exc import IntegrityError
 
 from . import models as m
-from . import access_profiles as profiles
+from . import access_profiles as profiles, registry_trainee
 from . import employee_directory as directory
 from .technical.connectors.clover import employee_writer as clover
 from .technical.connectors.clover.employee_writer import same_name_key
@@ -236,7 +235,7 @@ def decide(db, card_id, site, current_roles, registry, trainee):
         return Decision(None, KEPT, "CLOVER_ONLY", clover_only, registry)
     if trainee:                                                                      # rule 3
         operational = [r for r in current_roles if key(r) in managed and key(r) != same_name_key(TRAINEE)]
-        if operational:
+        if operational and not registry_trainee.correction(db, card_id, site):
             return Decision(None, KEPT, "TRAINING", operational, registry)
         return Decision(TRAINEE, None, "TRAINEE", registry=registry)
     if len(registry) == 1:
@@ -315,6 +314,8 @@ def sync_person(db, card_id, site, writer, *, employee_id=None, sync_name=False,
         employee_id = links[0].external_employee_id
     registry = registry_roles(db, card_id, site.company_id)
     trainee = is_trainee(db, card_id, site)
+    if trainee and not registry_trainee.matches(db, card_id, site, links, employee_id):
+        return "VERIFY", dict(name=name, reason="Verify the original Trainee link at this site.")
     view, problem = _read_employee(writer, employee_id, name)
     if view is None:
         return problem
@@ -918,6 +919,8 @@ def _create_person(db, card_id, site, writer, employees, *, apply, sync_name=Fal
         links = site_links(db, card_id, site.location_id)
         if links:
             return sync_person(db, card_id, site, writer, sync_name=sync_name, actor_id=actor_id)
+    if registry_trainee.correction(db, card_id, site):
+        return "VERIFY", dict(name=name, reason="Verify the original Trainee link at this site.")
     decision = decide(db, card_id, site, [], registry_roles(db, card_id, site.company_id), is_trainee(db, card_id, site))
     if decision.state == "MISSING_ROLE":
         return _missing(name, None, [])
@@ -1163,6 +1166,8 @@ def _plan_person(db, card_id, site, writer, links, preview, *, employee_id=None)
     registry = registry_roles(db, card_id, site.company_id)
     trainee = is_trainee(db, card_id, site)
     employee_id = employee_id or links[0].external_employee_id
+    if trainee and not registry_trainee.matches(db, card_id, site, links, employee_id):
+        return "VERIFY", dict(name=name, reason="Verify the original Trainee link at this site.")
     view, problem = _read_employee(writer, employee_id, name)
     if view is None:
         return problem
