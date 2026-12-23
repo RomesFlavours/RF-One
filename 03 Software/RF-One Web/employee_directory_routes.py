@@ -137,6 +137,11 @@ def register_employee_directory_routes(app, *, require_domain_access, SessionFac
                        for l in all_links if directory.pending_requires_review(db, l)]
             if scope_ids is not None:pending=[]
             active_groups, dismissed = _employee_groups(rows, locations)
+            from rfone_data_store.dismissed_history import history
+            if scope_ids is None:
+                last = history(db, {row['employee'].id: None for row in dismissed})
+                for row in dismissed:
+                    row['last_roles'] = last[row['employee'].id]
             return render_template(
                 "employee_directory.html", active_groups=active_groups, dismissed=dismissed,
                 pending=pending, locations=locations,
@@ -247,8 +252,10 @@ def register_employee_directory_routes(app, *, require_domain_access, SessionFac
             actors = {a.id: shared_session.account_display_name(a) for a in db.scalars(select(m.RFOneAccount).where(
                 m.RFOneAccount.id.in_({e.account_id for e in events if e.account_id is not None})))}
             contexts, context_options = _context_view(db, employee_id, _context_permissions(db, account))
+            from rfone_data_store.dismissed_history import history
+            last = history(db, {employee_id: None}) if employee.active is False and scope_ids is None else {}
             return render_template(
-                "employee_directory_detail.html", contexts=contexts, context_options=context_options, employee=employee, links=links, locations=locations,
+                "employee_directory_detail.html", last_roles=last.get(employee_id), contexts=contexts, context_options=context_options, employee=employee, links=links, locations=locations,
                 conflicts=directory.source_conflicts(links), reviewed=directory.is_reviewed(db, employee_id, links),
                 fingerprint=directory.review_fingerprint(links), assignments=assignments, terms=terms, events=events,
                 actors=actors, absence_link_ids=directory.source_absence_link_ids(links),

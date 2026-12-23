@@ -467,7 +467,13 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
             for option in clover_people:
                 target=db.get(m.Employee,option.id)
                 if not directory.employee_is_active(target,[]):
-                    dismissed_rows.append({'name':target.display_name or 'Name to complete','date':dismissal_dates.get(target.id) or getattr(target,'dismissed_at',None)})
+                    dismissed_rows.append({'id':target.id,'email':(target.email or '').strip(),'name':target.display_name or 'Name to complete','date':dismissal_dates.get(target.id) or getattr(target,'dismissed_at',None)})
+            from rfone_data_store.dismissed_history import history, clover_emails
+            contacts = clover_emails(db, [row['id'] for row in dismissed_rows if not row['email']])
+            last = history(db, {row['id']: str(row['date'])[:10] if row['date'] else None for row in dismissed_rows})
+            for row in dismissed_rows:
+                row['clover_email'] = contacts.get(row['id'])
+                row['last_roles'] = last[row['id']]
         events=list(db.scalars(select(profiles.ProfileEvent).order_by(profiles.ProfileEvent.id.desc()).limit(25)))
         from registry_clover import pending_identities
         clover_pending = pending_identities(db) if tab == 'people' else []

@@ -10,8 +10,9 @@
 <div style="display:flex;justify-content:flex-end">{% with ui=registry_ui %}{% include '_how_works.html' %}{% endwith %}</div>
 {% set profile_summary=person_profile_summary('employee',employee.id) %}
 <p><strong>Companies:</strong> {{ profile_summary.companies|sort|join(', ') or 'Not assigned' }}</p>
-<p><strong>Roles:</strong> {{ profile_summary.roles|sort|join('; ') or 'Not assigned' }}</p>
+{% if last_roles %}<p><strong>Last role by site:</strong> {{ last_roles|join('; ') }}</p>{% else %}<p><strong>Roles:</strong> {{ profile_summary.roles|sort|join('; ') or 'Not assigned' }}</p>{% endif %}
 {% if can_manage_profiles %}<p><a href="{{ url_for('role_profiles_home',tab='people',person='employee:'~employee.id) }}">Registry</a></p>{% endif %}
+{% if can_manage_profiles and employee.active is not sameas false %}<section><h2>Banking Information</h2><p><a href="{{ url_for('registry_banking', employee_id=employee.id) }}">Manage banking information</a></p></section>{% endif %}
 <p>Identità interna RF1: {{ employee.id }}</p>
 <h2>Dati interni RF-One</h2>
 <p>Questi campi sono gestiti in RF-One e gli import Clover non li sovrascrivono.</p>
@@ -23,7 +24,7 @@
   <label>Email RF1 <input name="email" type="email" value="{{ employee.email or '' }}" maxlength="255"></label>
   <label>Telefono RF1 <input name="phone" value="{{ employee.phone or '' }}" maxlength="64"></label>
   <label>Codice interno <input type="text" name="custom_id" value="{{ employee.custom_id or '' }}" maxlength="64"></label>
-  <label>Stato anagrafica RF1 <select name="active">
+  <label>Stato anagrafica RF1 (Non attivo cancella i dati bancari e Zelle) <select name="active">
     <option value="" {% if employee.active is none %}selected{% endif %}>Non definito</option>
     <option value="true" {% if employee.active is sameas true %}selected{% endif %}>Attivo</option>
     <option value="false" {% if employee.active is sameas false %}selected{% endif %}>Non attivo</option>
