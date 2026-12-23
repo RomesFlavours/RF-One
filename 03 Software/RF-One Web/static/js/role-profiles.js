@@ -91,7 +91,7 @@
     });
   }
   function syncCloverRoles(){var out={};Array.from(roleRows.children).forEach(function(group){var el=group.querySelector('[data-clover-role]');if(el)out[group.dataset.companyId]=el.value;});editor.elements.clover_roles.value=JSON.stringify(out);}
-  function syncPersonRoles(){syncCloverRoles();editor.elements.person_roles.value=JSON.stringify(Array.from(roleRows.querySelectorAll('.person-role-row')).map(function(row){return {company_id:row.dataset.companyId,role_id:row.querySelector('[data-role]').value,effective_from:row.querySelector('[data-effective]').value};}));}
+  function syncPersonRoles(){syncCloverRoles();editor.elements.person_roles.value=JSON.stringify(Array.from(roleRows.querySelectorAll('.person-role-row')).map(function(row){return {company_id:row.dataset.companyId,role_id:row.querySelector('[data-role]').value,planned_role_id:row.querySelector('[data-planned]').value,effective_from:row.querySelector('[data-effective]').value};}));}
   function systemAuthorizations(person){
     if (trainingRequest) {
       trainingRequest.abort();
@@ -134,7 +134,17 @@
     var role=select('Role','data-role');
     role.add(new Option('Choose a role',''));
     data.roles.forEach(function(r){if(r.active || Number(value.role_id)===r.id)role.add(new Option(r.name,r.id));});
+    var person=people.get(editor.elements.person.value);
+    if(person && person.key.startsWith('employee:'))role.add(new Option('Trainee','TRAINEE'));
     role.value=value.role_id||'';
+    var plan=(person && person.training_plans||{})[value.company_id];
+    var planned=select('Planned role at hire','data-planned');
+    planned.add(new Option('Choose the future role',''));
+    data.roles.forEach(function(r){if(r.active || r.id===plan)planned.add(new Option(r.name,r.id));});
+    planned.value=plan||value.planned_role_id||value.role_id||'';
+    var explanation=document.createElement('small');
+    explanation.textContent='Trainee replaces the operational role on the same Clover employee at this site. No job permissions until Confirm hire in Training.';
+    row.append(explanation);
     // The area is not chosen here: it is the role's current area in the company,
     // applied on save. Only when the role has no usable area there does a saved
     // assignment show (and keep) the area it was recorded with.
@@ -142,7 +152,7 @@
     var area=document.createElement('output');area.setAttribute('data-area-label','');areaWrap.append(area);row.append(areaWrap);
     var keptRole=String(value.role_id||''),keptArea=value.area_id||null;
     function showArea(){area.textContent=roleAreaLabel(value.company_id,role.value,role.value&&role.value===keptRole?keptArea:null);}
-    showArea();role.addEventListener('change',showArea);role.addEventListener('change',cloverChoices);
+    role.addEventListener('change',cloverChoices);
     // REGISTRY_EFFECTIVE_DATE_001: the day the role took effect, separate from the day it was entered.
     var effWrap=document.createElement('label');effWrap.textContent='Effective from';
     var eff=document.createElement('input');eff.type='date';eff.setAttribute('data-effective','');
@@ -151,6 +161,16 @@
     if(value.entered_on&&value.entered_on!==value.effective_from){var entered=document.createElement('small');entered.className='person-role-entered';entered.textContent='Entered on '+value.entered_on;effWrap.append(entered);}
     else if(!value.effective_from){var hint=document.createElement('small');hint.className='person-role-entered';hint.textContent='Leave empty for today';effWrap.append(hint);}
     row.append(effWrap);
+    function displayRole(){
+      var isTrainee=role.value==='TRAINEE';
+      areaWrap.hidden=effWrap.hidden=isTrainee;
+      eff.disabled=isTrainee;
+      planned.parentElement.hidden=explanation.hidden=!isTrainee;
+      planned.disabled=!isTrainee||!!plan;
+      planned.required=isTrainee&&!plan;
+      if(!isTrainee)showArea();
+    }
+    displayRole();role.addEventListener('change',displayRole);
     var remove=document.createElement('button');remove.type='button';remove.className='link-button';remove.textContent='Remove';remove.addEventListener('click',function(){row.remove();cloverChoices();});row.append(remove);var group=Array.from(roleRows.children).find(function(g){return g.dataset.companyId===String(value.company_id);});if(group)group.querySelector('.company-role-rows').append(row);
   }
   let trainingRequest;
@@ -254,7 +274,7 @@
   });
   document.querySelectorAll('[data-person-filter]').forEach(function(select){select.addEventListener('change',function(){
     var name=document.getElementById('filter-name').value,company=document.getElementById('filter-company').value,role=document.getElementById('filter-role').value,count=0;
-    document.querySelectorAll('[data-person-row]').forEach(function(row){var p=people.get(row.dataset.personRow);var matches=(!name||p.key===name)&&(!company||p.companies.indexOf(Number(company))>=0)&&(!role||p.assignments.some(function(a){return a.role_id===Number(role)&&(!company||a.company_id===Number(company));}));row.hidden=!matches;if(matches)count++;});document.getElementById('people-empty').hidden=count>0;
+    document.querySelectorAll('[data-person-row]').forEach(function(row){var p=people.get(row.dataset.personRow);var matches=(!name||p.key===name)&&(!company||p.companies.indexOf(Number(company))>=0)&&(!role||p.assignments.some(function(a){return String(a.role_id)===role&&(!company||a.company_id===Number(company));}));row.hidden=!matches;if(matches)count++;});document.getElementById('people-empty').hidden=count>0;
   });});
   if (data.reopen?.action?.[0] === 'person_training') {
     // This form carries only the card key. Rebuild the editor from the full saved card.

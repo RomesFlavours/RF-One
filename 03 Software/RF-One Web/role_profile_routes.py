@@ -6,7 +6,7 @@ from flask import request, render_template, redirect, url_for, flash, abort, ses
 from sqlalchemy import select, or_
 from sqlalchemy.exc import IntegrityError
 from rfone_data_store import models as m, employee_directory as directory
-from rfone_data_store import access_profiles as profiles, clover_role_sync as clover_sync
+from rfone_data_store import access_profiles as profiles, clover_role_sync as clover_sync, registry_trainee
 
 
 def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current_account,require_csrf,domains):
@@ -268,10 +268,25 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
                             db.add(profiles.RegistryCreateRequest(token=key, employee_id=sync_card_id, account_id=actor_id))
                         if sync_card_id is not None:
                             sync_companies=clover_sync.registry_company_ids(db,sync_card_id)
-                        notices=profiles.save_person_profile(db,person,name=request.form.get('name'),company_ids=request.form.getlist('company_ids'),assignments=json.loads(request.form.get('person_roles','[]')),clover_roles=json.loads(request.form.get('clover_roles') or '{}'),actor=account.id,**{key:request.form[key] for key in ('email','phone') if key in request.form})
+                        submitted = json.loads(request.form.get('person_roles','[]'))
+                        selected = request.form.getlist('company_ids')
+                        regular, pending = registry_trainee.prepare(db, sync_card_id, submitted, selected, actor_id)
+                        if pending:
+                            # A correction must not silently leave another edited site out of sync.
+                            before = {cid: (clover_sync.registry_roles(db,sync_card_id,cid),
+                                            clover_sync.clover_role_choice(db,sync_card_id,cid))
+                                      for cid in sync_companies if cid not in pending}
+                            old_name = db.get(m.Employee,sync_card_id).display_name
+                        notices=profiles.save_person_profile(db,person,name=request.form.get('name'),company_ids=selected,assignments=regular,clover_roles=json.loads(request.form.get('clover_roles') or '{}'),actor=account.id,**{key:request.form[key] for key in ('email','phone') if key in request.form})
                         for notice in notices or []:flash(notice,'info')
                         if sync_card_id is not None:
                             sync_companies |= clover_sync.registry_company_ids(db,sync_card_id)
+                        if pending:
+                            registry_trainee.record(db, sync_card_id, pending, actor_id)
+                            sync_companies = {cid for cid in sync_companies if cid in pending or
+                                old_name != db.get(m.Employee,sync_card_id).display_name or
+                                before.get(cid) != (clover_sync.registry_roles(db,sync_card_id,cid),
+                                                    clover_sync.clover_role_choice(db,sync_card_id,cid))}
                         anchor='people-table'
                     elif action=='area_save':
                         profiles.save_area(db,name=request.form.get('area_name',request.form.get('name')),area_id=identity or None,actor=account.id)
@@ -453,6 +468,22 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
             add_training_contacts(db, people_rows)
             add_registry_status(db, people_rows)
             add_clover_ids(db, people_rows)
+            from rfone_data_store import hire_flow as hf
+            by_site = {s.restaurant_id:s.company_id for s in hf.sites(db) if s.company_id}
+            plans = defaultdict(dict)
+            for entry in db.scalars(select(hf.HireFlowEntry).where(hf.HireFlowEntry.status == hf.S_TRAINEE)):
+                if entry.employee_id and entry.restaurant_id in by_site:
+                    plans[entry.employee_id][by_site[entry.restaurant_id]] = entry.planned_role_id
+            corrected = registry_trainee.corrections(db, list(plans))
+            for row in people_rows:
+                if not row['key'].startswith('employee:'):
+                    continue
+                eid = int(row['key'].split(':')[1])
+                row['training_plans'] = plans.get(eid, {})
+                for cid, planned in row['training_plans'].items():
+                    if (eid, cid) in corrected and cid in row['companies']:
+                        row['assignments'].append(dict(company_id=cid, role_id='TRAINEE', planned_role_id=planned))
+                        row['status'] = 'Employee / Trainee' if any(a['role_id'] != 'TRAINEE' for a in row['assignments']) else 'Trainee'
             cards = {int(r['key'].split(':')[1]): r for r in people_rows if r['key'].startswith('employee:')}
             if db.scalar(select(profiles.RegistrySyncJob.id).where(profiles.RegistrySyncJob.result.is_(None)).limit(1)):
                 dispatcher.start()
