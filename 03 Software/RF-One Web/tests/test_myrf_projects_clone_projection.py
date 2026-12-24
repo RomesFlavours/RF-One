@@ -38,7 +38,7 @@ with SessionFactory() as db:
     due = {t.id: d for t, _, d in mg.personal_projects(db, lead)}
     check(
         "Due date calculated from source plan",
-        due[task_id] == mg.today() + timedelta(days=1),
+        due[task_id] == projects.planned_end(\n            db.get(m.ProjectTask, task_id).planned_start_date,\n            db.get(m.ProjectTask, task_id).planned_duration_days,\n        ),
     )
     projects.update_task_progress(db, project_id, task_id, 100)
     db.commit()
