@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_nav_macros.html" import breadcrumb %}
+{% block page_title %}Daily Brief · RF-One{% endblock %}
+{% block wrap_class %}wrap-wide{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='css/rf-management.css') }}?v=self-explain-1">{% endblock %}
+{% block content %}
+{{ breadcrumb([('RF-One',url_for('home')), ('RF Management',domain_entry('MANAGEMENT')), ('Daily Brief',none)]) }}
+<h1>{{ 'Management Daily Brief' if control_view else 'My Daily Brief' }}</h1>
+<p class="myrf-page-intro">{{ "Company-wide priorities: review upcoming deadlines, problems and results to verify." if control_view else "Start here each day to see what you need to do or follow up on. Open any item to update it." }}</p>
+<p>{{ brief.day.strftime('%A, %B %d, %Y') }} · New York · Current status</p>
+<p><a href="{{ url_for('management_control' if control_view else 'management_personal') }}">All activities</a> · <a href="{{ url_for('management_decisions',control_view=control_view) }}">Decision Log</a></p>
+<div class="myrf-stats">
+<div><small>Open activities</small><strong>{{ brief.open_count }}</strong></div>
+<div><small>Activities needing action today</small><strong>{{ brief.focus|length }}</strong></div>
+<div><small>Project deadlines due or overdue</small><strong>{{ brief.projects|length }}</strong></div>
+<div><small>Decision reviews due</small><strong>{{ brief.decisions|length }}</strong></div>
+</div>
+<section class="myrf-panel"><h2>Requires my attention</h2>{% with items=brief.attention %}{% include '_management_attention.html' %}{% endwith %}</section>
+<section class="myrf-panel"><h2>Today's activity priorities</h2>
+{% for a,flags in brief.focus %}
+<a class="myrf-task" href="{{ url_for('management_control' if control_view else 'management_personal') }}#activity-{{ a.id }}"><span><strong>{{ a.title }}</strong><small>{% if control_view %}{{ brief.owner_names.get(a.owner_employee_id,'') }} · {% endif %}Due {{ a.due_date }} · {{ flags|join(' · ') }}</small><small>Next: {{ a.next_action }}</small></span><span class="myrf-pill {{ 'danger' if a.status=='BLOCKED' or a.due_date<brief.day }}">{{ a.status|replace('_',' ')|title }}</span></a>
+{% else %}<p>No activity deadlines or follow-ups need your attention today.</p>{% endfor %}
+</section>
+<section class="myrf-panel"><h2>Project deadlines</h2>
+{% for task,project,owner,due in brief.projects %}
+<a class="myrf-task" href="{{ url_for('management_control' if control_view else 'management_personal') }}#{{ 'control-project' if control_view else 'project' }}-{{ task.id }}"><span><strong>{{ task.title }}</strong><small>{{ project.name }}{% if owner %} · {{ owner }}{% endif %} · Due {{ due }}</small></span><span class="myrf-pill {{ 'danger' if due<brief.day }}">{{ task.percent_complete }}%</span></a>
+{% else %}<p>No incomplete project tasks due today or overdue.</p>{% endfor %}
+</section>
+<section class="myrf-panel"><h2>Decision reviews due</h2>
+{% for entry in brief.decisions %}
+<a class="myrf-task" href="{{ url_for('management_decisions',control_view=control_view) }}#decision-{{ entry.decision.id }}"><span><strong>{{ entry.decision.title }}</strong><small>{{ entry.author }} · Review {{ entry.next_review }}</small></span><span class="myrf-pill {{ 'danger' if entry.next_review<brief.day }}">Review</span></a>
+{% else %}<p>No decision reviews are due today.</p>{% endfor %}
+</section>
+{% if control_view %}
+<section class="myrf-panel"><h2>Results awaiting verification</h2>{% for a in brief.reviews %}<a class="myrf-task" href="{{ url_for('management_control') }}#activity-{{ a.id }}">{{ a.title }}</a>{% else %}<p>No results awaiting verification.</p>{% endfor %}</section>
+{% if gaps %}<section class="myrf-panel"><h2>Routine configuration gaps</h2>{% for title,reason in gaps %}<p class="error">{{ title }} — {{ reason }}</p>{% endfor %}</section>{% endif %}
+{% endif %}
+<section class="myrf-panel"><h2>Completed today</h2>{% for a in brief.completed %}<p><strong>{{ a.title }}</strong>{% if a.evidence %} — {{ a.evidence }}{% endif %}</p>{% else %}<p>No activities reported complete today.</p>{% endfor %}</section>
+{% endblock %}
