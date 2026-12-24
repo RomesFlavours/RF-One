@@ -3,6 +3,8 @@
 {% set help_title = 'How RF-One works' %}
 {% macro ui(value) %}{{ value }}{% endmacro %}
 {% block page_title %}RF-One{% endblock %}
+{% block wrap_class %}wrap-wide{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='css/rf-management.css') }}">{% endblock %}
 {% block content %}
 <div class="home-logout">
   <form method="post" action="{{ url_for('logout') }}">
@@ -11,10 +13,44 @@
   </form>
 </div>
 
-<h1>Welcome, {{ account.display_name }}</h1>
-
-<h2>MyRFOne</h2>
-{% include '_how_works.html' %}
+<header class="myrf-heading">
+  <div><h1>MyRF</h1><p>Welcome, {{ account.display_name }}</p></div>
+  <span>{{ dashboard.today.strftime('%A, %B %d, %Y') }}</span>
+</header>
+<section aria-label="Personal dashboard" class="myrf-panel">
+  {% if dashboard.personal %}
+  <div class="myrf-stats">
+    <div><small>Open activities</small><strong>{{ dashboard.open_count }}</strong></div>
+    <div><small>Overdue</small><strong class="myrf-alert">{{ dashboard.overdue }}</strong></div>
+    <div><small>Blocked</small><strong class="myrf-alert">{{ dashboard.blocked }}</strong></div>
+    <div><small>Requires attention</small><strong>{{ dashboard.attention|length }}</strong></div>
+  </div>
+  {% endif %}
+  {% if dashboard.roles %}
+  <div class="myrf-section"><h2>My responsibilities</h2>
+    <ul class="myrf-list">{% for role in dashboard.roles %}<li><strong>{{ role.name }}</strong>{% if role.description %}<p>{{ role.description }}</p>{% endif %}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  {% if dashboard.personal %}
+  <div class="myrf-section"><h2>My upcoming work</h2>
+    {% if not dashboard.identity_ok %}<p class="myrf-muted">Link your account to your confirmed Registry person to receive assignments.</p>{% endif %}
+    {% for t in dashboard.activities %}
+      <a class="myrf-task" href="{{ url_for('management_personal') }}#activity-{{ t.id }}"><span><strong>{{ t.title }}</strong><small>{{ 'Routine' if t.routine_id else 'Assignment' }} · {{ t.due_date }}</small></span><span class="myrf-pill {{ 'danger' if t.status == 'BLOCKED' or t.due_date < dashboard.today }}">{{ t.status|replace('_',' ')|title }}</span></a>
+    {% endfor %}
+    {% for task, project, due in dashboard.projects %}
+      <a class="myrf-task" href="{{ url_for('management_personal') }}#project-{{ task.id }}"><span><strong>{{ task.title }}</strong><small>{{ project.name }} · {{ due }}</small></span><span class="myrf-pill">{{ task.percent_complete }}%</span></a>
+    {% endfor %}
+    {% if not dashboard.activities and not dashboard.projects %}<p class="myrf-muted">No open assignments.</p>{% endif %}
+  </div>
+  {% endif %}
+  <div class="myrf-section"><h2>Requires my attention</h2>
+   {% for item in dashboard.attention %}<div class="myrf-task"><span><strong>{{ item.reason }}</strong><small>{{ item.source_domain }}{% if item.proposed_action %} · {{ item.proposed_action }}{% endif %}</small></span><span class="myrf-pill {{ 'danger' if item.priority in ('CRITICAL','HIGH') }}">{{ item.priority }}</span></div>
+   {% else %}<p class="myrf-muted">No routed attention items.</p>{% endfor %}
+  </div>
+  {% if dashboard.control %}<div class="myrf-section"><h2>Management overview</h2>
+    {% include '_management_team.html' with context %}
+  </div>{% endif %}
+</section>
 {% if interview_tasks %}
 <div class="home-stack" aria-label="Requested interviews">
   {% for interview in interview_tasks %}
@@ -27,23 +63,27 @@
 </div>
 {% endif %}
 
+<h2 class="myrf-menu-title">RF-One modules</h2>
+{% include '_how_works.html' %}
+{% set management_entry = domain_entry('MANAGEMENT') if domains_view|selectattr('code','equalto','MANAGEMENT')|list else none %}
 {% if domains_view %}
   <div class="home-stack">
     {% for domain in domains_view %}
       {#- The Domain's first item the account may use (ACCOUNT_ITEM_ACCESS_001). #}
       {% set entry = domain_entry(domain.code) %}
       {% set released = entry and domain.code not in work_in_progress_codes %}
-      {% if entry %}
+      {% if management_entry and domain.code in ('PROJECTS','ORGANIZATION') %}
+        {# Existing routes are grouped in Management, not repeated here. #}
+      {% elif domain.code == 'MANAGEMENT' and management_entry %}
+        <div class="domain-card home-block"><div class="domain-name">RF Management</div>
+        {% for code, label, href in domain_nav('MANAGEMENT') %}<a class="home-row" href="{{ href }}"><strong>{{ label }}</strong></a>{% endfor %}
+        {% for d in domains_view if d.code in ('PROJECTS','ORGANIZATION') %}{% if domain_entry(d.code) %}<a class="home-row" href="{{ domain_entry(d.code) }}"><strong>{{ d.display_name }}</strong></a>{% endif %}{% endfor %}
+        </div>
+      {% elif entry %}
         <a class="domain-card {{ 'domain-card-released' if released else 'domain-card-unreleased' }}" href="{{ entry }}">
           <div class="domain-name">{{ domain.display_name }}</div>
           <div class="domain-description">{{ domain.description }}</div>
         </a>
-      {% else %}
-        <div class="domain-card domain-card-unavailable domain-card-unreleased" aria-disabled="true">
-          <div class="domain-name">{{ domain.display_name }}</div>
-          <div class="domain-description">{{ domain.description }}</div>
-          <div class="domain-unavailable-label">Non ancora disponibile</div>
-        </div>
       {% endif %}
     {% endfor %}
   </div>

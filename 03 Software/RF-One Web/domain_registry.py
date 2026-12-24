@@ -209,9 +209,21 @@ DOMAINS: tuple[DomainDefinition, ...] = (
         link="/restaurant/pos",
     ),
     DomainDefinition(
+        code="MANAGEMENT", display_name="RF Management",
+        description="Responsibilities, commitments, recurring work and team oversight.",
+        future_path="/management/personal", link="/management/personal",
+        items=(
+            DomainItem("personal", "My Activities", "management_personal",
+                       paths=("/management/personal", "/management/activity", "/management/project-progress")),
+            DomainItem("directory", "Who Does What", "management_directory", paths=("/management/directory",)),
+            DomainItem("team", "Team Overview", "management_team", paths=("/management/team",)),
+            DomainItem("control", "Management Control", "management_control", paths=("/management/control",)),
+        ),
+    ),
+    DomainDefinition(
         code="PROJECTS",
         display_name="Project Management",
-        description="Projects with their chapters, tasks and subtasks, prerequisites and a printable Gantt (MyRF).",
+        description="Projects with their chapters, tasks and subtasks, prerequisites and a printable Gantt.",
         future_path="/projects",
         # MyRF Project Management (Product Owner approval, 2026-10-12): a
         # Home card granted account by account through the existing access

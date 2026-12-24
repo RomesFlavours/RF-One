@@ -2,7 +2,7 @@
 {% block page_title %}Interviews · RF-One{% endblock %}
 {% block content %}
 {% include "_interview_test_banner.html" %}
-<p class="breadcrumb"><a href="{{ url_for('home') }}">MyRFOne</a> / <span>Organization</span> / Interviews</p>
+<p class="breadcrumb"><a href="{{ url_for('home') }}">MyRF</a> / <span>Organization</span> / Interviews</p>
 <h1>Interviews</h1>
 <p>{% if interview_directory_access %}<a href="{{ url_for('people_home') }}">People directory</a>{% endif %}{% if selected_person %} / {% if interview_directory_access %}<a href="{{ url_for('person_detail', person_id=selected_person.id) }}">{{ selected_person.full_name }}</a>{% else %}{{ selected_person.full_name }}{% endif %} · <a href="{{ url_for('interview_admin') }}">All interviews</a>{% endif %}</p>
 <h2>Request an interview</h2>
@@ -17,7 +17,7 @@
   {% if selected_person and not delivery.get(selected_person.id) %}<p>Link an active RF-One account in the person record before requesting an interview.</p>{% endif %}
   <label for="purpose">Purpose to explain to the AI</label>
   <textarea id="purpose" name="purpose" rows="5" maxlength="4000" required placeholder="What would you like to learn through this interview?">{{ request.form.get('purpose', '') }}</textarea>
-  <p>The recipient will find the request on their MyRFOne home page and can answer by voice or text.</p>
+  <p>The recipient will find the request on their MyRF home page and can answer by voice or text.</p>
   <button type="submit">Request interview</button>
 </form>
 <h2>All interviews</h2>
