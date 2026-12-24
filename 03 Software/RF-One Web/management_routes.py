@@ -197,3 +197,75 @@ def register_management_routes(app, *, require_domain_access, SessionFactory, re
                 db.rollback()
                 flash(str(exc), "error")
         return redirect(url_for("management_control") + f"#activity-{activity_id}")
+
+
+    @app.route("/management/personal/decisions", methods=["GET", "POST"], defaults={"control_view": False})
+    @app.route("/management/control/decisions", methods=["GET", "POST"], defaults={"control_view": True})
+    @gate
+    def management_decisions(control_view):
+        with SessionFactory() as db:
+            account = load_current_account(db)
+            if control_view:
+                require_control(db, account)
+            if request.method == "POST":
+                require_csrf()
+                try:
+                    row = mg.record_decision(db, account, request.form)
+                    row_id = row.id
+                    db.commit()
+                    flash("Decision recorded. No external operation was authorized.", "info")
+                    return redirect(url_for("management_decisions", control_view=control_view) + f"#decision-{row_id}")
+                except ValueError as exc:
+                    db.rollback()
+                    flash(str(exc), "error")
+            day = mg.today()
+            rows = mg.decision_rows(db, account, control=control_view)
+            names = {a.id: a.display_name for a in db.scalars(select(m.ActingIdentity))}
+            return render_template("management_decisions.html", rows=rows, names=names,
+                control_view=control_view, today=day, suggested_review=day + mg.timedelta(days=30),
+                values=request.form if request.method == "POST" else {},
+                identity_ok=mg.person_id(db, account) is not None and len(mg.own_identities(db, account)) == 1)
+
+
+    @app.post("/management/personal/decisions/<int:decision_id>/review", defaults={"control_view": False})
+    @app.post("/management/control/decisions/<int:decision_id>/review", defaults={"control_view": True})
+    @gate
+    def management_decision_review(decision_id, control_view):
+        require_csrf()
+        with SessionFactory() as db:
+            account = load_current_account(db)
+            if control_view:
+                require_control(db, account)
+            row = db.scalar(select(m.ManagementDecision).where(m.ManagementDecision.id == decision_id).with_for_update())
+            pid = mg.person_id(db, account)
+            if not row or (not control_view and (pid is None or directory.resolve_employee_id(db, row.author_employee_id) != pid)):
+                abort(404)
+            try:
+                mg.record_decision_review(db, row, account, request.form, control=control_view)
+                db.commit()
+                flash("Outcome recorded. Previous evidence preserved.", "info")
+            except ValueError as exc:
+                db.rollback()
+                flash(str(exc), "error")
+                day = mg.today()
+                return render_template("management_decisions.html", rows=mg.decision_rows(db, account, control=control_view),
+                    names={a.id: a.display_name for a in db.scalars(select(m.ActingIdentity))},
+                    control_view=control_view, today=day, suggested_review=day + mg.timedelta(days=30),
+                    values={}, review_values=request.form, failed_review_id=decision_id,
+                    identity_ok=mg.person_id(db, account) is not None and len(mg.own_identities(db, account)) == 1), 400
+        return redirect(url_for("management_decisions", control_view=control_view) + f"#decision-{decision_id}")
+
+
+    @app.get("/management/personal/brief", defaults={"control_view": False})
+    @app.get("/management/control/brief", defaults={"control_view": True})
+    @gate
+    def management_brief(control_view):
+        with SessionFactory() as db:
+            account = load_current_account(db)
+            if control_view:
+                require_control(db, account)
+            gaps = mg.generate_due(db)
+            db.commit()
+            return render_template("management_brief.html", brief=mg.daily_brief(db, account, control=control_view),
+                control_view=control_view, control=can_control(db, account),
+                gaps=gaps if control_view else [])
