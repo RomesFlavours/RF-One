@@ -1,0 +1,54 @@
+// Pure UI logic with invented rows. No browser or network.
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {recurring,matches,grouped,totals,plan,filters}=require('../static/js/bank-movements.js');
+const base=path.resolve(__dirname,'../templates');
+const html=fs.readFileSync(path.join(base,'bank_movements.html'),'utf8');
+const js=fs.readFileSync(path.join(base,'../static/js/bank-movements.js'),'utf8');
+const ids=[...html.matchAll(/ id="([^"]+)"/g)].map(m=>m[1]);
+assert.equal(ids.length,new Set(ids).size);
+for(const [,id] of js.matchAll(/\$\('([^']+)'\)/g)){
+ assert.ok(ids.includes(id)||js.includes('id="'+id+'"'),'Missing control '+id);
+}
+const a={id:1,index:'MARKET VISA',date:'2026-12-15',amount:-1250,account:'Visa',currency:null,whoId:null,companyId:2,recurring:recurring('Market #1234')};
+const b={...a,id:2,amount:500,currency:'EUR',whoId:5,recurring:recurring('Market #4456')};
+const c={...a,id:3,locked:'Protetto',state:'Riconciliato'};
+const f=Object.fromEntries(filters.map(k=>[k,'']));
+f.search=['MARK','VIS'];
+assert(matches(a,f));
+const linked={...a,enrichers:['adp']};
+assert(matches(linked,{...f,enricher:'adp'}));
+assert(matches(linked,{...f,enricher:'any'}));
+assert(!matches(linked,{...f,enricher:'paypal'}));
+assert(!matches(linked,{...f,enricher:'none'}));
+assert(matches(a,{...f,enricher:'none'}));
+assert(!matches(a,{...f,from:'2026-12-16'}));
+assert(!matches(a,{...f,until:'2026-12-14'}));
+assert(matches(a,{...f,min:'-12.50',max:'-12.50',currency:'~'}));
+assert(!matches(a,{...f,min:'-12.49'}));
+assert(!matches(b,{...f,direction:'out'}));
+assert(matches(b,{...f,direction:'in',account:'Visa'}));
+assert.equal(recurring('ORIG CO NAME:ADP WAGE PAY ORIG ID:123'),'ADP WAGE PAY');
+assert.equal(recurring('AMZN*AB12'),recurring('Amazon Marketplace'));
+assert.notEqual(recurring('PAYPAL *AA'),recurring('HOME MART'));
+const group=grouped([a,b,c],'recurring');
+assert.equal(group.length,1);
+assert.equal(group[0].open.length,2);
+assert.equal(group[0].currency,'mixed');
+assert.equal(group[0].done,1);
+assert.match(totals([a,b]),/Valuta n.d.*12,50.*EUR.*5,00/);
+assert.equal(plan([a,b],{who:5}).same.length,1);
+assert.equal(plan([a,b],{who:4}).conflicts.length,1);
+assert.equal(plan([b],{who:4}).changes[0].overwrite,true);
+assert.equal(plan([a],{company:3}).conflicts.length,1);
+assert.equal(plan([a,c],{why:5}).conflicts.length,1);
+console.log('PASS · filtri, ricorrenze, totali, protezioni e controlli HTML');
+
+const {searchChoices}=require('../static/js/bank-movements.js');
+const choices=new Map([['Caffè Demo · #10',10],['Demo Market · #11',11]]);
+assert.deepEqual(searchChoices(choices,'DEMO caffe'),[['Caffè Demo · #10',10]]);
+assert.equal(searchChoices(choices,'market')[0][1],11);
+assert.equal(searchChoices(choices,'xxyy').length,0);
+assert.equal(plan([{...a,reviewed:true}],{who:10}).conflicts.length,1);
+console.log('PASS · ricerca nella cella e protezione delle decisioni umane');

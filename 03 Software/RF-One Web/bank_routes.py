@@ -368,10 +368,16 @@ def register_bank_routes(
         current_app.update_template_context(context)
         return context.get("tz")
 
+    import bank_work_routes
+    show_work = bank_work_routes.register(app, gate, SessionFactory, _current_account, require_csrf)
+
     @app.route("/bank")
     @gate
     def bank_home():
-        """Import and Review — the monthly Bank work for one month."""
+        """Daily workflow, with the existing monthly controls kept for explicit links."""
+        if not any(k in request.args for k in ("year","month","monthly","staged","batches")):
+            with SessionFactory() as db:
+                return show_work(db)
         selected = _valid_month(
             request.args.get("year", type=int), request.args.get("month", type=int),
         )
@@ -1230,9 +1236,14 @@ def register_bank_routes(
     # ARE the status split.
     # -----------------------------------------------------------------
 
+    import bank_movements
+    bank_movements.install(app,gate,_current_account)
+
     @app.route("/bank/review")
     @gate
     def bank_review():
+        if request.args.get("legacy") != "1":
+            return bank_movements.page()
         year = request.args.get("year", type=int)
         month = request.args.get("month", type=int)
         if not (year and month and 1 <= month <= 12):

@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% import "_bank_macros.html" as bank %}
+{% block page_title %}Movimenti · RF-One{% endblock %}
+{% block wrap_class %}wrap-wide movements-wrap{% endblock %}
+{% block head_extra %}{{ super() }}
+<meta name="csrf" content="{{ token }}">
+<style>{% raw %}
+/* Keep the common Bank navigation compact above the scrollable ledger. */
+body { padding:0 clamp(10px,1.6vw,2rem); }
+.movements-wrap { max-width:none; height:100dvh; display:flex; flex-direction:column; }
+.movements-wrap > * { flex-shrink:0; }
+.movements-wrap .site-header { padding:.45rem 0; margin-bottom:.5rem; }
+.movements-wrap .brand-logo { height:42px; }
+.movements-wrap .local-env { align-items:center; margin-bottom:.45rem; padding:4px 10px; font-size:12px; }
+.movements-wrap .local-env-flag { flex-basis:auto; font-size:12px; }
+.movements-wrap .breadcrumb { margin-bottom:.35rem; }
+.movements-wrap .module-header { margin:0 0 .4rem; }
+.movements-wrap .module-identity { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 .8rem; }
+.movements-wrap .module-title { font-size:1.2rem; }
+.movements-wrap .module-tabs { margin:0 0 .6rem; }
+.movements-wrap .module-tab { padding:.5rem .25rem; }
+.movements-wrap.mv-compact > :is(.site-header, .local-env, #mv-navigation) { display:none; }
+.movements-wrap.mv-compact { padding-top:6px; }
+.mv-study { display:none; }
+.mv-compact .mv-study { display:inline-block; color:#7a2a05; background:#fff1e0; border:1px solid #e9bd90;
+  padding:2px 6px; border-radius:5px; font-size:11px; font-weight:650; vertical-align:middle; }
+.mv-page {
+  #mv-toggle { display:grid; place-items:center; width:34px; height:34px; padding:0;
+    color:var(--olive-900); background:var(--olive-050); border-color:var(--olive-300); }
+  #mv-toggle:hover { background:var(--olive-150); }
+  #mv-toggle[aria-expanded=false] svg { transform:rotate(180deg); }
+  --h:29px;
+  font-size:14px; line-height:1.35; flex:1 0 auto; display:flex; flex-direction:column; padding-bottom:3px;
+  main { display:flex; flex:1 0 auto; flex-direction:column; gap:8px; }
+  .line,footer,header,.filters { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
+  .filters label { display:flex; align-items:center; gap:5px; margin:0; }
+  .filters input[type=number],.filters input[type=date] { margin:0; width:auto; }
+  .filters select { width:auto; }
+  #group { background:var(--olive-050); color:var(--olive-900); font-weight:600; }
+  #reload { background:var(--olive-150); color:var(--olive-900); border-color:var(--olive-150); }
+  #reload:hover { background:var(--olive-300); }
+  #count { color:var(--olive-900); }
+  #tabs button { border-radius:999px; white-space:nowrap; }
+  #tabs button[aria-pressed=true] { background:var(--olive-700); color:white; border-color:var(--olive-700); }
+  #table td { font-size:13px; }
+  #table th { border-bottom:1px solid var(--olive-300); }
+  #table th button { text-transform:uppercase; letter-spacing:.02em; font-size:11.5px; }
+  #table .badge { border:0; border-radius:999px; }
+  #table .cell-search { margin:0; width:100%; }
+  #editor input:not([type=checkbox]),#editor select { width:100%; margin:0; max-width:none; }
+  #editor label { font-size:14px; color:var(--ink); }
+  #advanced { background:var(--olive-050); }
+  #area { min-width:0; }
+h1,h2,h3,p{margin:0}h1{font-size:1.45rem;color:var(--olive-900)}h2{font-size:19px}h3{font-size:14px}small,.sub{color:var(--muted);font-size:12px}
+.push{margin-left:auto}button,select,input,textarea{font:inherit;color:inherit;margin:0;width:auto;border:1px solid var(--olive-300);border-radius:6px;background:white;padding:6px 9px;max-width:100%;min-width:0}
+button,select,input[type=checkbox]{cursor:pointer}button{font-weight:550}button:hover:enabled{border-color:var(--olive-700);color:var(--olive-700);background:var(--olive-050)}
+button:disabled{opacity:.48;cursor:default}
+input[type=checkbox]{accent-color:var(--olive-700);width:15px;height:15px;vertical-align:middle;margin:0}
+button.primary{background:var(--olive-700);color:white;border-color:var(--olive-700)}button.primary:hover:enabled{color:white;background:var(--olive-900)}
+button[aria-pressed=true]{color:var(--olive-900);background:var(--olive-150);border-color:var(--olive-300)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--olive-500);outline-offset:1px}
+#tabs{display:flex;flex-wrap:wrap;gap:4px}#tabs button{font-size:13px;padding:5px 9px}#tabs b{font-variant-numeric:tabular-nums;margin-left:6px}
+#search{flex:1 1 245px}select{max-width:200px}.filters{font-size:13px;gap:6px}
+#advanced{padding:9px;border:1px solid var(--olive-300);background:white;border-radius:7px}
+#advanced input[type=number]{width:108px}
+#selection{background:var(--olive-150);color:var(--olive-900);border-radius:6px;padding:5px 10px}
+#selection button{padding:4px 8px;font-size:13px}
+#area{display:flex;gap:10px;height:0;min-height:270px;flex:1 0 auto}
+#viewport{min-width:0;overflow:auto;flex:1;background:white;border:1px solid var(--olive-300);border-radius:8px;position:relative}
+table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 7px;height:var(--h);border-bottom:1px solid var(--olive-150);border-right:1px solid #f0f2e9}
+th{background:#eef0e4;position:sticky;top:0;z-index:2;height:33px;color:var(--olive-900);font-size:12px}
+th button,td button{display:block;width:100%;text-align:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit;border:0;background:transparent;padding:3px 0;border-radius:3px}
+td button.edit{color:var(--olive-700);font-weight:550}td button.empty{color:var(--muted);font-weight:400}
+th button{font-weight:650;padding-right:5px}
+th:first-child,td:first-child{position:sticky;left:0;text-align:center;z-index:1}th:first-child{z-index:4}
+tr{--bg:white}tr:nth-child(even){--bg:#fbfcf8}td{background:var(--bg)}
+tr:hover{--bg:var(--olive-050)}tr.checked{--bg:#e8efd8}tr.focus{--bg:#fff1cb}
+tr.group{--bg:#eef2e4;color:var(--olive-900);font-weight:600}tr.group:hover{--bg:#e1e9cf}
+.amount{text-align:right;font-weight:600}.positive{color:var(--ok)}
+.grip{position:absolute;right:0;top:6px;height:21px;width:6px;border-right:2px solid var(--olive-300);cursor:col-resize;touch-action:none}
+.badge{font-size:11.5px;border-radius:4px;padding:2px 6px;background:#f2eada;color:#784e05;display:inline-block}
+.good{background:#def2e9;color:#11604e}.hold{background:#f5e4e0;color:#833720}.ready{background:#dfeefb;color:#24557a}
+aside{width:335px;background:white;border:1px solid var(--olive-300);border-radius:8px;overflow:auto;padding:14px;overflow-wrap:anywhere}
+.source-tag{background:var(--olive-150);color:var(--olive-900);font-size:12px;padding:2px 5px;border-radius:4px;margin-right:5px}aside p{white-space:pre-line;margin:6px 0 14px}aside h3{margin-top:15px;color:var(--olive-700)}aside hr{border:0;border-top:1px solid var(--olive-300)}
+aside .amount{font-size:22px;text-align:left;margin:10px 0}aside .line{justify-content:space-between}
+footer{padding:7px 0;font-size:13px;color:var(--muted)}footer button{padding:3px 8px}
+#totals{font-variant-numeric:tabular-nums;font-size:13px}#totals b{color:var(--olive-900)}
+dialog{color:inherit;border:1px solid var(--olive-300);border-radius:12px;max-width:94vw;width:625px;max-height:92dvh;padding:20px;box-shadow:0 18px 70px #2f3a1f35}
+dialog::backdrop{background:#24271c66}
+form{display:grid;gap:11px}form label{display:grid;gap:4px;font-weight:600}form select,form input:not([type=checkbox]),textarea{width:100%;max-width:none;font-weight:400}
+#preview{max-height:22vh;overflow:auto;border:1px solid var(--olive-300);border-radius:6px}
+#preview>div{padding:7px;font-size:13px;border-bottom:1px solid var(--olive-300);overflow-wrap:anywhere}
+#preview button{float:right;width:auto;padding:2px 6px;margin-left:5px}
+#notice,#warning{padding:8px;color:#813318;background:#fff0de;border-radius:6px}
+#notice.ok{color:#00584f;background:#ddf4eb}
+#blank{padding:25px;text-align:center}
+[hidden]{display:none!important}
+@media(max-width:950px){aside{position:fixed;inset:6vh 0 0 auto;max-width:98vw;z-index:6;box-shadow:-5px 0 30px #1234}#tabs{flex-wrap:nowrap;max-width:100%;overflow:auto}#tabs button{white-space:nowrap}header{gap:5px}#totals{width:100%}}
+
+.cell-search{width:100%;padding:3px 5px;font-size:13px}
+#choices{position:fixed;z-index:20;overflow:auto;background:white;border:1px solid var(--olive-700);box-shadow:0 10px 30px #2f3a1f33;border-radius:7px;padding:4px}
+#choices button,#choices span{border:none;width:100%;text-align:left;display:block;padding:7px;font-size:13px;overflow-wrap:anywhere}
+#choices button[aria-selected=true]{background:var(--olive-150);color:var(--olive-900)}
+#choices button:hover{background:var(--olive-050)}
+#scope{background:var(--olive-050);padding:3px 7px;border-radius:5px;font-size:12px}
+#tabs{max-width:100%;overflow:auto;flex-wrap:nowrap;white-space:nowrap}
+@media(max-width:950px){#tabs{order:4}footer .sub{display:none}}
+
+}
+{% endraw %}</style>
+{% endblock %}
+{% block content %}
+<div id="mv-navigation">{{ bank.module_nav('review') }}</div>
+<div class="mv-page" lang="it">
+<div id="choices" role="listbox" aria-label="Valori disponibili" hidden></div>
+<main>
+<header>
+<button id="mv-toggle" type="button" aria-expanded="true" aria-controls="mv-navigation"
+        aria-label="Nascondi intestazione" title="Nascondi intestazione">
+  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
+    <path d="M4 13l6-6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+</button>
+<h1>Movimenti{% if local_env and local_env.kind == 'TEST' %} <span class="mv-study">COPIA DI STUDIO</span>{% endif %}</h1><div id="tabs"></div><button id="reload" class="push">Aggiorna</button></header>
+<div class="filters">
+<input type="search" id="search" aria-label="Ricerca libera" placeholder="Cerca descrizione, memo, riferimento o ID…">
+<select id="account" aria-label="Conto"></select>
+<select id="company" aria-label="Società"></select>
+<select id="enricher" aria-label="Arricchitore"><option value="">Tutti gli arricchitori</option><option value="any">Con arricchitore</option><option value="none">Senza arricchitore</option><option value="zelle">Zelle</option><option value="adp">ADP</option><option value="paypal">PayPal</option><option value="amazon">Amazon</option></select>
+<select id="direction" aria-label="Segno"><option value="">Entrate e uscite</option><option value="in">Entrate</option><option value="out">Uscite</option></select>
+<button id="more" aria-expanded="false">Altri filtri</button>
+<button id="reset">Azzera filtri</button>
+<select id="group" aria-label="Raggruppa movimenti"><option value="">Righe singole</option><option value="recurring">Raggruppa per ricorrenza</option><option value="description">Descrizione esatta</option><option value="account">Per conto</option><option value="who">Per WHO</option><option value="why">Per WHY</option><option value="company">Per società</option><option value="month">Per mese</option></select>
+</div>
+<div class="filters" id="advanced" hidden>
+<label>Dal <input id="from" type="date"></label><label>al <input id="until" type="date"></label>
+<input type="number" step=".01" id="min" placeholder="Min. ±" aria-label="Importo minimo con segno">
+<input type="number" step=".01" id="max" placeholder="Max. ±" aria-label="Importo massimo con segno">
+<select id="who" aria-label="Controparte"></select><select id="why" aria-label="Causale"></select><select id="what" aria-label="Destinazione"></select>
+<select id="state" aria-label="Stato"></select><select id="currency" aria-label="Valuta"></select>
+</div>
+<div class="line"><span id="scope" hidden></span><b id="count">Caricamento…</b><span id="totals"></span><span class="push sub" id="hint">Clic sulla descrizione per i dettagli · Clic su un campo per modificarlo</span></div>
+<div id="selection" class="line" hidden><b id="selected"></b><button id="all">Seleziona tutti i filtrati</button><button id="clear">Deseleziona</button><button id="bulk" class="primary push">Classifica selezione</button></div>
+<div role="status" id="notice" hidden></div>
+<div id="area">
+<div id="viewport" tabindex="0"><table id="table" aria-label="Elenco movimenti"><colgroup id="cols"></colgroup><thead id="head"></thead><tbody id="body"></tbody></table><div hidden id="blank">Nessun movimento corrisponde ai filtri.</div></div>
+<aside id="drawer" hidden></aside>
+</div>
+</main>
+<footer>
+<span id="range"></span><span id="pagerInfo"></span>
+<button id="prev" aria-label="Pagina precedente">‹</button><button id="next" aria-label="Pagina successiva">›</button>
+<select id="size" aria-label="Righe per pagina"><option>100</option><option>250</option><option>500</option><option value="50000">Tutte</option></select>
+<span class="push sub">* Società suggerita · Importi senza valuta da verificare</span>
+<button id="widths">Ripristina colonne</button>
+</footer>
+<dialog id="editor" aria-labelledby="editTitle">
+<form id="form">
+<div class="line"><h2 id="editTitle">Classifica</h2><button type="button" class="push" id="cancel">Chiudi</button></div>
+<div class="sub">I campi vuoti restano invariati. Il salvataggio non riconcilia il movimento.</div>
+<label>WHO · Controparte<input id="setwho" list="whos" autocomplete="off" placeholder="Cerca una controparte"><datalist id="whos"></datalist></label>
+<label>WHY · Causale<input id="setwhy" list="whys" autocomplete="off" placeholder="Cerca una causale"><datalist id="whys"></datalist></label>
+<div class="sub" id="derived">WHAT · Derivato dalla causale</div>
+<label>Società<select id="setcompany"></select></label>
+<input id="note" maxlength="500" placeholder="Nota facoltativa" aria-label="Nota">
+<h3 id="summary"></h3><div id="preview"></div>
+<label id="replaceLabel" hidden style="display:block"><input type="checkbox" id="replace"> Confermo la sostituzione dei valori indicati</label>
+<div id="warning" role="alert" hidden></div>
+<div class="line"><span id="saveSummary"></span><button type="submit" class="primary push" id="submit">Salva nella copia</button></div>
+</form>
+</dialog>
+<dialog id="confirmDialog" aria-labelledby="confirmTitle">
+<form id="confirmation">
+<h2 id="confirmTitle">Riconcilia questo movimento</h2>
+<div id="facts"></div>
+<label style="display:block"><input type="checkbox" id="verified" required> Ho verificato importo, controparte, causale, società e documenti necessari.</label>
+<p class="sub">RFBank registrerà la conferma solo nella copia di studio. La riga sarà protetta dalle modifiche in questa tabella.</p>
+<div id="confirmError" role="alert"></div>
+<div class="line"><button type="button" id="back">Annulla</button><button type="submit" class="primary push">Conferma riconciliazione</button></div>
+</form>
+</dialog>
+<script>
+(() => {
+  const toggle = document.getElementById('mv-toggle');
+  const wrap = toggle.closest('.movements-wrap');
+  const key = 'rfbank.movimenti.compactHeader';
+  function compact(value) {
+    wrap.classList.toggle('mv-compact', value);
+    toggle.setAttribute('aria-expanded', String(!value));
+    toggle.title = value ? 'Mostra intestazione' : 'Nascondi intestazione';
+    toggle.setAttribute('aria-label', toggle.title);
+  }
+  try { compact(localStorage.getItem(key) === '1'); } catch { compact(false); }
+  toggle.addEventListener('click', () => {
+    const value = !wrap.classList.contains('mv-compact');
+    compact(value);
+    try { localStorage.setItem(key, value ? '1' : '0'); } catch {}
+  });
+})();
+</script>
+<script src="{{ url_for('static', filename='js/bank-movements.js') }}?v=2"></script>
+</div>
+{% endblock %}

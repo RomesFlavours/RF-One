@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% import "_bank_macros.html" as bank %}
-{% block page_title %}Bank Reconciliation · Import and Review · RF-One{% endblock %}
+{% block page_title %}Bank Reconciliation · Controlli mensili · RF-One{% endblock %}
 {% block wrap_class %}wrap-wide{% endblock %}
 {% block content %}
 {{ bank.module_nav('import') }}
+<p><a href="{{ url_for('bank_work') }}">← Carica e riconcilia</a></p>
 {#- BANK_IMPORT_AND_REVIEW_001 — the monthly Bank work for ONE month, in four
     compact steps. Operational only: explanations live on the Instructions tab.
     Every form sends the month back with `return_to`, so the operator stays
@@ -324,7 +325,7 @@
     </p>
   </div>
   <div class="bank-step-actions">
-    <a class="btn btn-inline" href="{{ url_for('bank_review', year=year, month=month) }}">Review transactions</a>
+    <a class="btn btn-inline" href="{{ url_for('bank_review', year=year, month=month) }}">Movimenti</a>
   </div>
 </section>
 

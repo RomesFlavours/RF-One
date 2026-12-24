@@ -157,10 +157,10 @@ DOMAINS: tuple[DomainDefinition, ...] = (
         # the WHO/WHY pickers and creation dialogs (/bank/whos, /bank/whys,
         # /bank/who-rules, /bank/manual-reconciliation), used from several tabs.
         items=(
-            DomainItem("import", "Import and Review", "bank_home", exact_paths=("/bank",),
-                       paths=("/bank/upload", "/bank/import", "/bank/batches", "/bank/monthly")),
-            DomainItem("review", "Review Transactions", "bank_review",
-                       paths=("/bank/review", "/bank/reconciliation", "/bank/transactions")),
+            DomainItem("import", "Carica e riconcilia", "bank_home", exact_paths=("/bank",),
+                       paths=("/bank/work", "/bank/upload", "/bank/import", "/bank/batches", "/bank/monthly")),
+            DomainItem("review", "Movimenti", "bank_review",
+                       paths=("/bank/movimenti", "/bank/review", "/bank/reconciliation", "/bank/transactions")),
             DomainItem("export", "Monthly Export", "bank_export", paths=("/bank/export",)),
             DomainItem("source", "Source", "bank_sources",
                        paths=("/bank/sources", "/bank/source-profiles", "/bank/instruments", "/bank/entities",
