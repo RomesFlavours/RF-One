@@ -9,7 +9,7 @@ Registry is the official source of roles. For one site (one Clover merchant):
    in ROLE_MAP uses the existing Clover role named there (General Manager -> Admin) and is never created.
 2. People (per person and per site, Product Owner 2026-12-03): for a card linked with certainty to one Clover
    employee at the site, when Registry has one or more roles there, the Clover-managed operational assignments become that list
-   (plus Trainee while the card is a Trainee there); Clover-only and native POS access roles are preserved, on the same Clover employee ID. When Registry has no role
+   (plus Trainee while the card is a Trainee there); the explicit Registry role is projected on the same Clover employee ID. When Registry has no role
    there (no assignment, or no presence at the site) nothing is written: the person is reported as
    "Role missing in Registry". An explicit Registry correction to Trainee overrides an existing operational role.
 3. "Link to verify" only when the identity is uncertain, and nothing is created: a card with more than one
@@ -25,8 +25,8 @@ merchant WP3NHX517C0M1 with the test employee RF1-TEST-PR50 only; every real WP/
 Clover's documentation offers no per-employee endpoint to add or remove a single role (only the employee
 update, or `employeesRef` on a role, which rewrites the role for the whole staff and is not used). So RF-One
 sends exactly one role, chosen by the four rules approved by the Product Owner on 2026-12-17 (`decide`):
-1. Admin, Manager and Owner on Clover are kept whatever the Registry roles; other Clover-only roles are kept
-   too, except the generic Employee role (KEPT).
+1. An explicitly assigned/selected Registry role determines the Clover role. Native or custom Clover roles
+   do not override it. No role is written when the Registry role is absent or the choice is ambiguous.
 2. Registry may hold several roles per person and site; with more than one, the role synchronized is the
    one chosen in Registry for that site (`CompanyMembership.clover_role_id`); RF-One never picks one
    (CHOOSE_ROLE until a choice is made).
@@ -60,7 +60,7 @@ ROLE_ALIASES = {"Cook": ("Line Cook",), "Dishwasher": ("Dishwashers",), "Team Le
 # Registry roles carried by an existing Clover role of another name, never created or renamed on Clover
 # (Product Owner 2026-12-03): the role with that name in the merchant of the site is used.
 ROLE_MAP = {"General Manager": "Admin"}
-# Native POS access roles are never implicitly revoked by a Registry save.
+# Native Clover tiers are not used as a second source of operational role assignments.
 PROTECTED_CLOVER_ROLES = {"Admin", "Manager", "Owner"}
 NEW_ROLE_TIER = "EMPLOYEE"          # least privilege; the tier of a role is changed only on Clover
 INACTIVE_LINK_STATES = ("CORRECTED", "MISSING_REVIEW")
@@ -220,19 +220,10 @@ def decide(db, card_id, site, current_roles, registry, trainee):
     """Which single role goes to Clover for this person at this site. Reads RF-One only, never Clover."""
     if not registry and not trainee:
         return Decision(None, "MISSING_ROLE", "MISSING", registry=registry)            # nothing is written
+    # Registry is authoritative; Clover's current native or custom role does not
+    # silently override an explicitly selected operational role in Registry.
     key = lambda r: same_name_key(r["name"])
-    protected_keys = {same_name_key(n) for n in PROTECTED_CLOVER_ROLES | set(ROLE_MAP.values())}
-    protected = [r for r in current_roles if key(r) in protected_keys]
-    if protected:                                                                    # rule 1
-        # Already satisfied when the Registry role itself maps to that protected role (General Manager -> Admin).
-        wanted = None if trainee else (registry[0] if len(registry) == 1 else clover_role_choice(db, card_id, site.company_id))
-        if wanted in registry and wanted in ROLE_MAP and same_name_key(ROLE_MAP[wanted]) in {key(r) for r in protected}:
-            return Decision(wanted, None, "SINGLE" if len(registry) == 1 else "CHOSEN", registry=registry)
-        return Decision(None, KEPT, "PROTECTED", protected, registry)
     managed = _managed_keys(db, registry)
-    clover_only = [r for r in current_roles if key(r) not in managed and key(r) != same_name_key(EMPLOYEE_ROLE)]
-    if clover_only:                                                                  # rule 1 (Employee excepted, rule 4)
-        return Decision(None, KEPT, "CLOVER_ONLY", clover_only, registry)
     if trainee:                                                                      # rule 3
         operational = [r for r in current_roles if key(r) in managed and key(r) != same_name_key(TRAINEE)]
         if operational and not registry_trainee.correction(db, card_id, site):
