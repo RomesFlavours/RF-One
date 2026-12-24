@@ -110,6 +110,15 @@ class CloverAutoFileTest(unittest.TestCase):
         self.assertIsNone(directory.context_person_id(self.db, "TRAINING", training.id))
         self.assertIsNone(directory.context_person_id(self.db, "CANDIDATE", candidate.id))
 
+    def test_corrobated_selection_person_is_linked_to_new_card(self):
+        candidate = m.CandidatePerson(full_name="Jessica Hillesheim", primary_email="jh@example.test")
+        self.db.add(candidate)
+        self.db.flush()
+        resolved, pending = self.sync([{"id": "S1", "name": "Jessica Hillesheim", "email": "jh@example.test"}])
+        self.assertEqual(pending, [])
+        self.assertEqual(directory.context_person_id(self.db, "CANDIDATE", candidate.id), resolved["S1"])
+        self.assertEqual(self.count(m.Employee), 1)
+
     def test_existing_registry_card_is_used_not_duplicated(self):
         card = directory.create_person(self.db, display_name="Guilaine Saint Louis")
         card.email = "guilaine@example.test"
