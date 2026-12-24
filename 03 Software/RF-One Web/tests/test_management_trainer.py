@@ -2,6 +2,7 @@ import unittest
 from datetime import datetime,timezone,timedelta
 from sqlalchemy import create_engine,select
 from sqlalchemy.orm import sessionmaker
+from rfone_data_store import kitchen  # Register kitchen_recipes before the disposable schema is built.
 from rfone_data_store import models as m,access_profiles as p,rfone_account_service as a
 from rfone_data_store.web_access import ensure_management_identity,training_account_for_rf1
 from rfone_data_store.training.workspace import TrainingStudentProfile
