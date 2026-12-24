@@ -65,14 +65,38 @@ class CloverAutoFileTest(unittest.TestCase):
         actions = set(self.db.scalars(select(m.EmployeeDirectoryEvent.action)))
         self.assertTrue({"AUTO_FILE_CREATE", "AUTO_LINK", "REATTRIBUTE", "AUTO_FILE"} <= actions)
 
-    def test_same_person_at_the_other_restaurant_keeps_one_card(self):
-        wp_result, _ = self.sync([{"id": "W1", "name": "Anna Friend"}], self.wp)
-        md_result, pending = self.sync([{"id": "M1", "name": "friend  ANNA"}])
+    def test_verified_name_and_email_at_both_restaurants_keep_one_card(self):
+        wp_result, _ = self.sync([{"id": "W1", "name": "Anna Friend", "email": "anna@example.test"}], self.wp)
+        md_result, pending = self.sync([{"id": "M1", "name": "friend  ANNA", "email": "ANNA@example.test"}])
         self.assertEqual(pending, [])
         self.assertEqual(md_result["M1"], wp_result["W1"])
         self.assertEqual(self.count(m.Employee), 1)
 
-    def test_training_and_selection_records_go_on_the_new_card(self):
+    def test_name_only_match_across_restaurants_waits_for_review(self):
+        wp_result, _ = self.sync([{"id": "W1", "name": "Anna Friend"}], self.wp)
+        md_result, pending = self.sync([{"id": "M1", "name": "friend ANNA"}])
+        self.assertEqual(md_result, {})
+        self.assertEqual(pending, [self.link("M1").id])
+        self.assertEqual(self.count(m.Employee), 1)
+        self.assertIsNone(self.link("M1").employee_id)
+        self.assertEqual(wp_result["W1"], self.link("W1").employee_id)
+
+    def test_same_name_different_emails_never_auto_link(self):
+        wp_result, _ = self.sync([{"id": "W1", "name": "Anna Friend", "email": "anna@example.test"}], self.wp)
+        md_result, pending = self.sync([{"id": "M1", "name": "Anna Friend", "email": "other@example.test"}])
+        self.assertEqual(md_result, {})
+        self.assertEqual(pending, [self.link("M1").id])
+        self.assertEqual(self.link("W1").employee_id, wp_result["W1"])
+        self.assertIsNone(self.link("M1").employee_id)
+
+    def test_email_only_match_never_auto_links_another_name(self):
+        wp_result, _ = self.sync([{"id": "W1", "name": "Anna Friend", "email": "shared@example.test"}], self.wp)
+        md_result, pending = self.sync([{"id": "M1", "name": "Different Person", "email": "shared@example.test"}])
+        self.assertEqual(md_result, {})
+        self.assertEqual(pending, [self.link("M1").id])
+        self.assertEqual(self.count(m.Employee), 1)
+
+    def test_training_name_only_waits_for_explicit_confirmation(self):
         actor = m.ActingIdentity(kind="HUMAN_USER", display_name="Jessica Hillesheim", is_active=True)
         self.db.add(actor)
         self.db.flush()
@@ -80,15 +104,16 @@ class CloverAutoFileTest(unittest.TestCase):
         candidate = m.CandidatePerson(full_name="Jessica Hillesheim", primary_email="jh@example.test")
         self.db.add_all([training, candidate])
         self.db.flush()
-        result, pending = self.sync([{"id": "J1", "name": "Jessica Hillesheim"}])
-        self.assertEqual(pending, [])
-        card_id = result["J1"]
-        self.assertEqual(directory.context_person_id(self.db, "TRAINING", training.id), card_id)
-        self.assertEqual(directory.context_person_id(self.db, "CANDIDATE", candidate.id), card_id)
+        result, pending = self.sync([{"id": "J1", "name": "Jessica Hillesheim", "email": "jh@example.test"}])
+        self.assertEqual(result, {})
+        self.assertEqual(pending, [self.link("J1").id])
+        self.assertIsNone(directory.context_person_id(self.db, "TRAINING", training.id))
+        self.assertIsNone(directory.context_person_id(self.db, "CANDIDATE", candidate.id))
 
     def test_existing_registry_card_is_used_not_duplicated(self):
         card = directory.create_person(self.db, display_name="Guilaine Saint Louis")
-        result, pending = self.sync([{"id": "G1", "name": "Guilaine Saint Louis"}], self.wp)
+        card.email = "guilaine@example.test"
+        result, pending = self.sync([{"id": "G1", "name": "Guilaine Saint Louis", "email": "guilaine@example.test"}], self.wp)
         self.assertEqual((result["G1"], pending), (card.id, []))
         self.assertEqual(self.count(m.Employee), 1)
 
