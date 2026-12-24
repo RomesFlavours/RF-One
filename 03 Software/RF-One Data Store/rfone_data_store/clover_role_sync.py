@@ -1084,7 +1084,7 @@ def registry_company_ids(db, card_id):
         profiles.CompanyMembership.valid_to.is_(None))))
 
 
-def sync_saved_person(db, card_id, company_ids, *, actor_id, writer_factory=None, location_id=None):
+def sync_saved_person(db, card_id, company_ids, *, actor_id, writer_factory=None, location_id=None, after_download=False):
     """Immediately align ONLY the saved person's affected Clover sites.
 
     Called after the Registry transaction commits, so a remote failure never
@@ -1136,10 +1136,11 @@ def sync_saved_person(db, card_id, company_ids, *, actor_id, writer_factory=None
             except clover.WriterNotAvailable as exc:
                 state, detail = "FAILED", dict(name=name, reason=str(exc))
         outcome = dict(detail, state=state, site=site.name, merchant_id=site.merchant_id)
-        directory._event(db, "CLOVER_REGISTRY_SAVE", employee_id=card_id, account_id=actor_id, details={
-            "site": site.name, "merchant_id": site.merchant_id, "state": state,
-            "clover_employee_id": detail.get("clover_id"), "reason": detail.get("reason"),
-            **{key: detail[key] for key in ("added", "removed", "preserved", "rule") if key in detail}})
+        if not after_download or state not in ("UNCHANGED", "KEPT", "MISSING_ROLE"):
+            directory._event(db, "CLOVER_AUTO_SYNC" if after_download else "CLOVER_REGISTRY_SAVE", employee_id=card_id, account_id=actor_id, details={
+                "site": site.name, "merchant_id": site.merchant_id, "state": state,
+                "clover_employee_id": detail.get("clover_id"), "reason": detail.get("reason"),
+                **{key: detail[key] for key in ("added", "removed", "preserved", "rule") if key in detail}})
         outcomes.append(outcome)
     return outcomes
 
@@ -1149,8 +1150,11 @@ def align_after_download(db, location_id, merchant_id, *, writer_factory=None):
     Keep download coverage independent of employee alignment and persist each outcome.
     No writes if the site's writer is disabled; never use another site's credentials.
     """
+    import os
     from collections import Counter
     from .hire_flow import sites
+    if writer_factory is None and (os.getenv("RFONE_STAGING_WORLD_MODE") or os.getenv("RFONE_STAGING_MODE")) and clover.enabled_mode() != "simulated":
+        return "Registry alignment: external writes disabled in staging."
     candidates = [site for site in sites(db) if site.location_id == location_id and site.merchant_id == merchant_id]
     if len(candidates) != 1 or candidates[0].company_id is None:
         return "Registry alignment: site/company mapping unavailable."
@@ -1159,15 +1163,21 @@ def align_after_download(db, location_id, merchant_id, *, writer_factory=None):
         writer = (writer_factory or clover.get_writer)(merchant_id)
     except clover.WriterNotAvailable:
         return "Registry alignment: Clover writer unavailable; no writes."
-    linked = set(db.scalars(select(m.EmployeeCloverLink.employee_id).where(
-        m.EmployeeCloverLink.location_id == location_id, m.EmployeeCloverLink.merchant_id == merchant_id,
-        m.EmployeeCloverLink.employee_id.is_not(None))))
+    roster = list(db.scalars(select(m.EmployeeCloverLink).where(m.EmployeeCloverLink.location_id == location_id)))
+    linked = {link.employee_id for link in roster if link.employee_id is not None}
     cards = sorted({directory.resolve_employee_id(db, card) for card in linked} | set(cards_without_clover(db, site)))
     counts = Counter()
+    pending = sum(link.employee_id is None for link in roster)
+    if pending:
+        counts["PENDING_LINK"] = pending
     for card_id in cards:
         try:
+            links = [link for link in roster if link.employee_id == card_id]
+            if any(link.merchant_id != merchant_id or link.state != "PRESENT" for link in links):
+                counts["VERIFY"] += 1
+                continue
             outcomes = sync_saved_person(db, card_id, {site.company_id}, actor_id=None,
-                                         writer_factory=lambda requested: writer, location_id=location_id)
+                                         writer_factory=lambda requested: writer, location_id=location_id, after_download=True)
             db.commit()
             if not outcomes:
                 counts["INACTIVE_REVIEW"] += 1
@@ -1179,6 +1189,8 @@ def align_after_download(db, location_id, merchant_id, *, writer_factory=None):
             directory._event(db, "CLOVER_REGISTRY_DOWNLOAD_FAILED", employee_id=card_id,
                              details={"merchant_id": merchant_id, "error_type": type(exc).__name__})
             db.commit()
+    directory._event(db, "REGISTRY_AFTER_DOWNLOAD", details={"location_id": location_id, "merchant_id": merchant_id, "results": dict(counts)})
+    db.commit()
     return "Registry alignment: " + (", ".join(f"{key}={value}" for key, value in sorted(counts.items())) or "no people.")
 
 
