@@ -7,13 +7,24 @@ COPY --chown=rfone:rfone ["RF-One Data Store/", "/app/RF-One Data Store/"]
 COPY --chown=rfone:rfone ["RF-One Web/", "/app/RF-One Web/"]
 COPY --chown=rfone:rfone ["Training/", "/app/Training/"]
 COPY --chown=rfone:rfone ["Shared UI/", "/app/Shared UI/"]
-# The historical staging-only monthly staff migration has an alternative ID
-# and is not in the canonical repository DAG. The canonical migration is
-# m1e120261222, already present in the copied source. Do NOT drop DB tables.
-RUN test -f "/app/RF-One Data Store/migrations/versions/s1r120261223_monthly_staff_check.py" \
-    && grep -q "registry_monthly_staff_checks" "/app/RF-One Data Store/migrations/versions/s1r120261223_monthly_staff_check.py" \
-    && rm "/app/RF-One Data Store/migrations/versions/s1r120261223_monthly_staff_check.py" \
-    && python -m compileall -q "/app/RF-One Data Store" "/app/RF-One Web"
+# The staging image contains its own historical Management/Decision/Staff
+# Alembic lineage. These revision files collide with the canonical lineage
+# copied above. Keep physical tables/data intact and remove ONLY the legacy
+# migration Python files in the newly BUILT container, not in the running DB.
+# Canonical chain: r9d -> m1e(monthly staff) -> r3b(banking)
+#                  -> mgm(Management) -> mdc(Decisions).
+RUN set -eu; d="/app/RF-One Data Store/migrations/versions"; \
+    test -f "$d/m1e120261222_management_essential.py"; \
+    grep -q 'revision = "m1e120261222"' "$d/m1e120261222_management_essential.py"; \
+    test -f "$d/m2e120261222_management_decisions.py"; \
+    grep -q 'revision = "m2e120261222"' "$d/m2e120261222_management_decisions.py"; \
+    test -f "$d/s1r120261223_monthly_staff_check.py"; \
+    grep -q "revision = 's1r120261223'" "$d/s1r120261223_monthly_staff_check.py"; \
+    test -f "$d/mdc120261224_management_decisions.py"; \
+    rm "$d/m1e120261222_management_essential.py" \
+       "$d/m2e120261222_management_decisions.py" \
+       "$d/s1r120261223_monthly_staff_check.py"; \
+    python -m compileall -q "/app/RF-One Data Store" "/app/RF-One Web"
 USER rfone
 WORKDIR "/app/RF-One Web"
 # Inherit stage-only gunicorn CMD: staging_wsgi:app with fail-closed guard.
