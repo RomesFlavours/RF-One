@@ -20,7 +20,7 @@ class BackgroundTest(unittest.TestCase):
         with patch.object(bg.Dispatcher, 'start'):
             self.save([('WP', 'Server')], person=f'employee:{card}', background_sync='1')
         success = [{'site': 'WP', 'state': 'DONE', 'reason': ''}]
-        with patch.object(bg.sync, 'sync_saved_person', side_effect=[RuntimeError('temporary'), success]) as write, \\
+        with patch.object(bg.sync, 'sync_saved_person', side_effect=[RuntimeError('temporary'), success]) as write, \
                 patch.object(bg, 'sleep', return_value=None) as delay:
             self.assertTrue(bg.process(self.factory))
             self.assertEqual(write.call_count, 2)
@@ -35,7 +35,7 @@ class BackgroundTest(unittest.TestCase):
             self.save([('WP', 'Server')], person=f'employee:{card}', background_sync='1')
         with patch.object(bg.sync, 'sync_saved_person', side_effect=[
                 [{'site': 'WP', 'state': 'FAILED', 'reason': 'provider unavailable'}],
-                [{'site': 'WP', 'state': 'UNCHANGED', 'reason': ''}]]) as write, \\
+                [{'site': 'WP', 'state': 'UNCHANGED', 'reason': ''}]]) as write, \
                 patch.object(bg, 'sleep', return_value=None):
             self.assertTrue(bg.process(self.factory))
             self.assertEqual(write.call_count, 2)
@@ -47,7 +47,7 @@ class BackgroundTest(unittest.TestCase):
         with patch.object(bg.Dispatcher, 'start'):
             self.save([('WP', 'Server')], person=f'employee:{card}', background_sync='1')
         with patch.object(bg.sync, 'sync_saved_person', return_value=[
-                {'site': 'WP', 'state': 'VERIFY', 'reason': 'ambiguous identity'}]) as write, \\
+                {'site': 'WP', 'state': 'VERIFY', 'reason': 'ambiguous identity'}]) as write, \
                 patch.object(bg, 'sleep', return_value=None) as delay:
             self.assertTrue(bg.process(self.factory))
             self.assertEqual(write.call_count, 1)
