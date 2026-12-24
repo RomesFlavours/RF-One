@@ -83,7 +83,7 @@
       <label>Start date<input type="date" name="start_date" min="{{ today }}" value="{{ today }}" required></label>
       <button>Create routine</button>
     </form>
-    {% for r in routines %}<article id="routine-{{ r.id }}" data-rr-key="routine-{{ r.id }}" class="myrf-work"><div class="myrf-headrow"><div><strong>{{ r.title }}</strong><p>{{ 'Daily' if r.interval_days==1 else 'Weekly' }} · Next {{ r.next_due_date }} · {{ 'Active' if r.active else 'Paused' }}{% if r.paused_at %} by {{ audit_names.get(r.paused_by_account_id, 'Unknown') }} at {{ r.paused_at|local_dt }}{% endif %}</p></div>{% if r.active %}<form method="post" action="{{ url_for('management_routine_pause',rule_id=r.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn-secondary">Pause</button></form>{% endif %}</div></article>{% endfor %}
+    {% for r in routines %}<article id="routine-{{ r.id }}" data-rr-key="routine-{{ r.id }}" class="myrf-work"><div class="myrf-headrow"><div><strong>{{ r.title }}</strong><p>{{ 'Daily' if r.interval_days==1 else 'Weekly' }} · Next {{ r.next_due_date }} · {{ 'Active' if r.active else 'Paused' }}{% if r.paused_at %} by {{ audit_names.get(r.paused_by_account_id, 'Unknown') }} at {{ r.paused_at|local_dt('America/New_York') }}{% endif %}</p></div>{% if r.active %}<form method="post" action="{{ url_for('management_routine_pause',rule_id=r.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn-secondary">Pause</button></form>{% endif %}</div></article>{% endfor %}
   </section>
   <section class="myrf-panel"><h2>Activities and results</h2>
   {% for a in activities %}<article class="myrf-work" id="activity-{{ a.id }}" data-rr-key="management-{{ a.id }}"><div class="myrf-headrow"><div><h3>{{ a.title }}</h3><small>{{ owner_names[a.owner_employee_id]|short_name }} · Due {{ a.due_date }} · {{ a.priority }}</small></div><span class="myrf-pill">{{ a.status|replace('_',' ')|title }}</span></div>
@@ -91,7 +91,7 @@
     {% if a.followup_date %}<p>Follow-up: {{ a.followup_date }}</p>{% endif %}
     {% if a.evidence %}<p><strong>Evidence:</strong> {{ a.evidence }}</p>{% endif %}
     {% if a.verified_at %}<p>Independently verified.</p>{% elif a.status=='DONE' %}<form method="post" action="{{ url_for('management_verify',activity_id=a.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button>Verify result</button></form>{% endif %}
-    <details><summary>Change history ({{ histories[a.id]|length }})</summary>{% for event in histories[a.id] %}<p>{{ event.created_at|local_dt }} · {{ audit_names.get(event.actor_account_id, "System") }} · {{ event.action }} · {{ event.detail }}</p>{% endfor %}</details>
+    <details><summary>Change history ({{ histories[a.id]|length }})</summary>{% for event in histories[a.id] %}<p>{{ event.created_at|local_dt('America/New_York') }} · {{ audit_names.get(event.actor_account_id, "System") }} · {{ event.action }} · {{ event.detail }}</p>{% endfor %}</details>
   </article>{% else %}<p class="myrf-muted">No activities yet.</p>{% endfor %}
   </section>
 {% endif %}
