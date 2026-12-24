@@ -100,7 +100,8 @@
   <table>
     <thead>
       <tr>
-        <th>{{ ui("Employee") }}</th><th>{{ ui("Role") }}</th>
+        <th scope="col"><button type="button" class="entitlements-sort" data-sort-column="0" hidden>{{ ui("Employee") }} <span aria-hidden="true">↕</span></button><span>{{ ui("Employee") }}</span></th>
+        <th scope="col"><button type="button" class="entitlements-sort" data-sort-column="1" hidden>{{ ui("Role") }} <span aria-hidden="true">↕</span></button><span>{{ ui("Role") }}</span></th>
         <th class="num">{{ ui("Voluntary Tips") }}</th><th class="num">{{ ui("Gratuity") }}</th><th class="num">{{ ui("Gross Tips") }}</th>
         <th class="num">{{ ui("Distributed / Received") }}</th><th class="num">{{ ui("Entitlement") }}</th><th>{{ ui("Status") }}</th>
       </tr>
@@ -153,6 +154,62 @@
     </tbody>
   </table>
   </div>
+  <style>
+    #entitlements .entitlements-sort {
+      background: none;
+      border: 0;
+      border-radius: 0;
+      color: inherit;
+      font: inherit;
+      letter-spacing: inherit;
+      text-transform: inherit;
+      padding: 0;
+      cursor: pointer;
+    }
+    #entitlements .entitlements-sort:hover {
+      text-decoration: underline;
+    }
+    #entitlements .entitlements-sort:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 3px;
+    }
+    #entitlements .entitlements-sort[hidden] {
+      display: none;
+    }
+  </style>
+  <script>
+    (() => {
+      const table = document.querySelector("#entitlements table");
+      const body = table.tBodies[0];
+      const buttons = table.querySelectorAll("button[data-sort-column]");
+      const collator = new Intl.Collator(document.documentElement.lang || undefined, { sensitivity: "base" });
+      const cellText = (row, column) => row.cells[column].textContent.trim();
+      for (const button of buttons) {
+        button.hidden = false;
+        button.nextElementSibling.hidden = true;
+        button.addEventListener("click", () => {
+          const header = button.closest("th");
+          const column = Number(button.dataset.sortColumn);
+          const descending = header.getAttribute("aria-sort") === "ascending";
+          const direction = descending ? -1 : 1;
+          const rows = Array.from(body.rows);
+          rows.sort((a, b) =>
+            direction * collator.compare(cellText(a, column), cellText(b, column)) ||
+            collator.compare(cellText(a, 0), cellText(b, 0))
+          );
+          const fragment = document.createDocumentFragment();
+          for (const row of rows) fragment.appendChild(row);
+          body.appendChild(fragment);
+          for (const other of buttons) {
+            other.closest("th").removeAttribute("aria-sort");
+            other.querySelector("span").textContent = "↕";
+          }
+          header.setAttribute("aria-sort", descending ? "descending" : "ascending");
+          button.querySelector("span").textContent = descending ? "↓" : "↑";
+        });
+      }
+    })();
+  </script>
   {% endif %}
 </div>
 
