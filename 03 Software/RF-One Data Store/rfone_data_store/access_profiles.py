@@ -391,10 +391,52 @@ def person_target(db,target):
     return identity,None
 
 
+def normalize_linked_memberships(db, employee_id, actor=None):
+    """One current Registry membership per person/company; the login is only a bridge.
+
+    Retire redundant account memberships without deleting their history. A lone
+    account membership can be transferred intact. Conflicting assignments are
+    not silently discarded or granted: they require an explicit reconciliation.
+    """
+    condition=membership_target_condition(db,employee_id,None)
+    rows=list(db.scalars(select(CompanyMembership).where(condition,CompanyMembership.valid_to.is_(None))
+                         .order_by(CompanyMembership.company_id,CompanyMembership.id).with_for_update()))
+    by_company={}
+    for row in rows:
+        by_company.setdefault(row.company_id,[]).append(row)
+    for company_id,group in by_company.items():
+        primary=next((v for v in group if v.employee_id==employee_id),group[0])
+        if primary.employee_id is None:
+            previous_account=primary.account_id
+            primary.account_id=None
+            primary.employee_id=employee_id
+            event(db,'MEMBERSHIP_IDENTITY_LINKED',actor,membership_id=primary.id,
+                  employee_id=employee_id,previous_account_id=previous_account)
+            db.flush()
+        current_roles={(a.role_id,a.area_id) for a in db.scalars(select(RoleProfileAssignment).where(
+            RoleProfileAssignment.membership_id==primary.id,RoleProfileAssignment.valid_to.is_(None)))}
+        for other in group:
+            if other.id==primary.id:
+                continue
+            other_roles={(a.role_id,a.area_id) for a in db.scalars(select(RoleProfileAssignment).where(
+                RoleProfileAssignment.membership_id==other.id,RoleProfileAssignment.valid_to.is_(None)))}
+            if not other_roles.issubset(current_roles) or (other.clover_role_id and
+                    primary.clover_role_id and other.clover_role_id!=primary.clover_role_id):
+                raise ValueError('Conflicting account and Registry assignments: reconcile this company in Registry before saving.')
+            if primary.clover_role_id is None:
+                primary.clover_role_id=other.clover_role_id
+            withdraw(db,'membership',other.id,actor)
+            event(db,'REGISTRY_MEMBERSHIP_CANONICALIZED',actor,employee_id=employee_id,
+                  company_id=company_id,membership_id=primary.id,retired_membership_id=other.id)
+    db.flush()
+
+
 def membership(db,target,company_id,actor=None):
     employee,account=person_target(db,target)
     company=db.get(CompanyContext,company_id)
     if not active(company):raise ValueError('Choose an active company.')
+    if employee is not None:
+        normalize_linked_memberships(db,employee,actor)
     condition=membership_target_condition(db,employee,account)
     row=db.scalar(select(CompanyMembership).where(condition,CompanyMembership.company_id==company_id,CompanyMembership.valid_to.is_(None)))
     if row:
@@ -739,6 +781,8 @@ def save_person_profile(db,target,*,name,company_ids,assignments,actor=None,emai
         if when is not None:effective[key]=when
     notices=[]
     roles = _lock_roles(db, {role_id for _, role_id in desired})
+    if employee is not None:
+        normalize_linked_memberships(db,employee,actor)
     condition=membership_target_condition(db,employee,account)
     current=list(db.scalars(select(CompanyMembership).where(condition,CompanyMembership.valid_to.is_(None))
                             .order_by(CompanyMembership.id).with_for_update()))
