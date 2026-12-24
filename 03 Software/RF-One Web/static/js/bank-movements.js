@@ -185,6 +185,12 @@ function rowHtml(r){
   if(k==='amount')return '<td class="amount '+(r.amount>0?'positive':'')+'">'+esc(amount(r))+'</td>';
   if(k==='date')return '<td>'+date(r.date)+'</td>';
   if(k==='description')return '<td><button data-detail="'+r.id+'" title="'+esc(val)+'">'+(r.enrichers||[]).map(k=>'<span class="source-tag">'+esc(sourceNames[k]||k)+'</span>').join('')+esc(val||'Senza descrizione')+'</button></td>';
+  if(k==='who'&&!r.whoId&&r.whoHint&&!r.locked){
+   const hint=r.whoHint;
+   return '<td><button class="edit who-suggested" data-auto-who="'+r.id+'" '+
+    'title="WHO suggerito da '+hint.examples+' movimenti dello stesso conto e identificativo ACH; non confermato. Clic per salvare la proposta.">'+
+    esc(hint.name)+' · suggerito</button></td>';
+  }
   const suggestion=k==='company'&&r.suggestion?r.suggestion+' *':'';
   if(fields.includes(k)&&!r.locked&&(!r.reviewed||k==='company')&&!(k==='company'&&r.companyId))
    return '<td><button class="edit '+(!val?'empty':'')+'" data-field="'+k+'" title="'+esc(val||suggestion||'Assegna '+labels[k])+'">'+esc(val||suggestion||'+ '+labels[k])+'</button></td>';
@@ -222,19 +228,22 @@ function render(){
  $('selection').hidden=!chosen.size;
  $('selected').textContent=fmt(chosen.size)+' selezionati';
  $('all').textContent='Seleziona tutti i filtrati modificabili ('+fmt(filtered.filter(editable).length)+')';
+ const hints=[...chosen].map(id=>byId.get(id)).filter(r=>r&&!r.locked&&!r.whoId&&r.whoHint);
+ $('applyWho').hidden=!hints.length;
+ $('applyWho').textContent='Applica WHO suggeriti ('+fmt(hints.length)+')';
 }
 function details(id){
  current=id;
  const r=byId.get(id);
  $('drawer').hidden=false;
  $('drawer').innerHTML='<div class="line"><h2>Movimento #'+id+'</h2><button id="closeDetail">Chiudi</button></div><p class="amount">'+esc(amount(r))+'</p><b>'+esc(r.description)+'</b>'+
- [['Data e conto',date(r.date)+' · '+r.account],['Valuta',r.currency||'Da verificare'],['Riferimento',r.reference],['Memo bancario',r.memo],['Dettaglio collegato',r.extra],['Estratto',(r.file||'')+(r.line?' · riga '+r.line:'')],['WHO',r.who],['WHY',r.why],['WHAT',r.what],['Società',r.company],['Suggerita dal conto',r.suggestion],['Stato',r.locked||r.state]].filter(([,v])=>v).map(([k,v])=>'<h3>'+k+'</h3><p>'+esc(v)+'</p>').join('')+
+ [['Data e conto',date(r.date)+' · '+r.account],['Valuta',r.currency||'Da verificare'],['Riferimento',r.reference],['Memo bancario',r.memo],['Dettaglio collegato',r.extra],['Estratto',(r.file||'')+(r.line?' · riga '+r.line:'')],['WHO',r.who||(r.whoHint?r.whoHint.name+' (proposta automatica da verificare)':'')],['WHY',r.why],['WHAT',r.what],['Società',r.company],['Suggerita dal conto',r.suggestion],['Stato',r.locked||r.state]].filter(([,v])=>v).map(([k,v])=>'<h3>'+k+'</h3><p>'+esc(v)+'</p>').join('')+
  '<hr><div class="line">'+(!r.locked?'<button class="primary" id="editRow">Classifica</button>':'')+(r.state==='Classificato'&&!r.locked?'<button id="reconcile">Riconcilia…</button>':'')+'<a href="/bank/configuration">Configurazione</a></div>';
  $('closeDetail').onclick=closeDetails;
  if($('reconcile'))$('reconcile').onclick=()=>{
   $('confirmation').reset();$('confirmError').textContent='';
   $('facts').innerHTML='<b>#'+r.id+' · '+date(r.date)+' · '+esc(r.account)+' · '+esc(amount(r))+'</b><p>'+esc(r.description)+'</p>'+
-   [['Valuta',r.currency||'Da verificare'],['WHO',r.who],['WHY',r.why],['WHAT',r.what],['Società',r.company]].map(([k,v])=>'<p><b>'+k+'</b> · '+esc(v)+'</p>').join('');
+   [['Valuta',r.currency||'Da verificare'],['WHO',r.who||(r.whoHint?r.whoHint.name+' (proposta automatica da verificare)':'')],['WHY',r.why],['WHAT',r.what],['Società',r.company]].map(([k,v])=>'<p><b>'+k+'</b> · '+esc(v)+'</p>').join('');
   $('confirmDialog').showModal();
  };
  if($('editRow'))$('editRow').onclick=()=>openEditor([r]);
@@ -311,6 +320,22 @@ async function save(event){
  }catch(e){busy=false;preview();warning(e.message)}
  finally{busy=false;$('form').inert=false}
 }
+async function applyWhoSuggestions(){
+ const rows=[...chosen].map(id=>byId.get(id)).filter(r=>r&&!r.locked&&!r.whoId&&r.whoHint);
+ if(busy||!rows.length)return;
+ if(!confirm('Applicare '+fmt(rows.length)+' proposte WHO? Non vengono confermati WHY o movimenti contabili.'))return;
+ busy=true;$('applyWho').disabled=true;
+ try{
+  const response=await fetch('/bank/movimenti/save',{method:'POST',body:new URLSearchParams({
+    csrf_token:document.querySelector('meta[name=csrf]').content,
+    data:JSON.stringify({action:'apply_who_suggestions',ids:rows.map(r=>r.id),version:data.version})})});
+  const result=await response.json();
+  if(!response.ok)throw Error(result.error||'Proposte WHO non applicate.');
+  await load(fmt(result.saved)+' proposte WHO salvate. WHY e conferma contabile restano da verificare.',true);
+ }catch(error){notice(error.message)}
+ finally{busy=false;$('applyWho').disabled=false}
+}
+
 async function reconcile(event){
  event.preventDefault();
  if(busy||!current||!$('verified').checked)return;
@@ -439,6 +464,9 @@ function init(){
   }else if(a.expand!==undefined){
    const g=groups[a.expand];if(expanded.has(g.label))expanded.delete(g.label);else expanded.add(g.label);render();
   }else if(a.detail)details(+a.detail);
+  else if(a.autoWho){
+   const row=byId.get(+a.autoWho);if(row?.whoHint&&!row.locked&&!row.whoId)commitCell(row,'who',row.whoHint.id);
+  }
   else if(a.field){
    const row=byId.get(+b.closest('tr').dataset.id);
    if(a.field==='company')openEditor([row],a.field);else editCell(b,row,a.field);
@@ -467,6 +495,7 @@ function init(){
  };
  $('clear').onclick=()=>{chosen.clear();render()};
  $('all').onclick=()=>{chosen=new Set(filtered.filter(editable).map(r=>r.id));render()};
+ $('applyWho').onclick=applyWhoSuggestions;
  $('bulk').onclick=()=>openEditor(filtered.filter(r=>chosen.has(r.id)));
  $('cancel').onclick=()=>$('editor').close();
  $('editor').oncancel=e=>{if(busy)e.preventDefault()};
