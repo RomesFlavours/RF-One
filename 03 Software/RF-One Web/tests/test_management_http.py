@@ -103,4 +103,25 @@ with SessionFactory() as db:
     check("Ambiguous role never randomly assigned",bool(gaps) and len(list(db.scalars(select(m.ManagementActivity).where(m.ManagementActivity.routine_id==rid))))==1)
 post(ceo,f"/management/control/routine/{rid}/pause")
 with SessionFactory() as db: check("Pause preserves occurrence and actor", not db.get(m.ManagementRoutine,rid).active and db.get(m.ManagementRoutine,rid).paused_by_account_id==ids["CEO"][0])
+# RF1W: AWS staging Decision Log recovered without replacing Management Essential.
+# A normal decision requires an identified author and an explicit outcome.
+check("Decision Log accessible", "Decision" in get(ceo, "/management/decisions"))
+dresp=post(ceo, "/management/decisions", title="Approve synthetic schedule",
+    rationale="Lab coverage verified", expected_result="Ready for trial",
+    reference="RF1W-DECISION-DEMO", decision_date=due, review_date=due)
+check("Decision creation redirects", dresp.status_code==302)
+with SessionFactory() as db:
+    dr=db.scalar(select(m.ManagementDecision))
+    check("Decision Log persisted", dr is not None and dr.title=="Approve synthetic schedule" and dr.author_employee_id==ids["CEO"][1])
+    did=dr.id
+check("Decision visible with author", "Approve synthetic schedule" in get(ceo, "/management/decisions"))
+check("Decision review requires CSRF", ceo.post(f"/management/decisions/{did}/review",data={"actual_result":"Done"}).status_code==400)
+rv=post(ceo, f"/management/decisions/{did}/review",
+    actual_result="Schedule reviewed", assessment="ACHIEVED")
+check("Decision outcome review redirects",rv.status_code==302)
+with SessionFactory() as db:
+    review=db.scalar(select(m.ManagementDecisionReview))
+    check("Decision Log review persisted", review is not None and review.decision_id==did and review.actual_result=="Schedule reviewed")
+check("Daily Brief renders", "Daily Brief" in get(ceo, "/management/brief"))
+
 print("Management Essential HTTP collaudo complete.")
