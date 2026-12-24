@@ -15581,3 +15581,34 @@ class ManagementActivityEvent(Base):
     action: Mapped[str] = mapped_column(String(32), nullable=False)
     detail: Mapped[dict] = mapped_column(JSON, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# RF1W staging recovery: append-only Management Decision Log from pinned AWS stage.
+
+class ManagementDecision(Base):
+    """A recorded human decision; does not authorize or execute domain actions."""
+    __tablename__ = "management_decisions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    author_employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), nullable=False, index=True)
+    author_account_id: Mapped[int] = mapped_column(ForeignKey("rfone_accounts.id"), nullable=False)
+    author_identity_id: Mapped[int] = mapped_column(ForeignKey("acting_identities.id"), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    rationale: Mapped[str] = mapped_column(Text, nullable=False)
+    expected_result: Mapped[str] = mapped_column(Text, nullable=False)
+    reference: Mapped[str | None] = mapped_column(Text)
+    decision_date: Mapped[date] = mapped_column(Date, nullable=False)
+    review_date: Mapped[date] = mapped_column(Date, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    __table_args__ = (CheckConstraint("review_date >= decision_date", name="ck_mgmt_decision_review_date"),)
+
+class ManagementDecisionReview(Base):
+    """Append-only observations: subsequent reviews never rewrite prior evidence."""
+    __tablename__ = "management_decision_reviews"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    decision_id: Mapped[int] = mapped_column(ForeignKey("management_decisions.id"), nullable=False, index=True)
+    reviewer_account_id: Mapped[int] = mapped_column(ForeignKey("rfone_accounts.id"), nullable=False)
+    reviewer_identity_id: Mapped[int] = mapped_column(ForeignKey("acting_identities.id"), nullable=False)
+    actual_result: Mapped[str] = mapped_column(Text, nullable=False)
+    assessment: Mapped[str] = mapped_column(Text, nullable=False)
+    next_review_date: Mapped[date | None] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
