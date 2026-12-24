@@ -308,8 +308,12 @@ def main() -> int:
               "Clover clock times" in page and "2026-09-08 10:00:00" in page and "2026-09-15 04:00" in page)
         check("terms selector without context opens", operator_client.get("/compensation/terms").status_code == 200)
         check("terms page reachable", b"Nina Noterm" in operator_client.get(terms_url).data)
-        check("missing FINAL Tips: modal and zero, no block",
-              b'id="tip-gaps"' in operator_client.get(base).data and
+        missing_tips_page = operator_client.get(base).data
+        check("missing FINAL Tips: explicit RF-One consolidation warning and unchanged calculation",
+              b'id="tip-gaps"' in missing_tips_page and
+              b"Tips not consolidated in RF-One" in missing_tips_page and
+              b"Not fully consolidated in RF-One" in missing_tips_page and
+              b"does not mean that no Tips were collected or paid in Clover" in missing_tips_page and
               b"Calculated 1 new" in post(base + "/calculate-pending").data)
         from datetime import date
         from types import SimpleNamespace
