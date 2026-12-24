@@ -349,6 +349,12 @@ class EmployeeActions(unittest.TestCase):
                 m.RFOneAccountDomainAccess.account_id == self.actor, m.RFOneAccountDomainAccess.domain_code == 'TRAINING'))
             grant.enabled = False
             db.commit()
+        # Owner keeps trainer access even when the explicit grant is removed.
+        self.assertIn(">Assign Courses</a>", self.client.get("/admin/roles?tab=people").text)
+        self.assertEqual(self.client.get(self.path("courses")).status_code, 200)
+        with self.factory() as db:
+            db.get(m.RFOneAccount, self.actor).is_owner = False
+            db.commit()
         self.assertNotIn('>Assign Courses</a>', self.client.get('/admin/roles?tab=people').text)
         self.assertEqual(self.post('courses', course=self.ids[:1]).status_code, 403)
 
