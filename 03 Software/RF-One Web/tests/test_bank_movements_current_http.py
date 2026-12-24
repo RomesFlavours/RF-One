@@ -59,6 +59,7 @@ def main():
         db.add(company)
         db.commit()
         uid=user.id
+        entity_id=company.id
     login=client.get("/login")
     check(client.post("/login",data={"username":"rf1w_bank_demo",
         "password":"DemoBankPass123!","csrf_token":token(login)}).status_code in (302,303),"authentication")
@@ -70,7 +71,7 @@ def main():
     csrf=token(client.get("/bank"))
     r=client.post("/bank/instruments/new",data=dict(
         institution="CHASE",display_name="RF1W Test Checking",
-        instrument_type="BANK_ACCOUNT",legal_entity_id=str(company.id),csrf_token=csrf))
+        instrument_type="BANK_ACCOUNT",legal_entity_id=str(entity_id),csrf_token=csrf))
     check(r.status_code in (302,303),"test instrument created")
     with SessionFactory() as db:
         instrument=db.query(m.PaymentInstrument).filter_by(display_name="RF1W Test Checking").one()
