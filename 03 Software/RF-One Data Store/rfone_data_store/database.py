@@ -274,6 +274,61 @@ def prepare_new_private_database(url: str) -> bool:
     return True
 
 
+def _repair_sqlite_bank_batch_links(url: str) -> None:
+    """Repair an old SQLite rename artifact on empty Bank tables only.
+
+    Historical batch migrations can leave foreign keys referring to
+    bank_import_batches__old after SQLite ALTER TABLE. This affects local
+    scratch databases, never PostgreSQL. Do not rewrite populated tables.
+    """
+    if not url.startswith("sqlite:"):
+        return
+    import sqlite3
+    from sqlalchemy.engine import make_url
+    db_path = make_url(url).database
+    if not db_path or db_path == ":memory:":
+        return
+    path = Path(db_path)
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    with sqlite3.connect(str(path)) as con:
+        rows = con.execute(
+            "SELECT name, sql FROM sqlite_master WHERE type='table' "
+            "AND instr(sql, 'bank_import_batches__old') > 0"
+        ).fetchall()
+        if not rows:
+            return
+        if len(rows) > 6:
+            raise RuntimeError("Unexpected number of legacy Bank SQLite links")
+        for name, _ in rows:
+            quoted = '"' + name.replace('"', '""') + '"'
+            if con.execute(f"SELECT 1 FROM {quoted} LIMIT 1").fetchone():
+                raise RuntimeError(
+                    "Refusing to repair nonempty Bank SQLite table: " + name
+                )
+        con.execute("PRAGMA foreign_keys=OFF")
+        con.execute("BEGIN IMMEDIATE")
+        for name, definition in rows:
+            quoted = '"' + name.replace('"', '""') + '"'
+            ddl = con.execute(
+                "SELECT sql FROM sqlite_master WHERE tbl_name=? "
+                "AND type IN ('index', 'trigger') AND sql IS NOT NULL",
+                (name,),
+            ).fetchall()
+            con.execute(f"DROP TABLE {quoted}")
+            con.execute(
+                definition.replace(
+                    "bank_import_batches__old", "bank_import_batches"
+                )
+            )
+            for (statement,) in ddl:
+                con.execute(statement)
+        if con.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+            raise RuntimeError("SQLite integrity failed during Bank FK repair")
+        if con.execute("PRAGMA foreign_key_check").fetchone() is not None:
+            raise RuntimeError("SQLite FK check failed during Bank FK repair")
+
+
 def run_migrations_to_head(url: str) -> None:
     """Create/upgrade the schema at `url` to the latest Alembic revision.
 
@@ -313,3 +368,4 @@ def run_migrations_to_head(url: str) -> None:
             os.environ.pop("ALEMBIC_DATABASE_URL_OVERRIDE", None)
         else:
             os.environ["ALEMBIC_DATABASE_URL_OVERRIDE"] = previous_override
+    _repair_sqlite_bank_batch_links(url)
