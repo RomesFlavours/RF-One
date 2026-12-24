@@ -608,14 +608,16 @@ def effective_permissions(db,account_id,*,company_id):
     if account is None or account.status!='ACTIVE':return {}
     condition,identity=_target_condition(db,account_id)
     if identity is not None and not account.is_owner and not directory.employee_is_active(db.get(m.Employee,identity),[]):return {}
+    management_area=False
     grants=[]
     for row in db.scalars(select(m.RFOneAccountDomainAccess).where(m.RFOneAccountDomainAccess.account_id==account_id,m.RFOneAccountDomainAccess.enabled.is_(True))):
         items=list(db.scalars(select(m.RFOneAccountDomainItemAccess.item_code).where(m.RFOneAccountDomainItemAccess.account_id==account_id,m.RFOneAccountDomainItemAccess.domain_code==row.domain_code)))
         grants.append((row.domain_code,row.scope,row.role_code,items,'Direct'))
     if company_id is not None:
         now=datetime.now(timezone.utc)
-        query=select(RolePermission,m.RestaurantRole.name).join(m.RestaurantRole,m.RestaurantRole.id==RolePermission.role_id).join(
-            RoleProfileAssignment,RoleProfileAssignment.role_id==RolePermission.role_id).join(CompanyMembership,
+        query=select(RolePermission,m.RestaurantRole.name,m.OperationalArea.name).select_from(
+            RoleProfileAssignment).join(m.RestaurantRole,m.RestaurantRole.id==RoleProfileAssignment.role_id).outerjoin(
+            RolePermission,RolePermission.role_id==RoleProfileAssignment.role_id).join(CompanyMembership,
             CompanyMembership.id==RoleProfileAssignment.membership_id).join(CompanyContext,
             CompanyContext.id==CompanyMembership.company_id).join(m.OperationalArea,
             m.OperationalArea.id==RoleProfileAssignment.area_id).join(m.OperationalAreaRole,
@@ -624,7 +626,11 @@ def effective_permissions(db,account_id,*,company_id):
                 CompanyMembership.valid_from<=now,(CompanyMembership.valid_to.is_(None)|(CompanyMembership.valid_to>now)),
                 RoleProfileAssignment.valid_from<=now,(RoleProfileAssignment.valid_to.is_(None)|(RoleProfileAssignment.valid_to>now)),
                 m.RestaurantRole.active.is_not(False),m.OperationalArea.active.is_not(False))
-        for row,name in db.execute(query):grants.append((row.domain_code,row.scope,row.role_code,row.items,name))
+        for row,name,area in db.execute(query):
+            if row is not None:
+                grants.append((row.domain_code,row.scope,row.role_code,row.items,name))
+            if (area or '').strip().casefold() == 'management':
+                management_area=True
     result={};rank={'':0,'student':1,'trainer':2,'admin':3}
     for code,scope,level,items,provenance in grants:
         if scope=='SELECTED' and not items:continue
@@ -635,6 +641,14 @@ def effective_permissions(db,account_id,*,company_id):
         current['items'].update(items);current['sources'].add(provenance)
         if rank.get(level,0)>rank.get(current['role_code'] or '',0):current['role_code']=level or None
         elif current['role_code'] is None and level:current['role_code']=level if level in rank else original_level
+    # Personal tasks and read-only team visibility do not confer manager authority.
+    if account.is_owner or management_area or result.get('MANAGEMENT',{}).get('role_code')=='admin':
+        training=result.setdefault('TRAINING',dict(items=set(),sources=set(),role_code=None))
+        training['scope']='ALL'
+        if training['role_code']!='admin':
+            training['role_code']='trainer'
+        training['implicit_trainer']=True
+        training['sources'].add('Owner' if account.is_owner else 'Management')
     return result
 
 

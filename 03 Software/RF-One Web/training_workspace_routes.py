@@ -284,7 +284,16 @@ def install(app, *, SessionFactory, auth):
                 if account and pending_link_activation(db,account):
                     return render('login',error=ACTIVATE_FIRST),400
                 if account:
-                    authorization=integration.check_training_authorization(db,account)
+                    from rfone_data_store.web_access import ensure_management_identity
+                    from rfone_data_store import access_profiles as profiles
+                    allowed=profiles.company_ids_for_account(db,account.id)
+                    context=profiles.company_context.set(min(allowed) if allowed else None)
+                    try:
+                        if ensure_management_identity(db,account):
+                            db.commit()
+                        authorization=integration.check_training_authorization(db,account)
+                    finally:
+                        profiles.company_context.reset(context)
                     if authorization.training_account:
                         auth.log_in(account.id,account.session_version)
                         session['tw_student_session']=authorization.training_account.role=='student'
