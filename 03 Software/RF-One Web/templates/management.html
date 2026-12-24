@@ -7,6 +7,7 @@
 {{ breadcrumb([('RF-One', url_for('home')), ('RF Management', domain_entry('MANAGEMENT')), ({"personal":"My Activities","directory":"Who Does What","team":"Team Overview","control":"Management Control"}[tab], None)]) }}
 <h1>{{ {"personal":"My Activities","directory":"Who Does What","team":"Team Overview","control":"Management Control"}[tab] }}</h1>
 <nav aria-label="RF Management" class="myrf-tabs">{% for code,label,href in domain_nav('MANAGEMENT') %}<a href="{{ href }}" {% if tab==code %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+{% if tab in ('personal','control') %}<p class="myrf-quicklinks"><a href="{{ url_for('management_brief', control_view=(tab=='control')) }}">Daily Brief</a> · <a href="{{ url_for('management_decisions', control_view=(tab=='control')) }}">Decision Log</a></p>{% endif %}
 {% if tab == 'personal' %}
   {% if not identity_ok %}<p class="info">Your account needs a confirmed Registry person link. Ask your administrator.</p>{% endif %}
   <section class="myrf-panel"><h2>My responsibilities</h2>
