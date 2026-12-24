@@ -68,7 +68,7 @@ Never infer that a provider write succeeded from a local commit; never repeat an
 - **Product Owner + ChatGPT:** define and approve the functional contract, architecture and acceptance criteria.
 - **Claude (default):** independent **audit/review, diagnosis and limited analysis/documentation**; it does **not** autonomously implement new software, introduce controls or redesign workflows. Implementation by Claude requires a separate explicit task assignment.
 - **Codex or designated engineer:** may implement an approved specification when assigned. An implementation must be independently reviewed by an agent/person who did not write the change.
-- **Product Owner:** approves any merge, staging rollout requiring operational action, and production rollout. An audit request is not permission to write or deploy.
+- **Product Owner:** authorizes merge and production rollout. Approved staging-only technical development and tests follow the standing RF-One staging authorization, with strict isolation and reporting; do not repeatedly request approval for ordinary authorized technical steps. An audit-only request is never permission to modify code, data or deployments.
 
 No single agent may self-certify a complex change merely because its tests passed. These assignments supersede older agent-role defaults in CLAUDE.md, AGENTS.md and README.md where they conflict.
 
