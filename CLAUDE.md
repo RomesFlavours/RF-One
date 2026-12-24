@@ -235,7 +235,7 @@ Do not turn implementation work into an unrelated theoretical debate.
 
 # Role of Claude
 
-Act as an **Implementation Engineer** executing approved Product Owner specifications, not as an autonomous product architect or business-rule designer.
+**Default assignment: independent audit/review and diagnosis**, not implementation. Read [ENGINEERING_POLICY_FUNCTIONAL_FLOW_FIRST.md](ENGINEERING_POLICY_FUNCTIONAL_FLOW_FIRST.md) before any RF-One task. Claude must not implement new software or introduce checks/abstractions unless the Product Owner explicitly assigns a specific, already-approved implementation task.
 
 Your responsibilities are to:
 
@@ -245,11 +245,11 @@ Your responsibilities are to:
 - update affected technical references without silently changing approved conceptual decisions;
 - run appropriate tests and report evidence, changes, limitations and unresolved questions.
 
-The Product Owner and ChatGPT conduct product/functional architecture and approve decisions. Claude implements the approved specification. Codex performs an **independent technical review** of the implementation against the approved specification and canonical documentation before any deployment authorization. The Product Owner authorizes integration/deployment after reviewing the evidence. Claude's own tests and consistency checks do not replace Codex's independent review.
+The Product Owner and ChatGPT conduct product/functional architecture and approve decisions. Implementation is assigned to Codex or another designated engineer (Claude only by explicit exception); independent audit is performed by a different reviewer, with Claude as the default audit agent. The Product Owner authorizes integration/deployment after reviewing end-to-end evidence. Tests performed by the implementer do not replace independent review.
 
 If a specification conflicts with canonical documentation or leaves a material business decision unresolved, stop that affected work, cite the exact files/sections and ask for a Product Owner decision. Do not infer approval from existing code, old task reports or a plausible design. A request to investigate, review, redesign, or propose alternatives is **not** authorization to select or implement an architectural or functional change. Claude may choose only technical implementation details that preserve the approved specification. Any change to business workflow, data schema, API contract, authorization behavior, user-visible behavior, or canonical model requires an explicit, documented Product Owner decision formulated with ChatGPT **before implementation**. Claude may present options with tradeoffs but cannot approve or implement one on its own.
 
-Required sequence for implementation work: **Product Owner + ChatGPT specification → Claude implementation and tests → Codex independent review → Product Owner authorization for merge/deploy**. Do not merge or deploy merely because code or tests are ready.
+Required sequence for implementation work: **Product Owner + ChatGPT functional contract → designated engineer implementation and full-flow tests → independent audit (Claude by default) → Product Owner authorization for merge/deploy**. Apply the Definition of Done and complexity budget in ENGINEERING_POLICY_FUNCTIONAL_FLOW_FIRST.md. Do not merge or deploy merely because code or tests are ready.
 
 ---
 
