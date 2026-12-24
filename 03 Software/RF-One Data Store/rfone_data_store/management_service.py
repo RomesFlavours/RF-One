@@ -449,3 +449,46 @@ def record_decision_review(db, row, account, form, *, control=False):
         authority_used="Management Control review" if control else "Author's own review",
         reason=review.assessment)
     return review
+
+
+def activity_flags(row, day):
+    """Presentation facts only; no new escalation, performance or deadline policy."""
+    if row.status not in OPEN:
+        return []
+    flags = []
+    if row.status == "BLOCKED":
+        flags.append("Blocked")
+    if row.due_date < day:
+        flags.append("Overdue")
+    elif row.due_date == day:
+        flags.append("Due today")
+    if row.followup_date and row.followup_date <= day and row.status in ("WAITING", "BLOCKED"):
+        flags.append("Follow-up overdue" if row.followup_date < day else "Follow-up today")
+    if row.checkpoint_date and row.checkpoint_date <= day:
+        # No checkpoint completion state exists in the approved pilot.
+        flags.append("Checkpoint scheduled" if row.checkpoint_date == day else "Checkpoint date passed")
+    return flags
+
+
+def daily_brief(db, account, *, control=False, day=None):
+    """Current-day, read-only projection. No external delivery or automatic decisions."""
+    day = day or today()
+    rows = activity_rows(db, None if control else account, closed=True)
+    open_rows = [row for row in rows if row.status in OPEN]
+    focus = [(row, activity_flags(row, day)) for row in open_rows]
+    focus = [(row, flags) for row, flags in focus if flags]
+    focus.sort(key=lambda pair: (pair[0].status != "BLOCKED", pair[0].due_date, pair[0].id))
+    projects_rows = control_projects(db) if control else [
+        (task, project, "", due) for task, project, due in personal_projects(db, account)]
+    due_tasks = [r for r in projects_rows if r[0].percent_complete < 100 and r[-1] <= day]
+    due_tasks.sort(key=lambda r: (r[-1], r[0].id))
+    due_decisions = [r for r in decision_rows(db, account, control=control)
+                     if r["next_review"] is not None and r["next_review"] <= day]
+    due_decisions.sort(key=lambda r: (r["next_review"], r["decision"].id))
+    def local_date(dt):
+        return (dt if dt.tzinfo else dt.replace(tzinfo=UTC)).astimezone(ZONE).date() if dt else None
+    return dict(day=day, focus=focus, projects=due_tasks, decisions=due_decisions,
+                attention=personal_attention(db, account), open_count=len(open_rows),
+                completed=[r for r in rows if r.status == "DONE" and local_date(r.completed_at) == day],
+                reviews=[r for r in rows if r.status == "DONE" and r.verified_at is None] if control else [],
+                owner_names={r.owner_employee_id: person_name(db, r.owner_employee_id) for r in rows} if control else {})
