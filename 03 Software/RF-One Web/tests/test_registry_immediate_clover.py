@@ -361,6 +361,52 @@ class RegistryImmediateCloverTest(unittest.TestCase):
             self.assertFalse(any(c[0] == 'POST' for c in http.calls))
             self.assertNotIn('preserved', detail)
 
+    def test_post_download_alignment_same_id_two_sites_and_retry_creation(self):
+        from rfone_data_store import clover_role_sync as sync
+        shared = 'SHARED-ID'
+        self.prepare([(fx.MD_MERCHANT, shared, 'Shared Person', ['Host']),
+                      (fx.WP_MERCHANT, shared, 'Shared Person', ['Server'])])
+        with self.factory() as db:
+            person = fx.add_card(db, name='Shared Person',
+                jobs=[(self.sites['MD'], self.roles['Server']), (self.sites['WP'], self.roles['Host'])],
+                clover=[(self.sites['MD'], shared), (self.sites['WP'], shared)])
+            new = fx.add_card(db, name='Registry only', jobs=[(self.sites['MD'], self.roles['Server'])])
+            person_id, new_id = person.id, new.id
+            db.commit()
+            md = hire_flow.site(db, self.sites['MD']['restaurant_id'])
+            wp = hire_flow.site(db, self.sites['WP']['restaurant_id'])
+            result = sync.align_after_download(db, md.location_id, md.merchant_id)
+            self.assertIn('DONE=1', result)
+            self.assertIn('CREATED=1', result)
+            self.assertEqual(self.roles_on_clover('MD', shared), ['Server'])
+            self.assertEqual(self.roles_on_clover('WP', shared), ['Server'])
+            self.assertEqual(self.links(person_id), {fx.MD_MERCHANT: shared, fx.WP_MERCHANT: shared})
+            new_links = self.links(new_id)
+            self.assertEqual(set(new_links), {fx.MD_MERCHANT})
+            result = sync.align_after_download(db, md.location_id, md.merchant_id)
+            self.assertIn('UNCHANGED=2', result)
+            self.assertEqual(self.links(new_id), new_links)
+            self.assertEqual(len(self.employees('MD')), 2)
+            self.assertIn('DONE=1', sync.align_after_download(db, wp.location_id, wp.merchant_id))
+            self.assertEqual(self.roles_on_clover('WP', shared), ['Host'])
+
+    def test_wrong_id_before_update_never_writes(self):
+        from rfone_data_store import clover_role_sync as sync
+        from rfone_data_store.technical.connectors.clover import employee_writer as clover
+        from test_clover_employee_writer import Session, Response
+        self.prepare()
+        with self.factory() as db:
+            person = fx.add_card(db, name='Linked', jobs=[(self.sites['MD'], self.roles['Server'])],
+                                 clover=[(self.sites['MD'], 'E1')])
+            person_id = person.id
+            db.commit()
+            http = Session(get={'/employees/E1': Response(200, {'id': 'WRONG', 'name': 'Linked', 'roles': {'elements': []}})})
+            writer = clover.HttpCloverEmployeeWriter(merchant_id=fx.MD_MERCHANT, token='fake', mode='sandbox', session=http)
+            state, detail = sync.sync_person(db, person_id, hire_flow.site(db, self.sites['MD']['restaurant_id']), writer)
+            self.assertEqual(state, 'VERIFY')
+            self.assertFalse(any(c[0] == 'POST' for c in http.calls))
+            self.assertEqual(self.links(person_id), {fx.MD_MERCHANT: 'E1'})
+
     def test_general_manager_mapping_then_registry_replaces_it(self):
         self.prepare()
         self.save([('MD', 'General Manager')])
