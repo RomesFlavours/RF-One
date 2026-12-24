@@ -29,7 +29,7 @@ from datetime import datetime, time, timedelta, timezone
 
 from sqlalchemy import func, select
 
-from rfone_data_store import models as m
+from rfone_data_store import models as m, kitchen  # register kitchen recipe tables for create_all
 from rfone_data_store import operational_acquisition as oa
 from rfone_data_store.clover_acquisition_validation import FakeCloverClient, _FakeResult
 from rfone_data_store.database import create_configured_engine, create_session_factory
