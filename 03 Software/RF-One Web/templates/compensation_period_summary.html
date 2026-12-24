@@ -68,7 +68,8 @@
               <a href="{{ url_for('tips_validation_run', run_id=ref.run_id) }}">#{{ ref.run_id }}</a> ({{ ref.first_business_date }} &ndash; {{ ref.last_business_date }}){{ ',' if not loop.last }}
             {% endfor %}
             &mdash; amount due to each person after distribution
-            {% else %}$0.00{% endif %}
+            {% elif summary.tip_gaps %}<span class="badge warn">Not consolidated in RF-One</span>{% else %}$0.00{% endif %}
+            {% if summary.tip_runs_used and summary.tip_gaps %}<span class="badge warn">Not fully consolidated in RF-One</span>{% endif %}
           {% else %}
             <span class="badge bad">not available</span> {{ summary.tips_unavailable_reason }}
           {% endif %}

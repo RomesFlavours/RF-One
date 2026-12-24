@@ -1,7 +1,7 @@
 {% if tip_gaps %}
 <dialog id="tip-gaps" aria-labelledby="tip-gaps-title" style="max-width:min(30rem,90vw);border:1px solid #bcc6a5;border-radius:12px;padding:1.5rem">
-  <h2 id="tip-gaps-title" style="margin-top:0">Dates without finalized tips</h2>
-  <p>Finalized tips are included. These dates add $0.00 to the total.</p>
+  <h2 id="tip-gaps-title" style="margin-top:0">Tips not consolidated in RF-One</h2>
+  <p>No FINAL Tips distribution was found in RF-One for the dates below. Any finalized Tips are included; these dates currently contribute $0.00 to Compensation. This does not mean that no Tips were collected or paid in Clover. Review the periods in Tips > Saved Periods.</p>
   {% for site, dates in tip_gaps %}
     <strong>{{ site }}</strong>
     <p style="max-height:9rem;overflow:auto">{{ dates|join(', ') }}</p>

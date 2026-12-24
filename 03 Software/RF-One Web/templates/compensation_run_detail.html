@@ -47,7 +47,7 @@
   <div><strong>{{ run_hours.rows|sum(attribute='total_hours') }}</strong>Shift hours</div>
   <div><strong>{{ employee_rows|length - not_yet_calculated_count }}</strong>Calculated</div>
   <div><strong>{{ run_hours.rows|rejectattr('hourly_terms')|list|length }}</strong>Missing hourly terms</div>
-  <div><strong>{{ ('Included' if run_hours.tip_gaps else 'FINAL') if run_hours.tips_available else 'Unavailable' }}</strong>Tips</div>
+  <div><strong>{{ ('Not fully consolidated in RF-One' if run_hours.tip_gaps else 'FINAL') if run_hours.tips_available else 'Unavailable' }}</strong>Tips</div>
 </div>
 {% with tip_gaps=run_hours.tip_gaps %}{% include '_compensation_tip_gaps.html' %}{% endwith %}
 {% if issues %}
