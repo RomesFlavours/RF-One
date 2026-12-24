@@ -33,6 +33,62 @@ def catalog(db):
     return dict(who=whos, why=reasons, company=companies)
 
 
+
+# Bank-origin WHO proposals: strict, account-scoped and never an accounting confirmation.
+# WHO may be proposed from a consistent earlier RULE proposal, but remains
+# explicitly unreviewed until a person saves/validates the movement.
+def _bank_origin_key(transaction):
+    import re
+    original = (transaction.description_original or '').upper()
+    match = re.search(
+        r"\bORIG\s+CO\s+NAME\s*:\s*(.{4,180}?)\s+ORIG\s+ID\s*:\s*([A-Z0-9_-]{5,40})(?=\s|$)",
+        original,
+    )
+    if match is None:
+        return None
+    name = ' '.join(match.group(1).split())
+    source_id = match.group(2)
+    # Neither variable-length payment trace nor the human-readable entire memo
+    # becomes an identity rule. Use the ACH origin identity within ONE account.
+    if not name or not any(c.isalpha() for c in name):
+        return None
+    return (transaction.payment_instrument_id, name, source_id)
+
+
+def _who_origin_suggestions(transactions, explanations, whos):
+    from collections import defaultdict
+    evidence = defaultdict(list)
+    for transaction in transactions:
+        if transaction.accounting_status != 'CANONICAL' or transaction.duplicate_status == 'CONFIRMED_DUPLICATE':
+            continue
+        key = _bank_origin_key(transaction)
+        if key is None:
+            continue
+        explanation = explanations.get(transaction.explanation_id)
+        if explanation is None or explanation.occurrence_id is None:
+            continue
+        valid = explanation.occurrence_id in whos
+        human = (explanation.decision_source == 'HUMAN' and
+                 explanation.decision_status in ('HUMAN_CONFIRMED', 'HUMAN_OVERRIDDEN'))
+        tentative = (explanation.decision_source in ('RULE', 'HUMAN') and
+                     explanation.decision_status == 'NEEDS_HUMAN_REVIEW')
+        # A conflicting, inactive or otherwise unsupported source also blocks
+        # the group; it never licenses a silent WHO assignment.
+        evidence[key].append((explanation.occurrence_id if valid and (human or tentative) else None, human))
+    hints = {}
+    for key, matches in evidence.items():
+        candidates = {item for item, _ in matches}
+        if None in candidates or len(candidates) != 1:
+            continue
+        if len(matches) < 2 and not any(is_human for _, is_human in matches):
+            continue
+        who_id = next(iter(candidates))
+        hints[key] = dict(id=who_id, name=whos[who_id], examples=len(matches),
+                          humanEvidence=any(human for _,human in matches),
+                          status='PROPOSED_ONLY')
+    return hints
+
+
 def snapshot(db):
     txns = list(db.scalars(select(m.FinancialTransaction).order_by(
         m.FinancialTransaction.posting_date.desc(), m.FinancialTransaction.id.desc())))
@@ -56,6 +112,8 @@ def snapshot(db):
     explanations = {e.id:e for e in db.scalars(select(m.BankTransactionExplanation).where(
         m.BankTransactionExplanation.id.in_(select(m.FinancialTransaction.explanation_id))))}
     cats = catalog(db)
+    # The visual WHO suggestion is not an explanation: it is never written on GET.
+    who_hints = _who_origin_suggestions(txns, explanations, cats['who'])
     rows = []
     for t in txns:
         i, e = accounts[t.payment_instrument_id], explanations.get(t.explanation_id)
@@ -63,6 +121,7 @@ def snapshot(db):
         cid = assigned[0].reporting_entity_id if len(assigned)==1 else None
         who = e.occurrence_id if e else None
         why = e.transaction_reason_id if e else None
+        who_hint = who_hints.get(_bank_origin_key(t)) if not who and e is None else None
         state = status.status_of(t,e,assigned)
         locked = None
         if state != status.NEEDS_REVIEW:
@@ -77,6 +136,8 @@ def snapshot(db):
             locked = 'Voce storica di catalogo'
         elif t.review_status=='ACCEPTED':
             locked = 'Movimento già accettato'
+        if locked or t.review_status == 'REVIEWED':
+            who_hint = None
         confirmed = state in status.EXPORTABLE
         label = ('Riconciliato' if confirmed else 'Da verificare' if locked else
                  'Da identificare' if not who else 'Manca WHY' if not why else
@@ -85,7 +146,7 @@ def snapshot(db):
             accountId=i.id, currency=i.currency, description=t.description_original or '',amount=t.amount_minor,
             memo=t.source_memo,extra='\n'.join(details[t.id]) or None,enrichers=sources[t.id],batchId=t.import_batch_id,reference=t.reference or t.external_transaction_id,
             file=files.get(t.import_batch_id),line=t.source_row_number,whoId=who,whyId=why,companyId=cid,
-            who=names.get(who),why=e.transaction_reason_name_snapshot if why else None,
+            who=names.get(who),whoHint=who_hint,why=e.transaction_reason_name_snapshot if why else None,
             what=e.accounting_classification_name_snapshot if e else None,
             company=companies.get(cid) if len(assigned)<2 else 'Più società / ripartizioni',
             suggestion=companies.get(defaults[t.id]['default_for_whom']) if not assigned else None,
@@ -96,11 +157,34 @@ def snapshot(db):
 
 
 def save(db, payload, operator):
-    if payload.get('action') not in (None, 'reconcile'):
+    if payload.get('action') not in (None, 'reconcile', 'apply_who_suggestions'):
         raise ValueError('Azione sconosciuta.')
     ids = payload.get('ids')
     if not isinstance(ids,list) or not ids or any(type(n)!=int for n in ids) or len(ids)!=len(set(ids)):
         raise ValueError('Selezione vuota o duplicata.')
+    if payload.get('action') == 'apply_who_suggestions':
+        # Explicit user action; stores WHO as RULE / NEEDS_HUMAN_REVIEW,
+        # never as a human-confirmed reconciliation and never copies WHY.
+        if payload.get('edits'):
+            raise ValueError('Non combinare il riconoscimento WHO con altre modifiche.')
+        data = snapshot(db)
+        if data['version'] != payload.get('version'):
+            raise ValueError('Dati cambiati. Aggiorna e riprova.')
+        index = {row['id']:row for row in data['rows']}
+        for tid in ids:
+            row = index.get(tid)
+            if not row or row['locked'] or row['whoId'] or not row.get('whoHint'):
+                raise ValueError(f'#{tid}: proposta WHO non più disponibile; nessuna modifica salvata.')
+        for tid in ids:
+            row = index[tid]
+            hint = row['whoHint']
+            recognition._create_decision_row(db, db.get(m.FinancialTransaction, tid),
+                occurrence_id=hint['id'], transaction_reason_id=None,
+                decision_source='RULE', decision_status='NEEDS_HUMAN_REVIEW',
+                confidence=None, explanation_notes=(
+                    'Proposta WHO da ORIG CO NAME + ORIG ID sullo stesso conto. '
+                    f"{hint['examples']} precedenti coerenti; conferma umana e WHY ancora necessari."))
+        return dict(saved=len(ids), who_only=True, confirmed=False)
     if payload.get('action') == 'reconcile':
         if len(ids)!=1 or payload.get('checked') is not True or payload.get('edits'):
             raise ValueError('Verifica un solo movimento alla volta.')
