@@ -8,7 +8,64 @@ branch_labels = None
 depends_on = None
 
 
+def _preexisting_management_schema():
+    """Adopt an existing identical staging schema without losing prior activity.
+
+    Staging created these tables before recording a Management Alembic head.
+    Do not accept partial tables or a schema lacking its constraints.
+    """
+    inspector = sa.inspect(op.get_bind())
+    required = {
+        "management_routines": {
+            "id", "ownership_id", "title", "expected_result", "verification",
+            "reference", "interval_days", "start_date", "next_due_date",
+            "active", "paused_at", "paused_by_account_id",
+            "created_by_account_id", "created_at",
+        },
+        "management_activities": {
+            "id", "owner_employee_id", "routine_id", "title",
+            "expected_result", "verification", "reference", "priority",
+            "due_date", "checkpoint_date", "status", "next_action",
+            "followup_date", "evidence", "accepted_at", "blocked_at",
+            "completed_at", "verified_at", "verified_by_account_id",
+            "created_by_account_id", "created_at",
+        },
+        "management_activity_events": {
+            "id", "activity_id", "actor_account_id", "action", "detail",
+            "created_at",
+        },
+    }
+    existing = {name for name in required if inspector.has_table(name)}
+    if not existing:
+        return False
+    if existing != set(required):
+        raise RuntimeError("Partial Management tables: refusing staging migration")
+    for table, fields in required.items():
+        actual = {col["name"] for col in inspector.get_columns(table)}
+        if not fields.issubset(actual):
+            raise RuntimeError("Management schema mismatch for " + table)
+    for table, names in {
+        "management_routines": {"ck_mgmt_routine_interval"},
+        "management_activities": {"ck_mgmt_status", "ck_mgmt_priority"},
+    }.items():
+        found = {c.get("name") for c in inspector.get_check_constraints(table)}
+        if not names.issubset(found):
+            raise RuntimeError("Management check constraint mismatch: " + table)
+    unique = {c.get("name") for c in inspector.get_unique_constraints("management_activities")}
+    if "uq_mgmt_routine_occurrence" not in unique:
+        raise RuntimeError("Management routine uniqueness missing")
+    for table, name in {
+        "management_activities": "ix_management_activities_owner_employee_id",
+        "management_activity_events": "ix_management_activity_events_activity_id",
+    }.items():
+        if name not in {i.get("name") for i in inspector.get_indexes(table)}:
+            raise RuntimeError("Management index missing: " + name)
+    return True
+
+
 def upgrade():
+    if _preexisting_management_schema():
+        return
     op.create_table("management_routines",
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("ownership_id", sa.Integer(), sa.ForeignKey("process_ownerships.id"), nullable=False),
