@@ -454,8 +454,14 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
             current=list(current_by_employee[identity]) if kind=='employee' else []
             for aid in related:current.extend(current_by_account[aid])
             current=list({v.id:v for v in current}.values())
-            current_roles=sorted((a for v in current for a in roles_by_membership[v.id]),key=lambda a:a.id)
             company_map={v.id:v.company_id for v in current}
+            # Prefer the person's Registry assignment to a transitional login assignment.
+            # Do not render the same company/role twice while legacy rows await normalization.
+            canonical_members={v.id for v in current if v.employee_id==identity and kind=='employee'}
+            role_rows=sorted((a for v in current for a in roles_by_membership[v.id]),
+                             key=lambda a:(a.membership_id not in canonical_members,a.id))
+            current_roles=list({(company_map[a.membership_id],a.role_id,a.area_id):a for a in reversed(role_rows)}.values())
+            current_roles.sort(key=lambda a:a.id)
             account_ids=related
             access_url=url_for('admin_account_access',account_id=account_ids[0],from_person=key) if len(account_ids)==1 else None
             linked_account=account_by_id[account_ids[0]] if len(account_ids)==1 else None
@@ -463,7 +469,7 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
             people_rows.append({'key':key,'account_label':account_label,'email':target.email if kind=='employee' else target.contact_email,'phone':target.phone if kind=='employee' else target.contact_phone,'access_url':access_url,'training_accounts':related,'name':target.display_name or 'Name to complete','companies':sorted({v.company_id for v in current}),
                 'assignments':[role_row(db,company_map[a.membership_id],a) for a in current_roles],
                 # PR #50: the role chosen for Clover per company, when the person has more than one there.
-                'clover_roles':{str(v.company_id):v.clover_role_id for v in current if v.clover_role_id}})
+                'clover_roles':{str(v.company_id):v.clover_role_id for v in sorted(current,key=lambda v:v.id in canonical_members) if v.clover_role_id}})
         if load_people:
             add_training_contacts(db, people_rows)
             add_registry_status(db, people_rows)
