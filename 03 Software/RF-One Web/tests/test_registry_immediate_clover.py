@@ -173,6 +173,7 @@ class RegistryImmediateCloverTest(unittest.TestCase):
             card = fx.add_card(db,name='New Person',jobs=[(self.sites['MD'],self.roles['Server']),
                 (self.sites['WP'],self.roles['Host'])],
                 clover=[(self.sites['MD'],shared),(self.sites['WP'],shared)])
+            card=card.id
             db.commit()
         self.assertEqual(self.save([('MD','Host'),('WP','Server')],person=f'employee:{card}').status_code,302)
         self.assertEqual(self.roles_on_clover('MD',shared),['Host'])
