@@ -1,0 +1,19 @@
+# RF1W staging candidate: preserve existing staging-only runtime protections.
+# Build context: "03 Software" from an exact pinned integration commit.
+# Base is the inspected staging image, never the production rfone-web image.
+FROM 418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-staging-foundation-web@sha256:6cd2b63f13f3b4c0045ca43c81a3476f8688fe0b1830ec15b2ef92921bca1fb4
+USER root
+COPY --chown=rfone:rfone ["RF-One Data Store/", "/app/RF-One Data Store/"]
+COPY --chown=rfone:rfone ["RF-One Web/", "/app/RF-One Web/"]
+COPY --chown=rfone:rfone ["Training/", "/app/Training/"]
+COPY --chown=rfone:rfone ["Shared UI/", "/app/Shared UI/"]
+# The historical staging-only monthly staff migration has an alternative ID
+# and is not in the canonical repository DAG. The canonical migration is
+# m1e120261222, already present in the copied source. Do NOT drop DB tables.
+RUN test -f "/app/RF-One Data Store/migrations/versions/s1r120261223_monthly_staff_check.py" \
+    && grep -q "registry_monthly_staff_checks" "/app/RF-One Data Store/migrations/versions/s1r120261223_monthly_staff_check.py" \
+    && rm "/app/RF-One Data Store/migrations/versions/s1r120261223_monthly_staff_check.py" \
+    && python -m compileall -q "/app/RF-One Data Store" "/app/RF-One Web"
+USER rfone
+WORKDIR "/app/RF-One Web"
+# Inherit stage-only gunicorn CMD: staging_wsgi:app with fail-closed guard.
