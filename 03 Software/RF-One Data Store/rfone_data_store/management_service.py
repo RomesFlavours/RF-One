@@ -374,3 +374,78 @@ def control_projects(db):
     return [(task, project, responsible.name if responsible else "Unassigned",
              projects.planned_end(task.planned_start_date, task.planned_duration_days))
             for task, project, responsible in rows]
+
+
+# RF1W staging recovery: append-only Management Decision Log from pinned AWS stage.
+
+def decision_actor(db, account):
+    """Required confirmed identity; never invent a signature or new access."""
+    pid = person_id(db, account)
+    identities = own_identities(db, account)
+    if pid is None or len(identities) != 1:
+        raise ValueError("Decision records require one confirmed active Acting Identity. Ask your administrator.")
+    return pid, identities[0]
+
+def decision_rows(db, account, *, control=False):
+    """A personal log or authorized control view; history remains read-only."""
+    pid = person_id(db, account)
+    if not control and pid is None:
+        return []
+    rows = [d for d in db.scalars(select(m.ManagementDecision).order_by(
+        m.ManagementDecision.decision_date.desc(), m.ManagementDecision.id.desc()))
+        if control or directory.resolve_employee_id(db, d.author_employee_id) == pid]
+    if not rows:
+        return []
+    by_id = {d.id: [] for d in rows}
+    for review in db.scalars(select(m.ManagementDecisionReview).where(
+            m.ManagementDecisionReview.decision_id.in_(list(by_id))).order_by(m.ManagementDecisionReview.id)):
+        by_id[review.decision_id].append(review)
+    result = []
+    for row in rows:
+        reviews = by_id[row.id]
+        next_date = reviews[-1].next_review_date if reviews else row.review_date
+        result.append(dict(decision=row, reviews=reviews, next_review=next_date,
+                           author=person_name(db, row.author_employee_id)))
+    return result
+
+def record_decision(db, account, form):
+    from . import operational_signature_service as signatures
+    pid, identity = decision_actor(db, account)
+    day = parse_date(form.get("decision_date"), "decision date")
+    review = parse_date(form.get("review_date"), "review date")
+    if day > today() or review < day:
+        raise ValueError("Decision date must not be in the future; review cannot precede the decision.")
+    row = m.ManagementDecision(author_employee_id=pid, author_account_id=account.id, author_identity_id=identity.id,
+        title=required(form.get("title"), "Title", 200), rationale=required(form.get("rationale"), "Rationale"),
+        expected_result=required(form.get("expected_result"), "Expected result"), reference=optional_reference(form),
+        decision_date=day, review_date=review)
+    db.add(row)
+    db.flush()
+    signatures.record_operational_signature(db, actor=identity, action="RECORD_DECISION",
+        domain="MANAGEMENT", module="Decision Log", assurance_level=m.NORMAL_AUTHENTICATED_ACTION,
+        scope_type="GLOBAL", scope_id=None, object_type="MANAGEMENT_DECISION", object_id=row.id,
+        after_state=dict(title=row.title, expected_result=row.expected_result, decision_date=str(day), review_date=str(review), reference=row.reference),
+        authority_used="Authenticated decision recording only; no external authorization", reason=row.rationale)
+    return row
+
+def record_decision_review(db, row, account, form, *, control=False):
+    from . import operational_signature_service as signatures
+    pid, identity = decision_actor(db, account)
+    if not control and directory.resolve_employee_id(db, row.author_employee_id) != pid:
+        raise PermissionError("Not your decision.")
+    next_date = parse_date(form.get("next_review_date"), "next review date", optional=True)
+    if next_date and next_date <= today():
+        raise ValueError("Next review date must follow today.")
+    review = m.ManagementDecisionReview(decision_id=row.id, reviewer_account_id=account.id,
+        reviewer_identity_id=identity.id, actual_result=required(form.get("actual_result"), "Actual result"),
+        assessment=required(form.get("assessment"), "Assessment / lesson"), next_review_date=next_date)
+    db.add(review)
+    db.flush()
+    signatures.record_operational_signature(db, actor=identity, action="REVIEW_DECISION",
+        domain="MANAGEMENT", module="Decision Log", assurance_level=m.NORMAL_AUTHENTICATED_ACTION,
+        scope_type="GLOBAL", scope_id=None, object_type="MANAGEMENT_DECISION_REVIEW", object_id=review.id,
+        after_state=dict(decision_id=row.id, actual_result=review.actual_result,
+                         next_review_date=str(next_date) if next_date else None),
+        authority_used="Management Control review" if control else "Author's own review",
+        reason=review.assessment)
+    return review
