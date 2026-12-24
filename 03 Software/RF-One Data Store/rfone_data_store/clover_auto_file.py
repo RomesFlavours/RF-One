@@ -89,12 +89,19 @@ def matches(db, snapshot):
     return cards, records
 
 
-def _unverified_sources(db, snapshot):
-    """Potential Training/Selection matches that must not cause a second identity."""
+def _unverified_sources(db, snapshot, verified_records):
+    """Flag orphan people whose name matches, but whose identity is not corroborated.
+
+    A verified Selection candidate is deliberately excluded; its record can be
+    attached to the new canonical card without requiring an extra human step.
+    Training identities without reliable email still require explicit review.
+    """
     name = _key(snapshot.get("name"))
     if not name:
         return False
-    if any(_key(person.full_name) == name for person in db.scalars(select(m.CandidatePerson))):
+    accepted_candidates = set(verified_records.get("CANDIDATE", []))
+    if any(person.id not in accepted_candidates and _key(person.full_name) == name
+           for person in db.scalars(select(m.CandidatePerson))):
         return True
     return any(kind == "HUMAN_USER" and _key(actor_name) == name
                for actor_name, kind in db.execute(
@@ -150,7 +157,7 @@ def file_link(db, link):
         return None
     if cards:
         card_id, how = next(iter(cards)), "existing card"
-    elif (suggestions := directory.candidates(db, snapshot)) or _unverified_sources(db, snapshot):
+    elif (suggestions := directory.candidates(db, snapshot)) or _unverified_sources(db, snapshot, records):
         # Possible person, but no verified identity: never auto-link by name alone,
         # and never create a new card behind the manager's back.
         directory._event(db, "AUTO_FILE_WAIT", link=link, details={
