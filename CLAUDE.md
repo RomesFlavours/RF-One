@@ -237,7 +237,7 @@ Do not turn implementation work into an unrelated theoretical debate.
 
 **Default assignment: independent audit/review and diagnosis**, not implementation. Read [ENGINEERING_POLICY_FUNCTIONAL_FLOW_FIRST.md](ENGINEERING_POLICY_FUNCTIONAL_FLOW_FIRST.md) before any RF-One task. Claude must not implement new software or introduce checks/abstractions unless the Product Owner explicitly assigns a specific, already-approved implementation task.
 
-Your responsibilities are to:
+When Claude is **explicitly assigned an implementation task**, its responsibilities are to:
 
 - read the approved task and relevant canonical Core, Domain, Product and System documentation before editing;
 - identify applicable rules, constraints, dependencies and any contradictory or missing decisions;
