@@ -39,3 +39,22 @@ jobs:
       - name: Validate staging overlays syntactically
         run: |
           python -m py_compile "../Infrastructure/staging/purchasing/purchasing_stage_overlay_install.py" "../Infrastructure/staging/purchasing/purchasing_stage_bootstrap.py"
+
+  staging-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify new MyRF staging application responds without assuming login
+        run: |
+          for i in $(seq 1 18); do
+            HEALTH=$(curl --max-time 8 -s -o /dev/null -w "%{http_code}" "https://ztfr9wqfvq.us-east-1.awsapprunner.com/health" || true)
+            ROUTE=$(curl --max-time 8 -s -o /dev/null -w "%{http_code}" "https://ztfr9wqfvq.us-east-1.awsapprunner.com/purchasing" || true)
+            echo "Check $i: health=$HEALTH purchasing=$ROUTE"
+            if [ "$HEALTH" = "200" ] && { [ "$ROUTE" = "302" ] || [ "$ROUTE" = "303" ] || [ "$ROUTE" = "401" ]; }; then
+              echo "Purchasing staging route is responding behind authentication."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Purchasing staging route is not verifiably published yet."
+          exit 1
