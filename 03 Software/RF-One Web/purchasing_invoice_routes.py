@@ -26,6 +26,7 @@ from purchasing_invoice_store import (
     receiving_confirmation, amount_minor, dec_quantity, utcnow, commercial_totals_check,
 )
 from purchasing_master import PurchasingSupplierMaster as Master, link_legacy
+from purchasing_receiving_migrate import ensure_invoice_first_receiving
 
 BUCKET_ENV="PURCHASING_STAGE_INDEX_BUCKET"
 INBOX="purchasing-inbox/private/"
@@ -273,10 +274,12 @@ def register_invoice_routes(app,*,SessionFactory,require_domain_access,
     @app.get("/purchasing/invoices")
     @access
     def purchasing_invoice_inbox():
+        # Bounded staging DDL; never performed during service boot.
+        receiving_ready=ensure_invoice_first_receiving()
         with SessionFactory.begin() as db:
             _sync_external_email_manifests(db)
             records=db.scalars(select(Invoice).order_by(Invoice.created_at.desc()).limit(150)).all()
-            return render_template("purchasing/invoice_inbox.html",records=records)
+            return render_template("purchasing/invoice_inbox.html",records=records,receiving_ready=receiving_ready)
 
     @app.post("/purchasing/invoices/upload")
     @access
@@ -442,6 +445,9 @@ def register_invoice_routes(app,*,SessionFactory,require_domain_access,
     @access
     def purchasing_invoice_receiving(invoice_id):
         require_csrf()
+        if not ensure_invoice_first_receiving():
+            flash("Receiving schema is not ready yet. No physical receipt has been saved.","error")
+            return redirect(url_for("purchasing_invoice_review",invoice_id=invoice_id))
         try:
             with SessionFactory.begin() as db:
                 inv=db.get(Invoice,invoice_id)
