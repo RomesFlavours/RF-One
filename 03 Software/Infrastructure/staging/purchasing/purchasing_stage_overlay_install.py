@@ -1,17 +1,31 @@
-"""Install Purchasing into the CURRENT staging image without replacing MyRF.
+"""Install Purchasing on existing MyRF staging without changing Bank.
 
-Patch the live image's app registration and the live image's MyRF template;
-copying main/home.html would regress staging-specific MyRF features.
-The operation runs only at Docker image BUILD, never at request time.
+Changes the staging-image files at Docker build time only. An explicit
+PURCHASING domain appears through the existing MyRF dynamic Home registry.
+Never make Purchasing depend on BANK access or modify Banking routes.
 """
 from pathlib import Path
 
-web=Path("/app/RF-One Web")
-app=web/"app.py"
-src=app.read_text(encoding="utf-8")
-hook='''
+web = Path("/app/RF-One Web")
+registry = web / "domain_registry.py"
+reg = registry.read_text(encoding="utf-8")
+needle = "DOMAINS: tuple[DomainDefinition, ...] = ("
+entry = '''    DomainDefinition(
+        code="PURCHASING", display_name="Purchasing · Acquisti",
+        description="Suppliers, invoice processing and physical receiving (staging pilot).",
+        future_path="/purchasing", link="/purchasing",
+    ),
+'''
+if 'code="PURCHASING"' not in reg:
+    if needle not in reg:
+        raise RuntimeError("Domain registry marker missing; refusing staging overlay")
+    registry.write_text(reg.replace(needle, needle + "\n" + entry, 1), encoding="utf-8")
 
-# Purchasing ACQ-001 / Bank-first staging module; real RF-One login and BANK access.
+app = web / "app.py"
+src = app.read_text(encoding="utf-8")
+hook = '''
+
+# ACQ-001: independent Purchasing domain, without any dependency on Bank.
 from purchasing_routes import register_purchasing_routes as _register_purchasing_routes
 _register_purchasing_routes(
     app, SessionFactory=SessionFactory, require_domain_access=require_domain_access,
@@ -20,22 +34,10 @@ _register_purchasing_routes(
 '''
 if "from purchasing_routes import register_purchasing_routes" not in src:
     src += hook
-    app.write_text(src,encoding="utf-8")
-home=web/"templates/home.html"
-page=home.read_text(encoding="utf-8")
-needle='<h2 class="myrf-menu-title">RF-One modules</h2>'
-card='''<section class="home-stack" aria-label="Purchasing module">
-{% if bank_available or account.is_admin %}
-  <a class="domain-card domain-card-released" href="/purchasing">
-    <div class="domain-name">Purchasing · Acquisti</div>
-    <div class="domain-description">Suppliers (Bank WHO) · Invoices · Receiving — staging</div>
-  </a>
-{% endif %}
-</section>
-'''
-if 'href="/purchasing"' not in page:
-    if needle not in page:
-        raise SystemExit("New MyRF menu marker absent; refusing overlay")
-    page=page.replace(needle,needle+"\n"+card)
-    home.write_text(page,encoding="utf-8")
-print("Purchasing route mounted in existing staging app; MyRF home preserved.")
+    app.write_text(src, encoding="utf-8")
+home = (web / "templates/home.html").read_text(encoding="utf-8")
+if '<h2 class="myrf-menu-title">RF-One modules</h2>' not in home:
+    raise RuntimeError("Unexpected MyRF Home version; refusing staging overlay")
+# Do not edit Home: the canonical Domain registry + access grant populate
+# its normal RF-One modules list, below the new MyRF dashboard.
+print("Independent Purchasing registered; MyRF Home preserved; Bank untouched.")
