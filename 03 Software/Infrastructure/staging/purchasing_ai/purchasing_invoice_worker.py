@@ -284,6 +284,7 @@ def process_manifest(bucket,manifest_key):
             page_meta.append({"page":i,"key":key})
         extracted=_openai_parse(previews)
         extracted=_make_snippets(bucket,doc_id,extracted,previews)
+        extracted["page_count"]=len(previews)
         payload={"id":doc_id,"status":"AI_READY","page_count":len(previews),
                  "pages":page_meta,"extraction":extracted,
                  "created_at":datetime.now(timezone.utc).isoformat()}
