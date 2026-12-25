@@ -3,6 +3,7 @@ import unittest
 from purchasing_invoice_store import (
     amount_minor, dec_quantity, commercial_key, review_confidence,
     normalize_confirmed, receiving_confirmation, source_fingerprint,
+    commercial_totals_check,
 )
 
 
