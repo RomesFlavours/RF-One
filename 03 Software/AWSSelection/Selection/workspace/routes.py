@@ -54,7 +54,7 @@ from rfone_data_store.selection.industry.restaurant_templates import (
 )
 from rfone_data_store.selection.parsing.ai_client import AIProviderUnavailable
 
-from . import ai_adapter, engine, organization_adapter, mail_delivery, position_settings, ai_checks, training_invite, pdl_rule_application
+from . import adaptive_preselection as preselect, ai_adapter, engine, organization_adapter, mail_delivery, position_settings, ai_checks, training_invite, pdl_rule_application
 from . import practical_test
 from . import hire_setup
 from . import not_selected_email
@@ -1207,6 +1207,10 @@ def candidate_detail(db, actor, position_id, pc_id):
     flask_session["selection_current_candidate"] = pc.id   # Interviews opens on the same candidate
     candidate, profile, view = engine.candidate_view(db, pc, position)
     proposals = engine.current_proposals(db, pc.id)
+    preselection = preselect.latest_profile(db, pc.id)
+    preselection_reviews = db.scalars(select(ps.Event).where(
+        ps.Event.position_candidate_id == pc.id, ps.Event.kind == "AI_PRESELECTION_REVIEW"
+    ).order_by(ps.Event.id.desc())).all()
     decisions = db.scalars(select(ps.Decision).where(ps.Decision.position_candidate_id == pc.id)
                            .order_by(ps.Decision.id.desc())).all()
     ai = proposals.get(ps.SOURCE_AI)
@@ -1218,6 +1222,7 @@ def candidate_detail(db, actor, position_id, pc_id):
         "workspace/candidate.html", actor=actor, position=position, pc=pc, candidate=candidate, profile=profile, view=view,
         rules=proposals.get(ps.SOURCE_RULES), ai=ai, ai_by_id={i["id"]: i for i in ai.payload["items"]} if ai else {},
         lead=engine.leading_proposal(proposals), decision=engine.current_decision(db, pc.id), decisions=decisions,
+        preselection=preselection, preselection_reviews=preselection_reviews,
         duplicates=engine.duplicate_notes(db, pc), channel=CHANNEL_LABELS.get(pc.channel, pc.channel),
         can_edit=actor.can_edit(position), full_analysis=view.role_config is not None,
         application=engine.candidate_application(db, pc.id), answers=engine.answers(db, pc.id),
@@ -1237,6 +1242,27 @@ def candidate_detail(db, actor, position_id, pc_id):
 def _raw_resume(db, pc) -> m.RawResume | None:
     candidate = persistence.get_candidate(db, pc.candidate_id)
     return db.get(m.RawResume, candidate.raw_resume_id) if candidate and candidate.raw_resume_id else None
+
+
+@bp.route("/posizioni/<int:position_id>/candidati/<int:pc_id>/preselezione", methods=["POST"])
+@access_required
+def preselection_review(db, actor, position_id, pc_id):
+    """A manager may disagree with the AI interpretation, never erase evidence."""
+    position = _position(db, actor, position_id, edit=True)
+    pc = _pc(db, position, pc_id)
+    if preselect.latest_profile(db, pc.id) is None:
+        abort(404)
+    review = request.form.get("review")
+    reason = (request.form.get("reason") or "").strip()
+    if review not in ("AGREED", "REVISED", "FOLLOW_UP") or len(reason) < 12:
+        flash("Choose a management assessment and explain your reason (at least 12 characters).")
+    else:
+        ps.log_event(db, position_id=position.id, position_candidate_id=pc.id,
+                     kind="AI_PRESELECTION_REVIEW", actor_id=actor.id, actor_name=actor.name,
+                     detail=f"{review}: {reason[:1900]}")
+        db.commit()
+        flash("Manager review saved. The original AI evidence remains unchanged.")
+    return redirect(url_for(".candidate_detail", position_id=position.id, pc_id=pc.id) + "#preselezione")
 
 
 @bp.route("/posizioni/<int:position_id>/candidati/<int:pc_id>/cv-originale")
