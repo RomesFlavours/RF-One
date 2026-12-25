@@ -48,7 +48,15 @@ SCHEMA = {
                 "type": "object", "additionalProperties": False,
                 "properties": {
                     "header": _nullable_strings(HEADER_KEYS),
-                    "amounts": _nullable_strings(AMOUNT_KEYS),
+                    "amounts": {
+                        "type": "object", "additionalProperties": False,
+                        "properties": {
+                            **{k: {"type": ["string", "null"]} for k in AMOUNT_KEYS},
+                            "fees": {"type": "array", "items":
+                                     _nullable_strings(("description", "amount"))},
+                        },
+                        "required": [*AMOUNT_KEYS, "fees"],
+                    },
                     "lines": {"type": "array", "items": _nullable_strings(LINE_KEYS)},
                     "pages": {"type": "array", "items": {"type": "integer"}},
                     "complete": {"type": "boolean"},
@@ -68,6 +76,9 @@ INSTRUCTIONS = (
     "page. Capture every real line INCLUDING zero-quantity lines; treat delivery "
     "charges, fuel charges, discounts and tax separately when visible. "
     "All amounts are decimal strings (e.g. '123.45'), no dollar signs; "
+    "Use 'fees' for charges NOT already represented by separate document "
+    "lines; never count the same fee both in an invoice line and in 'fees'. "
+    "The same applies to shipping, taxes and discounts. "
     "dates MM/DD/YYYY, quantities decimal strings. Distinguish total invoice "
     "from subtotal, page subtotal, amount paid, and balance due. Never infer "
     "the legal buyer from the delivery address; preserve 'bill_to' and "
@@ -188,7 +199,8 @@ def read_document(path: str, *, api_key=None, model=None, post=None):
             pages = item["pages"]
             if not pages or any(type(n) is not int or n < 1 or n > pages_total for n in pages):
                 raise OpenAIInvoiceError("OpenAI returned invalid source page references.")
-            lines = [{**line, "page": pages[0]} for line in item["lines"]]
+            lines = [{**line, "unit": line.get("unit_of_measure"),
+                      "page": pages[0]} for line in item["lines"]]
             issues = list(item.get("issues") or [])
             if not item["complete"]:
                 issues.append("The document is incomplete or needs human review.")
