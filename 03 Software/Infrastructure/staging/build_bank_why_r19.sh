@@ -4,7 +4,7 @@ REG='418674484214.dkr.ecr.us-east-1.amazonaws.com'
 REPO="$REG/rfone-staging-foundation-web"
 BASE="$REPO@sha256:e558d1d013a532e5f13acab058a81a464e11bb57a9b7008f8b8bf51084807c4e"
 TARGET="$REPO:bank-why-learn-20261225-r19"
-SRC='https://raw.githubusercontent.com/RomesFlavours/RF-One/fix/bank-why-learning-20261225/03%20Software'
+SRC='https://raw.githubusercontent.com/RomesFlavours/RF-One/4819c9a16cf4476ad17d2de17898c7d40d52fe91/03%20Software'
 WD=/tmp/bank-why-r19
 mkdir -p "$WD"
 aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin "$REG"
