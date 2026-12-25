@@ -168,7 +168,7 @@ def _document_ids(store: AcquisitionStore, acquisition_id: int) -> list[int]:
 
 
 def _preserve_raw(stored_name: str, read: document_reader.ReadResult) -> Optional[str]:
-    if read.method != document_reader.METHOD_TEXTRACT:
+    if read.method not in (document_reader.METHOD_TEXTRACT, "OpenAI-Responses-Vision"):
         return None
     directory = os.path.join(MIRROR_DIR, f"{datetime.now(UTC).strftime('%Y%m%dT%H%M%S')}_{uuid.uuid4().hex[:8]}")
     os.makedirs(directory, exist_ok=True)
