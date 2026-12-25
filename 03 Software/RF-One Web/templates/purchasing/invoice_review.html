@@ -32,7 +32,7 @@
 <div class="invoice-grid">
 {% for k,label in [('supplier_name','Supplier'),('invoice_number','Invoice number'),('invoice_date','Invoice date (YYYY-MM-DD)'),('due_date','Due date'),('bill_to','Bill to / legal purchaser'),('ship_to','Ship to / delivery address'),('subtotal','Subtotal'),('tax','Tax'),('total','Invoice total'),('payment_terms','Terms'),('currency','Currency')] %}
 {% set ns=namespace(index=none,docfield=none) %}
-{% for f in extraction.fields if f.key==k %}{% if ns.docfield is none %}{% set ns.docfield=f %}{% set ns.index=loop.index0 %}{% endif %}{% endfor %}
+{% for f in extraction.fields %}{% if f.key==k and ns.docfield is none %}{% set ns.docfield=f %}{% set ns.index=loop.index0 %}{% endif %}{% endfor %}
 <div class="invoice-row" style="grid-template-columns:1fr 1fr">
 <div class="invoice-value"><label for="h-{{ k }}">{{ label }}
 {% if confidence.field_scores and k in confidence.field_scores %}<span class="invoice-flag {{ 'high' if confidence.field_scores[k]>=80 else 'med' if confidence.field_scores[k]>=60 else 'low' }}">{{ confidence.field_scores[k] }}/100</span>{% endif %}
@@ -96,7 +96,7 @@
 <p class="invoice-muted">Every physical line requires an explicit observed quantity, not prefilled from the invoice. Zero-quantity items and surcharges are not physically received.</p>
 <form enctype="multipart/form-data" method="post" action="{{ url_for('purchasing_invoice_receiving',invoice_id=invoice.id) }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-{% for line in corrected.lines if line.kind=='PRODUCT' and line.quantity is none or line.kind=='PRODUCT' and line.quantity != '0' and line.quantity != '0.00' %}
+{% for line in physical_lines %}
 {% set i=line.index %}
 <div class="invoice-row">
 <div><strong>{{ line.description }}</strong><div class="invoice-muted">Billed: {{ line.quantity or 'Unknown' }} {{ line.unit or '' }}</div></div>
