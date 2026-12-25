@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 
 from rfone_data_store import models as m
+from purchasing_invoice_store import PurchasingInvoice
 from purchasing_master import (
     PurchasingSupplierMaster as Master,
     PurchasingSupplierAlias as Alias,
@@ -48,7 +49,44 @@ def build_supplier_index(db) -> dict:
         "identity_key": normalize_identity(supplier.name),
         "identity_status": "LEGACY_UNVERIFIED",
     } for supplier in legacy if supplier.id not in linked and supplier.name]
+    # Evidence only. Supplier registry remains Purchasing-owned, WHO/WHY remain
+    # Bank-owned. No financial movement is matched or posted here.
+    verified = db.scalars(select(PurchasingInvoice).where(
+        PurchasingInvoice.reading_status == "READING_CONFIRMED",
+        PurchasingInvoice.verified_by_account_id.is_not(None),
+        PurchasingInvoice.supplier_master_id.is_not(None),
+        PurchasingInvoice.legal_entity_id.is_not(None),
+    ).order_by(PurchasingInvoice.created_at.desc()).limit(500)).all()
+    company_ids = {x.legal_entity_id for x in verified if x.legal_entity_id}
+    company_names = {e.id: e.legal_name for e in db.scalars(
+        select(m.LegalEntity).where(m.LegalEntity.id.in_(company_ids))).all()} if company_ids else {}
+    confirmed_invoices = []
+    for inv in verified:
+        corrected = json.loads(inv.corrected_json or "{}")
+        h = corrected.get("header") or {}
+        if not h.get("invoice_number") or not h.get("invoice_date"):
+            continue
+        items = []
+        for line in (corrected.get("lines") or [])[:120]:
+            items.append({"description":str(line.get("description") or "")[:140],
+                          "quantity":line.get("quantity"),
+                          "unit":line.get("unit"),
+                          "amount_minor":__import__("purchasing_invoice_store",fromlist=["amount_minor"]).amount_minor(line.get("amount")),
+                          "kind":line.get("kind")})
+        confirmed_invoices.append({
+            "invoice_id": inv.id, "supplier_id": inv.supplier_master_id,
+            "buyer_company": company_names.get(inv.legal_entity_id),
+            "invoice_number": h.get("invoice_number"),
+            "invoice_date": h.get("invoice_date"),
+            "due_date": h.get("due_date"),
+            "total_minor": __import__("purchasing_invoice_store",fromlist=["amount_minor"]).amount_minor(h.get("total")),
+            "purchased_document_id": inv.purchased_document_id,
+            "receiving_status": inv.receiving_status,
+            "items": items,
+            "bank_decision": False,
+        })
     return {
+        "confirmed_invoices": confirmed_invoices,
         "schema": SCHEMA,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "suppliers": suppliers,
