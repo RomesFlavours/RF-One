@@ -23,7 +23,7 @@ from rfone_data_store.purchasing import repository as purchased
 from purchasing_invoice_store import (
     PurchasingInvoice as Invoice, PurchasingPhysicalReceipt as Receipt,
     source_fingerprint, commercial_key, review_confidence, normalize_confirmed,
-    receiving_confirmation, amount_minor, dec_quantity, utcnow,
+    receiving_confirmation, amount_minor, dec_quantity, utcnow, commercial_totals_check,
 )
 from purchasing_master import PurchasingSupplierMaster as Master, link_legacy
 
@@ -387,6 +387,9 @@ def register_invoice_routes(app,*,SessionFactory,require_domain_access,
                     corrected.append({key:request.form.get(f"line_{key}_{i}","")
                                       for key in ("description","quantity","unit","unit_price","amount")})
                 confirmed=normalize_confirmed(extraction,header,corrected)
+                totals= commercial_totals_check(confirmed)
+                confirmed["commercial_totals_check"]=totals
+                confirmed["commercial_exception_note"]=(request.form.get("commercial_exception_note") or "").strip() or None
                 if not extraction.get("complete",False) and not (request.form.get("incomplete_reason") or "").strip():
                     raise ValueError("Document is incomplete: describe the problem before confirming its reading.")
                 supplier_id=int(request.form.get("supplier_master_id") or 0)
@@ -409,8 +412,13 @@ def register_invoice_routes(app,*,SessionFactory,require_domain_access,
                 inv.corrected_json=json.dumps(confirmed,ensure_ascii=False)
                 inv.verified_by_account_id=actor.id
                 inv.verified_at=utcnow()
-                inv.reading_status="READING_CONFIRMED" if extraction.get("complete",False) else "READING_PARTIAL"
-                if extraction.get("complete",False):
+                if not extraction.get("complete",False):
+                    inv.reading_status="READING_PARTIAL"
+                elif totals["status"]!="OK":
+                    inv.reading_status="READING_CONFIRMED_EXCEPTION"
+                    inv.error_message=totals["reason"]
+                else:
+                    inv.reading_status="READING_CONFIRMED"
                     _publish_purchase(db,inv,confirmed)
                 iid=inv.id
             flash("Reading confirmed. Bank payments and physical receipt remain independent.","success")
