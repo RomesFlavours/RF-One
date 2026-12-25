@@ -20,7 +20,7 @@
 <p id="invoice-page-count" class="invoice-muted" aria-live="polite">Files are kept in the order you select them.</p></div></div>
 <div class="invoice-actions"><button class="invoice-button">Acquire & read with OpenAI</button></div>
 <p class="invoice-muted">Original files are preserved in isolated private staging storage. The same source cannot be registered twice.</p>
-</form></section>
+</form></section>{% endif %}
 <section class="invoice-panel"><h2>Invoices · {{ records|length }} recent</h2>
 <table class="invoice-table"><thead><tr><th>Received</th><th>Channel</th><th>Reading</th><th>Physical receipt</th><th>Open</th></tr></thead><tbody>
 {% for i in records %}
