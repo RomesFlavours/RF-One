@@ -3,9 +3,9 @@ set -euo pipefail
 
 REG=418674484214.dkr.ecr.us-east-1.amazonaws.com
 BASE="$REG/rfone-staging-foundation-web@sha256:f213357e69b8ec237e40541f6fe61c3d7e1dc20f38a23fd50bda8526eb4ecbcc"
-TARGET="$REG/rfone-staging-foundation-web:bank-create-who-why-20261225-r10"
+TARGET="$REG/rfone-staging-foundation-web:bank-create-who-why-20261225-r11"
 ROOT='https://raw.githubusercontent.com/RomesFlavours/RF-One/285c80042b7113c9a51680a3bc00e786efea5af3/03%20Software'
-WD=/tmp/bank-create-who-why-r10
+WD=/tmp/bank-create-who-why-r11
 
 mkdir -p "$WD"
 aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin "$REG" >/dev/null
@@ -28,7 +28,7 @@ node --check "$WD/bank-movements.js"
 
 python3 - <<'PY'
 from pathlib import Path
-d=Path('/tmp/bank-create-who-why-r10')
+d=Path('/tmp/bank-create-who-why-r11')
 p=(d/'bank_movements.py').read_text()
 h=(d/'bank_movements.html').read_text()
 j=(d/'bank-movements.js').read_text()
