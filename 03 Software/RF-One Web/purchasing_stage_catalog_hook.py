@@ -31,7 +31,7 @@ def register_staging_catalog_publisher(app, SessionFactory):
             and response.status_code < 400
         )
         initialize = (
-            request.method == "GET" and path == "/purchasing"
+            request.method == "GET" and path in ("/", "/purchasing")
             and response.status_code == 200 and time.monotonic() - last["at"] > 300
         )
         if not changed and not initialize:
