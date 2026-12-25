@@ -7,9 +7,29 @@ LATEST consolidation record. Individual confirmation is not required.
 from __future__ import annotations
 
 import json
+from hashlib import sha256
 from sqlalchemy import inspect, select, text
 
 from .. import models as m
+
+
+def _active_catalog_hash(session):
+    """Reproduce the exact Bank catalog version fingerprint used on consolidation."""
+    accounts={x.id:x for x in session.scalars(select(m.BankAccountingClassification))}
+    whos={x.id:x.canonical_name for x in session.scalars(select(m.BankOccurrence))
+          if x.status == "ACTIVE"}
+    reasons={}
+    for x in session.scalars(select(m.BankTransactionReason)):
+        dest=accounts.get(x.accounting_classification_id)
+        if x.status=="ACTIVE" and (dest is None or dest.is_posting_account):
+            reasons[x.id]={"name":x.name,"code":x.code,
+                           "description":x.description,
+                           "what":dest.name if dest else None}
+    companies={x.id:x.name for x in session.scalars(select(m.ReportingEntity))
+               if x.status=="ACTIVE"}
+    payload=json.dumps({"who":whos,"why":reasons,"company":companies},
+                       sort_keys=True,ensure_ascii=False)
+    return sha256(payload.encode()).hexdigest()
 
 
 def valid_consolidated_ids(session, transactions, explanations=None, allocations=None):
@@ -18,15 +38,20 @@ def valid_consolidated_ids(session, transactions, explanations=None, allocations
     if not inspect(session.connection()).has_table("bank_consolidations"):
         return set()
     latest = session.execute(text("""
-        SELECT id FROM bank_consolidations ORDER BY id DESC LIMIT 1
-    """)).scalar_one_or_none()
+        SELECT id, catalog_hash FROM bank_consolidations
+        ORDER BY id DESC LIMIT 1
+    """)).mappings().first()
     if latest is None:
         return set()
+    if inspect(session.connection()).has_table("bank_occurrences"):
+        if latest["catalog_hash"] != _active_catalog_hash(session):
+            # A renamed, removed or remapped WHY invalidates the approved version.
+            return set()
     ids = {t.id for t in transactions}
     rows = session.execute(text("""
         SELECT transaction_id, row_json FROM bank_consolidation_records
         WHERE consolidation_id = :version
-    """), {"version": latest}).all()
+    """), {"version": latest["id"]}).all()
     stored = {}
     for tid, raw in rows:
         if tid in ids:
