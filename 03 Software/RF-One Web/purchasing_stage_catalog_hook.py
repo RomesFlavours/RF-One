@@ -27,7 +27,7 @@ def register_staging_catalog_publisher(app, SessionFactory):
         path = request.path
         changed = (
             request.method == "POST"
-            and (path.startswith("/purchasing/suppliers") or path.endswith("/confirm"))
+            and (path.startswith("/purchasing/suppliers") or path.endswith("/confirm") or path.endswith("/receiving"))
             and response.status_code < 400
         )
         initialize = (
