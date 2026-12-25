@@ -144,7 +144,7 @@ def _quote_in_answer(value: object, answer: str) -> str | None:
     quote = str(value or "").strip()[:280]
     if len(quote) < 8:
         return None
-    norm = lambda text: re.sub(r"\\s+", " ", text).casefold().strip()
+    norm = lambda text: re.sub(r"\s+", " ", text).casefold().strip()
     return quote if norm(quote) in norm(answer) else None
 
 
