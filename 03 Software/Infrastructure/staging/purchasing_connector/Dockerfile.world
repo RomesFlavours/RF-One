@@ -1,0 +1,11 @@
+FROM 418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-staging-foundation-web:registry-team-20261225-r1
+USER root
+COPY ["03 Software/RF-One Web/purchasing_master.py", "/app/RF-One Web/purchasing_master.py"]
+COPY ["03 Software/RF-One Web/purchasing_routes.py", "/app/RF-One Web/purchasing_routes.py"]
+COPY ["03 Software/RF-One Web/purchasing_supplier_index.py", "/app/RF-One Web/purchasing_supplier_index.py"]
+COPY ["03 Software/RF-One Web/purchasing_stage_catalog_hook.py", "/app/RF-One Web/purchasing_stage_catalog_hook.py"]
+COPY ["03 Software/RF-One Web/templates/purchasing/", "/app/RF-One Web/templates/purchasing/"]
+COPY ["03 Software/Infrastructure/staging/purchasing/purchasing_stage_overlay_install.py", "/app/RF-One Web/purchasing_stage_overlay_install.py"]
+RUN python "/app/RF-One Web/purchasing_stage_overlay_install.py"
+RUN python -m py_compile "/app/RF-One Web/purchasing_supplier_index.py" "/app/RF-One Web/purchasing_stage_catalog_hook.py" "/app/RF-One Web/app.py" "/app/RF-One Web/staging_guard.py"
+USER rfone
