@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% block page_title %}Supplier | Purchasing{% endblock %}{% block content %}
+<style>
+.purchasing-wrap{max-width:1150px;margin:0 auto}.purchasing-nav{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 22px}
+.purchasing-nav a{border:1px solid #d3dbe5;padding:8px 12px;border-radius:10px;text-decoration:none}
+.purchasing-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.purchasing-card{border:1px solid #d3dbe5;border-radius:13px;padding:15px;background:var(--surface,#fff);margin-bottom:14px}
+.purchasing-card strong.number{font-size:28px;display:block}
+.purchasing-table{width:100%;border-collapse:collapse}.purchasing-table th,.purchasing-table td{border-bottom:1px solid #d3dbe5;text-align:left;padding:9px}
+.purchasing-wrap input,.purchasing-wrap select{padding:8px;margin:4px 0;border:1px solid #c5d0da;border-radius:8px;max-width:100%}
+.purchasing-wrap label{display:block;font-size:13px;margin-top:6px}
+.purchasing-wrap button{padding:9px 13px;border-radius:8px;border:0;background:#294d6c;color:white;margin-top:8px}
+.purchasing-muted{color:#637387;font-size:13px}.purchasing-card form{margin-top:8px}
+.purchasing-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+</style><div class="purchasing-wrap"><h1>{{ supplier.canonical_name }}</h1>
+<p class="purchasing-muted">Canonical Supplier #{{ supplier.id }} · {{ supplier.status }}</p><nav class="purchasing-nav" aria-label="Purchasing navigation">
+<a href="{{ url_for('purchasing_home') }}">Purchasing</a>
+<a href="{{ url_for('purchasing_suppliers') }}">Suppliers</a>
+<a href="{{ url_for('purchasing_who_lookup') }}">WHO Lookup for Bank</a>
+<a href="{{ url_for('purchasing_invoices') }}">Invoices</a>
+</nav>
+<div class="purchasing-two">
+<div class="purchasing-card"><h2>Known aliases</h2><ul>{% for a in aliases %}<li>{{ a.alias_text }}</li>{% else %}<li>None</li>{% endfor %}</ul>
+{% if can_write %}<form method="post" action="{{ url_for('purchasing_supplier_action',supplier_id=supplier.id,action='alias') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Verified alias <input name="alias" maxlength="255" required></label><button>Add alias</button></form>{% endif %}</div>
+<div class="purchasing-card"><h2>Companies served</h2><ul>{% for c,entity in companies %}<li>{{ entity.legal_name }} {% if c.supplier_customer_number %} · Account {{ c.supplier_customer_number }}{% endif %}</li>{% else %}<li>Not confirmed</li>{% endfor %}</ul>
+{% if can_write %}<form method="post" action="{{ url_for('purchasing_supplier_action',supplier_id=supplier.id,action='company') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Legal entity <select name="legal_entity_id" required>{% for e in legal_entities %}<option value="{{ e.id }}">{{ e.legal_name }}</option>{% endfor %}</select></label>
+<label>Supplier account # <input name="customer_number"></label><label>Payment terms <input name="terms"></label><button>Add company</button></form>{% endif %}</div>
+<div class="purchasing-card"><h2>Bank WHO — confirmed links</h2><ul>{% for link,who in whos %}<li>{{ who.canonical_name }} (WHO #{{ who.id }})</li>{% else %}<li>No confirmed WHO. Bank cannot infer one from this supplier yet.</li>{% endfor %}</ul>
+{% if can_write %}<form method="post" action="{{ url_for('purchasing_supplier_action',supplier_id=supplier.id,action='who') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Existing active WHO <select name="occurrence_id" required>
+{% for w in who_options %}<option value="{{ w.id }}">{{ w.canonical_name }} (#{{ w.id }})</option>{% endfor %}</select></label>
+<label>Evidence / note <input name="note"></label><button>Confirm WHO link</button></form>{% endif %}</div>
+<div class="purchasing-card"><h2>Historical Purchased Supplier links</h2><ul>{% for link,old in legacy %}<li>{{ old.name }} (#{{ old.id }}, Restaurant {{ old.restaurant_id or '?' }})</li>{% else %}<li>None</li>{% endfor %}</ul>
+{% if can_write %}<form method="post" action="{{ url_for('purchasing_supplier_action',supplier_id=supplier.id,action='legacy') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Unlinked historical supplier<select name="legacy_supplier_id" required>
+{% for old in legacy_options %}<option value="{{ old.id }}">{{ old.name }} (#{{ old.id }})</option>{% endfor %}</select></label>
+<button>Link after verification</button></form>{% endif %}</div>
+</div>
+<p class="purchasing-muted">A Supplier's existence never assigns a WHY. Only Bank assesses transaction purpose and accounting classification.</p></div>{% endblock %}
