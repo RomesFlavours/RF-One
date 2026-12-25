@@ -93,6 +93,10 @@ with app.SessionFactory() as db:
                 "When beginning a new station, what would you do first?",
                 "Describe a busy service shift and how you prioritize your tasks.",
             ]),
+            approved_questions_json=json.dumps([
+                "When beginning a new station, what would you do first?",
+                "Describe a busy service shift and how you prioritize your tasks.",
+            ]),
             organization_context_json=json.dumps({
                 "configuration": {"cv_questions": True, "cv_evaluation": True}}),
         )
@@ -174,15 +178,17 @@ with app.SessionFactory() as db:
     assert preselect.consent_mode(db, ai_pc) == "AI"
 answer(ai_client, ai_token, 0, "I would read the instructions carefully, then check the order.")
 answer(ai_client, ai_token, 1, "I would check the guests first, and alert my team.")
-assert len(questions_for(ai_token)) == 3, "Adaptive question not appended after standard answers"
-answer(ai_client, ai_token, 2, "First check the order with the guest, then alert the kitchen.")
-assert len(questions_for(ai_token)) == 4, "Answer did not change the next adaptive domain"
-answer(ai_client, ai_token, 3, "I ask the coworker what is needed and help when I can.")
-assert len(questions_for(ai_token)) == 5
-answer(ai_client, ai_token, 4, "I would verify the order and explain the correction.")
-assert len(questions_for(ai_token)) == 6, ("unexpected question length", questions_for(ai_token), [(k, v[-200:]) for k, v in records[-5:]])
-answer(ai_client, ai_token, 5, "I tell the team and ask the manager when unsure.")
-assert len(questions_for(ai_token)) == 6, "Adaptive interview exceeded its limit"
+assert len(questions_for(ai_token)) == 3, "Approved standard questions were not presented"
+answer(ai_client, ai_token, 2, "Around twenty minutes to drive to this restaurant.")
+assert len(questions_for(ai_token)) == 4, "Adaptive question not appended after standard answers"
+answer(ai_client, ai_token, 3, "First check the order with the guest, then alert the kitchen.")
+assert len(questions_for(ai_token)) == 5, "Answer did not change the next adaptive domain"
+answer(ai_client, ai_token, 4, "I ask the coworker what is needed and help when I can.")
+assert len(questions_for(ai_token)) == 6
+answer(ai_client, ai_token, 5, "I would verify the order and explain the correction.")
+assert len(questions_for(ai_token)) == 7, ("Missing fourth probe", questions_for(ai_token))
+answer(ai_client, ai_token, 6, "I tell the team and ask the manager when unsure.")
+assert len(questions_for(ai_token)) == 7, "Adaptive interview exceeded its limit"
 ai_client.post(url, data={"csrf_token": csrf(ai_client, url), "action": "submit"})
 with app.SessionFactory() as db:
     profile = preselect.latest_profile(db, ai_pc)
@@ -205,7 +211,8 @@ human_client.post(human_url, data={
 })
 answer(human_client, human_token, 0, "I check the task list and ask about unclear tasks.")
 answer(human_client, human_token, 1, "I ask which table is most urgent and assist coworkers.")
-assert len(questions_for(human_token)) == 2
+answer(human_client, human_token, 2, "About twenty minutes to reach Mount Dora.")
+assert len(questions_for(human_token)) == 3
 human_client.post(human_url, data={"csrf_token": csrf(human_client, human_url), "action": "submit"})
 with app.SessionFactory() as db:
     assert preselect.consent_mode(db, human_pc) == "HUMAN"
