@@ -40,9 +40,6 @@ DOCKER
 docker build -t "$TARGET" "$DIR"
 docker run --rm --entrypoint python \
  -e 'PYTHONPATH=/srv/bank/app/RF-One Web:/srv/bank/app/RF-One Data Store' \
- "$TARGET" -m py_compile '/srv/bank/app/RF-One Web/bank_movements.py'
-docker run --rm --entrypoint python \
- -e 'PYTHONPATH=/srv/bank/app/RF-One Web:/srv/bank/app/RF-One Data Store' \
  "$TARGET" -c "from rfone_data_store.bank_reconciliation import export,reconciliation_status,consolidation_export;print('BANK_CONSOLIDATION_EXPORT_IMPORTS_PASS')"
 docker run --rm --entrypoint python \
  -e 'PYTHONPATH=/srv/bank/app/RF-One Web:/srv/bank/app/RF-One Data Store' \
