@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 
 from rfone_data_store import models as m
-from purchasing_invoice_store import PurchasingInvoice
+from purchasing_invoice_store import PurchasingInvoice, amount_minor
 from purchasing_master import (
     PurchasingSupplierMaster as Master,
     PurchasingSupplierAlias as Alias,
@@ -71,7 +71,7 @@ def build_supplier_index(db) -> dict:
             items.append({"description":str(line.get("description") or "")[:140],
                           "quantity":line.get("quantity"),
                           "unit":line.get("unit"),
-                          "amount_minor":__import__("purchasing_invoice_store",fromlist=["amount_minor"]).amount_minor(line.get("amount")),
+                          "amount_minor":amount_minor(line.get("amount")),
                           "kind":line.get("kind")})
         confirmed_invoices.append({
             "invoice_id": inv.id, "supplier_id": inv.supplier_master_id,
@@ -79,7 +79,7 @@ def build_supplier_index(db) -> dict:
             "invoice_number": h.get("invoice_number"),
             "invoice_date": h.get("invoice_date"),
             "due_date": h.get("due_date"),
-            "total_minor": __import__("purchasing_invoice_store",fromlist=["amount_minor"]).amount_minor(h.get("total")),
+            "total_minor": amount_minor(h.get("total")),
             "purchased_document_id": inv.purchased_document_id,
             "receiving_status": inv.receiving_status,
             "items": items,
