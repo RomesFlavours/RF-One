@@ -42,7 +42,7 @@ jobs:
       - name: Invoice review and receiving domain regression
         run: |
           cd "../RF-One Web"
-          PYTHONPATH="../RF-One Data Store" python -m unittest -v ../../03\ Software/Infrastructure/staging/purchasing_e2e/test_invoice_domain.py
+          PYTHONPATH="../RF-One Data Store:../Infrastructure/staging/purchasing_e2e" python -m unittest -v test_invoice_domain
           python -m py_compile purchasing_invoice_store.py purchasing_invoice_routes.py purchasing_supplier_index.py
       - name: Validate original snippets, PDF rendering and OpenAI worker contract
         env:
