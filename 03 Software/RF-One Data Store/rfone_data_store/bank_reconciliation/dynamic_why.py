@@ -76,7 +76,7 @@ def pay_memo(memo):
     clean=norm(memo)
     if re.search(r'\b(REFUND|REVERSAL|REPAYMENT|REIMBURSEMENT)\b',clean):
         return False
-    return bool(re.search(r'\bPAY(?:ROLL)?(?: - [\d.]+H BY \$[\d.]+)?
+    return bool(re.search(r'\bPAY(?:ROLL)?(?: - [\d.]+H BY \$[\d.]+)?$',clean))
 
 
 def _compensation_like(reason):
