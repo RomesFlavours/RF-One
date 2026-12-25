@@ -13,7 +13,10 @@
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 <div class="invoice-three">
 <div class="invoice-value"><label for="channel">Source</label><select name="channel" id="channel"><option value="SCANNER">Scanner / manual</option><option value="EMAIL">Email attachment or EML</option><option value="RECEIVING_MOBILE">Delivery photo</option></select></div>
-<div class="invoice-value" style="grid-column:span 2"><label for="files">Document pages / PDF / EML</label><input type="file" name="files" id="files" accept=".pdf,.jpg,.jpeg,.png,.webp,.tif,.tiff,.eml" multiple required></div></div>
+<div class="invoice-value" style="grid-column:span 2"><label for="files">Document pages / PDF / EML</label><input type="file" name="files" id="files" accept=".pdf,.jpg,.jpeg,.png,.webp,.tif,.tiff,.eml" multiple required>
+<label for="invoice-camera">Or take another photo of a delivery page</label>
+<input type="file" id="invoice-camera" accept="image/*" capture="environment">
+<p id="invoice-page-count" class="invoice-muted" aria-live="polite">Files are kept in the order you select them.</p></div></div>
 <div class="invoice-actions"><button class="invoice-button">Acquire & read with OpenAI</button></div>
 <p class="invoice-muted">Original files are preserved in isolated private staging storage. The same source cannot be registered twice.</p>
 </form></section>
@@ -25,4 +28,4 @@
 <td><a href="{{ url_for('purchasing_invoice_review',invoice_id=i.id) }}">Review</a></td></tr>
 {% else %}<tr><td colspan="5">No documents acquired yet. Try uploading a real supplier invoice.</td></tr>{% endfor %}
 </tbody></table></section>
-</main>{% endblock %}
+</main><script src="{{ url_for('static',filename='js/purchasing-invoices.js') }}"></script>{% endblock %>
