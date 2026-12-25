@@ -56,6 +56,7 @@ class PurchasingPhysicalReceipt(m.Base):
     received_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=utcnow,nullable=False)
     site_restaurant_id: Mapped[int | None]=mapped_column(ForeignKey("restaurants.id"))
     lines_json: Mapped[str]=mapped_column(Text,nullable=False)
+    canonical_receiving_record_id: Mapped[int | None]=mapped_column(ForeignKey("receiving_records.id"))
     result_status: Mapped[str]=mapped_column(String(24),nullable=False)
     notes: Mapped[str | None]=mapped_column(Text)
 
