@@ -1,4 +1,22 @@
 (() => {
+const picker=document.getElementById("files");
+const camera=document.getElementById("invoice-camera");
+const pages=document.getElementById("invoice-page-count");
+if(picker && camera) {
+  camera.addEventListener("change", () => {
+    const list=new DataTransfer();
+    Array.from(picker.files||[]).forEach(file=>list.items.add(file));
+    Array.from(camera.files||[]).forEach(file=>list.items.add(file));
+    picker.files=list.files;
+    camera.value="";
+    picker.dispatchEvent(new Event("change"));
+  });
+  picker.addEventListener("change",()=>{
+    if(pages) pages.textContent=Array.from(picker.files||[])
+        .map((file,i)=>"Page/file "+(i+1)+": "+file.name).join(" · ")
+        || "No pages selected.";
+  });
+}
 let dialog=document.getElementById("invoice-zoom");
 if(!dialog)return;
 const im=dialog.querySelector("img");
