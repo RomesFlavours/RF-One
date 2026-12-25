@@ -25,7 +25,7 @@ COPY ["dynamic_why.py", "/srv/bank/app/RF-One Data Store/rfone_data_store/bank_r
 COPY ["historical_purpose_import.py", "/srv/bank/app/RF-One Data Store/rfone_data_store/bank_reconciliation/historical_purpose_import.py"]
 DOCKER
 docker build -t "$TARGET" "$WD"
-docker run --rm --entrypoint python -v "$WD/test_bank_dynamic_why.py:/tmp/test_dynamic.py:ro" "$TARGET" /tmp/test_dynamic.py
+docker run --rm -e 'PYTHONPATH=/srv/bank/app/RF-One Data Store' --entrypoint python -v "$WD/test_bank_dynamic_why.py:/tmp/test_dynamic.py:ro" "$TARGET" /tmp/test_dynamic.py
 echo 'BANK_ZELLE_R3_UNIT_PASS'
 docker push "$TARGET"
 echo 'BANK_ZELLE_R3_PUSH_OK'
