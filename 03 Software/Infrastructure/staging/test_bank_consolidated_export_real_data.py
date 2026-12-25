@@ -29,6 +29,9 @@ with Session(engine) as db:
                 db,[db.get(m.FinancialTransaction,row['id'])])[row['id']]
                     ==reconciliation_status.NEEDS_REVIEW),None)
     assert r is not None,'No unconfirmed but fully classified Bank row found'
+    pre_tx=db.get(m.FinancialTransaction,r['id'])
+    original=reconciliation_status.statuses_for(db,[pre_tx])[pre_tx.id]
+    assert original==reconciliation_status.NEEDS_REVIEW,original
     _install(db)
     db.execute(text("""INSERT INTO bank_consolidations
             (id,consolidated_at,operator_account_id,transaction_count,canonical_count,
@@ -42,7 +45,6 @@ with Session(engine) as db:
     tx=db.get(m.FinancialTransaction,r['id'])
     e=db.get(m.BankTransactionExplanation,tx.explanation_id)
     assert tx and e
-    original=reconciliation_status.statuses_for(db,[tx])[tx.id]
     approved=consolidation_export.valid_consolidated_ids(db,[tx])
     assert approved=={tx.id},dict(txid=tx.id,approved=approved,catalog=snap['catalogVersion'],
                                  computed=consolidation_export._active_catalog_hash(db),
