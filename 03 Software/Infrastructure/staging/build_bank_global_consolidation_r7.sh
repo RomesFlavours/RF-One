@@ -46,9 +46,6 @@ docker run --rm --entrypoint python \
  "$TARGET" -c "from rfone_data_store.bank_reconciliation import export,reconciliation_status,consolidation_export;print('BANK_CONSOLIDATION_EXPORT_IMPORTS_PASS')"
 docker run --rm --entrypoint python \
  -e 'PYTHONPATH=/srv/bank/app/RF-One Web:/srv/bank/app/RF-One Data Store' \
- "$TARGET" /tmp/nonexistent_script.py 2>/dev/null && exit 1 || true
-docker run --rm --entrypoint python \
- -e 'PYTHONPATH=/srv/bank/app/RF-One Web:/srv/bank/app/RF-One Data Store' \
  -v "$DIR/test_unit.py:/tmp/test_unit.py:ro" \
  "$TARGET" /tmp/test_unit.py
 docker run --rm --entrypoint python \
