@@ -1,0 +1,28 @@
+name: Purchasing OpenAI / Receiving V1
+
+on:
+  pull_request:
+    paths:
+      - "03 Software/InvoiceIntake/**"
+      - ".github/workflows/purchasing-v1.yml"
+  workflow_dispatch:
+
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: "03 Software/InvoiceIntake"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install reader dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pdfplumber Pillow boto3
+      - name: Validate OpenAI reader and physical receipt contract (mock only)
+        run: |
+          python -m unittest -v test_openai_invoice_reader test_receiving_confirmation
