@@ -1,8 +1,28 @@
 {% extends "careers/base.html" %}
-{% block title %}Interview{% endblock %}
+{% block title %}Interview{% endif %}
+{% endblock %}
 {% block content %}
 <h1>{{ position.title }}</h1>
-<div class="muted">{{ position.location_label }} · {{ 'A few short questions, about 2 minutes' if link_mode else 'Short interview, about 5 minutes' }}</div>
+<div class="muted">{{ position.location_label }} · Interview questions with the option of a human-only assessment</div>
+{% if ai_preselection_available and not preselection_consent and application.status != 'SUBMITTED' %}
+<section class="card" style="margin-top:1rem">
+  <h2>Choose how to proceed</h2>
+  <p>We can use an AI-assisted, adaptive interview to help our recruiter understand your responses
+  to practical workplace situations. The AI may process your written answers, suggest follow-up questions
+  and prepare an evidence-based summary. It does not measure IQ, diagnose personality, or decide
+  whether you are hired.</p>
+  <p><b>Your choice is voluntary.</b> You can instead complete our standard interview questions for
+  human review, without AI preselection. This will not automatically exclude you. If you need an
+  accessible alternative or an accommodation, contact our recruiting team through the job posting.</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="row"><input type="radio" name="preselection_mode" value="AI" required> I agree to an AI-assisted adaptive interview</label>
+    <label class="row"><input type="radio" name="preselection_mode" value="HUMAN" required> I prefer the standard questions and a human review</label>
+    <button class="btn" type="submit" name="action" value="consent">Continue</button>
+  </form>
+</section>
+{% else %}
+
 {% set done = given|length %}
 <div class="progress"><span style="width:{{ (100 * done / (questions|length or 1))|round|int }}%"></span></div>
 
