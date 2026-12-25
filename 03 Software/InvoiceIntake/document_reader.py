@@ -156,6 +156,11 @@ def _read_textract(path: str, client_factory) -> ReadResult:
 
 def read_document(path: str, *, textract_client_factory=None) -> ReadResult:
     """See module docstring. Raises `DocumentReadError` on any failure."""
+    # ACQ-004: explicitly opt in to OpenAI in staging; no Anthropic is involved.
+    # Keep the existing engine as default until real-photo acceptance tests pass.
+    if os.environ.get("RFONE_INVOICE_ENGINE", "LEGACY").upper() == "OPENAI":
+        from providers import openai_invoice_reader
+        return openai_invoice_reader.read_document(path)
     factory = textract_client_factory or textract_provider._client_factory_default
     ext = os.path.splitext(path)[1].lower()
     if ext == ".pdf":
