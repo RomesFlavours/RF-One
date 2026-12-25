@@ -80,6 +80,16 @@ class InvoiceDomainTest(unittest.TestCase):
         h=extracted()["header"]
         self.assertEqual(commercial_key(3,5,h),commercial_key(3,5,h))
         self.assertNotEqual(commercial_key(3,5,h),commercial_key(3,6,h))
+    def test_commercial_total_checked_before_bank_publication(self):
+        x=extracted()
+        h={k:str(v or "") for k,v in x["header"].items()}
+        lines=[{k:str(p.get(k) or "") for k in
+                ("description","quantity","unit","unit_price","amount")} for p in x["lines"]]
+        reviewed=normalize_confirmed(x,h,lines)
+        self.assertEqual(commercial_totals_check(reviewed)["status"],"MISMATCH")
+        reviewed["header"]["total"]="151.00"
+        self.assertEqual(commercial_totals_check(reviewed)["status"],"OK")
+
     def test_money_rounding(self):
         self.assertEqual(amount_minor("$1,580.00"),158000)
         self.assertEqual(str(dec_quantity("16.0800")),"16.0800")
