@@ -10,6 +10,7 @@ RUN --mount=type=bind,source="03 Software/RF-One Web",target=/src/rfweb,ro \
     cp /src/rfweb/purchasing_invoice_store.py "/app/RF-One Web/purchasing_invoice_store.py"; \
     cp /src/rfweb/purchasing_invoice_routes.py "/app/RF-One Web/purchasing_invoice_routes.py"; \
     cp /src/rfweb/purchasing_receiving_migrate.py "/app/RF-One Web/purchasing_receiving_migrate.py"; \
+    cp /src/rfweb/purchasing_schema.py "/app/RF-One Web/purchasing_schema.py"; \
     cp /src/rfweb/purchasing_supplier_index.py "/app/RF-One Web/purchasing_supplier_index.py"; \
     cp /src/rfweb/purchasing_stage_catalog_hook.py "/app/RF-One Web/purchasing_stage_catalog_hook.py"; \
     cp /src/rfweb/static/css/purchasing-invoices.css "/app/RF-One Web/static/css/purchasing-invoices.css"; \
@@ -22,5 +23,8 @@ RUN --mount=type=bind,source="03 Software/RF-One Web",target=/src/rfweb,ro \
     python "/app/RF-One Web/install_purchasing_invoice.py"; \
     cd "/app/RF-One Web"; \
     PYTHONPATH="/app/RF-One Data Store:/app/RF-One Web" python -m unittest -v test_invoice_domain test_invoice_reference_cases; \
-    python -m py_compile app.py purchasing_invoice_routes.py purchasing_invoice_store.py purchasing_receiving_migrate.py purchasing_stage_bootstrap.py
+    python -m py_compile app.py purchasing_invoice_routes.py purchasing_invoice_store.py purchasing_receiving_migrate.py purchasing_schema.py purchasing_stage_bootstrap.py
 USER rfone
+# Staging DB migrations MUST NOT run on App Runner health-check startup.
+# Invoice and Receiving schema are prepared from authenticated Purchasing UI.
+CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "2", "--threads", "8", "--timeout", "60", "staging_wsgi:app"]
