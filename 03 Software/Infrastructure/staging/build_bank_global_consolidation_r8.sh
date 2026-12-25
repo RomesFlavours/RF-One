@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REG=418674484214.dkr.ecr.us-east-1.amazonaws.com
-BASE="$REG/rfone-staging-foundation-web:bank-consolidation-20261225-r7"
+BASE="$REG/rfone-staging-foundation-web@sha256:f998361b2edbc2b33d6c35d5f8239c2e2c8984115545807e13d91c759b97f932"
 TARGET="$REG/rfone-staging-foundation-web:bank-consolidation-20261225-r8"
 ROOT='https://raw.githubusercontent.com/RomesFlavours/RF-One/47f7af1d192b6cac46427bfd89778a1ef845c083/03%20Software'
 WD=/tmp/bank-consolidation-r8
@@ -18,7 +18,7 @@ curl -fsSL "$ROOT/Infrastructure/staging/test_bank_consolidation_staging.py" -o 
 python3 -m py_compile "$WD/consolidation_export.py"
 
 cat > "$WD/Dockerfile" <<'DOCKER'
-FROM 418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-staging-foundation-web:bank-consolidation-20261225-r7
+FROM 418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-staging-foundation-web@sha256:f998361b2edbc2b33d6c35d5f8239c2e2c8984115545807e13d91c759b97f932
 COPY ["consolidation_export.py", "/srv/bank/app/RF-One Data Store/rfone_data_store/bank_reconciliation/consolidation_export.py"]
 DOCKER
 
