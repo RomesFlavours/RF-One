@@ -29,7 +29,7 @@ class PurchasingInvoice(m.Base):
     source_channel: Mapped[str]=mapped_column(String(24),nullable=False)
     original_filenames: Mapped[str]=mapped_column(Text,nullable=False)
     source_s3_keys: Mapped[str]=mapped_column(Text,nullable=False)
-    created_by_account_id: Mapped[int]=mapped_column(ForeignKey("rfone_accounts.id"),nullable=False)
+    created_by_account_id: Mapped[int | None]=mapped_column(ForeignKey("rfone_accounts.id"),nullable=True)
     created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=utcnow,nullable=False)
     reading_status: Mapped[str]=mapped_column(String(32),nullable=False,default="QUEUED")
     ai_result_s3_key: Mapped[str | None]=mapped_column(String(500))
