@@ -83,6 +83,7 @@
 <option value="">Choose site</option>{% for r in restaurants %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select></div>
 </div>
 <p class="invoice-muted">No supplier? <a href="{{ url_for('purchasing_suppliers') }}" target="_blank">Create or verify it in Suppliers</a>. Company and site cannot be inferred from a vendor name.</p>
+<div class="invoice-value"><label>Commercial discrepancy note, if line totals do not match invoice total</label><textarea name="commercial_exception_note" placeholder="Explain any visible arithmetic exception"></textarea></div>
 {% if not extraction.complete %}<div class="invoice-value"><label>Explain missing pages / incomplete original (mandatory)</label><textarea name="incomplete_reason" required></textarea></div>{% endif %}
 <div class="invoice-actions"><button class="invoice-button" type="submit">Confirm reading and file invoice</button></div>
 </section>{% endif %}
