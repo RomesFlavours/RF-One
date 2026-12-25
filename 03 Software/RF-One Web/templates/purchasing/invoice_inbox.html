@@ -7,6 +7,7 @@
 <a href="{{ url_for('purchasing_suppliers') }}">Supplier registry</a></div>
 {% if receiving_ready %}<p class="invoice-muted">Physical receiving schema: ready for invoice-backed deliveries.</p>
 {% else %}<div class="invoice-warning">Physical receiving migration pending. Reading, scanning and invoice review remain available; receiving will stay blocked until the canonical schema is ready.</div>{% endif %}
+{% if schema_ready is defined and not schema_ready %}<div class="invoice-panel invoice-warning"><h2>Purchasing staging schema is pending</h2><p>The existing MyRF service remains available. No invoice has been acquired or changed. Open this page again to retry the controlled migration.</p></div>{% else %}
 <section class="invoice-panel"><h2>Acquire an invoice</h2>
 <p>Scanner PDFs, supplier email attachments (EML), photos from tablet or smartphone. Multiple pictures must belong to the <strong>same invoice</strong> and be in page order.</p>
 <form method="post" enctype="multipart/form-data" action="{{ url_for('purchasing_invoice_upload') }}">
