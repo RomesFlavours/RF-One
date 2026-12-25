@@ -27,6 +27,7 @@ from purchasing_invoice_store import (
 )
 from purchasing_master import PurchasingSupplierMaster as Master, link_legacy
 from purchasing_receiving_migrate import ensure_invoice_first_receiving
+from purchasing_schema import ensure_purchasing_invoice_schema
 
 BUCKET_ENV="PURCHASING_STAGE_INDEX_BUCKET"
 INBOX="purchasing-inbox/private/"
@@ -274,17 +275,24 @@ def register_invoice_routes(app,*,SessionFactory,require_domain_access,
     @app.get("/purchasing/invoices")
     @access
     def purchasing_invoice_inbox():
-        # Bounded staging DDL; never performed during service boot.
-        receiving_ready=ensure_invoice_first_receiving()
+        # Bounded, authenticated database preparation; never from App Runner boot.
+        invoice_ready=ensure_purchasing_invoice_schema()
+        receiving_ready=ensure_invoice_first_receiving() if invoice_ready else False
+        if not invoice_ready:
+            return render_template("purchasing/invoice_inbox.html",
+                records=[],receiving_ready=False,schema_ready=False),503
         with SessionFactory.begin() as db:
             _sync_external_email_manifests(db)
             records=db.scalars(select(Invoice).order_by(Invoice.created_at.desc()).limit(150)).all()
-            return render_template("purchasing/invoice_inbox.html",records=records,receiving_ready=receiving_ready)
+            return render_template("purchasing/invoice_inbox.html",records=records,receiving_ready=receiving_ready,schema_ready=True)
 
     @app.post("/purchasing/invoices/upload")
     @access
     def purchasing_invoice_upload():
         require_csrf()
+        if not ensure_purchasing_invoice_schema():
+            flash("Invoice schema is not ready in staging. Nothing uploaded.","error")
+            return redirect(url_for("purchasing_invoice_inbox"))
         files=[f for f in request.files.getlist("files") if f.filename]
         if not files:
             flash("Select a PDF, photo or EML document.","error")
@@ -445,7 +453,7 @@ def register_invoice_routes(app,*,SessionFactory,require_domain_access,
     @access
     def purchasing_invoice_receiving(invoice_id):
         require_csrf()
-        if not ensure_invoice_first_receiving():
+        if not ensure_purchasing_invoice_schema() or not ensure_invoice_first_receiving():
             flash("Receiving schema is not ready yet. No physical receipt has been saved.","error")
             return redirect(url_for("purchasing_invoice_review",invoice_id=invoice_id))
         try:
