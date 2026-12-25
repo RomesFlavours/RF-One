@@ -216,6 +216,51 @@ def _publish_purchase(db,inv,confirmed):
     return source_doc.id
 
 
+def _sync_external_email_manifests(db):
+    """Bring already-ingested private email manifests into Purchasing's review queue.
+
+    The email ingestion agent is independent and untrusted: originals are kept
+    in S3 and never granted a verified buyer, site, Supplier or Bank WHO.
+    This function intentionally does NOT assign a human uploader to emails.
+    """
+    import hashlib
+    client=_s3()
+    response=client.list_objects_v2(Bucket=_bucket(),Prefix=INBOX,MaxKeys=350)
+    for item in response.get("Contents",[]):
+        key=item.get("Key","")
+        if not key.endswith("/manifest.json"):
+            continue
+        iid=key[len(INBOX):].split("/",1)[0]
+        if not re.fullmatch(r"[0-9a-f-]{36}",iid):
+            continue
+        if db.get(Invoice,iid) is not None:
+            continue
+        try:
+            meta=_get_json(key)
+        except Exception:
+            continue
+        if not meta or meta.get("channel")!="EMAIL":
+            continue
+        files=meta.get("files") or []
+        if not files or not all(
+            f.get("key","").startswith(f"{INBOX}{iid}/originals/")
+            for f in files
+        ):
+            continue
+        digest=meta.get("source_digest") or hashlib.sha256(
+            json.dumps([f.get("sha256") for f in files],sort_keys=True).encode()
+        ).hexdigest()
+        if db.scalar(select(Invoice.id).where(Invoice.source_digest==digest)):
+            continue
+        row=Invoice(id=iid,source_digest=digest,source_channel="EMAIL",
+            original_filenames=json.dumps([f.get("name","") for f in files]),
+            source_s3_keys=json.dumps(files),
+            created_by_account_id=None,
+            reading_status="QUEUED",receiving_status="NOT_VERIFIED")
+        db.add(row)
+        db.flush()
+
+
 def register_invoice_routes(app,*,SessionFactory,require_domain_access,
                             load_current_account,require_csrf):
     access=require_domain_access("PURCHASING")
@@ -223,7 +268,8 @@ def register_invoice_routes(app,*,SessionFactory,require_domain_access,
     @app.get("/purchasing/invoices")
     @access
     def purchasing_invoice_inbox():
-        with SessionFactory() as db:
+        with SessionFactory.begin() as db:
+            _sync_external_email_manifests(db)
             records=db.scalars(select(Invoice).order_by(Invoice.created_at.desc()).limit(150)).all()
             return render_template("purchasing/invoice_inbox.html",records=records)
 
