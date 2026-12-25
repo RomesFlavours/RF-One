@@ -191,6 +191,66 @@ def register_optional_purchasing_bank_stage(app, *, SessionFactory):
                                       generated_at=snapshot.get("generated_at") if snapshot else None,
                                       rows=records)
 
+    @app.get("/bank/invoice-evidence")
+    def bank_invoice_evidence():
+        # This is strictly a review/consultation screen. Bank alone reconciles.
+        snapshot=catalog.snapshot()
+        invoices=(snapshot or {}).get("confirmed_invoices") or []
+        with SessionFactory() as db:
+            movements=db.execute(text("""
+                SELECT t.id,t.description_original,t.amount_minor
+                FROM financial_transactions t
+                ORDER BY t.id DESC LIMIT 150
+            """)).mappings().all()
+        matches=[]
+        for tx in movements:
+            descriptor=normalize(tx["description_original"] or "")
+            amount=abs(int(tx["amount_minor"] or 0))
+            for invoice in invoices:
+                total=invoice.get("total_minor")
+                if total is None or abs(int(total)-amount)>2:
+                    continue
+                supplier=next((v for v in (snapshot or {}).get("suppliers",[])
+                               if v.get("supplier_id")==invoice.get("supplier_id")),None)
+                if supplier is None:continue
+                names=[supplier.get("identity_key")]+[
+                    a.get("normalized") for a in supplier.get("aliases",[])]
+                if not any((n and len(normalize(n))>=6 and
+                            (" "+normalize(n)+" ") in (" "+descriptor+" "))
+                           for n in names):
+                    continue
+                matches.append({"transaction_id":tx["id"],
+                    "descriptor":tx["description_original"],
+                    "invoice":invoice,"supplier":supplier.get("name")})
+                if len(matches)>=30:break
+            if len(matches)>=30:break
+        tpl="""<!doctype html><html><head><title>Invoice evidence · RF Bank</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font:15px system-ui;max-width:1100px;margin:30px auto;padding:0 16px}
+table{width:100%;border-collapse:collapse}td,th{padding:10px;border-bottom:1px solid #ddd;text-align:left}
+small{color:#667}a{color:#145987}.note{padding:12px;background:#edf3f8;border-radius:8px}</style></head><body>
+<p><a href="/bank/movimenti">Bank movements</a> ·
+<a href="/bank/supplier-evidence">Supplier evidence</a></p>
+<h1>Commercial invoice evidence (optional)</h1>
+<p class="note">Human-confirmed invoices from Purchasing only. No WHO or WHY is
+written here. Matching amount/vendor is a candidate, not proof of payment.</p>
+<p>{{ invoices|length }} verified invoice documents supplied by Purchasing.
+{% if not snapshot %}Purchasing not currently available. Bank remains independent.{% endif %}</p>
+<table><thead><tr><th>Supplier / Invoice</th><th>Buyer / date</th>
+<th>Total</th><th>Suggested movement by name + amount</th></tr></thead><tbody>
+{% for invoice in invoices %}
+{% set same=matches|selectattr('invoice.invoice_id','equalto',invoice.invoice_id)|list %}
+<tr><td>{{ invoice.invoice_number }} · Supplier #{{ invoice.supplier_id }}
+<small>{{ invoice.items|length }} commercial lines, {{ invoice.receiving_status }}</small></td>
+<td>{{ invoice.buyer_company or 'Buyer unresolved' }} · {{ invoice.invoice_date }}</td>
+<td>{% if invoice.total_minor is not none %}\${{ '%.2f'|format(invoice.total_minor/100) }}{% else %}—{% endif %}</td>
+<td>{% for match in same %}Tx #{{ match.transaction_id }}<small>{{ match.descriptor }}</small>
+{% else %}No verified candidate{% endfor %}</td></tr>
+{% else %}<tr><td colspan="4">No verified invoices have been published by Purchasing yet.</td></tr>{% endfor %}
+</tbody></table>
+</body></html>"""
+        return render_template_string(tpl,snapshot=snapshot,invoices=invoices[:80],matches=matches)
+
     @app.after_request
     def supplier_evidence_link(response):
         # Small unobtrusive link in the existing Bank review workflow only.
@@ -201,7 +261,9 @@ def register_optional_purchasing_bank_stage(app, *, SessionFactory):
             badge = (b'<a href="/bank/supplier-evidence" style="position:fixed;'
                      b'left:10px;bottom:8px;z-index:9999;padding:7px 11px;'
                      b'background:#183f62;color:white;border-radius:7px;'
-                     b'font:13px system-ui">Supplier suggestions (optional)</a></body>')
+                     b'font:13px system-ui">Suppliers (optional)</a><a href="/bank/invoice-evidence" '
+                     b'style="position:fixed;left:200px;bottom:8px;z-index:9999;padding:7px 11px;'
+                     b'background:#183f62;color:white;border-radius:7px;font:13px system-ui">Invoices</a></body>')
             data = response.get_data()
             if b"</body>" in data:
                 response.set_data(data.replace(b"</body>", badge, 1))
