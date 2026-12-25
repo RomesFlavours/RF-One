@@ -294,6 +294,11 @@ def job_page(token):
             if not file or not file.filename or not request.form.get("consent"):
                 flash("Please attach your résumé and accept the notice.")
             else:
+                # The separate AI interview choice has not been made yet.
+                # Do not send a public applicant's CV to an AI parser at upload.
+                ai_adapter.bind_policy(ai_adapter.AIPolicy(
+                    ai_enabled=False, cv_ai_authorized=False,
+                    features={"cv_questions": False, "cv_evaluation": False}))
                 result = engine.import_cv(
                     db, documents=_cfg.documents, restaurant_id=_restaurant_id(db), position=position,
                     file_storage=file, channel=ps.PUBLIC_LINK, actor_id=None, actor_name=CANDIDATE_ACTOR,
@@ -301,7 +306,7 @@ def job_page(token):
                               "phone": (request.form.get("phone") or "").strip() or None},
                     candidate_account_id=candidate.id,
                     # CV Selection SP positions: no analysis while the application is in progress (see submit).
-                    analyze_after=not sp_queue.has_profile(position))
+                    analyze_after=not sp_queue.has_profile(position), ai_reading=False)
                 if result["status"] == "DUPLICATE":
                     return render_template("careers/message.html", position=position, candidate=candidate,
                                            title="We already have this résumé",
@@ -474,9 +479,16 @@ def candidate_interview(token):
                              actor_id=None, actor_name=CANDIDATE_ACTOR,
                              detail=f"Application completed ({len(given)} answers out of {len(questions)})")
                 db.commit()
+                if consent != "AI":
+                    # Rule-only path: a candidate who declined AI must not be
+                    # analyzed by the normal CV/answer AI evaluator or SP worker.
+                    ai_adapter.bind_policy(ai_adapter.AIPolicy(
+                        ai_enabled=False, cv_ai_authorized=False,
+                        features={"cv_questions": False, "cv_evaluation": False}))
                 if position.approved_snapshot_id:
                     engine.analyze(db, position, pc, actor_id=None, actor_name="System")
-                sp_queue.on_application_completed(db, position, pc)
+                if consent == "AI":
+                    sp_queue.on_application_completed(db, position, pc)
                 return redirect(url_for(".candidate_interview", token=token))
             index = request.form.get("index", type=int)
             answer_text = (request.form.get("answer") or "").strip()
