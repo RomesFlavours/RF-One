@@ -41,3 +41,18 @@ if '<h2 class="myrf-menu-title">RF-One modules</h2>' not in home:
 # Do not edit Home: the canonical Domain registry + access grant populate
 # its normal RF-One modules list, below the new MyRF dashboard.
 print("Independent Purchasing registered; MyRF Home preserved; Bank untouched.")
+
+# Management staging has a fail-closed URL allowlist. Only grant the
+# authenticated Purchasing routes, never enable Bank/production write paths.
+guard = web / "staging_guard.py"
+g = guard.read_text(encoding="utf-8")
+patch = """
+# PURCHASING_STAGING_OPT_IN_001: protected Purchasing routes only.
+SAFE_EXACT.add("/purchasing")
+SAFE_PREFIXES = SAFE_PREFIXES + ("/purchasing/",)
+"""
+if "PURCHASING_STAGING_OPT_IN_001" not in g:
+    if 'SAFE_EXACT = {' not in g or 'SAFE_PREFIXES = (' not in g:
+        raise RuntimeError("Unexpected staging guard; refusing access expansion")
+    guard.write_text(g + patch, encoding="utf-8")
+print("Purchasing allowed by Management staging guard; unrelated paths unchanged.")
