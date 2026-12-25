@@ -299,6 +299,11 @@ def process_manifest(bucket,manifest_key):
 
 
 def lambda_handler(event,context):
+    # Optional scheduled IMAP source. Without a dedicated credential secret it
+    # reports NOT_CONFIGURED and does not contact a mailbox.
+    if event.get("source") == "aws.events" and event.get("detail-type") == "RFOnePurchasingEmailPoll":
+        from purchasing_mailbox_poll import poll
+        return poll()
     outcomes=[]
     for item in event.get("Records",[]):
         if item.get("eventSource")!="aws:s3":continue
