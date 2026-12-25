@@ -107,7 +107,7 @@ def reason_from_historical_label(label, reasons):
         if cook and re.search(r'\b(KITCHEN|BOH|COOK|CHEF)\b',s):score+=3
         if cook and re.search(r'\b(FOH|SERVING|FRONT)\b',s):score-=2
         scores.append((score,r.id))
-    return _unique_top(scored=scored) if scores else None
+    return _unique_top(scores) if scores else None
 
 
 def confirmed_who_reasons(session, models, who, reasons, transaction):
