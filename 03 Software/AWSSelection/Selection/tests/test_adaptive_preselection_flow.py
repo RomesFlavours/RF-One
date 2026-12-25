@@ -218,6 +218,15 @@ with staff.session_transaction() as sess:
     sess[shared.SESSION_ACCOUNT_KEY] = owner_id
     sess[shared.SESSION_VERSION_KEY] = owner_ver
     sess[shared.SESSION_CSRF_KEY] = "test-manager-csrf"
+recruitment_response = staff.get("/selection/recruitment")
+assert recruitment_response.status_code == 200, (
+    "Recruitment dashboard", recruitment_response.status_code,
+    recruitment_response.get_data(as_text=True)[:600],
+)
+recruitment_html = recruitment_response.get_data(as_text=True)
+assert "Winter Park" in recruitment_html and "Mount Dora" in recruitment_html
+assert "Recruiting source directory" in recruitment_html
+
 review_url = f"/selection/posizioni/{positions['Winter Park']['id']}/candidati/{ai_pc}/preselezione"
 r = staff.post(review_url, data={
     "csrf_token": "test-manager-csrf", "review": "FOLLOW_UP",
