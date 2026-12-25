@@ -15,7 +15,7 @@
 <p class="purchasing-muted">Canonical Supplier #{{ supplier.id }} · {{ supplier.status }}</p><nav class="purchasing-nav" aria-label="Purchasing navigation">
 <a href="{{ url_for('purchasing_home') }}">Purchasing</a>
 <a href="{{ url_for('purchasing_suppliers') }}">Suppliers</a>
-<a href="{{ url_for('purchasing_who_lookup') }}">WHO Lookup for Bank</a>
+<a href="{{ url_for('purchasing_supplier_lookup') }}">Supplier candidates</a>
 <a href="{{ url_for('purchasing_invoices') }}">Invoices</a>
 </nav>
 <div class="purchasing-two">
@@ -26,11 +26,9 @@
 {% if can_write %}<form method="post" action="{{ url_for('purchasing_supplier_action',supplier_id=supplier.id,action='company') }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Legal entity <select name="legal_entity_id" required>{% for e in legal_entities %}<option value="{{ e.id }}">{{ e.legal_name }}</option>{% endfor %}</select></label>
 <label>Supplier account # <input name="customer_number"></label><label>Payment terms <input name="terms"></label><button>Add company</button></form>{% endif %}</div>
-<div class="purchasing-card"><h2>Bank WHO — confirmed links</h2><ul>{% for link,who in whos %}<li>{{ who.canonical_name }} (WHO #{{ who.id }})</li>{% else %}<li>No confirmed WHO. Bank cannot infer one from this supplier yet.</li>{% endfor %}</ul>
-{% if can_write %}<form method="post" action="{{ url_for('purchasing_supplier_action',supplier_id=supplier.id,action='who') }}">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Existing active WHO <select name="occurrence_id" required>
-{% for w in who_options %}<option value="{{ w.id }}">{{ w.canonical_name }} (#{{ w.id }})</option>{% endfor %}</select></label>
-<label>Evidence / note <input name="note"></label><button>Confirm WHO link</button></form>{% endif %}</div>
+<div class="purchasing-card"><h2>Optional Bank lookup</h2>
+<p>Supplier identity belongs to Purchasing. Bank holds its own WHO catalog and may consult Purchasing only if both modules are licensed. No WHO or WHY is stored in this Supplier record.</p>
+<p><a href="{{ url_for('purchasing_supplier_lookup', q=supplier.canonical_name) }}">Check supplier-name evidence</a></p></div>
 <div class="purchasing-card"><h2>Historical Purchased Supplier links</h2><ul>{% for link,old in legacy %}<li>{{ old.name }} (#{{ old.id }}, Restaurant {{ old.restaurant_id or '?' }})</li>{% else %}<li>None</li>{% endfor %}</ul>
 {% if can_write %}<form method="post" action="{{ url_for('purchasing_supplier_action',supplier_id=supplier.id,action='legacy') }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Unlinked historical supplier<select name="legacy_supplier_id" required>
