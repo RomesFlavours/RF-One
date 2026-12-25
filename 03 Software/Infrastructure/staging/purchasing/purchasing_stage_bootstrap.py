@@ -31,12 +31,14 @@ def main():
         # merely because no digital Purchase Order exists. Preserve the
         # independent mandatory damage-photo constraint.
         if conn.dialect.name == "postgresql":
-            names = {row[0] for row in conn.execute(text(
-                "SELECT conname FROM pg_constraint "
+            definitions = {row[0]:row[1] for row in conn.execute(text(
+                "SELECT conname,pg_get_constraintdef(oid) FROM pg_constraint "
                 "WHERE conrelid='receiving_lines'::regclass AND contype='c'"
             )).all()}
             original = "ck_receiving_lines_extra_item_requires_photo"
-            if original in names:
+            if original not in definitions:
+                raise RuntimeError("Unknown Receiving constraint; staging migration refused.")
+            if "purchase_line_id" not in definitions[original]:
                 conn.execute(text(
                     "ALTER TABLE receiving_lines DROP CONSTRAINT "
                     "ck_receiving_lines_extra_item_requires_photo"
@@ -47,8 +49,6 @@ def main():
                     "CHECK (purchase_order_line_id IS NOT NULL OR "
                     "purchase_line_id IS NOT NULL OR photo_evidence IS NOT NULL)"
                 ))
-            else:
-                raise RuntimeError("Unknown Receiving constraint; staging migration refused.")
         m.Base.metadata.create_all(bind=conn, tables=list(MASTER_TABLES) + list(INVOICE_TABLES), checkfirst=True)
     with SessionFactory.begin() as db:
         account = db.scalar(select(m.RFOneAccount).where(m.RFOneAccount.username == allowed))
