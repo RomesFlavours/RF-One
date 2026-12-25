@@ -4,7 +4,7 @@ set -euo pipefail
 REG=418674484214.dkr.ecr.us-east-1.amazonaws.com
 BASE="$REG/rfone-staging-foundation-web@sha256:f213357e69b8ec237e40541f6fe61c3d7e1dc20f38a23fd50bda8526eb4ecbcc"
 TARGET="$REG/rfone-staging-foundation-web:bank-create-who-why-20261225-r10"
-ROOT='https://raw.githubusercontent.com/RomesFlavours/RF-One/32aff1ee335505390a282b4c3a992c21b0eea253/03%20Software'
+ROOT='https://raw.githubusercontent.com/RomesFlavours/RF-One/285c80042b7113c9a51680a3bc00e786efea5af3/03%20Software'
 WD=/tmp/bank-create-who-why-r10
 
 mkdir -p "$WD"
