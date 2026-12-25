@@ -28,7 +28,11 @@ docker run --rm -e 'PYTHONPATH=/srv/bank/app/RF-One Data Store' --entrypoint pyt
 aws s3 cp s3://rfone-staging-build-418674484214-us-east-1/source/rfbank-why-audit-20261225.sqlite3 "$WD/snapshot.sqlite3" >/dev/null
 mkdir -p "$WD/disposable"
 cp "$WD/snapshot.sqlite3" "$WD/disposable/state.sqlite3"
-docker run --rm -e 'PYTHONPATH=/srv/bank/app/RF-One Data Store' --entrypoint python -v "$WD/disposable:/tmp/audit-db" -v "$WD/dry_run.py:/tmp/dry_run.py:ro" "$TARGET" /tmp/dry_run.py /tmp/audit-db/state.sqlite3
+# The local temporary file is intentionally writable solely for the rollback-only
+# integration test, even when the production image uses an unprivileged UID.
+chmod 777 "$WD/disposable"
+chmod 666 "$WD/disposable/state.sqlite3"
+docker run --rm --user 0:0 -e 'PYTHONPATH=/srv/bank/app/RF-One Data Store' --entrypoint python -v "$WD/disposable:/tmp/audit-db" -v "$WD/dry_run.py:/tmp/dry_run.py:ro" "$TARGET" /tmp/dry_run.py /tmp/audit-db/state.sqlite3
 rm -f "$WD/snapshot.sqlite3" "$WD/disposable/state.sqlite3"
 echo 'BANK_WHY_R19_SAFE_TESTS_PASS'
 docker push "$TARGET"
