@@ -17,7 +17,7 @@
 <a href="{{ url_for('purchasing_home') }}">Purchasing</a>
 <a href="{{ url_for('purchasing_suppliers') }}">Suppliers</a>
 <a href="{{ url_for('purchasing_supplier_lookup') }}">Supplier candidates</a>
-<a href="{{ url_for('purchasing_invoices') }}">Invoices</a>
+<a href="{{ url_for('purchasing_invoice_inbox') }}">Invoices</a>
 </nav>
 <div class="purchasing-grid">
 <div class="purchasing-card"><strong class="number">{{ stats.masters }}</strong><span>Canonical suppliers</span></div>
@@ -28,6 +28,6 @@
 <div class="purchasing-two">
 <div class="purchasing-card"><h2>Optional supplier evidence for Bank</h2><p>Purchasing offers supplier identities and aliases as optional evidence. A standalone Bank does not require this catalog. Bank alone identifies WHO and determines WHY.</p><p><a href="{{ url_for('purchasing_supplier_lookup') }}">Search supplier evidence</a></p></div>
 <div class="purchasing-card"><h2>Supplier Registry</h2><p>One supplier identity can serve one or more legal entities. Historical restaurant-specific Supplier records remain intact and may be explicitly linked.</p><p><a href="{{ url_for('purchasing_suppliers') }}">Open Supplier Registry</a></p></div>
-<div class="purchasing-card"><h2>Invoice archive</h2><p>Current Purchased documents, read-only. OpenAI review and snippet-based confirmation remain part of the separate invoice intake acceptance stage.</p><p><a href="{{ url_for('purchasing_invoices') }}">Open invoices</a></p></div>
+<div class="purchasing-card"><h2>Invoice archive</h2><p>Current Purchased documents, read-only. OpenAI review and snippet-based confirmation remain part of the separate invoice intake acceptance stage.</p><p><a href="{{ url_for('purchasing_invoice_inbox') }}">Open invoices</a></p></div>
 <div class="purchasing-card"><h2>Receiving Mobile</h2><p>Line-by-line confirmation validated in the development branch. Authenticated persistence and photo evidence are not released yet.</p></div>
 </div></div>{% endblock %}
