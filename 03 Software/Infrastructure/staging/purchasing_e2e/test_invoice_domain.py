@@ -90,6 +90,28 @@ class InvoiceDomainTest(unittest.TestCase):
         reviewed["header"]["total"]="151.00"
         self.assertEqual(commercial_totals_check(reviewed)["status"],"OK")
 
+    def test_staging_sqlite_schema_invoice_source_and_canonical_receipt(self):
+        from sqlalchemy import create_engine, inspect
+        from rfone_data_store import models as m
+        from purchasing_master import MASTER_TABLES
+        from purchasing_invoice_store import INVOICE_TABLES
+        engine=create_engine("sqlite:///:memory:")
+        needed=[m.LegalEntity.__table__,m.Restaurant.__table__,
+                m.Supplier.__table__,m.RFOneAccount.__table__,
+                m.PurchaseDocument.__table__,m.PurchaseLine.__table__,
+                m.ReceivingRecord.__table__,m.ReceivingLine.__table__,
+                *MASTER_TABLES,*INVOICE_TABLES]
+        m.Base.metadata.create_all(bind=engine,tables=needed,checkfirst=True)
+        tables=set(inspect(engine).get_table_names())
+        self.assertIn("purchasing_invoice_intakes",tables)
+        self.assertIn("purchasing_physical_receipts",tables)
+        self.assertIn("receiving_lines",tables)
+        constraints=inspect(engine).get_check_constraints("receiving_lines")
+        source=" ".join(x.get("sqltext","") for x in constraints)
+        self.assertIn("purchase_line_id IS NOT NULL",source)
+        self.assertIn("photo_evidence IS NOT NULL",source)
+        engine.dispose()
+
     def test_money_rounding(self):
         self.assertEqual(amount_minor("$1,580.00"),158000)
         self.assertEqual(str(dec_quantity("16.0800")),"16.0800")
