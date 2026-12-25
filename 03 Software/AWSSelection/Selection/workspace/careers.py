@@ -43,7 +43,7 @@ from rfone_data_store.selection import workspace_models as ps
 from rfone_data_store.selection.parsing.ai_client import AIProviderUnavailable
 from rfone_data_store.technical import smtp_email, sms_text
 
-from . import ai_adapter, cv_received, engine, job_ad, position_settings, sp_queue, staff_alerts
+from . import adaptive_preselection as preselect, ai_adapter, cv_received, engine, job_ad, position_settings, sp_queue, staff_alerts
 from .routes import (
     CLIENT_NAME, ROLE_LABEL, ROLE_LABEL_EN, _book, _cfg, _conflicts, _raw_resume, _restaurant_id, _local, external_url,
 )
@@ -180,22 +180,13 @@ def interview_questions(position) -> list[dict]:
 
 
 def _start_interview(db, position, pc) -> ps.CandidateApplication:
-    questions = interview_questions(position)
-    position_settings.bind(position)
-    if ai_adapter.current_policy().allows("cv_questions"):
-        raw = _raw_resume(db, pc)
-        try:
-            followups = ai_adapter.interview_followups(
-                title=position.title, role=ROLE_LABEL_EN.get(position.role_code, position.role_code),
-                requirements=[r.name for r in engine.active_requirements(db, position)],
-                standard=position.approved_questions, cv_text=raw.raw_text if raw else "")
-            questions += [{"text": q, "source": "AI"} for q in followups]
-        except AIProviderUnavailable as exc:
-            flash("Personalized questions are not available right now: please answer our standard questions.")
-            ps.log_event(db, position_id=position.id, position_candidate_id=pc.id, kind="AI_UNAVAILABLE",
-                         actor_id=None, actor_name="System",
-                         detail=f"AI résumé-based questions unavailable ({exc}): approved standard questions used")
-    application = ps.CandidateApplication(position_candidate_id=pc.id, questions_json=json.dumps(questions))
+    """Create the original Application without sending CV/answers to AI.
+
+    Explicit AI preselection consent is requested on the candidate's own page
+    before any adaptive probes. The existing CV parsing permission is separate.
+    """
+    application = ps.CandidateApplication(
+        position_candidate_id=pc.id, questions_json=json.dumps(interview_questions(position)))
     db.add(application)
     db.commit()
     return application
@@ -436,7 +427,8 @@ def sign_out(token):
 @bp.route("/my-application/<token>", methods=["GET", "POST"])
 def candidate_interview(token):
     with _cfg.SessionFactory() as db:
-        application = db.scalars(select(ps.CandidateApplication).where(ps.CandidateApplication.token == token)).first()
+        application = db.scalars(select(ps.CandidateApplication).where(
+            ps.CandidateApplication.token == token)).first()
         if application is None:
             abort(404)
         pc = db.get(ps.PositionCandidate, application.position_candidate_id)
@@ -447,11 +439,36 @@ def candidate_interview(token):
             return redirect(url_for(".job_page", token=position.public_token) + "#apply")
         if pc.candidate_account_id != candidate.id:
             abort(404)
+        position_settings.bind(position)
+        ai_available = (ai_adapter.current_policy().allows("cv_questions")
+                        and ai_adapter.current_policy().allows("cv_evaluation"))
+        consent = preselect.consent_mode(db, pc.id)
         questions = application.questions
         given = {a.question_index: a for a in db.scalars(select(ps.Answer).where(
             ps.Answer.candidate_application_id == application.id)).all()}
         if request.method == "POST" and application.status != ps.A_SUBMITTED:
-            if request.form.get("action") == "submit":
+            action = request.form.get("action")
+            if action == "consent" and consent is None and ai_available:
+                mode = request.form.get("preselection_mode", "")
+                try:
+                    preselect.record_consent(db, position, pc, mode)
+                except ValueError as exc:
+                    flash(str(exc))
+                else:
+                    db.commit()
+                return redirect(url_for(".candidate_interview", token=token))
+            if consent is None and ai_available:
+                flash("Choose an AI-assisted or human-only interview before continuing.")
+                return redirect(url_for(".candidate_interview", token=token))
+            if action == "submit":
+                if consent == "AI":
+                    try:
+                        profile = preselect.evidence_profile(position, questions, given)
+                        preselect.store_profile(db, position, pc, profile)
+                    except (AIProviderUnavailable, ValueError) as exc:
+                        ps.log_event(db, position_id=position.id, position_candidate_id=pc.id,
+                                     kind="AI_PRESELECTION_UNAVAILABLE", actor_id=None,
+                                     actor_name="System", detail="Profile unavailable; human review required: " + str(exc)[:180])
                 application.status, application.submitted_at = ps.A_SUBMITTED, ps.utcnow()
                 ps.log_event(db, position_id=position.id, position_candidate_id=pc.id, kind="APPLICATION",
                              actor_id=None, actor_name=CANDIDATE_ACTOR,
@@ -459,20 +476,30 @@ def candidate_interview(token):
                 db.commit()
                 if position.approved_snapshot_id:
                     engine.analyze(db, position, pc, actor_id=None, actor_name="System")
-                sp_queue.on_application_completed(db, position, pc)  # CV Selection SP: queued once, never raises
+                sp_queue.on_application_completed(db, position, pc)
                 return redirect(url_for(".candidate_interview", token=token))
             index = request.form.get("index", type=int)
-            text = (request.form.get("answer") or "").strip()
-            if index is not None and 0 <= index < len(questions) and text:
-                answer = given.get(index) or ps.Answer(candidate_application_id=application.id, question_index=index,
-                                                       question_text=questions[index]["text"],
-                                                       question_source=questions[index]["source"], answer_text="")
-                answer.answer_text = text[:4000]
+            answer_text = (request.form.get("answer") or "").strip()
+            if index is not None and 0 <= index < len(questions) and answer_text:
+                answer = given.get(index) or ps.Answer(
+                    candidate_application_id=application.id, question_index=index,
+                    question_text=questions[index]["text"],
+                    question_source=questions[index]["source"], answer_text="")
+                answer.answer_text = answer_text[:4000]
                 answer.input_mode = "VOICE" if request.form.get("input_mode") == "VOICE" else "TEXT"
                 answer.answered_at = ps.utcnow()
                 db.add(answer)
+                db.flush()
+                given[index] = answer
+                if index == len(questions) - 1 and consent == "AI":
+                    try:
+                        preselect.append_next_question(db, position, pc, application, given)
+                    except AIProviderUnavailable as exc:
+                        ps.log_event(db, position_id=position.id, position_candidate_id=pc.id,
+                                     kind="AI_PRESELECTION_UNAVAILABLE", actor_id=None,
+                                     actor_name="System", detail="Adaptive question unavailable: " + str(exc)[:180])
                 db.commit()
-            if request.form.get("action") == "later":
+            if action == "later":
                 return render_template("careers/message.html", position=position, candidate=candidate, title="Saved",
                                        text="Your answers are saved. To continue, sign in again on the position page:",
                                        link=external_url("careers.job_page", token=position.public_token))
@@ -483,7 +510,8 @@ def candidate_interview(token):
         if current is None or not (0 <= current < len(questions)):
             current = next((i for i in range(len(questions)) if i not in given), None)
         return render_template("careers/candidate_interview.html", position=position, application=application,
-                               questions=questions, given=given, current=current, candidate=candidate)
+                               questions=questions, given=given, current=current, candidate=candidate,
+                               preselection_consent=consent, ai_preselection_available=ai_available)
 
 
 # ---------------------------------------------------------------------------
