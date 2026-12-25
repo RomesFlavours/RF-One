@@ -11,6 +11,8 @@ from sqlalchemy import select
 from sqlalchemy.engine import make_url
 from db import _engine, DB_URL, SessionFactory
 from purchasing_master import MASTER_TABLES
+from purchasing_invoice_store import INVOICE_TABLES
+from purchasing_supplier_index import publish_supplier_index
 from rfone_data_store import models as m
 
 
@@ -25,7 +27,7 @@ def main():
     if not allowed:
         raise RuntimeError("Refusing to grant access without explicit staging username.")
     with _engine.begin() as conn:
-        m.Base.metadata.create_all(bind=conn, tables=list(MASTER_TABLES), checkfirst=True)
+        m.Base.metadata.create_all(bind=conn, tables=list(MASTER_TABLES) + list(INVOICE_TABLES), checkfirst=True)
     with SessionFactory.begin() as db:
         account = db.scalar(select(m.RFOneAccount).where(m.RFOneAccount.username == allowed))
         if account is None:
@@ -38,6 +40,11 @@ def main():
                 domain_code="PURCHASING", enabled=True, scope="ALL"))
         elif not existing.enabled:
             raise RuntimeError("Existing Purchasing grant disabled; refusing to override.")
+    # The bridge must not depend on an operator first opening the Home.
+    # A failed optional catalog publication does not make Bank unavailable,
+    # but is logged conspicuously for deployment audit.
+    result = publish_supplier_index(SessionFactory)
+    print("PURCHASING_SUPPLIER_INDEX_PUBLISHED", result)
     print("Purchasing staging tables verified and dedicated account access confirmed.")
 
 
