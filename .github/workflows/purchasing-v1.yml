@@ -8,6 +8,9 @@ on:
       - "03 Software/RF-One Web/templates/purchasing/**"
       - "03 Software/RF-One Data Store/rfone_data_store/bank_reconciliation/optional_supplier_evidence.py"
       - "03 Software/Infrastructure/staging/purchasing/**"
+      - "03 Software/Infrastructure/staging/purchasing_e2e/**"
+      - "03 Software/Infrastructure/staging/purchasing_ai/**"
+      - "03 Software/Infrastructure/staging/purchasing_connector/**"
       - ".github/workflows/purchasing-v1.yml"
   workflow_dispatch:
 
@@ -36,6 +39,31 @@ jobs:
         run: |
           cd "../RF-One Web"
           PYTHONPATH="../RF-One Data Store" python -m unittest -v test_purchasing_supplier_master
+      - name: Invoice review and receiving domain regression
+        run: |
+          cd "../RF-One Web"
+          PYTHONPATH="../RF-One Data Store" python -m unittest -v ../../03\ Software/Infrastructure/staging/purchasing_e2e/test_invoice_domain.py
+          python -m py_compile purchasing_invoice_store.py purchasing_invoice_routes.py purchasing_supplier_index.py
+      - name: Validate original snippets, PDF rendering and OpenAI worker contract
+        env:
+          AWS_EC2_METADATA_DISABLED: "true"
+        run: |
+          python -m pip install "pymupdf>=1.24,<1.29" "Pillow>=10,<12"
+          cd "../Infrastructure/staging/purchasing_ai"
+          python -m unittest -v test_purchasing_invoice_worker
+          python -m py_compile purchasing_mailbox_poll.py
+      - name: Parse Invoice Review templates and JS
+        run: |
+          python - <<'PY'
+          from jinja2 import Environment
+          from pathlib import Path
+          root=Path("../RF-One Web/templates/purchasing")
+          for file in ("invoice_review.html","invoice_inbox.html"):
+              Environment().parse((root/file).read_text())
+              print("Jinja valid:",file)
+          PY
+          node --check "../RF-One Web/static/js/purchasing-invoices.js"
+
       - name: Validate staging overlays syntactically
         run: |
           python -m py_compile "../Infrastructure/staging/purchasing/purchasing_stage_overlay_install.py" "../Infrastructure/staging/purchasing/purchasing_stage_bootstrap.py"
