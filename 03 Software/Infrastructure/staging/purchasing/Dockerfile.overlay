@@ -13,7 +13,7 @@ COPY ["03 Software/Infrastructure/staging/purchasing/purchasing_stage_overlay_in
 
 RUN python "/app/RF-One Web/purchasing_stage_overlay_install.py"
 RUN PYTHONPATH="/app/RF-One Data Store:/app/RF-One Web" python -m unittest -v test_purchasing_supplier_master
-RUN python -c "from staging_guard import allowed_path; assert allowed_path(\u0027/purchasing\u0027,\u0027GET\u0027); assert allowed_path(\u0027/purchasing/suppliers\u0027,\u0027POST\u0027); assert not allowed_path(\u0027/bank\u0027,\u0027POST\u0027)"
+RUN python -c "from staging_guard import allowed_path; assert allowed_path('/purchasing','GET'); assert allowed_path('/purchasing/suppliers','POST'); assert not allowed_path('/bank','POST')"
 RUN python -m py_compile /app/RF-One\ Web/purchasing_master.py /app/RF-One\ Web/purchasing_routes.py /app/RF-One\ Web/purchasing_stage_bootstrap.py
 USER ${STAGING_RUNTIME_USER}
 WORKDIR "/app/RF-One Web"
