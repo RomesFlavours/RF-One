@@ -33,7 +33,7 @@ from rfone_data_store import models as m
 from rfone_data_store.selection import persistence
 from rfone_data_store.selection import workspace_models as ps
 
-from . import ai_adapter, position_settings
+from . import adaptive_preselection as preselect, ai_adapter, position_settings
 from .sp import analysis as sp_analysis
 from .sp import profiles as spp
 
@@ -223,6 +223,10 @@ def _process(job_id: int, lease) -> None:
             ps.Proposal.group_code.in_((QUEUED, RUNNING)), ps.Proposal.id < job_id)).first()
         if older is not None or not approved or not has_profile(position):
             skip = SUPERSEDED if older is not None else DONE
+        elif pc.candidate_account_id is not None and preselect.consent_mode(db, pc.id) != "AI":
+            # Race-safe defense: a queued job can outlive a change to the
+            # application route; never send human-only public applicants to AI.
+            skip = SUPERSEDED
         elif _analyzed_with(_current_result(db, pc.id), approved["version"]):
             skip = DONE                                   # already analyzed with these requirements: no AI call
         else:
