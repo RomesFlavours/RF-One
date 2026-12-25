@@ -1,11 +1,15 @@
 FROM 418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-staging-foundation-web:world-comp-adp-r6
 
 COPY ["03 Software/RF-One Web/purchasing_master.py", "/app/RF-One Web/purchasing_master.py"]
+COPY ["03 Software/RF-One Web/test_purchasing_supplier_master.py", "/app/RF-One Web/test_purchasing_supplier_master.py"]
+COPY ["03 Software/RF-One Data Store/rfone_data_store/bank_reconciliation/optional_supplier_evidence.py", "/app/RF-One Data Store/rfone_data_store/bank_reconciliation/optional_supplier_evidence.py"]
 COPY ["03 Software/RF-One Web/purchasing_routes.py", "/app/RF-One Web/purchasing_routes.py"]
 COPY ["03 Software/RF-One Web/templates/purchasing/", "/app/RF-One Web/templates/purchasing/"]
 COPY ["03 Software/Infrastructure/staging/purchasing/purchasing_stage_bootstrap.py", "/app/RF-One Web/purchasing_stage_bootstrap.py"]
 COPY ["03 Software/Infrastructure/staging/purchasing/purchasing_stage_overlay_install.py", "/app/RF-One Web/purchasing_stage_overlay_install.py"]
 
 RUN python "/app/RF-One Web/purchasing_stage_overlay_install.py"
+RUN PYTHONPATH="/app/RF-One Data Store:/app/RF-One Web" python -m unittest -v test_purchasing_supplier_master
+RUN python -m py_compile /app/RF-One\ Web/purchasing_master.py /app/RF-One\ Web/purchasing_routes.py /app/RF-One\ Web/purchasing_stage_bootstrap.py
 WORKDIR "/app/RF-One Web"
 CMD ["sh", "-c", "python purchasing_stage_bootstrap.py && exec gunicorn --bind 0.0.0.0:8080 --workers 2 --threads 8 --timeout 60 staging_wsgi:app"]
