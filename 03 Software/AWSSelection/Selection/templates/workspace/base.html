@@ -39,6 +39,7 @@
   {% set job = position if position is defined and position else (p if p is defined and p else (current_job if current_job is defined else none)) %}
   {% set active_section = section if section is defined else 'selection' %}
   <nav class="nav-tabs selection-navigation" aria-label="Selection">
+    <a href="{{ url_for('positions.recruitment') }}" class="{{ 'active' if active_section == 'recruitment' }}">Recruitment</a>
     {% for code, label in [('selection', 'Job Position'), ('applications', 'Applications'), ('interviews', 'Interviews'), ('decisions', 'Decisions')] %}
       {% if code == 'selection' or job %}<a href="{{ tab_url(code, job) }}" class="{{ 'active' if active_section == code }}">{{ label|ui }}</a>
       {% else %}<span class="tab-off" title="Choose a Job in Selection first (Process)">{{ label|ui }}</span>{% endif %}
