@@ -225,7 +225,12 @@ def _sync_external_email_manifests(db):
     """
     import hashlib
     client=_s3()
-    response=client.list_objects_v2(Bucket=_bucket(),Prefix=INBOX,MaxKeys=350)
+    try:
+        response=client.list_objects_v2(Bucket=_bucket(),Prefix=INBOX,MaxKeys=350)
+    except Exception:
+        # Mailbox is an optional channel. An unavailable mail manifest index
+        # must never block scanner uploads or already acquired invoices.
+        return
     for item in response.get("Contents",[]):
         key=item.get("Key","")
         if not key.endswith("/manifest.json"):
