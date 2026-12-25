@@ -18,8 +18,9 @@ RUN --mount=type=bind,source="03 Software/RF-One Web",target=/src/rfweb,ro \
     cp /src/purchasing/purchasing_stage_bootstrap.py "/app/RF-One Web/purchasing_stage_bootstrap.py"; \
     cp /src/e2e/install_invoice.py "/app/RF-One Web/install_purchasing_invoice.py"; \
     cp /src/e2e/test_invoice_domain.py "/app/RF-One Web/test_invoice_domain.py"; \
+    cp /src/e2e/test_invoice_reference_cases.py "/app/RF-One Web/test_invoice_reference_cases.py"; \
     python "/app/RF-One Web/install_purchasing_invoice.py"; \
     cd "/app/RF-One Web"; \
-    PYTHONPATH="/app/RF-One Data Store:/app/RF-One Web" python -m unittest -v test_invoice_domain; \
+    PYTHONPATH="/app/RF-One Data Store:/app/RF-One Web" python -m unittest -v test_invoice_domain test_invoice_reference_cases; \
     python -m py_compile app.py purchasing_invoice_routes.py purchasing_invoice_store.py purchasing_receiving_migrate.py purchasing_stage_bootstrap.py
 USER rfone
