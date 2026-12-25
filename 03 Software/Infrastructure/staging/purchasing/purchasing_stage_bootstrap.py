@@ -1,26 +1,45 @@
-"""One-time-per-staging-container idempotent schema initialization.
+"""Idempotent Purchasing bootstrap on the ISOLATED staging RDS only.
 
-Strictly refuses prod DB. This command runs before Gunicorn in the isolated
-staging image; never on RF-One Web import, never for production image.
+Creates four new Purchasing catalog tables, never changes existing Supplier,
+Bank WHO/WHY, purchases or production state. Grants purchasing (not Bank)
+access to the specifically configured staging reviewer account.
 """
 from __future__ import annotations
+
 import os
+from sqlalchemy import select
 from sqlalchemy.engine import make_url
-from db import _engine, DB_URL
+from db import _engine, DB_URL, SessionFactory
 from purchasing_master import MASTER_TABLES
 from rfone_data_store import models as m
+
 
 def main():
     if os.environ.get("RFONE_STAGING_WORLD_MODE") != "1":
         raise RuntimeError("Purchasing bootstrap is staging-only.")
-    host=make_url(DB_URL).host or ""
-    expected=(os.environ.get("RFONE_STAGING_DB_HOST") or "").strip()
+    host = make_url(DB_URL).host or ""
+    expected = (os.environ.get("RFONE_STAGING_DB_HOST") or "").strip()
     if not expected or host != expected or "staging" not in host.lower():
-        raise RuntimeError("Refusing Purchasing schema initialization on non-staging DB.")
-    # No destruction, no old-schema rebuild, no mutation of existing data.
+        raise RuntimeError("Refusing Purchasing initialization on non-staging DB.")
+    allowed = (os.environ.get("RFONE_STAGING_PURCHASING_ALLOWED") or "").strip()
+    if not allowed:
+        raise RuntimeError("Refusing to grant access without explicit staging username.")
     with _engine.begin() as conn:
         m.Base.metadata.create_all(bind=conn, tables=list(MASTER_TABLES), checkfirst=True)
-    print("Purchasing V1 master schema available in isolated staging.")
+    with SessionFactory.begin() as db:
+        account = db.scalar(select(m.RFOneAccount).where(m.RFOneAccount.username == allowed))
+        if account is None:
+            raise RuntimeError("Configured staging account not present; no access granted.")
+        existing = db.scalar(select(m.RFOneAccountDomainAccess).where(
+            m.RFOneAccountDomainAccess.account_id == account.id,
+            m.RFOneAccountDomainAccess.domain_code == "PURCHASING"))
+        if existing is None:
+            db.add(m.RFOneAccountDomainAccess(account_id=account.id,
+                domain_code="PURCHASING", enabled=True, scope="ALL"))
+        elif not existing.enabled:
+            raise RuntimeError("Existing Purchasing grant disabled; refusing to override.")
+    print("Purchasing staging tables verified and dedicated account access confirmed.")
+
 
 if __name__ == "__main__":
     main()
