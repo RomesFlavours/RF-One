@@ -27,28 +27,10 @@ def main():
     if not allowed:
         raise RuntimeError("Refusing to grant access without explicit staging username.")
     with _engine.begin() as conn:
-        # ACQ-005: an invoice-backed physical product is not 'unexpected'
-        # merely because no digital Purchase Order exists. Preserve the
-        # independent mandatory damage-photo constraint.
-        if conn.dialect.name == "postgresql":
-            definitions = {row[0]:row[1] for row in conn.execute(text(
-                "SELECT conname,pg_get_constraintdef(oid) FROM pg_constraint "
-                "WHERE conrelid='receiving_lines'::regclass AND contype='c'"
-            )).all()}
-            original = "ck_receiving_lines_extra_item_requires_photo"
-            if original not in definitions:
-                raise RuntimeError("Unknown Receiving constraint; staging migration refused.")
-            if "purchase_line_id" not in definitions[original]:
-                conn.execute(text(
-                    "ALTER TABLE receiving_lines DROP CONSTRAINT "
-                    "ck_receiving_lines_extra_item_requires_photo"
-                ))
-                conn.execute(text(
-                    "ALTER TABLE receiving_lines ADD CONSTRAINT "
-                    "ck_receiving_lines_extra_item_requires_photo "
-                    "CHECK (purchase_order_line_id IS NOT NULL OR "
-                    "purchase_line_id IS NOT NULL OR photo_evidence IS NOT NULL)"
-                ))
+        # Do not ALTER existing Receiving constraints during service boot:
+        # such DDL can wait for active staging transactions and prevent
+        # App Runner health checks. The canonical invoice-first migration
+        # is performed separately, with a bounded lock timeout.
         m.Base.metadata.create_all(bind=conn, tables=list(MASTER_TABLES) + list(INVOICE_TABLES), checkfirst=True)
     with SessionFactory.begin() as db:
         account = db.scalar(select(m.RFOneAccount).where(m.RFOneAccount.username == allowed))
