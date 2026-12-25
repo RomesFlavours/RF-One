@@ -1,6 +1,5 @@
 {% extends "careers/base.html" %}
-{% block title %}Interview{% endif %}
-{% endblock %}
+{% block title %}Interview{% endblock %}
 {% block content %}
 <h1>{{ position.title }}</h1>
 <div class="muted">{{ position.location_label }} · Interview questions with the option of a human-only assessment</div>
@@ -77,4 +76,5 @@
     mic.onclick = function () { if (on) { rec.stop(); return; } on = true; rec.start(); mic.textContent = '■ Stop'; state.textContent = 'Listening…'; };
   })();
 </script>
+{% endif %}
 {% endblock %}
