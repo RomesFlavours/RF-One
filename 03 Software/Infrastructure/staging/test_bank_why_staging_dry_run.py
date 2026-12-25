@@ -5,16 +5,23 @@ The caller makes a local copy; the test itself rolls back everything.
 """
 from __future__ import annotations
 import json
-import os
+import sqlite3
 import sys
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
 from rfone_data_store import models as m
 from rfone_data_store.bank_reconciliation import recognition
 
+# Load the snapshot into MEMORY; the file stays strictly read-only.
+# No test can modify any file or S3 object even if the session flushes.
 db_path=sys.argv[1]
-engine=create_engine('sqlite:///'+os.path.abspath(db_path),future=True)
+source=sqlite3.connect('file:'+db_path+'?mode=ro',uri=True)
+memory=sqlite3.connect(':memory:')
+source.backup(memory)
+source.close()
+engine=create_engine('sqlite://',creator=lambda:memory,poolclass=StaticPool,future=True)
 targets={1102:'SOFTWARE_POS_TECHNOLOGY',2576:'FOOD_PURCHASES',2581:'FOOD_PURCHASES'}
 refund=2630
 with Session(engine,autoflush=False) as db:
