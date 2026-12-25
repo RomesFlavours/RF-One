@@ -131,7 +131,7 @@ def register_purchasing_routes(app, *, SessionFactory, require_domain_access,
         with SessionFactory() as db:
             return jsonify(supplier_candidates(db, q))
 
-    @app.get("/purchasing/invoices")
+    @app.get("/purchasing/legacy-invoices")
     @access
     def purchasing_invoices():
         with SessionFactory() as db:
