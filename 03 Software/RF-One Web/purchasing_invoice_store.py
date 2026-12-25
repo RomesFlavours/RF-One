@@ -185,6 +185,33 @@ def normalize_confirmed(extraction:dict, header:dict, lines:list[dict])->dict:
             "operator_confirmed":True}
 
 
+def commercial_totals_check(confirmed: dict) -> dict:
+    """Deterministic arithmetic, not AI judgment, before Purchased/Bank evidence."""
+    header=confirmed.get("header") or {}
+    total=amount_minor(header.get("total"))
+    lines=confirmed.get("lines") or []
+    if total is None or not lines:
+        return {"status":"UNVERIFIED","difference_minor":None,
+                "reason":"Total or item lines missing."}
+    subtotal=0
+    for row in lines:
+        amount=amount_minor(row.get("amount"))
+        if amount is None:
+            return {"status":"UNVERIFIED","difference_minor":None,
+                    "reason":"A source row amount could not be checked."}
+        if row.get("kind")=="DISCOUNT" and amount>0:
+            amount=-amount
+        subtotal+=amount
+    has_tax=any(row.get("kind")=="TAX" for row in lines)
+    if not has_tax and amount_minor(header.get("tax")) is not None:
+        subtotal+=amount_minor(header.get("tax"))
+    difference=total-subtotal
+    return {"status":"OK" if abs(difference)<=2 else "MISMATCH",
+            "difference_minor":difference,"computed_minor":subtotal,
+            "reported_minor":total,
+            "reason":None if abs(difference)<=2 else "Lines/tax do not sum to invoice total."}
+
+
 def receiving_confirmation(confirmed: dict, observed: list[dict]) -> tuple[str,list[dict]]:
     """One explicit quantity for each billed physical item; no auto-accept."""
     payable=[(i,line) for i,line in enumerate(confirmed.get("lines",[]))
