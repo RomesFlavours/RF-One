@@ -460,6 +460,41 @@ def register_invoice_routes(app,*,SessionFactory,require_domain_access,
                     lines_json=json.dumps(entries,ensure_ascii=False),
                     result_status=status,notes=request.form.get("receiving_notes",""))
                 db.add(record)
+                # One canonical Purchased/Receiving fact, not a second
+                # operational receiving engine. A verified invoice source
+                # anchors every line even when no Purchase Order existed.
+                if inv.purchased_document_id is not None:
+                    purchase=db.get(m.PurchaseDocument,inv.purchased_document_id)
+                    if purchase is None:
+                        raise ValueError("Canonical purchased document is missing.")
+                    canonical=purchased.start_receiving(
+                        db,supplier_id=purchase.supplier_id,
+                        receiving_timestamp=utcnow(),capture_method="MANUAL",
+                        purchase_document_id=purchase.id,location_id=None,
+                        receiving_user_employee_id=None,
+                        source_provenance=("MyRF Purchasing staging; signed account #"+
+                                           str(actor.id)+"; invoice "+inv.id),
+                    )
+                    original_lines=db.scalars(select(m.PurchaseLine).where(
+                        m.PurchaseLine.purchase_document_id==purchase.id)).all()
+                    mapped={line.source_line_number:line for line in original_lines}
+                    for row in entries:
+                        canonical_line=mapped.get(row["index"]+1)
+                        if canonical_line is None:
+                            raise ValueError("Invoice line not represented in canonical Purchased.")
+                        purchased.add_receiving_line(db,canonical.id,{
+                            "purchase_line_id":canonical_line.id,
+                            "purchase_order_line_id":None,
+                            "supplier_product_id":canonical_line.supplier_product_id,
+                            "raw_description":row["description"],
+                            "observed_quantity":row["received"],
+                            "observed_unit":confirmed["lines"][row["index"]].get("unit"),
+                            "damaged_quantity":row["damaged"],
+                            "photo_evidence":row["damage_photo_key"],
+                            "capture_method":"MANUAL",
+                        })
+                    purchased.complete_receiving(db,canonical.id)
+                    record.canonical_receiving_record_id=canonical.id
                 inv.receiving_status=status
             flash("Physical receiving saved, including any discrepancies.","success")
         except (ValueError,IntegrityError) as exc:
