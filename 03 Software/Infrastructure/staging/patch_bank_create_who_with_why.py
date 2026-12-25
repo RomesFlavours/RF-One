@@ -201,8 +201,13 @@ async function saveNewWhoWithWhy(event){
   if(!response.ok)throw Error(result.error||'WHO e WHY non salvati.');
   $('newWhoDialog').close();
   newWhoTarget=null;
+  // The row would otherwise disappear from "Da identificare"/"Manca WHY".
+  // Display the newly classified WHO immediately after the atomic save.
+  tab='Tutti';
+  if($('state'))$('state').value='';
+  $('search').value=result.whoName;
   await load('WHO '+result.whoName+(result.reused?' riutilizzato':' creato')
-       +' e WHY salvato insieme per il movimento #'+row.id+'.',true);
+       +' e WHY salvato insieme per il movimento #'+row.id+'.',false);
  }catch(error){$('newWhoError').textContent=error.message}
  finally{busy=false;$('newWhoSubmit').disabled=false}
 }
