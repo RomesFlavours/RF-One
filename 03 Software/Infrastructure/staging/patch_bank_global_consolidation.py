@@ -128,7 +128,7 @@ def patch_html(source):
         '<div id="tabs"></div><button id="consolidateBank" class="primary push" '
         'title="Consolida l’intero Bank, non le singole righe">Consolida Bank</button>'
         '<button id="reload">Aggiorna</button></header>',f)
-    s=replace_one(source=s,old='<div role="status" id="notice" hidden></div>',
+    s=replace_one(s,old='<div role="status" id="notice" hidden></div>',
                   new='<div id="consolidationStatus" class="line sub" aria-live="polite"></div>\n'
                       '<div role="status" id="notice" hidden></div>',filename=f)
     s=replace_one(s,
@@ -224,7 +224,7 @@ def patch_js(source):
         "  chosen.clear();populate();if(firstLoad){applyLink();firstLoad=false}refresh(!keepPage);\n"
         "  showConsolidationStatus();notice(message,true);", f)
     anchor="function resize(){"
-    extra=String.raw"""
+    extra=r"""
 let currentConsolidation=null;
 function showConsolidationStatus(){
  const c=data?.consolidation;
