@@ -1,0 +1,71 @@
+{% extends "workspace/base.html" %}
+{% block title %}Recruitment{% endblock %}
+{% set crumbs = [('Recruitment', None)] %}
+{% block content %}
+<h1>Recruitment</h1>
+<p class="muted">Coordinate candidates and recruiting sources without creating a second
+candidate registry. Every applicant remains in the existing Selection Job and Candidate records.</p>
+<div class="grid g3">
+  <div class="card"><h2>Winter Park</h2><strong>{{ wp_count }} candidates</strong>
+    <p class="small muted">Count from Selection Jobs available to your account.</p></div>
+  <div class="card"><h2>Mount Dora</h2><strong>{{ md_count }} candidates</strong>
+    <p class="small muted">Count from Selection Jobs available to your account.</p></div>
+  <div class="card"><h2>Recruiting Jobs</h2><strong>{{ rows|length }} positions</strong>
+    <p><a class="btn btn-secondary btn-small" href="{{ url_for('positions.position_new') }}">Open a new Job</a></p></div>
+</div>
+<section class="card">
+  <h2>Recruiting Jobs — one source of truth</h2>
+  <table>
+    <tr><th>Job</th><th>Location</th><th>Status</th><th>Applications</th><th>Actions</th></tr>
+    {% for r in rows %}
+    <tr><td><b>{{ r.position.title }}</b></td><td>{{ r.position.location_label }}</td>
+      <td>{{ POSITION_STATUS_LABELS.get(r.position.status, r.position.status) }}</td>
+      <td>{{ r.total }}</td>
+      <td><a href="{{ url_for('positions.position_detail', position_id=r.position.id, tab='candidature') }}">Candidates</a>
+        · <a href="{{ url_for('careers.job_page', token=r.position.public_token) }}">Application link</a></td></tr>
+    {% else %}
+    <tr><td colspan="5">No positions available. Create a Job in Selection first.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% if actor.is_owner %}
+<section class="card">
+  <h2>Recruiting source directory</h2>
+  <p class="small muted">The existing Selection acquisition sources identify where candidates learned
+    about a job. A source record is not proof of a provider account, platform permission or API connection.</p>
+  <p><a href="{{ url_for('acquisition_sources_home') }}">Manage acquisition sources</a> ·
+     <a href="{{ url_for('channels_home') }}">Manage publication channels</a></p>
+  <table><tr><th>Source</th><th>Active</th></tr>
+    {% for src in sources %}
+    <tr><td>{{ src.name }}</td><td>{{ 'Yes' if src.is_active else 'No' }}</td></tr>
+    {% else %}<tr><td colspan="2">No recruitment sources configured.</td></tr>{% endfor %}
+  </table>
+</section>
+<section class="card">
+  <h2>Channels and integrations</h2>
+  <p class="small muted">Connected means an actual provider integration is configured,
+    not simply that a company has an account or can post manually. Provider registration
+    and permissions still require verification.</p>
+  <table><tr><th>Channel</th><th>Type</th><th>Connector</th></tr>
+    {% for c in channels %}
+    <tr><td>{{ c.name }}</td><td>{{ 'Paid' if c.is_paid else 'Unmarked as paid' }}</td>
+      <td>{{ 'Connected' if c.is_connected else 'No connector' }}</td></tr>
+    {% else %}<tr><td colspan="3">No channels configured.</td></tr>{% endfor %}
+  </table>
+</section>
+<section class="card">
+  <h2>Existing external-publication funnel</h2>
+  <p class="small muted">These metrics belong to the existing channel-publication tracking records.
+    They are not yet a joined cross-system hire count or a measurement of candidate ability.
+    Unknown expenses are shown as unknown, not zero. The current direct Jobs list above is a separate path.</p>
+  <table><tr><th>Channel / Placement</th><th>Applications</th><th>Ready for review</th><th>Cost</th><th>Cost per application</th></tr>
+    {% for f in funnels %}
+    <tr><td>{{ f.channel_name }} · {{ f.placement_label }}</td>
+      <td>{{ f.applications }}</td><td>{{ f.ready_for_phone_review }}</td>
+      <td>{% if f.cost_amount_cents is not none %}{{ f.cost_currency or 'USD' }} {{ '%.2f'|format(f.cost_amount_cents / 100) }}{% else %}Unknown{% endif %}</td>
+      <td>{% if f.cost_per_application is not none %}{{ f.cost_currency or 'USD' }} {{ '%.2f'|format(f.cost_per_application / 100) }}{% else %}Unknown{% endif %}</td></tr>
+    {% else %}<tr><td colspan="5">No recorded channel placements yet.</td></tr>{% endfor %}
+  </table>
+</section>
+{% endif %}
+{% endblock %}
