@@ -33,7 +33,7 @@ from rfone_data_store.selection.parsing.text_extraction import SUPPORTED_EXTENSI
 
 from rfone_data_store.selection import workspace_models as ps
 
-from . import ai_adapter, position_settings
+from . import adaptive_preselection as preselect, ai_adapter, position_settings
 
 STATUS_LABELS = {
     fam.EVIDENCED: "Evidenced in résumé",
@@ -255,7 +255,14 @@ def analyze(session, position: ps.Position, pc: ps.PositionCandidate, *, actor_i
         "reading_uncertain": uncertain,
     }, "Existing Selection fit assessment and résumé analysis")
 
-    if ai_adapter.current_policy().allows("cv_evaluation"):
+    # Public applicants must have chosen the AI option. A human-only choice
+    # remains authoritative even after position_settings.bind() reinstates the
+    # installation's normal CV capability. This guard belongs at the actual
+    # AI evaluation boundary, not in the HTTP handler.
+    candidate_ai_authorized = (
+        pc.candidate_account_id is None or preselect.consent_mode(session, pc.id) == "AI"
+    )
+    if ai_adapter.current_policy().allows("cv_evaluation") and candidate_ai_authorized:
         raw = session.get(m.RawResume, candidate.raw_resume_id) if candidate.raw_resume_id else None
         try:
             result = ai_adapter.evaluate_candidate(
