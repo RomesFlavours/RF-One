@@ -7,7 +7,7 @@ access to the specifically configured staging reviewer account.
 from __future__ import annotations
 
 import os
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.engine import make_url
 from db import _engine, DB_URL, SessionFactory
 from purchasing_master import MASTER_TABLES
@@ -27,6 +27,28 @@ def main():
     if not allowed:
         raise RuntimeError("Refusing to grant access without explicit staging username.")
     with _engine.begin() as conn:
+        # ACQ-005: an invoice-backed physical product is not 'unexpected'
+        # merely because no digital Purchase Order exists. Preserve the
+        # independent mandatory damage-photo constraint.
+        if conn.dialect.name == "postgresql":
+            names = {row[0] for row in conn.execute(text(
+                "SELECT conname FROM pg_constraint "
+                "WHERE conrelid='receiving_lines'::regclass AND contype='c'"
+            )).all()}
+            original = "ck_receiving_lines_extra_item_requires_photo"
+            if original in names:
+                conn.execute(text(
+                    "ALTER TABLE receiving_lines DROP CONSTRAINT "
+                    "ck_receiving_lines_extra_item_requires_photo"
+                ))
+                conn.execute(text(
+                    "ALTER TABLE receiving_lines ADD CONSTRAINT "
+                    "ck_receiving_lines_extra_item_requires_photo "
+                    "CHECK (purchase_order_line_id IS NOT NULL OR "
+                    "purchase_line_id IS NOT NULL OR photo_evidence IS NOT NULL)"
+                ))
+            else:
+                raise RuntimeError("Unknown Receiving constraint; staging migration refused.")
         m.Base.metadata.create_all(bind=conn, tables=list(MASTER_TABLES) + list(INVOICE_TABLES), checkfirst=True)
     with SessionFactory.begin() as db:
         account = db.scalar(select(m.RFOneAccount).where(m.RFOneAccount.username == allowed))
