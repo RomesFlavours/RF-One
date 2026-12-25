@@ -35,6 +35,16 @@ _register_purchasing_routes(
 if "from purchasing_routes import register_purchasing_routes" not in src:
     src += hook
     app.write_text(src, encoding="utf-8")
+publisher_hook = '''
+
+# Optional Purchasing catalog evidence publication; never affects Bank core.
+from purchasing_stage_catalog_hook import register_staging_catalog_publisher
+register_staging_catalog_publisher(app, SessionFactory)
+'''
+src = app.read_text(encoding="utf-8")
+if "from purchasing_stage_catalog_hook import register_staging_catalog_publisher" not in src:
+    app.write_text(src + publisher_hook, encoding="utf-8")
+
 home = (web / "templates/home.html").read_text(encoding="utf-8")
 if '<h2 class="myrf-menu-title">RF-One modules</h2>' not in home:
     raise RuntimeError("Unexpected MyRF Home version; refusing staging overlay")
