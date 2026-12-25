@@ -387,9 +387,20 @@ def register_invoice_routes(app,*,SessionFactory,require_domain_access,
                     corrected.append({key:request.form.get(f"line_{key}_{i}","")
                                       for key in ("description","quantity","unit","unit_price","amount")})
                 confirmed=normalize_confirmed(extraction,header,corrected)
+                for date_name in ("invoice_date","due_date"):
+                    val=(confirmed["header"].get(date_name) or "").strip()
+                    if val:
+                        try:
+                            datetime.strptime(val,"%Y-%m-%d")
+                        except ValueError:
+                            raise ValueError(date_name+" must use YYYY-MM-DD.")
+                if confirmed["header"].get("invoice_date") is None:
+                    raise ValueError("Invoice date is required.")
                 totals= commercial_totals_check(confirmed)
                 confirmed["commercial_totals_check"]=totals
                 confirmed["commercial_exception_note"]=(request.form.get("commercial_exception_note") or "").strip() or None
+                if totals["status"] != "OK" and not confirmed["commercial_exception_note"]:
+                    raise ValueError("Arithmetic control failed: explain the discrepancy before confirming.")
                 if not extraction.get("complete",False) and not (request.form.get("incomplete_reason") or "").strip():
                     raise ValueError("Document is incomplete: describe the problem before confirming its reading.")
                 supplier_id=int(request.form.get("supplier_master_id") or 0)
