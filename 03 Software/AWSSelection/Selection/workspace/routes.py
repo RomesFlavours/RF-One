@@ -486,6 +486,43 @@ def dashboard(db, actor):
                            candidate_url=lambda p: external_url('careers.job_page', token=p.public_token))
 
 
+@bp.route("/recruitment")
+@access_required
+def recruitment(db, actor):
+    """One window on EXISTING Selection jobs, sources and publication funnels.
+
+    Recruitment does not create candidates or copy applications. The source
+    directory and the older publication-tracking subsystem are separate from
+    the newer workspace Jobs until a verified attribution bridge exists.
+    """
+    from rfone_data_store.selection import acquisition_source_service as acq_svc
+    from rfone_data_store.selection import channel_service as chan_svc
+    from rfone_data_store.selection import channel_analytics_service as analytics_svc
+
+    jobs = [p for p in db.scalars(select(ps.Position).order_by(
+        ps.Position.created_at.desc(), ps.Position.id.desc())).all() if actor.can_view(p)]
+    counts = dict(db.execute(select(ps.PositionCandidate.position_id, func.count(ps.PositionCandidate.id))
+                             .group_by(ps.PositionCandidate.position_id)).all())
+    wp = [p for p in jobs if "winter park" in (p.location_label or "").casefold()]
+    md = [p for p in jobs if "mount dora" in (p.location_label or "").casefold()]
+    rows = [{"position": p, "total": counts.get(p.id, 0)} for p in jobs]
+
+    # Owners manage providers and can review aggregate channel costs.
+    # Managers see only their own jobs, not the other business unit's sources.
+    if actor.is_owner:
+        sources = acq_svc.list_acquisition_sources(db, active_only=False)
+        channels = chan_svc.list_channels(db, active_only=False)
+        funnels = analytics_svc.get_channel_funnel_metrics(db)
+    else:
+        sources, channels, funnels = [], [], []
+    return render_template(
+        "workspace/recruitment.html", actor=actor, section="recruitment", rows=rows,
+        wp_count=sum(counts.get(p.id, 0) for p in wp),
+        md_count=sum(counts.get(p.id, 0) for p in md),
+        sources=sources, channels=channels, funnels=funnels,
+        current_job=_current_job(db, actor))
+
+
 @bp.route('/configurazione')
 @access_required
 def configuration_legacy_redirect(db, actor):
