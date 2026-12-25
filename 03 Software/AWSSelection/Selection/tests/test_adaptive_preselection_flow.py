@@ -180,7 +180,7 @@ assert len(questions_for(ai_token)) == 4, "Answer did not change the next adapti
 answer(ai_client, ai_token, 3, "I ask the coworker what is needed and help when I can.")
 assert len(questions_for(ai_token)) == 5
 answer(ai_client, ai_token, 4, "I would verify the order and explain the correction.")
-assert len(questions_for(ai_token)) == 6
+assert len(questions_for(ai_token)) == 6, ("unexpected question length", questions_for(ai_token), [(k, v[-200:]) for k, v in records[-5:]])
 answer(ai_client, ai_token, 5, "I tell the team and ask the manager when unsure.")
 assert len(questions_for(ai_token)) == 6, "Adaptive interview exceeded its limit"
 ai_client.post(url, data={"csrf_token": csrf(ai_client, url), "action": "submit"})
