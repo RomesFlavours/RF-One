@@ -26,7 +26,7 @@ IMG="$REG/rfone-staging-foundation-web:bank-consolidation-20261225-r8"
 aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin "$REG" >/dev/null
 docker pull "$IMG" >/dev/null
 aws s3 cp s3://rfone-staging-build-418674484214-us-east-1/source/bank-consolidation-snapshot-20261225.sqlite3 /tmp/stage-archive.sqlite3 >/dev/null
-curl -fsSL https://raw.githubusercontent.com/RomesFlavours/RF-One/240a6b3de2836ae3d6ccae0a7090f5b9ec837a18/03%20Software/Infrastructure/staging/test_bank_consolidated_export_real_data.py -o /tmp/consolidation-export-test.py
+curl -fsSL https://raw.githubusercontent.com/RomesFlavours/RF-One/6f0cbab8a644e10ade8c2c4df951c57d42aae7a4/03%20Software/Infrastructure/staging/test_bank_consolidated_export_real_data.py -o /tmp/consolidation-export-test.py
 docker run --rm --entrypoint python \
  -e 'RFONE_DATABASE_URL=sqlite:////tmp/staging-copy.sqlite3' \
  -e 'PYTHONPATH=/srv/bank/app/RF-One Web:/srv/bank/app/RF-One Data Store' \
