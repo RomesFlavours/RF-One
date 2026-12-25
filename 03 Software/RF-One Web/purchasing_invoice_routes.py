@@ -99,7 +99,8 @@ def _invoice_context(db,inv):
     receipt=db.scalar(select(Receipt).where(Receipt.invoice_id==inv.id))
     return dict(invoice=inv,extraction=extracted,corrected=corrected,
                 confidence=confidence,suppliers=suppliers,companies=companies,
-                restaurants=restaurants,receipt=receipt)
+                restaurants=restaurants,receipt=receipt,
+                physical_lines=[line for line in corrected.get('lines',[]) if line.get('kind')=='PRODUCT' and dec_quantity(line.get('quantity'))!=0])
 
 
 def _extract_attachments(file_list):
