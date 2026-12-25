@@ -6,7 +6,9 @@ Bootstrap is an EXPLICIT staging deployment action, never an import side effect.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
+import re
+import unicodedata
 
 from sqlalchemy import (
     CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text,
@@ -15,7 +17,6 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from rfone_data_store import models as m
-from rfone_data_store.bank_reconciliation.who_recognition import who_key
 
 
 class PurchasingSupplierMaster(m.Base):
@@ -62,26 +63,16 @@ class PurchasingSupplierLegacy(m.Base):
     supplier_id: Mapped[int] = mapped_column(ForeignKey("suppliers.id"), nullable=False, index=True)
 
 
-class PurchasingSupplierWho(m.Base):
-    __tablename__ = "purchasing_supplier_master_who_links"
-    __table_args__ = (UniqueConstraint("occurrence_id", name="uq_purchasing_master_who_id"),)
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    master_id: Mapped[int] = mapped_column(ForeignKey("purchasing_supplier_masters.id"), nullable=False, index=True)
-    occurrence_id: Mapped[int] = mapped_column(ForeignKey("bank_occurrences.id"), nullable=False, index=True)
-    confirmed_by_account_id: Mapped[int] = mapped_column(ForeignKey("rfone_accounts.id"), nullable=False)
-    note: Mapped[str | None] = mapped_column(Text)
-    confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-
 MASTER_TABLES = (
     PurchasingSupplierMaster.__table__, PurchasingSupplierAlias.__table__,
     PurchasingSupplierCompany.__table__, PurchasingSupplierLegacy.__table__,
-    PurchasingSupplierWho.__table__,
 )
 
 
 def normalize_identity(name: str | None) -> str:
-    return who_key(name or "").strip()
+    source = unicodedata.normalize("NFKD", name or "")
+    source = "".join(c for c in source if not unicodedata.combining(c))
+    return re.sub(r"[^A-Z0-9]+", " ", source.upper()).strip()
 
 
 def add_master(db, name: str, notes: str | None = None):
@@ -161,57 +152,71 @@ def link_legacy(db, master_id: int, legacy_supplier_id: int):
     return row
 
 
-def link_who(db, master_id: int, occurrence_id: int, account_id: int,
-             note: str | None = None):
-    if db.get(PurchasingSupplierMaster, master_id) is None:
-        raise ValueError("Unknown supplier.")
-    who = db.get(m.BankOccurrence, occurrence_id)
-    if who is None or who.status != "ACTIVE":
-        raise ValueError("Choose an ACTIVE canonical WHO, not a historical one.")
-    previous = db.scalar(select(PurchasingSupplierWho).where(
-        PurchasingSupplierWho.occurrence_id == occurrence_id))
-    if previous:
-        if previous.master_id == master_id:
-            return previous
-        raise ValueError("WHO already linked to a different supplier.")
-    row = PurchasingSupplierWho(master_id=master_id, occurrence_id=occurrence_id,
-        confirmed_by_account_id=account_id, note=(note or "").strip() or None)
-    db.add(row)
-    db.flush()
-    return row
+def supplier_candidates(db, descriptor: str | None, *, limit: int = 15) -> dict:
+    """Optional evidence lookup for *unrecognized* Bank WHO, not a WHO recognizer.
 
-
-def lookup_who(db, descriptor: str) -> dict:
-    """Read-only bank suggestion, NEVER a WHO/WHY accounting decision.
-
-    Exact canonical or human-confirmed alias only. Ambiguities are not guessed.
-    No WHO is ever created, merged, or renamed by this function.
+    No Bank imports, no Bank tables, no accounting decisions. Bank must do its
+    own WHO resolution BEFORE requesting supplier candidates. Even EXACT means
+    an exact supplier-name/alias match, not an automatically accepted Bank WHO.
+    Historical restaurant-scoped suppliers are proposals only, never canonical.
     """
     key = normalize_identity(descriptor)
     if not key:
-        return {"status": "EMPTY", "supplier": None, "who": None}
-    matches = set(db.scalars(select(PurchasingSupplierMaster.id).where(
-        PurchasingSupplierMaster.identity_key == key,
-        PurchasingSupplierMaster.status == "ACTIVE")).all())
-    matches.update(db.scalars(select(PurchasingSupplierAlias.master_id).where(
-        PurchasingSupplierAlias.alias_key == key)).all())
-    if len(matches) > 1:
-        return {"status": "AMBIGUOUS", "supplier": None, "who": None}
-    if not matches:
-        return {"status": "UNRECOGNIZED", "supplier": None, "who": None}
-    master = db.get(PurchasingSupplierMaster, next(iter(matches)))
-    if master is None or master.status != "ACTIVE":
-        return {"status": "UNRECOGNIZED", "supplier": None, "who": None}
-    linked = db.execute(select(m.BankOccurrence).join(
-        PurchasingSupplierWho, PurchasingSupplierWho.occurrence_id == m.BankOccurrence.id
-    ).where(PurchasingSupplierWho.master_id == master.id,
-            m.BankOccurrence.status == "ACTIVE")).scalars().all()
-    if len(linked) != 1:
-        return {"status": "SUPPLIER_KNOWN_WHO_REVIEW", "supplier": {
-            "id": master.id, "name": master.canonical_name
-        }, "who": None}
-    who = linked[0]
-    return {"status": "WHO_SUGGESTED_CONFIRMED_LINK", "supplier": {
-        "id": master.id, "name": master.canonical_name
-    }, "who": {"id": who.id, "name": who.canonical_name},
-        "why": None, "accounting_decision": False}
+        return {"status": "EMPTY", "candidates": [], "who": None, "why": None}
+    if len(key) > 255:
+        return {"status": "INVALID", "candidates": [], "who": None, "why": None}
+    limit = max(1, min(int(limit), 30))
+    by_id = {}
+    masters = db.scalars(select(PurchasingSupplierMaster).where(
+        PurchasingSupplierMaster.status == "ACTIVE")).all()
+    aliases = db.scalars(select(PurchasingSupplierAlias)).all()
+    def consider(master, evidence, match):
+        old = by_id.get(master.id)
+        rank = 0 if match == "EXACT" else 1
+        if old is None or rank < old["_rank"]:
+            by_id[master.id] = {
+                "supplier_id": master.id, "supplier_name": master.canonical_name,
+                "identity_status": "CANONICAL", "match": match,
+                "evidence": evidence, "_rank": rank,
+            }
+    for master in masters:
+        master_key = master.identity_key
+        if master_key == key:
+            consider(master, master.canonical_name, "EXACT")
+        elif len(key) >= 5 and (key in master_key or master_key in key):
+            consider(master, master.canonical_name, "POSSIBLE")
+    by_master = {master.id: master for master in masters}
+    for alias in aliases:
+        master = by_master.get(alias.master_id)
+        if not master:
+            continue
+        if alias.alias_key == key:
+            consider(master, alias.alias_text, "EXACT")
+        elif len(key) >= 5 and (key in alias.alias_key or alias.alias_key in key):
+            consider(master, alias.alias_text, "POSSIBLE")
+    ranked = sorted(by_id.values(), key=lambda x: (x["_rank"], x["supplier_name"].upper()))
+    candidates = [{k: v for k, v in x.items() if k != "_rank"} for x in ranked[:limit]]
+    if not candidates:
+        # Unlinked legacy entries may still provide hints, NEVER a verified
+        # canonical identity. Do not backfill/merge during a Bank lookup.
+        old_rows = db.scalars(select(m.Supplier).where(
+            ~m.Supplier.id.in_(select(PurchasingSupplierLegacy.supplier_id)))).all()
+        for old in old_rows:
+            old_key = normalize_identity(old.name)
+            if old_key == key or (len(key) >= 5 and (key in old_key or old_key in key)):
+                candidates.append({
+                    "supplier_id": None, "legacy_supplier_id": old.id,
+                    "supplier_name": old.name, "identity_status": "LEGACY_UNVERIFIED",
+                    "match": "EXACT" if old_key == key else "POSSIBLE",
+                    "evidence": old.name,
+                })
+                if len(candidates) >= limit:
+                    break
+    if not candidates:
+        status = "NO_SUPPLIER_MATCH"
+    elif len(candidates) == 1 and candidates[0]["match"] == "EXACT" and candidates[0]["identity_status"] == "CANONICAL":
+        status = "EXACT_SUPPLIER_EVIDENCE_ONLY"
+    else:
+        status = "SUPPLIER_SUGGESTIONS_REVIEW"
+    return {"status": status, "candidates": candidates,
+            "who": None, "why": None, "accounting_decision": False}
