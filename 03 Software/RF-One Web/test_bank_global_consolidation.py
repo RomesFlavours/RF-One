@@ -3,6 +3,9 @@ import json
 import sqlite3
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
+from datetime import date
+from types import SimpleNamespace as R
+from rfone_data_store.bank_reconciliation.consolidation_export import valid_consolidated_ids
 
 from bank_consolidation import consolidate, inspect_bank
 
@@ -67,6 +70,24 @@ def run():
         assert json.loads(db.execute(text(
             "SELECT row_json FROM bank_consolidation_records WHERE consolidation_id=2")).scalar_one())["whyId"] == 21
         assert db.execute(text("SELECT count(*) FROM bank_consolidation_records")).scalar_one() == 2
+
+        # Export recognition derives authority from the whole-bank snapshot,
+        # never from a per-transaction confirmation or allocation COMPLETE flag.
+        t = R(id=100, explanation_id=1, posting_date=date(2026,9,1),
+              transaction_date=None, amount_minor=-10000, payment_instrument_id=1,
+              description_original="Zelle contractor", source_memo=None,
+              reference=None, external_transaction_id=None)
+        e = R(occurrence_id=10, transaction_reason_id=21,
+              accounting_classification_name_snapshot="Payroll")
+        a = R(id=5, reporting_entity_id=30, payer_legal_entity_id=30,
+              intercompany_outcome=None, intercompany_due_from_code_snapshot=None,
+              intercompany_due_to_code_snapshot=None)
+        assert valid_consolidated_ids(db,[t],{1:e},{100:[a]}) == {100}
+        a.reporting_entity_id=999
+        assert valid_consolidated_ids(db,[t],{1:e},{100:[a]}) == set()
+        a.reporting_entity_id=30
+        e.transaction_reason_id=20
+        assert valid_consolidated_ids(db,[t],{1:e},{100:[a]}) == set()
 
         # No single-row exception can be silently ignored.
         data["rows"].append({
