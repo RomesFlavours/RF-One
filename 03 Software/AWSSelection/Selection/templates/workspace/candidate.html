@@ -41,6 +41,71 @@
 </div>{% endif %}
 {% if sp_dossier and sp_dossier.c %}{% with p = position, c = sp_dossier.c, row = sp_dossier.row, total = sp_dossier.total %}{% include "sp/_analysis.html" %}{% endwith %}{% endif %}
 
+
+{% if preselection %}
+<section class="card" id="preselezione">
+  <h2>AI Preselection · Evidence for human review</h2>
+  <p class="small muted">Observations drawn from the candidate's actual responses. These are neither an IQ
+  estimate nor a personality classification, and do not determine acceptance or rejection.
+  Missing evidence means <b>not assessed</b>.</p>
+  <p class="small">Evidence-supported observations: <b>{{ preselection.evidence_count }}</b> ·
+    Responses reviewed: {{ preselection.answered_count }} ·
+    Reliability: {{ preselection.confidence|replace('_', ' ')|title }} (descriptive only)</p>
+  {% for domain, label in [('cognitive', 'Applied cognitive skills'), ('behavioral', 'Observable work behavior')] %}
+  <h3>{{ label }}</h3>
+  <table>
+    <tr><th>Dimension</th><th>Finding and evidence</th></tr>
+    {% for item in preselection[domain] %}
+    <tr>
+      <td>{{ item.label }}</td>
+      <td>
+        {% if item.status == 'OBSERVED' %}<span class="badge ok">Observed</span>
+        {% elif item.status == 'TO_VERIFY' %}<span class="badge warn">Verify</span>
+        {% else %}<span class="badge">Not assessed</span>{% endif %}
+        {% if item.quote %}
+        <p class="small">“{{ item.quote }}” <span class="muted">(answer {{ item.question_index + 1 }})</span></p>
+        {% endif %}
+        <p class="small muted">{{ item.explanation }}</p>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endfor %}
+  <h3>Formation potential</h3>
+  <p class="small">{{ preselection.learning }}</p>
+  <h3>Job requirements to verify</h3>
+  <p class="small">{{ preselection.role_fit }}</p>
+  {% if preselection.human_followups %}
+  <h3>Suggested questions for the human interview</h3>
+  <ul class="small">{% for q in preselection.human_followups %}<li>{{ q }}</li>{% endfor %}</ul>
+  {% endif %}
+  <p class="small muted">{{ preselection.limitations }}</p>
+  {% if can_edit %}
+  <form method="post" action="{{ url_for('positions.preselection_review', position_id=position.id, pc_id=pc.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <h3>Manager assessment (separate from AI evidence)</h3>
+    <label>Review</label>
+    <select name="review" required>
+      <option value="">Choose</option>
+      <option value="AGREED">Evidence interpretation is reasonable</option>
+      <option value="REVISED">I disagree with an interpretation</option>
+      <option value="FOLLOW_UP">Further human verification needed</option>
+    </select>
+    <label>Reason and evidence for the review</label>
+    <textarea name="reason" minlength="12" maxlength="1900" rows="3" required></textarea>
+    <button class="btn">Record manager assessment</button>
+  </form>
+  {% endif %}
+  {% if preselection_reviews %}
+  <details><summary>Manager review history ({{ preselection_reviews|length }})</summary>
+  {% for event in preselection_reviews %}
+  <p class="small">{{ event.created_at|local(position.timezone) }} ·
+    <b>{{ event.actor_name }}</b> — {{ event.detail }}</p>
+  {% endfor %}</details>
+  {% endif %}
+</section>
+{% endif %}
+
 <div class="grid g2" style="margin-top:.8rem">
 <div>
   {# ---------------- 3 Evaluation ---------------- #}
