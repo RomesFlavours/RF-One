@@ -24,7 +24,11 @@ with Session(engine) as db:
              and r.get('version') and len(r['version'][1])==1
              and r.get('state')=='Classificato']
     assert matches,'No suitable classified Bank row found'
-    r=matches[0]
+    r=next((row for row in matches
+            if reconciliation_status.statuses_for(
+                db,[db.get(m.FinancialTransaction,row['id'])])[row['id']]
+                    ==reconciliation_status.NEEDS_REVIEW),None)
+    assert r is not None,'No unconfirmed but fully classified Bank row found'
     _install(db)
     db.execute(text("""INSERT INTO bank_consolidations
             (id,consolidated_at,operator_account_id,transaction_count,canonical_count,
