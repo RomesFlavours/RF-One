@@ -11,18 +11,21 @@
 .purchasing-wrap button{padding:9px 13px;border-radius:8px;border:0;background:#294d6c;color:white;margin-top:8px}
 .purchasing-muted{color:#637387;font-size:13px}.purchasing-card form{margin-top:8px}
 .purchasing-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
-</style><div class="purchasing-wrap"><h1>Bank → Supplier WHO lookup</h1><nav class="purchasing-nav" aria-label="Purchasing navigation">
+</style><div class="purchasing-wrap"><h1>Supplier evidence lookup (optional for Bank)</h1><nav class="purchasing-nav" aria-label="Purchasing navigation">
 <a href="{{ url_for('purchasing_home') }}">Purchasing</a>
 <a href="{{ url_for('purchasing_suppliers') }}">Suppliers</a>
-<a href="{{ url_for('purchasing_who_lookup') }}">WHO Lookup for Bank</a>
+<a href="{{ url_for('purchasing_supplier_lookup') }}">Supplier candidates</a>
 <a href="{{ url_for('purchasing_invoices') }}">Invoices</a>
 </nav>
-<div class="purchasing-card"><form method="get" action="{{ url_for('purchasing_who_lookup') }}">
-<label>Bank movement descriptor / WHO candidate</label><input name="q" value="{{ query }}" size="58" maxlength="255" required>
+<div class="purchasing-card"><form method="get" action="{{ url_for('purchasing_supplier_lookup') }}">
+<label>Supplier name or bank descriptor</label><input name="q" value="{{ query }}" size="58" maxlength="255" required>
 <button>Recognize</button></form></div>
-{% if result %}<div class="purchasing-card"><h2>Result: {{ result.status }}</h2>
-{% if result.supplier %}<p>Supplier: <a href="{{ url_for('purchasing_supplier_detail',supplier_id=result.supplier.id) }}">{{ result.supplier.name }}</a></p>{% endif %}
-{% if result.who %}<p>Confirmed WHO link: {{ result.who.name }} (#{{ result.who.id }})</p>{% else %}<p>No unique human-confirmed WHO association. Review required; do not assign a WHO automatically.</p>{% endif %}
-<p class="purchasing-muted">Read-only result. No bank movement, WHY, or reconciliation state was changed.</p></div>{% endif %}
-<p class="purchasing-muted">The protected JSON endpoint is /purchasing/api/who-lookup?q=... ; linking a separate Bank staging service requires an authenticated bridge, not an anonymous feed.</p>
+{% if result %}<div class="purchasing-card"><h2>Evidence status: {{ result.status }}</h2>
+<ul>{% for c in result.candidates %}
+<li><strong>{{ c.supplier_name }}</strong> — {{ c.match }} · {{ c.identity_status }}
+{% if c.supplier_id %}<a href="{{ url_for('purchasing_supplier_detail', supplier_id=c.supplier_id) }}">Open supplier</a>{% endif %}
+</li>{% else %}<li>No supplier candidates found. This is normal for WHO that are not vendors.</li>{% endfor %}</ul>
+<p class="purchasing-muted">Evidence only: Bank retains sole authority over WHO/WHY; nothing was created in Bank.</p>
+</div>{% endif %}
+<p class="purchasing-muted">Protected API: /purchasing/api/supplier-candidates?q=... . An optional Bank connector may consult it after failing to recognize a WHO. Without Purchasing, Bank continues normally.</p>
 </div>{% endblock %}
