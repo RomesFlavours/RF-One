@@ -11,6 +11,7 @@ import os
 from datetime import datetime, timezone
 
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
 from rfone_data_store import models as m
 from purchasing_invoice_store import PurchasingInvoice, amount_minor
@@ -51,12 +52,18 @@ def build_supplier_index(db) -> dict:
     } for supplier in legacy if supplier.id not in linked and supplier.name]
     # Evidence only. Supplier registry remains Purchasing-owned, WHO/WHY remain
     # Bank-owned. No financial movement is matched or posted here.
-    verified = db.scalars(select(PurchasingInvoice).where(
-        PurchasingInvoice.reading_status == "READING_CONFIRMED",
-        PurchasingInvoice.verified_by_account_id.is_not(None),
-        PurchasingInvoice.supplier_master_id.is_not(None),
-        PurchasingInvoice.legal_entity_id.is_not(None),
-    ).order_by(PurchasingInvoice.created_at.desc()).limit(500)).all()
+    try:
+        verified = db.scalars(select(PurchasingInvoice).where(
+            PurchasingInvoice.reading_status == "READING_CONFIRMED",
+            PurchasingInvoice.verified_by_account_id.is_not(None),
+            PurchasingInvoice.supplier_master_id.is_not(None),
+            PurchasingInvoice.legal_entity_id.is_not(None),
+        ).order_by(PurchasingInvoice.created_at.desc()).limit(500)).all()
+    except SQLAlchemyError:
+        # The supplier-only archive must be publishable before the optional
+        # invoice schema has been installed. This is not a Bank dependency.
+        db.rollback()
+        verified=[]
     company_ids = {x.legal_entity_id for x in verified if x.legal_entity_id}
     company_names = {e.id: e.legal_name for e in db.scalars(
         select(m.LegalEntity).where(m.LegalEntity.id.in_(company_ids))).all()} if company_ids else {}
