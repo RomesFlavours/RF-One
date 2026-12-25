@@ -80,8 +80,8 @@ function plan(rows,edits){
 
 let data,byId,filtered=[],groups=[],pageItems=[],tab='Tutti',page=0,sort='date',sign=-1;
 let groupSort='count',groupSign=-1,current=null,chosen=new Set(),expanded=new Set(),editing=[],busy=false;
-// Keep one unfinished WHO -> WHY operation visible despite tab/filter changes.
-// Only the presentation changes: persistence and version checks are unchanged.
+// Keep the one unfinished WHO -> WHY transaction visible until its WHY is saved.
+// This is display-only; the server's rules, version checks and writes are unchanged.
 let classificationPin=null;
 function pinPendingClassification(baseRows,row,pin){
  if(!pin||!row||row.whyId||row.locked||baseRows.some(r=>r.id===row.id))
@@ -91,9 +91,11 @@ function pinPendingClassification(baseRows,row,pin){
  return {rows,pending:true};
 }
 function continueWithWhy(id){
+ const row=byId.get(id);
+ if(!row||row.whyId||row.locked)return;
  const button=document.querySelector('tr[data-id="'+id+'"] button[data-field="why"]');
- if(button)button.click(); // Reuse the existing WHY editor (including newer modal versions).
- else notice('WHO salvato. Apri il movimento e completa il WHY.');
+ if(button)button.click(); // Reuse the existing descriptive WHY modal.
+ else pickWhy(row); // Grouped/paginated view: the same modal, no duplicate editor.
 }
 let widths=columns.map(c=>c[2]);
 let lookup={};
@@ -141,7 +143,7 @@ function populate(){
   for(const [,name] of items) unique.set(norm(name),(unique.get(norm(name))||0)+1);
   lookup[k]=new Map(items.map(([id,name])=>[unique.get(norm(name))>1?name+' · #'+id:name,id]));
   if(k==='company')$('setcompany').innerHTML=options([['','Lascia invariata'],...items]);
-  else $(k+'s').innerHTML=[...lookup[k].keys()].map(v=>'<option value="'+esc(v)+'"></option>').join('');
+  else if(k!=='why') $(k+'s').innerHTML=[...lookup[k].keys()].map(v=>'<option value="'+esc(v)+'"></option>').join('');
  }
 }
 async function load(message='',keepPage=false,continueId=null){
@@ -186,6 +188,7 @@ function refresh(reset=true){
    groupSort==='done'?a.done-b.done:a.items.length-b.items.length)||cmp(a.label,b.label));
  $('count').textContent=fmt(ordinary.length)+' movimenti'+(key?' · '+fmt(groups.length)+' gruppi':'')+
   (continuation.pending?' · 1 in lavorazione':'');
+ // Do not include the pinned exception in totals or tab counts.
  $('totals').textContent=totals(ordinary);
  $('hint').textContent=classificationPin?'Completa il WHY del movimento in lavorazione; poi i filtri si aggiorneranno.':
   key?'Apri un gruppo per controllare le righe prima di classificarle.':
@@ -212,6 +215,12 @@ function rowHtml(r){
   if(k==='amount')return '<td class="amount '+(r.amount>0?'positive':'')+'">'+esc(amount(r))+'</td>';
   if(k==='date')return '<td>'+date(r.date)+'</td>';
   if(k==='description')return '<td><button data-detail="'+r.id+'" title="'+esc(val)+'">'+(r.enrichers||[]).map(k=>'<span class="source-tag">'+esc(sourceNames[k]||k)+'</span>').join('')+esc(val||'Senza descrizione')+'</button></td>';
+  if(k==='who'&&!r.whoId&&r.whoHint&&!r.locked){
+   const hint=r.whoHint;
+   return '<td><button class="edit who-suggested" data-auto-who="'+r.id+'" '+
+    'title="WHO suggerito da '+hint.examples+' movimenti dello stesso conto e identificativo ACH; non confermato. Clic per salvare la proposta.">'+
+    esc(hint.name)+' · suggerito</button></td>';
+  }
   const suggestion=k==='company'&&r.suggestion?r.suggestion+' *':'';
   if(fields.includes(k)&&!r.locked&&(!r.reviewed||k==='company')&&!(k==='company'&&r.companyId))
    return '<td><button class="edit '+(!val?'empty':'')+'" data-field="'+k+'" title="'+esc(val||suggestion||'Assegna '+labels[k])+'">'+esc(val||suggestion||'+ '+labels[k])+'</button></td>';
@@ -249,19 +258,22 @@ function render(){
  $('selection').hidden=!chosen.size;
  $('selected').textContent=fmt(chosen.size)+' selezionati';
  $('all').textContent='Seleziona tutti i filtrati modificabili ('+fmt(filtered.filter(editable).length)+')';
+ const hints=[...chosen].map(id=>byId.get(id)).filter(r=>r&&!r.locked&&!r.whoId&&r.whoHint);
+ $('applyWho').hidden=!hints.length;
+ $('applyWho').textContent='Applica WHO suggeriti ('+fmt(hints.length)+')';
 }
 function details(id){
  current=id;
  const r=byId.get(id);
  $('drawer').hidden=false;
  $('drawer').innerHTML='<div class="line"><h2>Movimento #'+id+'</h2><button id="closeDetail">Chiudi</button></div><p class="amount">'+esc(amount(r))+'</p><b>'+esc(r.description)+'</b>'+
- [['Data e conto',date(r.date)+' · '+r.account],['Valuta',r.currency||'Da verificare'],['Riferimento',r.reference],['Memo bancario',r.memo],['Dettaglio collegato',r.extra],['Estratto',(r.file||'')+(r.line?' · riga '+r.line:'')],['WHO',r.who],['WHY',r.why],['WHAT',r.what],['Società',r.company],['Suggerita dal conto',r.suggestion],['Stato',r.locked||r.state]].filter(([,v])=>v).map(([k,v])=>'<h3>'+k+'</h3><p>'+esc(v)+'</p>').join('')+
+ [['Data e conto',date(r.date)+' · '+r.account],['Valuta',r.currency||'Da verificare'],['Riferimento',r.reference],['Memo bancario',r.memo],['Dettaglio collegato',r.extra],['Estratto',(r.file||'')+(r.line?' · riga '+r.line:'')],['WHO',r.who||(r.whoHint?r.whoHint.name+' (proposta automatica da verificare)':'')],['WHY',r.why],['WHAT',r.what],['Società',r.company],['Suggerita dal conto',r.suggestion],['Stato',r.locked||r.state]].filter(([,v])=>v).map(([k,v])=>'<h3>'+k+'</h3><p>'+esc(v)+'</p>').join('')+
  '<hr><div class="line">'+(!r.locked?'<button class="primary" id="editRow">Classifica</button>':'')+(r.state==='Classificato'&&!r.locked?'<button id="reconcile">Riconcilia…</button>':'')+'<a href="/bank/configuration">Configurazione</a></div>';
  $('closeDetail').onclick=closeDetails;
  if($('reconcile'))$('reconcile').onclick=()=>{
   $('confirmation').reset();$('confirmError').textContent='';
   $('facts').innerHTML='<b>#'+r.id+' · '+date(r.date)+' · '+esc(r.account)+' · '+esc(amount(r))+'</b><p>'+esc(r.description)+'</p>'+
-   [['Valuta',r.currency||'Da verificare'],['WHO',r.who],['WHY',r.why],['WHAT',r.what],['Società',r.company]].map(([k,v])=>'<p><b>'+k+'</b> · '+esc(v)+'</p>').join('');
+   [['Valuta',r.currency||'Da verificare'],['WHO',r.who||(r.whoHint?r.whoHint.name+' (proposta automatica da verificare)':'')],['WHY',r.why],['WHAT',r.what],['Società',r.company]].map(([k,v])=>'<p><b>'+k+'</b> · '+esc(v)+'</p>').join('');
   $('confirmDialog').showModal();
  };
  if($('editRow'))$('editRow').onclick=()=>openEditor([r]);
@@ -327,6 +339,7 @@ async function save(event){
  if(busy||$('submit').disabled)return;
  const payload={ids:editing.map(r=>r.id),version:data.version,edits:edits(),note:$('note').value,replace:$('replace').checked};
  const continueId=editing.length===1&&!editing[0].whyId&&payload.edits.who&&!payload.edits.why?editing[0].id:null;
+ let nextWhy=null;
  busy=true;$('form').inert=true;$('submit').textContent='Salvataggio…';
  try{
   const res=await fetch('/bank/movimenti/save',{method:'POST',body:new URLSearchParams({
@@ -335,11 +348,27 @@ async function save(event){
   const result=await res.json();
   if(!res.ok)throw Error(result.error);
   $('editor').close();
-  await load(fmt(result.saved)+' movimenti aggiornati nella copia. Conferma contabile separata.',true,continueId);
-   if(continueId)continueWithWhy(continueId);
+  await load(fmt(result.saved)+' movimenti aggiornati nella copia. Conferma contabile separata.'+propagationMessage(result),true,continueId);
+  nextWhy=continueId;
  }catch(e){busy=false;preview();warning(e.message)}
- finally{busy=false;$('form').inert=false}
+ finally{busy=false;$('form').inert=false;if(nextWhy)continueWithWhy(nextWhy)}
 }
+async function applyWhoSuggestions(){
+ const rows=[...chosen].map(id=>byId.get(id)).filter(r=>r&&!r.locked&&!r.whoId&&r.whoHint);
+ if(busy||!rows.length)return;
+ if(!confirm('Applicare '+fmt(rows.length)+' proposte WHO? Non vengono confermati WHY o movimenti contabili.'))return;
+ busy=true;$('applyWho').disabled=true;
+ try{
+  const response=await fetch('/bank/movimenti/save',{method:'POST',body:new URLSearchParams({
+    csrf_token:document.querySelector('meta[name=csrf]').content,
+    data:JSON.stringify({action:'apply_who_suggestions',ids:rows.map(r=>r.id),version:data.version})})});
+  const result=await response.json();
+  if(!response.ok)throw Error(result.error||'Proposte WHO non applicate.');
+  await load(fmt(result.saved)+' proposte WHO salvate. WHY e conferma contabile restano da verificare.',true);
+ }catch(error){notice(error.message)}
+ finally{busy=false;$('applyWho').disabled=false}
+}
+
 async function reconcile(event){
  event.preventDefault();
  if(busy||!current||!$('verified').checked)return;
@@ -364,10 +393,15 @@ function closeCell(){
  $('choices').hidden=true;
  $('choices').replaceChildren();$('choices').onclick=null;
 }
-async function commitCell(row,key,id){
+function propagationMessage(result){
+ const n=result.propagated||0;
+ return n===1?' Aggiornato un altro movimento.':n?' Aggiornati altri '+fmt(n)+' movimenti.':'';
+}
+async function commitCell(row,key,id,replace=false){
  if(busy)return;
- const payload={ids:[row.id],version:data.version,edits:{[key]:id}};
+ const payload={ids:[row.id],version:data.version,edits:{[key]:id},replace};
  const continueId=key==='who'&&!row.whyId?row.id:null;
+ let nextWhy=null;
  closeCell();busy=true;notice('Salvataggio…',true);
  try{
   const res=await fetch('/bank/movimenti/save',{method:'POST',body:new URLSearchParams({
@@ -375,14 +409,57 @@ async function commitCell(row,key,id){
   if(!res.headers.get('content-type')?.includes('json'))throw Error('Controlla la sessione e aggiorna la pagina.');
   const result=await res.json();
   if(!res.ok)throw Error(result.error);
-  await load(key.toUpperCase()+' salvato per il movimento #'+row.id+'.',true,continueId);
-   if(continueId)continueWithWhy(continueId);
+  await load(key.toUpperCase()+' salvato per il movimento #'+row.id+'.'+propagationMessage(result),true,continueId);
+  nextWhy=continueId;
  }catch(e){notice(e.message)}
- finally{busy=false}
+ finally{busy=false;if(nextWhy)continueWithWhy(nextWhy)}
+}
+function pickWhy(row){
+ const panel=$('whyPicker'), query=$('whyQuery'), options=$('whyOptions'), save=$('whySave');
+ const initial=row?row.whyId:edits().why;
+ let selected=initial;
+ const catalog=data.catalog.why;
+ const items=[...lookup.why].map(([label,id])=>({label,id,...catalog[id]}));
+ $('whyContext').textContent=row?[date(row.date),row.account,row.who||row.description,amount(row)].join(' · '):fmt(editing.length)+' movimenti selezionati';
+ query.value='';
+ function draw(){
+  const words=norm(query.value).split(/ +/);
+  const visible=items.filter(y=>words.every(w=>norm([y.name,y.code,y.description,y.what].join(' ')).includes(w)));
+  $('whyCount').textContent=visible.length+' / '+items.length;
+  options.innerHTML=visible.map(y=>'<button type="button" class="wp-row" data-reason="'+y.id+'" aria-pressed="'+(y.id===selected)+'"><span>'+esc(y.name)+(y.description?'<span class="cp-sub">'+esc(y.description)+'</span>':'')+'</span><span>'+esc(y.what||'—')+'</span></button>').join('')||'<div class="wp-empty">Nessun WHY trovato.</div>';
+  $('whyList').scrollTop=0;
+  update();
+ }
+ function update(){
+  $('whySelected').textContent=selected?catalog[selected].name:'Scegli una causale';
+  save.disabled=!selected||selected===initial||!options.querySelector('[data-reason="'+selected+'"]');
+  save.textContent=row?(initial?'Sostituisci WHY':'Salva WHY'):'Seleziona';
+ }
+ options.onclick=e=>{
+  const b=e.target.closest('button[data-reason]');if(!b)return;
+  options.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
+  selected=Number(b.dataset.reason);b.setAttribute('aria-pressed','true');update();
+ };
+ query.oninput=draw;
+ query.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();panel.close();return}if(['ArrowDown','Enter'].includes(e.key)){e.preventDefault();options.querySelector('button')?.focus()}};
+ options.onkeydown=e=>{
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+   e.preventDefault();(e.key==='ArrowDown'?e.target.nextElementSibling:e.target.previousElementSibling||query)?.focus();
+  }
+ };
+ $('whyCancel').onclick=()=>panel.close();
+ save.onclick=()=>{
+  if(save.disabled)return;
+  panel.close();
+  if(row)commitCell(row,'why',selected,!!initial);
+  else{$('setwhy').value=items.find(y=>y.id===selected).label;$('setwhy').dispatchEvent(new Event('input'))}
+ };
+ draw();panel.showModal();query.focus();options.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'center'});
 }
 function editCell(button,r,key){
  closeCell();
  if(busy||r.locked||r.reviewed)return;
+ if(key==='why')return pickWhy(r);
  const host=button.parentElement,input=document.createElement('input'),list=$('choices');
  input.type='search';input.className='cell-search';input.autocomplete='off';
  input.placeholder=r[key]||'Cerca '+key.toUpperCase();
@@ -470,6 +547,9 @@ function init(){
   }else if(a.expand!==undefined){
    const g=groups[a.expand];if(expanded.has(g.label))expanded.delete(g.label);else expanded.add(g.label);render();
   }else if(a.detail)details(+a.detail);
+  else if(a.autoWho){
+   const row=byId.get(+a.autoWho);if(row?.whoHint&&!row.locked&&!row.whoId)commitCell(row,'who',row.whoHint.id);
+  }
   else if(a.field){
    const row=byId.get(+b.closest('tr').dataset.id);
    if(a.field==='company')openEditor([row],a.field);else editCell(b,row,a.field);
@@ -498,6 +578,7 @@ function init(){
  };
  $('clear').onclick=()=>{chosen.clear();render()};
  $('all').onclick=()=>{chosen=new Set(filtered.filter(editable).map(r=>r.id));render()};
+ $('applyWho').onclick=applyWhoSuggestions;
  $('bulk').onclick=()=>openEditor(filtered.filter(r=>chosen.has(r.id)));
  $('cancel').onclick=()=>$('editor').close();
  $('editor').oncancel=e=>{if(busy)e.preventDefault()};
@@ -511,7 +592,13 @@ function init(){
  for(const k of fields)$('set'+k).oninput=()=>{$('replace').checked=false;preview()};
  $('replace').onchange=preview;
  $('form').onsubmit=save;
+ $('setwhy').onclick=()=>pickWhy(null);
+ $('setwhy').onkeydown=e=>{
+  if(['Enter',' '].includes(e.key)){e.preventDefault();pickWhy(null)}
+  if(['Delete','Backspace'].includes(e.key)){$('setwhy').value='';$('setwhy').dispatchEvent(new Event('input'))}
+ };
  document.onkeydown=e=>{
+  if($('whyPicker').open)return;
   if(cell||$('editor').open||$('confirmDialog').open)return;
   if(e.key==='Escape')closeDetails();
   if(e.key==='/'&&!['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)){e.preventDefault();$('search').focus()}
