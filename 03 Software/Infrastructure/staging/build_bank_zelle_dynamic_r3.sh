@@ -4,7 +4,7 @@ REG=418674484214.dkr.ecr.us-east-1.amazonaws.com
 REPO="$REG/rfone-staging-foundation-web"
 BASE="$REPO@sha256:9c3fe4986d6f1ab37f26aead04a93f1cf00321b49088aa0b7d6f9b5d5bed836a"
 TARGET="$REPO:bank-zelle-dynamic-20261225-r3"
-SRC='https://raw.githubusercontent.com/RomesFlavours/RF-One/aa074750f1e6174f961933c4d068ef2fd03e5e25/03%20Software'
+SRC='https://raw.githubusercontent.com/RomesFlavours/RF-One/169c2dfde2dd7dc76b808b9f2ee6a6fa2976b28c/03%20Software'
 WD=/tmp/zelle-r3
 mkdir -p "$WD"
 aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin "$REG" >/dev/null
