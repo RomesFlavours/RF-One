@@ -67,6 +67,8 @@ def fake_transport(prompt, purpose):
             "learning_notes": "Not established from the current exercise",
             "role_fit_notes": "Review task priorities with the candidate",
         }
+    if purpose == "candidate evaluation":
+        return {"requirements": [], "interview_questions": []}
     raise RuntimeError("Unexpected AI transport call: " + purpose)
 ai_adapter._transport = fake_transport
 
@@ -189,7 +191,11 @@ answer(ai_client, ai_token, 5, "I would verify the order and explain the correct
 assert len(questions_for(ai_token)) == 7, ("Missing fourth probe", questions_for(ai_token))
 answer(ai_client, ai_token, 6, "I tell the team and ask the manager when unsure.")
 assert len(questions_for(ai_token)) == 7, "Adaptive interview exceeded its limit"
-ai_client.post(url, data={"csrf_token": csrf(ai_client, url), "action": "submit"})
+ai_submit = ai_client.post(url, data={"csrf_token": csrf(ai_client, url), "action": "submit"})
+assert ai_submit.status_code == 302, (
+    "AI candidate submission must complete without HTTP 500", ai_submit.status_code,
+    ai_submit.get_data(as_text=True)[:400],
+)
 with app.SessionFactory() as db:
     profile = preselect.latest_profile(db, ai_pc)
     assert profile is not None and profile["evidence_count"] == 1, profile
@@ -213,7 +219,8 @@ answer(human_client, human_token, 0, "I check the task list and ask about unclea
 answer(human_client, human_token, 1, "I ask which table is most urgent and assist coworkers.")
 answer(human_client, human_token, 2, "About twenty minutes to reach Mount Dora.")
 assert len(questions_for(human_token)) == 3
-human_client.post(human_url, data={"csrf_token": csrf(human_client, human_url), "action": "submit"})
+human_submit = human_client.post(human_url, data={"csrf_token": csrf(human_client, human_url), "action": "submit"})
+assert human_submit.status_code == 302, ("Human submission HTTP failure", human_submit.status_code)
 with app.SessionFactory() as db:
     assert preselect.consent_mode(db, human_pc) == "HUMAN"
     assert preselect.latest_profile(db, human_pc) is None
@@ -225,6 +232,15 @@ with staff.session_transaction() as sess:
     sess[shared.SESSION_ACCOUNT_KEY] = owner_id
     sess[shared.SESSION_VERSION_KEY] = owner_ver
     sess[shared.SESSION_CSRF_KEY] = "test-manager-csrf"
+manager_candidate_page = staff.get(
+    f"/selection/posizioni/{positions['Winter Park']['id']}/candidati/{ai_pc}"
+)
+assert manager_candidate_page.status_code == 200, (
+    "Recruiter candidate profile HTTP", manager_candidate_page.status_code,
+    manager_candidate_page.get_data(as_text=True)[:500],
+)
+assert "Evidence for human review" in manager_candidate_page.get_data(as_text=True)
+
 recruitment_response = staff.get("/selection/recruitment")
 assert recruitment_response.status_code == 200, (
     "Recruitment dashboard", recruitment_response.status_code,
