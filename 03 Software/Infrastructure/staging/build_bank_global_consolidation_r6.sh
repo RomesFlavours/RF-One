@@ -51,6 +51,7 @@ docker run --rm --entrypoint python \
 aws s3 cp s3://rfone-staging-build-418674484214-us-east-1/source/bank-consolidation-snapshot-20261225.sqlite3 "$DIR/staging.sqlite3" >/dev/null
 docker run --rm --entrypoint python \
  -e 'PYTHONPATH=/srv/bank/app/RF-One Web:/srv/bank/app/RF-One Data Store' \
+ -e 'RFONE_DATABASE_URL=sqlite:////tmp/state.sqlite3' \
  -v "$DIR/staging.sqlite3:/tmp/state.sqlite3:ro" \
  -v "$DIR/test_staging.py:/tmp/test_staging.py:ro" \
  "$TARGET" /tmp/test_staging.py /tmp/state.sqlite3
