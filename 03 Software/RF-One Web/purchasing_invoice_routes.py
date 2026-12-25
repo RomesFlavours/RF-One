@@ -285,7 +285,7 @@ def register_invoice_routes(app,*,SessionFactory,require_domain_access,
     @access
     def purchasing_invoice_upload():
         require_csrf()
-        files=request.files.getlist("files")
+        files=[f for f in request.files.getlist("files") if f.filename]
         if not files:
             flash("Select a PDF, photo or EML document.","error")
             return redirect(url_for("purchasing_invoice_inbox"))
