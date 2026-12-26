@@ -61,6 +61,7 @@ from clover_acquisition_routes import register_clover_acquisition_routes  # noqa
 from restaurant_wines_routes import register_restaurant_wines_routes  # noqa: E402
 from projects_routes import register_projects_routes  # noqa: E402
 from dev_journal_routes import register_dev_journal_routes  # noqa: E402
+from control_center_routes import register_control_center_routes  # noqa: E402
 from employee_directory_routes import register_employee_directory_routes  # noqa: E402
 import training_integration  # noqa: E402
 
@@ -604,6 +605,11 @@ register_projects_routes(
 register_dev_journal_routes(
     app, require_domain_access=require_domain_access, SessionFactory=SessionFactory,
     load_current_account=load_current_account, require_csrf=require_csrf,
+)
+
+# RF-One Control Center — read-only, admin-gated project evidence.
+register_control_center_routes(
+    app, require_admin=require_admin, require_csrf=require_csrf,
 )
 
 
