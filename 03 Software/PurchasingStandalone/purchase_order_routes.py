@@ -78,6 +78,7 @@ def register_purchase_order_routes(app, store, secure, check_csrf):
     @secure
     def purchase_order_create():
         check_csrf()
+        view={"status":"NEW","version":0,"id":"","lines":[]}
         try:
             view,rows=form_order()
             po=orders.create(view,rows,session["actor"])
