@@ -26,7 +26,13 @@ def test():
     assert eligible("Other Payee","26 Jul 06-19 Pay",date(2025,10,1)) is None
     assert eligible("Foster King","26 Jul 06-19 Pay",date(2026,1,1))[0]==108
     assert eligible("Foster King","26 Jul 06-19 Pay",date(2026,11,1))[0]==108
-    assert eligible("Foster King","26 Jul 06-19 Pay",date(2026,11,3))[0]==215
+    departed=ZelleADPIndex(
+        {"FOSTER KING":(date(2026,1,7),date(2026,7,23))},
+        date(2026,1,7),date(2026,11,9),
+        {"ADP_EMPLOYEE":108,"NOT_IN_ADP_1099":215}
+    )
+    assert departed.decide(recipient="Foster King",memo="26 Aug 03-09 Pay",
+                           transaction_date=date(2026,8,10))[0]==215
     assert "2026-08-06" in eligible("Fosterr King","26 Jul 06-19 Pay",date(2026,7,30))[1]
     print("ZELLE_ADP_PLUS7_UNIT_PASS")
 
