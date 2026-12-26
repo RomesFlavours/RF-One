@@ -72,6 +72,8 @@ def order_lines(rows, *, required=False, kitchen_catalog=None):
         kitchen_id=bounded(source.get("kitchen_id"),16,"Kitchen Item ID")
         kitchen_item=None
         if kitchen_kind or kitchen_id:
+            if kitchen_kind != "COMPONENT":
+                raise ValueError("Select a Kitchen COMPONENT/ingredient, not a finished menu dish")
             kitchen_item=resolve_catalog_item(kitchen_catalog or {},kitchen_kind,kitchen_id)
             if description and description!=kitchen_item["name"]:
                 raise ValueError("Kitchen Item name changed. Select it again from the catalog.")
