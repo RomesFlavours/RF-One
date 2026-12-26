@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "baseline_date": "2026-12-26",
   "authority": "Preliminary audit index; not a canonical business rule, CI proof, or live deployment attestation.",
   "refresh_policy": "A refreshed probe can challenge this baseline but cannot silently promote a component; owner-reviewed acceptance requires separate evidence.",
@@ -64,7 +64,12 @@
         "compensation"
       ],
       "expected_production_image": "rfone-bank:bank-r14-production-20261226-r1",
-      "expected_staging_image": "rfone-staging-foundation-web:bank-unified-rfone-shell-20261226-r15"
+      "expected_staging_image": "rfone-staging-foundation-web:bank-unified-rfone-shell-20261226-r15",
+      "functional_summary": {
+        "purpose": "Riconciliare e classificare i movimenti bancari senza dipendere dagli altri moduli.",
+        "does": "Importa estratti, identifica WHO/WHY/WHAT, apprende correzioni e conserva consolidamenti e revisioni.",
+        "interacts": "Può consultare Purchasing per indizi sui fornitori e Compensation per riscontri; resta autonomo e proprietario di WHO/WHY."
+      }
     },
     {
       "id": "clover",
@@ -102,7 +107,12 @@
       ],
       "next_action": "Review multi-site jobs, retries, duplicate prevention and data timestamps.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "functional_summary": {
+        "purpose": "Acquisire dati affidabili dai sistemi Clover delle due sedi.",
+        "does": "Sincronizza dipendenti, ruoli, vendite e ordini con controlli sui riferimenti di ciascun merchant.",
+        "interacts": "Alimenta Registry, Tips, POS e Kitchen Board; usa Identity per le autorizzazioni."
+      }
     },
     {
       "id": "compensation",
@@ -133,7 +143,12 @@
       "confidence": "repository_and_audit",
       "optional": [
         "bank"
-      ]
+      ],
+      "functional_summary": {
+        "purpose": "Gestire retribuzioni e costi del personale per azienda e sede.",
+        "does": "Organizza paghe, termini economici, straordinari e dati ADP, separando compensi e mance.",
+        "interacts": "Riceve persone e ruoli da Registry e risultati da Tips; può confrontarsi con Bank."
+      }
     },
     {
       "id": "core",
@@ -150,7 +165,12 @@
       "confidence": "preliminary_audit",
       "optional": [
         "myrf"
-      ]
+      ],
+      "functional_summary": {
+        "purpose": "Definire i principi generali su cui si fonda RF-One.",
+        "does": "Descrive identità, obiettivi, decisioni, azioni, risultati e apprendimento; non equivale a un motore operativo già rilasciato.",
+        "interacts": "Fornisce il modello concettuale a Identity e, in prospettiva, alle funzioni intelligenti di MyRF."
+      }
     },
     {
       "id": "decision_brief",
@@ -170,7 +190,12 @@
       "stage_service": null,
       "production_service": null,
       "evidence": [],
-      "confidence": "preliminary_audit"
+      "confidence": "preliminary_audit",
+      "functional_summary": {
+        "purpose": "Trasformare segnali operativi in decisioni e verifiche concrete.",
+        "does": "Raccoglie punti di briefing, decisioni, responsabili, scadenze e verifica dei risultati.",
+        "interacts": "Si collega a RF Management e Project Management; potrà ricevere priorità da Spending Review."
+      }
     },
     {
       "id": "development_journal",
@@ -187,7 +212,12 @@
       "evidence": [],
       "next_action": "Link verifiable work entries to component evidence; journal phases must not imply deployments.",
       "confidence": "preliminary_audit",
-      "optional": []
+      "optional": [],
+      "functional_summary": {
+        "purpose": "Documentare lo sviluppo e i rilasci di RF-One.",
+        "does": "Registra lavori, decisioni, prove, problemi, versioni e riferimenti tecnici.",
+        "interacts": "Usa Identity per l'accesso; le evidenze possono alimentare Control Center, senza trasformarsi automaticamente in approvazioni."
+      }
     },
     {
       "id": "identity",
@@ -210,7 +240,12 @@
       ],
       "next_action": "Review session/role boundaries and environment-specific permission gates.",
       "confidence": "preliminary_audit",
-      "optional": []
+      "optional": [],
+      "functional_summary": {
+        "purpose": "Controllare chi può usare RF-One e con quali permessi.",
+        "does": "Gestisce autenticazione, sessioni, autorizzazioni e confini fra ambienti.",
+        "interacts": "È il servizio trasversale usato da Registry, Bank, Purchasing e dagli altri moduli protetti."
+      }
     },
     {
       "id": "inventory_forecast",
@@ -235,7 +270,12 @@
       ],
       "next_action": "Define inputs from certified sales, recipes, average consumption.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "functional_summary": {
+        "purpose": "Anticipare possibili mancanze prima di finalizzare gli ordini ai fornitori.",
+        "does": "Confronterà vendite certificate, ricette e consumi medi per proporre avvisi, non ordini automatici.",
+        "interacts": "Richiede dati da Clover e Kitchen; presenta gli avvisi in Purchase Orders."
+      }
     },
     {
       "id": "invoice_intake_legacy",
@@ -254,7 +294,12 @@
       "stage_service": null,
       "production_service": null,
       "evidence": [],
-      "confidence": "preliminary_audit"
+      "confidence": "preliminary_audit",
+      "functional_summary": {
+        "purpose": "Conservare e valutare il vecchio percorso di acquisizione fatture.",
+        "does": "Permette l'ingresso e la lettura di documenti secondo il flusso precedente, in attesa di razionalizzazione.",
+        "interacts": "Si rapporta al dominio Purchased e va confrontato con Purchasing senza creare archivi concorrenti."
+      }
     },
     {
       "id": "kitchen",
@@ -273,7 +318,12 @@
       "confidence": "preliminary_audit",
       "optional": [
         "purchasing"
-      ]
+      ],
+      "functional_summary": {
+        "purpose": "Definire ricette, preparazioni e standard di cucina.",
+        "does": "Organizza ingredienti, ricette, porzioni e informazioni operative sui piatti.",
+        "interacts": "Si appoggia alle identità operative di Registry; potrà fornire ricette certificate a Purchasing e ai controlli sui consumi."
+      }
     },
     {
       "id": "kitchen_board",
@@ -307,7 +357,12 @@
       ],
       "next_action": "Test second sends, changed items, missing drinks and long-running board stability.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "functional_summary": {
+        "purpose": "Dare a cucina e bar una vista chiara degli ordini da preparare.",
+        "does": "Presenta i ticket, gli aggiornamenti e gli stati di lavorazione per tavolo e portata.",
+        "interacts": "Riceve ordini da Clover/POS, identifica gli operatori tramite Registry e alimenta Kitchen Call."
+      }
     },
     {
       "id": "kitchen_call",
@@ -330,7 +385,12 @@
       ],
       "next_action": "Verify actual alerts and acknowledgement from tablets/watches.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "functional_summary": {
+        "purpose": "Richiamare l'attenzione del personale sugli ordini pronti o da gestire.",
+        "does": "Invia avvisi operativi e registra la presa in carico su dispositivi previsti.",
+        "interacts": "Lavora con Kitchen Board e con i dispositivi del personale di sala e cucina."
+      }
     },
     {
       "id": "knowledge_studio",
@@ -349,7 +409,12 @@
       "stage_service": null,
       "production_service": null,
       "evidence": [],
-      "confidence": "preliminary_audit"
+      "confidence": "preliminary_audit",
+      "functional_summary": {
+        "purpose": "Conservare conoscenze aziendali riutilizzabili.",
+        "does": "Raccoglie policy, menu, domande e contenuti che altri moduli possono consultare.",
+        "interacts": "Può fornire materiale a Training, Selection e Talent Profiling senza diventare il motore che valuta le persone."
+      }
     },
     {
       "id": "management_course",
@@ -366,7 +431,12 @@
       "evidence": [],
       "next_action": "Confirm whether the separate training app is deployed and usable.",
       "confidence": "preliminary_audit",
-      "optional": []
+      "optional": [],
+      "functional_summary": {
+        "purpose": "Formare i responsabili sui principi di gestione del personale.",
+        "does": "Propone contenuti e verifiche sulle responsabilità, la comunicazione e l'applicazione delle procedure.",
+        "interacts": "Usa l'infrastruttura di Training e i contenuti delle policy approvate."
+      }
     },
     {
       "id": "mercury",
@@ -384,7 +454,12 @@
       "evidence": [],
       "next_action": "Test real payment with explicit authorization; sandbox success is not a production payout.",
       "confidence": "preliminary_audit",
-      "optional": []
+      "optional": [],
+      "functional_summary": {
+        "purpose": "Consentire il pagamento delle mance tramite un fornitore bancario.",
+        "does": "Gestisce la connessione e l'esecuzione dei pagamenti autorizzati; l'evidenza attuale è soprattutto sandbox.",
+        "interacts": "Riceve importi approvati da Tips e usa Identity per le autorizzazioni; non sostituisce Bank."
+      }
     },
     {
       "id": "myrf",
@@ -434,7 +509,12 @@
         "rf_management",
         "spending"
       ],
-      "expected_staging_image": "rfone-staging-foundation-web:home-acquisti-bank-world-20261226-r6"
+      "expected_staging_image": "rfone-staging-foundation-web:home-acquisti-bank-world-20261226-r6",
+      "functional_summary": {
+        "purpose": "Offrire a ogni ruolo la propria scrivania operativa in RF-One.",
+        "does": "Mostra task, corsi, decisioni e avvisi solo quando esistono fonti reali e rilasciate.",
+        "interacts": "Riceve persone da Registry, attività da Projects e, progressivamente, dati da Management, Bank, Purchasing e Tips."
+      }
     },
     {
       "id": "organization",
@@ -457,7 +537,12 @@
       ],
       "next_action": "Confirm assigned positions and owners drive MyRF without placeholder records.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "functional_summary": {
+        "purpose": "Definire chi risponde di cosa nell'organizzazione.",
+        "does": "Registra posizioni, assegnazioni, sostituti e responsabilità di processo.",
+        "interacts": "Collega le persone di Registry alle responsabilità utilizzate da Project Management e RF Management."
+      }
     },
     {
       "id": "policies",
@@ -476,7 +561,12 @@
       "stage_service": null,
       "production_service": null,
       "evidence": [],
-      "confidence": "preliminary_audit"
+      "confidence": "preliminary_audit",
+      "functional_summary": {
+        "purpose": "Rendere esplicite regole, procedure e principi gestionali.",
+        "does": "Raccoglie la Legacy e le norme operative approvate, distinte dalle semplici idee.",
+        "interacts": "Fornisce criteri a Training, Selection e briefing, senza presupporre che ogni procedura sia già applicata."
+      }
     },
     {
       "id": "pos",
@@ -506,7 +596,12 @@
       ],
       "next_action": "Test WP/MD table workflows and void/receipt reliability.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "functional_summary": {
+        "purpose": "Gestire la presa degli ordini ai tavoli tramite tablet.",
+        "does": "Consente di selezionare tavoli, inserire o modificare comande e inviarle ai sistemi operativi.",
+        "interacts": "Dialoga con Clover, Registry e Kitchen Board, mantenendo distinte le due sedi."
+      }
     },
     {
       "id": "preselection",
@@ -534,7 +629,12 @@
       ],
       "next_action": "AI preselection with human review and candidate safeguards developed in Recruitment feature branch; real AI-provider E2E not verified and not published in RF1W.",
       "confidence": "preliminary_audit",
-      "optional": []
+      "optional": [],
+      "functional_summary": {
+        "purpose": "Offrire una valutazione preliminare strutturata delle candidature.",
+        "does": "Raccoglie risposte e indizi comportamentali utili alla valutazione umana, senza attribuire QI o diagnosi certe.",
+        "interacts": "Si inserisce nel flusso Selection/Recruitment e può utilizzare prove di Talent Profiling."
+      }
     },
     {
       "id": "projects",
@@ -557,7 +657,12 @@
       ],
       "next_action": "Verify end-to-end project tasks and real MyRF feed.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "functional_summary": {
+        "purpose": "Pianificare ed eseguire attività con responsabilità verificabili.",
+        "does": "Gestisce progetti, capitoli, task, assegnazioni, dipendenze e viste Gantt.",
+        "interacts": "Usa le responsabilità di Organization e alimenta MyRF e Decision Log."
+      }
     },
     {
       "id": "purchase_orders",
@@ -588,7 +693,12 @@
         "bank",
         "myrf"
       ],
-      "expected_staging_image": "rfone-purchasing-standalone-stage:po-v1-20261226-r1"
+      "expected_staging_image": "rfone-purchasing-standalone-stage:po-v1-20261226-r1",
+      "functional_summary": {
+        "purpose": "Preparare e finalizzare gli ordini ai fornitori.",
+        "does": "Gestisce bozze, prodotti, quantità, istruzioni e copie dell'ordine, anche da tablet.",
+        "interacts": "Usa fornitori e sedi di Purchasing; potrà ricevere avvisi di consumo e inviare ordini tramite canali configurati."
+      }
     },
     {
       "id": "purchased",
@@ -608,7 +718,12 @@
       "stage_service": null,
       "production_service": null,
       "evidence": [],
-      "confidence": "preliminary_audit"
+      "confidence": "preliminary_audit",
+      "functional_summary": {
+        "purpose": "Rappresentare in modo uniforme ciò che l'azienda ha acquistato.",
+        "does": "Normalizza righe, beni, servizi e addebiti presenti nei documenti d'acquisto.",
+        "interacts": "Può essere consultato da Purchasing e da altri domini, ma non decide se una fattura è stata pagata."
+      }
     },
     {
       "id": "purchasing",
@@ -650,7 +765,12 @@
         "myrf",
         "purchased"
       ],
-      "expected_staging_image": "rfone-purchasing-standalone-stage:po-v1-20261226-r1"
+      "expected_staging_image": "rfone-purchasing-standalone-stage:po-v1-20261226-r1",
+      "functional_summary": {
+        "purpose": "Governare fornitori, fatture e acquisti delle attività.",
+        "does": "Conserva originali, legge e fa verificare fatture, gestisce anagrafiche e controlli d'acquisto.",
+        "interacts": "Alimenta Receiving e Purchase Orders; può scambiare indizi con Bank, senza trasferirgli la proprietà dei dati."
+      }
     },
     {
       "id": "receiving",
@@ -676,7 +796,12 @@
       "optional": [
         "bank"
       ],
-      "expected_staging_image": "rfone-purchasing-standalone-stage:po-v1-20261226-r1"
+      "expected_staging_image": "rfone-purchasing-standalone-stage:po-v1-20261226-r1",
+      "functional_summary": {
+        "purpose": "Registrare ciò che arriva fisicamente dai fornitori.",
+        "does": "Acquisisce quantità ricevute, difformità, fotografie e firma di chi controlla.",
+        "interacts": "Usa i documenti e i fornitori di Purchasing e può offrire prove utili ai riscontri successivi."
+      }
     },
     {
       "id": "recruitment",
@@ -703,7 +828,12 @@
       ],
       "next_action": "Review branch feature/selection-recruitment-preselection-20261225: reported synthetic staging tests; link to RF1W UI, live model and source account integrations not verified.",
       "confidence": "preliminary_audit",
-      "optional": []
+      "optional": [],
+      "functional_summary": {
+        "purpose": "Trovare candidati usando più canali oltre Indeed.",
+        "does": "Organizza fonti, pubblicazioni, costi, CV e risultati della ricerca per sede.",
+        "interacts": "Passa le candidature a Selection e alla preselezione, evitando anagrafiche duplicate."
+      }
     },
     {
       "id": "registry",
@@ -772,7 +902,12 @@
       ],
       "next_action": "Verify identity reconciliation across WP/MD against live Clover identifiers; review open draft branches.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "functional_summary": {
+        "purpose": "Mantenere l'anagrafica unica di persone e ruoli aziendali.",
+        "does": "Registra persone, assegnazioni WP/MD, ruoli e corrispondenze con gli ID Clover.",
+        "interacts": "È riferimento per Selection, Training, Tips, Compensation, Organization e sincronizzazione Clover."
+      }
     },
     {
       "id": "rf_management",
@@ -798,7 +933,12 @@
       "next_action": "Resume/verify staging service and management role permissions.",
       "confidence": "repository_and_audit",
       "optional": [],
-      "expected_staging_image": "rfone-staging-foundation-web:management-staging-hub-20261223-r3"
+      "expected_staging_image": "rfone-staging-foundation-web:management-staging-hub-20261223-r3",
+      "functional_summary": {
+        "purpose": "Dare ai responsabili una struttura comune di gestione e controllo.",
+        "does": "Collega ruoli, responsabilità, attività e informazioni utili alla supervisione.",
+        "interacts": "Usa Registry, Organization e Projects; alimenta MyRF e il ciclo di briefing e decisioni."
+      }
     },
     {
       "id": "scheduled",
@@ -823,7 +963,12 @@
       ],
       "next_action": "Run tests and staging migration; keep execution date distinct from due/completion.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "functional_summary": {
+        "purpose": "Distinguere quando un task è programmato da quando scade o viene completato.",
+        "does": "Aggiunge la data prevista di esecuzione a task e corsi senza alterare le relative scadenze.",
+        "interacts": "Attraversa MyRF, Project Management e Training."
+      }
     },
     {
       "id": "selection",
@@ -849,7 +994,12 @@
       "optional": [
         "talent",
         "recruitment"
-      ]
+      ],
+      "functional_summary": {
+        "purpose": "Valutare candidature e decidere chi prosegue nel percorso di assunzione.",
+        "does": "Gestisce CV, screening, interviste, esiti e passaggio alla formazione.",
+        "interacts": "Riceve candidature da Recruitment, può usare Talent Profiling e trasferisce gli idonei a Training e Registry."
+      }
     },
     {
       "id": "spending",
@@ -876,7 +1026,12 @@
       "optional": [
         "compensation",
         "kitchen"
-      ]
+      ],
+      "functional_summary": {
+        "purpose": "Individuare gli sprechi economicamente più rilevanti e trasformarli in azioni.",
+        "does": "Confronta costi, consumi e scostamenti secondo priorità Pareto, creando temi di briefing e verifiche.",
+        "interacts": "Combina Bank e Purchasing; potrà consultare Compensation e Kitchen e alimentare MyRF."
+      }
     },
     {
       "id": "talent",
@@ -900,7 +1055,12 @@
         "selection",
         "training"
       ],
-      "expected_staging_image": "rfone-staging-foundation-web:rftp24-preview-068ae3339334"
+      "expected_staging_image": "rfone-staging-foundation-web:rftp24-preview-068ae3339334",
+      "functional_summary": {
+        "purpose": "Esaminare capacità operative e stili di risposta con prove strutturate.",
+        "does": "Somministra quiz, raccoglie evidenze e produce profili indicativi, con un motore autonomo.",
+        "interacts": "Può integrare Selection e Training, ma deve funzionare anche senza il resto di RF-One."
+      }
     },
     {
       "id": "tips",
@@ -925,7 +1085,12 @@
       "next_action": "Verify rule versions, split per location, and real payout vs sandbox-only provider.",
       "confidence": "repository_and_audit",
       "optional": [],
-      "expected_production_image": "rfone-tips:tips-entitlement-sort-ec31bac"
+      "expected_production_image": "rfone-tips:tips-entitlement-sort-ec31bac",
+      "functional_summary": {
+        "purpose": "Calcolare e ripartire le mance secondo le regole di ciascuna sede.",
+        "does": "Applica percentuali e versioni delle regole, produce quote e risultati da approvare.",
+        "interacts": "Riceve vendite e turni da Clover e ruoli da Registry; alimenta Compensation e l'eventuale pagamento Mercury."
+      }
     },
     {
       "id": "training",
@@ -966,7 +1131,12 @@
       "confidence": "repository_and_audit",
       "optional": [
         "talent"
-      ]
+      ],
+      "functional_summary": {
+        "purpose": "Formare e verificare le competenze dei dipendenti.",
+        "does": "Assegna corsi, lezioni e quiz e registra avanzamento e completamenti.",
+        "interacts": "Usa persone di Registry e passaggi da Selection; può utilizzare Knowledge Studio e Talent Profiling."
+      }
     },
     {
       "id": "voice",
@@ -986,7 +1156,12 @@
       "optional": [
         "pos",
         "selection"
-      ]
+      ],
+      "functional_summary": {
+        "purpose": "Gestire chiamate e richieste di prenotazione con un assistente vocale.",
+        "does": "Potrà rispondere, raccogliere richieste e instradarle alla sede corretta secondo orari e regole.",
+        "interacts": "Si collegherà alla telefonia e alle prenotazioni, con possibili riferimenti a POS e personale."
+      }
     },
     {
       "id": "wines",
@@ -1009,7 +1184,19 @@
       ],
       "next_action": "Verify wine inventory availability and training links.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "functional_summary": {
+        "purpose": "Gestire l'offerta dei vini per sede.",
+        "does": "Organizza etichette, prezzi, disponibilità e informazioni utili al servizio.",
+        "interacts": "Si collega al catalogo ristorante e può fornire contenuti a Training e alla sala."
+      }
     }
-  ]
+  ],
+  "mapping_semantics": {
+    "functional_descriptions": "Concise user-facing interpretation; no claim that every function is already released.",
+    "required": "Existing architectural/functional links; not automatically PERT scheduling predecessors.",
+    "optional": "Potential or non-blocking integrations; not PERT predecessors without an approved plan.",
+    "pert_note": "Future PERT needs approved work packages, milestones, duration estimates, and confirmed planning precedences.",
+    "last_functional_mapping_review": "2026-12-26"
+  }
 }
