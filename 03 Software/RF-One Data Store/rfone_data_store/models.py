@@ -10580,6 +10580,8 @@ class TrainingAssignment(Base):
     pill_id: Mapped[int] = mapped_column(ForeignKey("training_pills.id"), nullable=False, index=True)
     assigned_by_account_id: Mapped[int] = mapped_column(ForeignKey("training_accounts.id"), nullable=False)
     assigned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    # When this course is scheduled to be taken; independent of opening/completion.
+    scheduled_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     first_opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     need: Mapped["TrainingNeed"] = relationship()
@@ -15183,6 +15185,8 @@ class ProjectTask(Base):
     percent_complete: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
     planned_start_date: Mapped[date] = mapped_column(Date, nullable=False)
     planned_duration_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Execution appointment, not the Gantt start or calculated project deadline.
+    scheduled_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     actual_duration_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
     created_at: Mapped[datetime] = mapped_column(
@@ -15543,6 +15547,8 @@ class ManagementActivity(Base):
     reference: Mapped[str | None] = mapped_column(Text, nullable=True)
     priority: Mapped[str] = mapped_column(String(16), nullable=False, default="NORMAL")
     due_date: Mapped[date] = mapped_column(Date, nullable=False)
+    # The day chosen to execute the assignment; due_date does not change.
+    scheduled_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     checkpoint_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="ASSIGNED")
     next_action: Mapped[str] = mapped_column(Text, nullable=False)

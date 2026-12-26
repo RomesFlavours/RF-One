@@ -21,7 +21,7 @@ import json
 import random
 import secrets
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -222,6 +222,7 @@ class DuplicateAssignmentError(ValueError):
 
 def assign_pill(
     session: Session, *, need_id: int, pill_id: int, assigned_by_account_id: int,
+    scheduled_date: date | None = None,
 ) -> m.TrainingAssignment:
     """Creates one (need, pill) assignment. The proactive existence check
     below is purely a friendlier error message; the `uq_training_
@@ -240,7 +241,8 @@ def assign_pill(
     if existing is not None:
         raise DuplicateAssignmentError("This pill is already assigned to this need.")
 
-    assignment = m.TrainingAssignment(need_id=need_id, pill_id=pill_id, assigned_by_account_id=assigned_by_account_id)
+    assignment = m.TrainingAssignment(need_id=need_id, pill_id=pill_id,
+                                      assigned_by_account_id=assigned_by_account_id, scheduled_date=scheduled_date)
     session.add(assignment)
     try:
         session.flush()
@@ -533,6 +535,13 @@ def distinct_assigned_pills(session: Session, student_account_id: int) -> list[m
         if a.pill_id not in seen:
             seen[a.pill_id] = a.pill
     return [p for p in seen.values() if p.slug != 'visual-menu' and session.get(m.TrainingCourse,p.id) is None]
+
+
+def set_assignment_schedule(session: Session, assignment: m.TrainingAssignment, scheduled_date: date | None) -> None:
+    """Course schedule is independent of course opening and completion."""
+    if assignment_status(session, assignment) == ASSIGNMENT_COMPLETED:
+        raise ValueError("Completed courses cannot be rescheduled.")
+    assignment.scheduled_date = scheduled_date
 
 
 def student_assignments(session: Session, student_account_id: int) -> list[m.TrainingAssignment]:

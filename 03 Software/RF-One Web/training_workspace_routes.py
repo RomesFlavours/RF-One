@@ -260,7 +260,8 @@ def install(app, *, SessionFactory, auth):
             try:
                 count=ws.assign(db,trainer_id=trainer_id(db),recipients=[f'student:{student_id}'],
                     pill_ids=[int(value) for value in request.form.getlist('pills')],
-                    purpose='Training content assignment',token=submitted)
+                    purpose='Training content assignment',token=submitted,
+                    scheduled_date=request.form.get('scheduled_date'))
                 db.commit()
             except (ValueError,IntegrityError) as exc:
                 db.rollback()

@@ -62,7 +62,7 @@
     <p class="empty">No pills assigned to this need yet.</p>
   {% else %}
   <table>
-    <thead><tr><th>Pill</th><th>Status</th><th>Last score</th><th></th></tr></thead>
+    <thead><tr><th>Pill</th><th>Status</th><th>Last score</th><th>Scheduled execution</th><th></th></tr></thead>
     <tbody>
       {% for row in entry.assignments %}
       <tr>
@@ -73,6 +73,15 @@
           {% else %}<span class="badge">{{ row.status_label }}</span>{% endif %}
         </td>
         <td>{% if row.latest_attempt %}{{ row.latest_attempt.points_earned }} / {{ row.latest_attempt.points_possible }}{% else %}—{% endif %}</td>
+        <td>
+          {% if row.status != 'completed' %}
+          <form method="post" action="{{ url_for('training.schedule_assignment', assignment_id=row.assignment.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="date" name="scheduled_date" aria-label="Scheduled execution date for {{ row.pill.title }}" value="{{ row.assignment.scheduled_date or '' }}">
+            <button type="submit">Save</button>
+          </form>
+          {% else %}{{ row.assignment.scheduled_date or '—' }}{% endif %}
+        </td>
         <td><a href="{{ url_for('training.assignment_detail', assignment_id=row.assignment.id) }}">Open</a></td>
       </tr>
       {% endfor %}

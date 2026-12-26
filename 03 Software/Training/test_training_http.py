@@ -222,6 +222,22 @@ def main() -> int:
         resp = student_a_client.get("/training")
         check("student home shows the student's own display name", b"HTTP Test Student A" in resp.data)
 
+        # Scheduled study is editable independently from quiz completion.
+        study_date = "2026-12-30"
+        csrf = extract_csrf(student_a_client.get("/training").data)
+        resp = student_a_client.post(
+            f"/training/assignments/{assignment_id}/schedule",
+            data={"csrf_token": csrf, "scheduled_date": study_date},
+        )
+        check("student A schedules own training assignment", resp.status_code in (302, 303))
+        with TrainingSessionFactory() as s:
+            from rfone_data_store import models as m
+            assigned = s.get(m.TrainingAssignment, assignment_id)
+            check("Training scheduled date saved; course is unopened",
+                  assigned.scheduled_date.isoformat() == study_date and assigned.first_opened_at is None)
+        resp = student_a_client.get("/training")
+        check("Training student page shows own scheduled date", b"2026-12-30" in resp.data)
+
         resp = student_a_client.get(f"/training/assignments/{assignment_id}")
         check("student A can open their own assignment", resp.status_code == 200)
 
@@ -237,6 +253,12 @@ def main() -> int:
         )
         check("student B login redirects", resp.status_code in (302, 303))
 
+        csrf = extract_csrf(student_b_client.get("/training").data)
+        resp = student_b_client.post(
+            f"/training/assignments/{assignment_id}/schedule",
+            data={"csrf_token": csrf, "scheduled_date": "2027-01-02"},
+        )
+        check("student B cannot reschedule student A's course (404)", resp.status_code == 404)
         resp = student_b_client.get(f"/training/assignments/{assignment_id}")
         check("student B cannot read student A's assignment (404)", resp.status_code == 404)
 
@@ -271,6 +293,15 @@ def main() -> int:
             check("double form submission created exactly one attempt", len(attempts) == 1)
             check("final quiz scored 3/3 for all-correct answers", attempts[0].points_earned == 3)
 
+        csrf = extract_csrf(student_a_client.get("/training").data)
+        resp = student_a_client.post(
+            f"/training/assignments/{assignment_id}/schedule",
+            data={"csrf_token": csrf, "scheduled_date": "2027-01-04"},
+        )
+        with TrainingSessionFactory() as s:
+            from rfone_data_store import models as m
+            check("Completed training course date cannot be changed",
+                  s.get(m.TrainingAssignment, assignment_id).scheduled_date.isoformat() == study_date)
         resp = student_a_client.get(first_location)
         check("student A can view their own attempt result", resp.status_code == 200)
         check("attempt result page shows the score", b"3 / 3" in resp.data)

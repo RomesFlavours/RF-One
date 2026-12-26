@@ -16,6 +16,7 @@ dati: ogni studente vede e modifica solo i propri"."""
 from __future__ import annotations
 
 import json
+from datetime import date
 
 from rfone_data_store import employee_directory as person_directory
 
@@ -155,6 +156,27 @@ def _load_own_assignment(db, account_id: int, assignment_id: int) -> "m.Training
     if assignment is None or assignment.need.student_account_id != account_id:
         abort(404)
     return assignment
+
+
+@training_bp.route("/assignments/<int:assignment_id>/schedule", methods=["POST"])
+@require_login
+def schedule_assignment(assignment_id: int):
+    require_csrf()
+    with SessionFactory() as db:
+        account = load_current_account(db)
+        if account is None:
+            abort(404)
+        assignment = _load_own_assignment(db, account.id, assignment_id)
+        raw = (request.form.get("scheduled_date") or "").strip()
+        try:
+            scheduled = date.fromisoformat(raw) if raw else None
+            svc.set_assignment_schedule(db, assignment, scheduled)
+            db.commit()
+            flash("Scheduled execution date saved.", "info")
+        except ValueError as exc:
+            db.rollback()
+            flash(str(exc) if raw else "Unable to update course schedule.", "error")
+    return redirect(url_for("training.home"))
 
 
 @training_bp.route("/assignments/<int:assignment_id>")

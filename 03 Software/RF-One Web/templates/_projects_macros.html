@@ -52,6 +52,7 @@
     "percent_complete": task.percent_complete,
     "planned_start_date": task.planned_start_date.isoformat(),
     "planned_duration_days": task.planned_duration_days,
+    "scheduled_date": task.scheduled_date.isoformat() if task.scheduled_date else "",
     "actual_duration_days": task.actual_duration_days,
     "predecessor_ids": task.predecessor_ids,
     "responsible_name": task.responsible_name,

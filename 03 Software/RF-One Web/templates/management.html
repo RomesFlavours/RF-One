@@ -17,12 +17,21 @@
   {% if role.coverage %}<p>Temporary coverage: {{ role.coverage }}</p>{% endif %}
   </article>{% else %}<p class="myrf-muted">No positions assigned yet.</p>{% endfor %}
   </section>
+  <section class="myrf-panel"><h2>My Schedule</h2>
+  <p class="myrf-muted">Scheduled execution is separate from the deadline and actual completion.</p>
+  {% for item in schedule %}<article class="myrf-work"><strong>{{ item.date }}</strong> · {{ item.kind }} — {{ item.title }}</article>{% else %}<p class="myrf-muted">No work scheduled yet.</p>{% endfor %}
+  </section>
   <section class="myrf-panel"><h2>Assignments and routines</h2>
   {% for a in activities if a.status not in ('DONE','CANCELLED') %}
   <article class="myrf-work" id="activity-{{ a.id }}" data-rr-key="management-{{ a.id }}">
-    <div class="myrf-headrow"><div><h3>{{ a.title }}</h3><small>{{ 'Routine' if a.routine_id else 'Assignment' }} · Due {{ a.due_date }} · {{ a.priority|title }} priority</small></div><span class="myrf-pill {{ 'danger' if a.status=='BLOCKED' or a.due_date<today }}">{{ a.status|replace('_',' ')|title }}</span></div>
+    <div class="myrf-headrow"><div><h3>{{ a.title }}</h3><small>{{ 'Routine' if a.routine_id else 'Assignment' }} · Due {{ a.due_date }}{% if a.scheduled_date %} · Scheduled {{ a.scheduled_date }}{% endif %} · {{ a.priority|title }} priority</small></div><span class="myrf-pill {{ 'danger' if a.status=='BLOCKED' or a.due_date<today }}">{{ a.status|replace('_',' ')|title }}</span></div>
     <p><strong>Result:</strong> {{ a.expected_result }}</p><p><strong>Verification:</strong> {{ a.verification }}</p>{% if a.reference %}<p>Reference: {{ a.reference }}</p>{% endif %}
     {% if a.checkpoint_date %}<p>Checkpoint: {{ a.checkpoint_date }}</p>{% endif %}
+    <form method="post" action="{{ url_for('management_activity_schedule',activity_id=a.id) }}" class="myrf-inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Scheduled execution date<input type="date" name="scheduled_date" value="{{ a.scheduled_date or '' }}"></label>
+      <button type="submit">Save date</button>
+    </form>
     <form method="post" action="{{ url_for('management_activity_update',activity_id=a.id) }}" class="myrf-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label>Status<select name="status"><option value="IN_PROGRESS" {% if a.status in ('ASSIGNED','IN_PROGRESS') %}selected{% endif %}>Accept / In progress</option><option value="WAITING" {% if a.status=='WAITING' %}selected{% endif %}>Waiting</option><option value="BLOCKED" {% if a.status=='BLOCKED' %}selected{% endif %}>Blocked</option><option value="DONE">Done (result observed)</option></select></label>
@@ -36,13 +45,28 @@
   </section>
   <section class="myrf-panel"><h2>Project tasks</h2>
   {% for task,project,due in project_tasks %}<article class="myrf-work" id="project-{{ task.id }}" data-rr-key="project-{{ task.id }}">
-    <h3>{{ task.title }}</h3><small>{{ project.name }} · Due {{ due }}</small>{% if task.description %}<p>{{ task.description }}</p>{% endif %}
+    <h3>{{ task.title }}</h3><small>{{ project.name }} · Due {{ due }}{% if task.scheduled_date %} · Scheduled {{ task.scheduled_date }}{% endif %}</small>{% if task.description %}<p>{{ task.description }}</p>{% endif %}
     <form class="myrf-inline" method="post" action="{{ url_for('management_project_progress',task_id=task.id) }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Progress (%)<input type="number" name="percent" min="0" max="100" required value="{{ task.percent_complete }}"></label><button>Update</button>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Progress (%)<input type="number" name="percent" min="0" max="100" required value="{{ task.percent_complete }}"></label><label>Scheduled execution<input type="date" name="scheduled_date" value="{{ task.scheduled_date or '' }}"></label><button>Update</button>
     </form>
   </article>{% else %}<p class="myrf-muted">No open linked project tasks.</p>{% endfor %}
   </section>
-  <section class="myrf-panel"><h2>Completed assignments</h2>
+  <section class="myrf-panel"><h2>My Training courses</h2>
+   {% for a,status in courses %}
+   <article class="myrf-work" id="course-{{ a.id }}" data-rr-key="course-{{ a.id }}">
+     <h3>{{ a.pill.title }}</h3>
+     <small>{{ status|replace('_',' ')|title }}{% if a.scheduled_date %} · Scheduled {{ a.scheduled_date }}{% endif %}</small>
+     {% if status != 'completed' %}
+     <form class="myrf-inline" method="post" action="{{ url_for('management_training_schedule',assignment_id=a.id) }}">
+       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+       <label>Scheduled execution<input type="date" name="scheduled_date" value="{{ a.scheduled_date or '' }}"></label>
+       <button>Save date</button>
+     </form>
+     {% endif %}
+   </article>
+   {% else %}<p class="myrf-muted">No Training courses assigned to this account.</p>{% endfor %}
+   </section>
+   <section class="myrf-panel"><h2>Completed assignments</h2>
     {% for a in activities if a.status in ('DONE','CANCELLED') %}<article class="myrf-work" id="activity-{{ a.id }}" data-rr-key="management-{{ a.id }}"><strong>{{ a.title }}</strong><p>{{ a.evidence or 'No evidence' }}</p><small>{{ 'Verified' if a.verified_at else a.status|title ~ ' · not independently verified' }}</small></article>{% else %}<p class="myrf-muted">No completed assignments.</p>{% endfor %}
   </section>
 {% elif tab == 'directory' %}
@@ -54,7 +78,7 @@
 {% elif tab == 'control' %}
   <section class="myrf-panel"><h2>Management overview</h2>{% include '_management_team.html' %}</section>
   <section class="myrf-panel"><h2>Project task overview</h2>
-  {% for task,project,owner,due in control_projects %}<article class="myrf-work"><div class="myrf-headrow"><div><strong>{{ task.title }}</strong><p>{{ project.name }} · {{ owner|short_name }} · Due {{ due }}</p></div><span class="myrf-pill">{{ task.percent_complete }}%</span></div></article>{% else %}<p>No project tasks configured.</p>{% endfor %}</section>
+  {% for task,project,owner,due in control_projects %}<article class="myrf-work"><div class="myrf-headrow"><div><strong>{{ task.title }}</strong><p>{{ project.name }} · {{ owner|short_name }} · Due {{ due }}{% if task.scheduled_date %} · Scheduled {{ task.scheduled_date }}{% endif %}</p></div><span class="myrf-pill">{{ task.percent_complete }}%</span></div></article>{% else %}<p>No project tasks configured.</p>{% endfor %}</section>
   {% if gaps %}<section class="myrf-panel"><h2>Routine configuration gaps</h2>{% for title,reason in gaps %}<p class="error">{{ title }} — {{ reason }}</p>{% endfor %}</section>{% endif %}
   <section class="myrf-panel"><h2>Assign an activity</h2>
     <form class="myrf-form" method="post" action="{{ url_for('management_assign') }}">
@@ -66,6 +90,7 @@
       <label>Verification criterion<textarea name="verification" required maxlength="4000"></textarea></label>
       <label>Priority<select name="priority"><option value="NORMAL">Normal</option><option value="HIGH">High</option><option value="LOW">Low</option></select></label>
       <label>Due date<input type="date" name="due_date" required></label>
+      <label>Scheduled execution date (optional)<input type="date" name="scheduled_date"></label>
       <label>Checkpoint<input type="date" name="checkpoint_date"></label>
       <label>Next action<input name="next_action" required maxlength="4000"></label>
       <button>Assign</button>
@@ -86,7 +111,7 @@
     {% for r in routines %}<article id="routine-{{ r.id }}" data-rr-key="routine-{{ r.id }}" class="myrf-work"><div class="myrf-headrow"><div><strong>{{ r.title }}</strong><p>{{ 'Daily' if r.interval_days==1 else 'Weekly' }} · Next {{ r.next_due_date }} · {{ 'Active' if r.active else 'Paused' }}{% if r.paused_at %} by {{ audit_names.get(r.paused_by_account_id, 'Unknown') }} at {{ r.paused_at|local_dt }}{% endif %}</p></div>{% if r.active %}<form method="post" action="{{ url_for('management_routine_pause',rule_id=r.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn-secondary">Pause</button></form>{% endif %}</div></article>{% endfor %}
   </section>
   <section class="myrf-panel"><h2>Activities and results</h2>
-  {% for a in activities %}<article class="myrf-work" id="activity-{{ a.id }}" data-rr-key="management-{{ a.id }}"><div class="myrf-headrow"><div><h3>{{ a.title }}</h3><small>{{ owner_names[a.owner_employee_id]|short_name }} · Due {{ a.due_date }} · {{ a.priority }}</small></div><span class="myrf-pill">{{ a.status|replace('_',' ')|title }}</span></div>
+  {% for a in activities %}<article class="myrf-work" id="activity-{{ a.id }}" data-rr-key="management-{{ a.id }}"><div class="myrf-headrow"><div><h3>{{ a.title }}</h3><small>{{ owner_names[a.owner_employee_id]|short_name }} · Due {{ a.due_date }}{% if a.scheduled_date %} · Scheduled {{ a.scheduled_date }}{% endif %} · {{ a.priority }}</small></div><span class="myrf-pill">{{ a.status|replace('_',' ')|title }}</span></div>
     <p><strong>Expected:</strong> {{ a.expected_result }}</p><p><strong>Verification:</strong> {{ a.verification }}</p>{% if a.reference %}<p>Reference: {{ a.reference }}</p>{% endif %}<p><strong>Next:</strong> {{ a.next_action }}</p>
     {% if a.followup_date %}<p>Follow-up: {{ a.followup_date }}</p>{% endif %}
     {% if a.evidence %}<p><strong>Evidence:</strong> {{ a.evidence }}</p>{% endif %}

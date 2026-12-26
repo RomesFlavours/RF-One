@@ -295,6 +295,7 @@
       if (values.chapter_id) { chapterSelect.value = String(values.chapter_id); }
       else if (chapterSelect.options.length) { chapterSelect.selectedIndex = 0; }
       startInput.value = values.planned_start_date || todayIso();
+      one("#pm-task-scheduled").value = values.scheduled_date || "";
       daysInput.value = values.planned_duration_days !== undefined && values.planned_duration_days !== null
         ? values.planned_duration_days : 1;
       var actual = values.actual_duration_days;
