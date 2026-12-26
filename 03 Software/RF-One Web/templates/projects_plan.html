@@ -27,6 +27,7 @@ Completion and actual days are entered manually; nothing is rescheduled automati
   <tr class="pm-task-row{{ ' pm-child-row' if task.is_child }}" data-rr-key="task:{{ task.id }}">
     <td class="pm-title-cell">
       <span class="pm-code">{{ task.code }}</span> <span class="pm-title">{{ task.title }}</span>
+      {% if task.scheduled_date %}<div class="pm-description">Scheduled execution: {{ fmt(task.scheduled_date) }}</div>{% endif %}
       {% if task.description %}<div class="pm-description">{{ task.description }}</div>{% endif %}
       {% for warning in task.warnings %}<div class="pm-warn-text">⚠ {{ warning }}</div>{% endfor %}
     </td>
@@ -199,6 +200,8 @@ Completion and actual days are entered manually; nothing is rescheduled automati
           <input type="number" id="pm-task-percent" name="percent_complete" min="0" max="100" step="1" required>
         </div>
       </div>
+      <label for="pm-task-scheduled">Scheduled execution date (optional; separate from project plan)</label>
+      <input type="date" id="pm-task-scheduled" name="scheduled_date">
       <p class="pm-hint" data-pm-end-preview></p>
 
       <fieldset class="pm-predecessors">
