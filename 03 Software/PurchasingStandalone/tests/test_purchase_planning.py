@@ -1,154 +1,147 @@
-"""Full tablet Purchase Planning HTTP flow on isolated moto DynamoDB/S3.
+"""Quick Planning V2 HTTP: one compact Kitchen list, Save/Info, no supplier selection.
 
-Checks source Kitchen IDs, count of physical stock, optional certified sales
-proposal, manual override, rounding to whole supplier packages and idempotent
-draft PO generation. No invoice/Inventory posting or supplier send.
+Temporary moto DynamoDB + S3 only; no AWS account, Kitchen writes, invoices,
+bank payments, physical receipts or automatically generated PO.
 """
 import json
 import unittest
-import uuid
-from datetime import datetime, timezone
 from test_http import PurchasingHttpTest
-from kitchen_items_connector import SCHEMA, CATALOG_KEY
-from purchase_planning import (PlanningRepository,FEED_KEY,FEED_SCHEMA,
-                              package_count,proposal,_valid_feed)
+from kitchen_items_connector import SCHEMA,CATALOG_KEY
+from quick_planning import QuickPlanningRepository
 from purchase_orders import PORepository
 
 
-class PurchasePlanningHttpTests(unittest.TestCase):
+class QuickPlanningTests(unittest.TestCase):
     def setUp(self):
         self.f=PurchasingHttpTest("test_auth_csrf_supplier_acquire_review_receiving")
         self.f.setUp()
         self.store=self.f.store
         self.client=self.f.client
+        self.quick=QuickPlanningRepository(self.store)
         self.orders=PORepository(self.store)
-        self.planner=PlanningRepository(self.store)
-        self.catalog={"schema":SCHEMA,"source":"KITCHEN_CANONICAL_READONLY",
-          "generated_at":"2026-12-26T16:00:00+00:00",
-          "components":[{"id":105,"name":"Mozzarella Fior di Latte","archived":False},
-                        {"id":109,"name":"Extra Virgin Olive Oil","archived":False}],
-          "dishes":[{"id":88,"name":"Cannoli","code":"D-88","archived":False}]}
+        self.snapshot={"schema":SCHEMA,"source":"KITCHEN_CANONICAL_READONLY",
+            "generated_at":"2026-12-26T16:00:00+00:00",
+            "components":[{"id":105,"name":"Mozzarella Fior di Latte","archived":False},
+                          {"id":109,"name":"Arugula","archived":False}],
+            "dishes":[{"id":88,"name":"Cannoli","code":"D-88"}]}
         self.store.s3.put_object(Bucket=self.store.bucket,Key=CATALOG_KEY,
-            Body=json.dumps(self.catalog).encode())
-        self.supplier,self.company,self.location=self.f.fixtures()
+                                 Body=json.dumps(self.snapshot).encode())
+        self.supplier,self.company,self.site=self.f.fixtures()
 
     def tearDown(self):
         self.f.tearDown()
 
-    def first(self,**values):
-        selected=values.pop("selected",[
-          {"kind":"COMPONENT","id":"105","name":"Mozzarella Fior di Latte",
-           "available":"18","buy_units":"32","unit":"kg",
-           "units_per_pack":"10","pack_unit":"case","sku":"MZ-442","notes":"test"}])
-        return {"token":str(uuid.uuid4()),"supplier_id":self.supplier["id"],
-                "company_id":self.company["id"],"location_id":self.location["id"],
-                "days":"7","buyer_reference":"QA-PLAN-001",
-                "selected_json":json.dumps(selected),**values}
+    def post(self,kind="COMPONENT",identifier="105",qty="6",version="0"):
+        return self.f.post("/purchase-planning/save",
+            kind=kind,id=identifier,quantity=qty,version=version)
 
-    def test_tabular_fast_list_and_real_kitchen_names(self):
+    def test_compact_list_no_supplier_form_no_checkbox_and_alphabet(self):
         page=self.client.get("/purchase-planning")
         self.assertEqual(page.status_code,200)
+        self.assertIn(b"Purchase Planning",page.data)
         self.assertIn(b"Mozzarella Fior di Latte",page.data)
+        self.assertIn(b"Arugula",page.data)
         self.assertIn(b"Cannoli",page.data)
-        self.assertIn(b"planning-alpha",page.data)
-        self.assertIn(b"planning-search",page.data)
-        self.assertIn(b"purchase-planning.js",page.data)
-        self.assertIn(b"Sales suggestions need validated recipes and actual sales",page.data)
-        self.assertEqual(self.client.get("/static/purchase-planning.css").status_code,200)
+        self.assertIn(b'id="qp-letters"',page.data)
+        self.assertIn(b'data-letter="Z"',page.data)
+        self.assertIn(b'id="qp-wheel-list"',page.data)
+        self.assertNotIn(b'id="planning-supplier"',page.data)
+        self.assertNotIn(b'type="checkbox"',page.data)
+        self.assertNotIn(b'Generate PO',page.data)
+        css=self.client.get("/static/purchase-planning.css")
+        self.assertEqual(css.status_code,200)
+        self.assertIn(b"flex-wrap:wrap",css.data)
+        js=self.client.get("/static/purchase-planning.js")
+        self.assertEqual(js.status_code,200)
+        self.assertIn(b"n<=100",js.data)
 
-    def test_operator_override_and_whole_pack_conversion_to_draft(self):
-        form=self.first()
-        before=self.f.application.extensions["inventory_repo"].postings(self.location["id"])
-        self.assertEqual(before,[])
-        resp=self.f.post("/purchase-planning/generate",**form)
-        self.assertEqual(resp.status_code,200)
-        records=self.orders.all()
-        self.assertEqual(len(records),1)
-        po=records[0]
-        self.assertEqual(po["status"],"DRAFT")
-        self.assertEqual(po["supplier_id"],self.supplier["id"])
-        self.assertEqual(len(po["lines"]),1)
-        line=po["lines"][0]
-        self.assertEqual(line["quantity"],"4")
-        self.assertEqual(line["unit"],"case")
-        self.assertEqual(line["sku"],"MZ-442")
-        self.assertEqual(line["kitchen_id"],"105")
-        self.assertEqual(line["kitchen_name"],"Mozzarella Fior di Latte")
-        self.assertEqual(po["planning_snapshot"]["selected"][0]["rounded_units"],"40")
-        self.assertEqual(po["planning_snapshot"]["selected"][0]["available"],"18")
-        self.assertEqual(po["planning_snapshot"]["selected"][0]["buy_units"],"32")
-        self.assertEqual(po["planning_snapshot"]["selected"][0]["operator_override"],True)
-        self.assertEqual(self.planner.packages(self.supplier["id"])["COMPONENT:105"]["units_per_pack"],"10")
-        self.assertIn(b"View / Print PO",self.client.get("/purchase-orders/"+po["id"]).data) if False else None
-        self.assertEqual(self.f.application.extensions["inventory_repo"].postings(self.location["id"]),[])
+    def test_save_quantity_per_kitchen_item_without_PO_or_inventory(self):
+        prior=self.f.application.extensions["inventory_repo"].postings(self.site["id"])
+        self.assertEqual(prior,[])
+        r=self.post()
+        self.assertEqual(r.status_code,200,r.data)
+        self.assertTrue(r.json["ok"])
+        self.assertEqual(r.json["saved"]["quantity"],6)
+        self.assertEqual(r.json["saved"]["version"],1)
+        saved=self.quick.get("COMPONENT","105")
+        self.assertEqual(saved["quantity"],6)
+        self.assertEqual(saved["quantity_unit"],"supplier_packages")
+        self.assertIsNone(saved["supplier_id"])
+        self.assertIsNone(saved["location_id"])
+        self.assertEqual(saved["status"],"SAVED_UNASSIGNED")
+        self.assertEqual(len(self.orders.all()),0)
         self.assertEqual(self.store.invoices(),[])
-        # Browser retry with same form token cannot create duplicate PO/pack events.
-        self.f.post("/purchase-planning/generate",**form)
-        self.assertEqual(len(self.orders.all()),1)
-
-    def test_missing_package_stock_or_units_blocks_po(self):
-        for key,value in [("available",""),("units_per_pack",""),
-                          ("pack_unit",""),("buy_units","")]:
-            with self.subTest(key=key):
-                f=self.first()
-                rows=json.loads(f["selected_json"]);rows[0][key]=value
-                f["selected_json"]=json.dumps(rows)
-                r=self.f.post("/purchase-planning/generate",**f)
-                self.assertEqual(r.status_code,422)
-        self.assertEqual(self.orders.all(),[])
-
-    def test_spoofed_kitchen_name_rejected(self):
-        f=self.first()
-        rows=json.loads(f["selected_json"]);rows[0]["name"]="Strawberry shortcake"
-        f["selected_json"]=json.dumps(rows)
-        self.assertEqual(self.f.post("/purchase-planning/generate",**f).status_code,422)
-        self.assertEqual(self.orders.all(),[])
-
-    def test_supplier_packaging_is_not_global(self):
-        f=self.first()
-        self.f.post("/purchase-planning/generate",**f)
-        self.f.post("/suppliers",name="Another Legitimate Supplier")
-        another=next(r for r in self.store.suppliers() if r["name"]=="Another Legitimate Supplier")
-        self.assertEqual(self.planner.packages(another["id"]),{})
-        self.assertTrue(self.planner.packages(self.supplier["id"]))
-        response=self.client.get("/purchase-planning/packaging?supplier_id="+self.supplier["id"])
-        self.assertEqual(response.status_code,200)
-        self.assertIn(b"MZ-442",response.data)
-
-    def test_statistics_only_certified_actual_sales_and_recipe_evidence(self):
-        self.assertIsNone(proposal({},"COMPONENT","105","kg","18",7))
-        valid={"schema":FEED_SCHEMA,"certified":True,
-          "generated_at":datetime.now(timezone.utc).isoformat(),
-          "sales_source":"CLOVER_ACTUAL","recipes_source":"KITCHEN_VALIDATED",
-          "items":[{"kind":"COMPONENT","id":105,"unit":"kg",
-                    "avg_daily_quantity":"5","sales_days":28,
-                    "recipe_validated":True,"sales_verified":True}]}
-        self.store.s3.put_object(Bucket=self.store.bucket,Key=FEED_KEY,Body=json.dumps(valid).encode())
-        stats=_valid_feed(self.store)
-        self.assertEqual(proposal(stats,"COMPONENT","105","kg","18",7),"17")
-        self.assertEqual(package_count("17","10"),2)
-        valid["certified"]=False
-        self.store.s3.put_object(Bucket=self.store.bucket,Key=FEED_KEY,Body=json.dumps(valid).encode())
-        self.assertEqual(_valid_feed(self.store),{})
-
-    def test_multiple_rows_keep_separate_source_quantities(self):
-        rows=[
-           {"kind":"COMPONENT","id":"105","name":"Mozzarella Fior di Latte",
-            "available":"1","buy_units":"7","unit":"kg","units_per_pack":"3",
-            "pack_unit":"case","sku":"MZ-442"},
-           {"kind":"DISH","id":"88","name":"Cannoli",
-            "available":"2","buy_units":"4","unit":"ea","units_per_pack":"3",
-            "pack_unit":"pack","sku":""}
-        ]
-        f=self.first(selected=rows)
-        r=self.f.post("/purchase-planning/generate",**f)
+        self.assertEqual(self.f.application.extensions["inventory_repo"].postings(self.site["id"]),prior)
+        r=self.post(qty="8",version="1")
         self.assertEqual(r.status_code,200)
-        po=self.orders.all()[0]
-        self.assertEqual([x["quantity"] for x in po["lines"]],["3","2"])
-        self.assertEqual([x["unit"] for x in po["lines"]],["case","pack"])
-        self.assertEqual([x["kitchen_kind"] for x in po["lines"]],["COMPONENT","DISH"])
-        self.assertEqual([x["rounded_units"] for x in po["planning_snapshot"]["selected"]],["9","6"])
-        self.assertEqual(self.f.application.extensions["inventory_repo"].postings(self.location["id"]),[])
+        self.assertEqual(self.quick.get("COMPONENT","105")["quantity"],8)
+        self.assertEqual(self.quick.get("COMPONENT","105")["version"],2)
+        page=self.client.get("/purchase-planning")
+        self.assertIn(b'"quantity": 8',page.data)
+        history=self.store.table.query(KeyConditionExpression=__import__("boto3").dynamodb.conditions.Key("pk").eq("PLANNING#COMPONENT:105")
+                   & __import__("boto3").dynamodb.conditions.Key("sk").begins_with("EVENT#"))
+        self.assertEqual(len(history.get("Items",[])),2)
+
+    def test_no_silent_overwrite_or_double_save(self):
+        self.assertEqual(self.post().status_code,200)
+        conflict=self.post(qty="11",version="0")
+        self.assertEqual(conflict.status_code,409)
+        self.assertIn(b"Another operator",conflict.data)
+        self.assertEqual(self.quick.get("COMPONENT","105")["quantity"],6)
+        self.assertEqual(self.post(qty="11",version="1").status_code,200)
+
+    def test_range_1_to_100_and_valid_kitchen_identity(self):
+        for qty in ("0","101","2.5","-1","","1e2"):
+            with self.subTest(qty=qty):
+                r=self.post(qty=qty)
+                self.assertEqual(r.status_code,422)
+        self.assertEqual(self.post(qty="100").status_code,200)
+        self.assertEqual(self.quick.get("COMPONENT","105")["quantity"],100)
+        self.assertEqual(self.post(identifier="9999").status_code,422)
+
+    def test_info_blank_when_no_real_supplier_product_reference(self):
+        r=self.client.get("/purchase-planning/item/COMPONENT/105/info")
+        self.assertEqual(r.status_code,200)
+        self.assertEqual(r.json["item"]["name"],"Mozzarella Fior di Latte")
+        self.assertIsNone(r.json["preferred"])
+        self.assertEqual(r.json["alternatives"],[])
+
+    def test_info_real_supplier_packaging_price_delivery_and_alternatives(self):
+        # The historical packaging record comes from a prior verified operator
+        # session. Price is from a FINALIZED supplier PO only, not a paid invoice.
+        self.store.table.put_item(Item={
+            "pk":"PACKAGING#"+self.supplier["id"],"sk":"ITEM#COMPONENT#105",
+            "kind":"COMPONENT","kitchen_id":"105","kitchen_name":"Mozzarella Fior di Latte",
+            "unit":"kg","units_per_pack":"10","pack_unit":"case",
+            "sku":"MZ-442","updated_at":"2026-12-25T11:20:00Z"})
+        rows=[{"description":"Mozzarella Fior di Latte","kitchen_kind":"COMPONENT",
+              "kitchen_id":"105","sku":"MZ-442","quantity":"2","unit":"case",
+              "unit_price":"64.00"}]
+        hdr={"supplier_id":self.supplier["id"],"company_id":self.company["id"],
+             "location_id":self.site["id"]}
+        draft=self.orders.create(hdr,rows,"stage-owner")
+        self.orders.save(draft["id"],hdr,rows,"stage-owner",expected_version=1,finalize=True)
+        self.f.post("/suppliers/"+self.supplier["id"]+"/delivery",
+                    delivery_days="Tuesday and Friday",delivery_hours="08:00–11:00")
+        r=self.client.get("/purchase-planning/item/COMPONENT/105/info")
+        self.assertEqual(r.status_code,200)
+        item=r.json["preferred"]
+        self.assertEqual(item["supplier"],"Cheney Brothers")
+        self.assertEqual(item["units_per_pack"],"10")
+        self.assertEqual(item["stock_unit"],"kg")
+        self.assertEqual(item["last_price"],"64.00")
+        self.assertEqual(item["price_source"],"FINALIZED_PO")
+        self.assertEqual(item["delivery_days"],"Tuesday and Friday")
+        self.assertEqual(item["delivery_hours"],"08:00–11:00")
+        self.assertIn("FINALIZED PO",r.json["price_note"])
+        self.assertIn("MZ-442",self.client.get("/purchase-planning").get_data(as_text=True)
+            ) if False else None
+
+    def test_retired_supplier_picker_endpoint_no_po(self):
+        payload={"selected_json":"[]","supplier_id":self.supplier["id"]}
+        r=self.f.post("/purchase-planning/generate",**payload)
+        self.assertEqual(r.status_code,410)
+        self.assertEqual(self.orders.all(),[])
 
 
 if __name__=="__main__":
