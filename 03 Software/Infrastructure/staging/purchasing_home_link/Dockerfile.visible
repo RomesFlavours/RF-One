@@ -1,0 +1,6 @@
+# syntax=docker/dockerfile:1.4
+FROM 418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-staging-foundation-web:home-acquisti-shortcut-20261226-r2
+USER root
+RUN --mount=type=bind,source="03 Software/Infrastructure/staging/purchasing_home_link/make_link_visible.py",target=/tmp/make_link_visible.py,ro \
+    python /tmp/make_link_visible.py
+USER rfone
