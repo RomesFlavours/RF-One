@@ -159,7 +159,7 @@ class PORepository:
                     "estimated_minor":po["estimated_minor"],
                 }}
 
-    def create(self, header_values, line_rows, actor):
+    def create(self, header_values, line_rows, actor, *, planning_snapshot=None, extra_writes=None, planning_token=None):
         header=order_header(header_values)
         self.check_parties(header)
         computed=order_lines(line_rows,
@@ -175,12 +175,28 @@ class PORepository:
             "created_by":actor,"updated_at":timestamp,"updated_by":actor,
             "finalized_at":"","finalized_by":"",
         }
-        self.store._transact([
+        if planning_snapshot:
+            item["planning_snapshot"]=planning_snapshot
+        operations=[
             {"Put":{"TableName":self.store.name,"Item":self.store._item(item),
                     "ConditionExpression":"attribute_not_exists(pk)"}},
             {"Put":{"TableName":self.store.name,"Item":self.store._item(self._event(item,"CREATED",actor)),
                     "ConditionExpression":"attribute_not_exists(pk)"}},
-        ])
+        ]
+        for record in (extra_writes or []):
+            extra=dict(record)
+            # Bind request token to this exact PO in the SAME transaction.
+            is_token=extra.get("pk","").startswith("PLANREQUEST#")
+            if is_token:
+                if extra["pk"] != "PLANREQUEST#"+str(planning_token):
+                    raise ValueError("Planning token mismatch")
+                extra["po_id"]=ident
+            operations.append({"Put":{"TableName":self.store.name,
+                            "Item":self.store._item(extra),
+                            **({"ConditionExpression":"attribute_not_exists(pk)"} if is_token else {})}})
+        if len(operations)>100:
+            raise ValueError("Too many PO lines for one atomic planning transaction")
+        self.store._transact(operations)
         return item
 
     def save(self,identifier,header_values,line_rows,actor,*,expected_version,finalize=False):
