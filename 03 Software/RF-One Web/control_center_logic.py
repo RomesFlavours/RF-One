@@ -69,6 +69,18 @@ def collect_aws_services():
                     "status": svc.get("Status", "UNKNOWN"),
                     "arn": svc.get("ServiceArn"),
                 }
+        # Version evidence is essential for identifying staging/production drift.
+        # Failure to describe one service is recorded as uncertainty, not a release failure.
+        for name, record in services.items():
+            if not name.startswith("rfone-"):
+                continue
+            try:
+                detail = client.describe_service(ServiceArn=record["arn"])["Service"]
+                image = (detail.get("SourceConfiguration", {})
+                         .get("ImageRepository", {}).get("ImageIdentifier"))
+                record["image"] = image.rsplit("/", 1)[-1] if image else None
+            except Exception as error:
+                record["inspection_error"] = type(error).__name__
         return services, None
     except Exception as error:
         return None, f"AWS probe unavailable: {type(error).__name__}"
@@ -113,8 +125,17 @@ def evaluate(catalog, *, aws_services=None, github_prs=None, probe_errors=()):
                 service_name = row.get(service_key)
                 if not service_name:
                     continue
-                status = aws_services.get(service_name, {}).get("status", "NOT_FOUND")
-                x["observations"].append(f"{phase}: {service_name} = {status}")
+                live = aws_services.get(service_name, {})
+                status = live.get("status", "NOT_FOUND")
+                image = live.get("image")
+                x["observations"].append(f"{phase}: {service_name} = {status}"
+                                         + (f" · image {image}" if image else ""))
+                expected = row.get("expected_" + phase + "_image")
+                if image and expected and image != expected:
+                    x["findings"].append(
+                        f"{phase} image changed since audited baseline: {image} (was {expected}). Recheck release proof.")
+                if live.get("inspection_error"):
+                    x["findings"].append(f"{phase} image inspection unavailable: {live['inspection_error']}.")
                 if status not in GOOD_AWS:
                     x["findings"].append(
                         f"Verify {phase} service {service_name}: {status}."
