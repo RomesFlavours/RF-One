@@ -112,7 +112,7 @@ def server_with_home(src):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 15:
+    if len(sys.argv) != 14:
         raise SystemExit(
             "usage: patch BASE_IN BASE_OUT MACRO_IN MACRO_OUT MOV_IN MOV_OUT "
             "JS_IN JS_OUT PROD_SERVER_IN PROD_SERVER_OUT STAGE_SERVER_IN STAGE_SERVER_OUT "
