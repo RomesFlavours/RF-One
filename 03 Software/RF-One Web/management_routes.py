@@ -97,6 +97,22 @@ def register_management_routes(app, *, require_domain_access, SessionFactory, re
                 flash(str(exc), "error")
         return redirect(url_for("management_personal") + f"#activity-{activity_id}")
 
+    @app.post("/management/activity/<int:activity_id>/schedule")
+    @gate
+    def management_activity_schedule(activity_id):
+        require_csrf()
+        with SessionFactory() as db:
+            account = load_current_account(db)
+            activity = own_activity(db, account, activity_id, lock=True)
+            try:
+                mg.set_activity_schedule(db, activity, account, request.form.get("scheduled_date"))
+                db.commit()
+                flash("Scheduled execution date saved.", "info")
+            except ValueError as exc:
+                db.rollback()
+                flash(str(exc), "error")
+        return redirect(url_for("management_personal") + f"#activity-{activity_id}")
+
     @app.post("/management/project-progress/<int:task_id>")
     @gate
     def management_project_progress(task_id):
