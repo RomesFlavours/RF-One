@@ -34,6 +34,8 @@ def validate_catalog(doc):
             raise ValueError(f"Missing dependency in {row['id']}")
         if row["id"] in row["required"]:
             raise ValueError(f"Self dependency in {row['id']}")
+        if not set(row.get("optional", [])).issubset(ids):
+            raise ValueError(f"Unknown optional relation in {row['id']}")
         for field in ("code_status", "staging_status", "production_status"):
             if not isinstance(row.get(field), str):
                 raise ValueError(f"Invalid {field} in {row['id']}")
@@ -94,12 +96,17 @@ def evaluate(catalog, *, aws_services=None, github_prs=None, probe_errors=()):
     """Suggest follow-ups from evidence; NEVER promote status or claim E2E tests."""
     rows = catalog["components"]
     by_id = {row["id"]: row for row in rows}
+    consumers = {identifier: [] for identifier in by_id}
+    for consumer in rows:
+        for dependency in consumer["required"]:
+            consumers[dependency].append(consumer["id"])
     out = []
     alerts = []
     for row in rows:
         x = dict(row)
         x["observations"] = []
         x["findings"] = []
+        x["consumed_by"] = consumers[row["id"]]
         if aws_services is not None:
             for phase, service_key in (("staging", "stage_service"),
                                         ("production", "production_service")):
