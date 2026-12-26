@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Print {{ order.number }}{% endblock %}
+{% block content %}
+<div class="po-print-toolbar"><a href="{{ url_for('purchase_order_detail',identifier=order.id) }}">← Back to Purchase Order</a><button class="primary" type="button" id="po-print-button">Print / Save PDF</button></div>
+<article class="po-print-paper">
+ <header class="po-print-header">
+  <div><div class="eyebrow">RF-ONE PURCHASING</div><h1>PURCHASE ORDER</h1><div>{{ order.number }}</div></div>
+  <div class="po-print-status"><strong>{{ order.status }}</strong><p>Created: {{ order.created_at[:10] }}</p><p>{% if order.expected_date %}Requested delivery: {{ order.expected_date }}{% else %}Delivery date: to be arranged{% endif %}</p></div>
+ </header>
+ <div class="po-print-parties">
+  <section><small>SUPPLIER</small><h2>{{ supplier.name if supplier else 'Unspecified Supplier' }}</h2></section>
+  <section><small>LEGAL BUYER</small><h2>{{ company.name if company else 'Unspecified company' }}</h2>
+   {% if order.buyer_reference %}<p>Our reference: {{ order.buyer_reference }}</p>{% endif %}</section>
+  <section><small>DELIVER TO</small><h2>{{ location.name if location else 'As arranged' }}</h2>{% if location and location.address %}<p>{{ location.address }}</p>{% endif %}</section>
+ </div>
+ <table class="po-print-table"><thead><tr><th>#</th><th>Product / Code</th><th>Qty</th><th>Unit</th><th>Unit price</th><th>Estimate</th></tr></thead>
+ <tbody>{% for l in order.lines %}<tr><td>{{ loop.index }}</td><td><strong>{{ l.description }}</strong>
+  {% if l.sku %}<small>Code: {{ l.sku }}</small>{% endif %}
+  {% if l.notes %}<small>{{ l.notes }}</small>{% endif %}</td>
+ <td>{{ l.quantity }}</td><td>{{ l.unit }}</td>
+ <td>{% if l.unit_price %}USD {{ l.unit_price }}{% else %}Pending{% endif %}</td>
+ <td>{% if l.estimated_line_minor is not none %}USD {{ '%.2f'|format(l.estimated_line_minor/100) }}{% else %}—{% endif %}</td></tr>
+ {% else %}<tr><td colspan="6">No products entered.</td></tr>{% endfor %}</tbody></table>
+ <div class="po-print-footer">
+  <div>{% if order.supplier_note %}<strong>Supplier instructions</strong><p>{{ order.supplier_note }}</p>{% endif %}
+   <p class="po-print-caption">This document is a Purchase Order, not proof of delivery or payment. Supplier communication is manual in V1.</p></div>
+  <div class="po-print-grand-total"><small>ESTIMATED PRICED ITEMS</small><strong>USD {{ '%.2f'|format((order.estimated_minor|default(0,true))/100) }}</strong>
+   {% if order.unpriced_count %}<p>{{ order.unpriced_count }} items have no quoted price; total is incomplete.</p>{% endif %}</div>
+ </div>
+ <footer class="po-print-signature">{% if order.status=='FINALIZED' %}Finalized by {{ order.finalized_by }} on {{ order.finalized_at[:16] }}{% else %}<strong>DRAFT — NOT FINALIZED</strong>{% endif %}</footer>
+</article>
+<script src="{{ url_for('static',filename='po-tablet.js') }}" defer></script>
+{% endblock %}
