@@ -49,8 +49,8 @@ js=(p/'bank-movements.js').read_text()
 how=(p/'bank_instructions.html').read_text()
 assert "BANK_PARENT_HOME_URL" in base and "BANK_PARENT_HOME_URL" in macro
 assert "How works" in macro and "bank_instructions" in macro
-assert "compact(false);" in js
-assert "rfbank.movimenti.compactHeader.v3" in js
+assert "compact(false);" in movement
+assert "rfbank.movimenti.compactHeader.v3" in movement
 assert ".movements-wrap .brand-logo { height:76px;" in movement
 assert "How works" in how and "Consolida Bank" in how
 assert "bank.module_nav('instructions')" in how
