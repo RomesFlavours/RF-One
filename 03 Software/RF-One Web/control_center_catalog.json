@@ -1,0 +1,645 @@
+{
+  "schema_version": 1,
+  "baseline_date": "2026-12-26",
+  "authority": "Preliminary audit index; not a canonical business rule, CI proof, or live deployment attestation.",
+  "refresh_policy": "A refreshed probe can challenge this baseline but cannot silently promote a component; owner-reviewed acceptance requires separate evidence.",
+  "components": [
+    {
+      "id": "core",
+      "name": "RF-One Core / Cognito",
+      "group": "Architecture",
+      "code_status": "designed",
+      "staging_status": "unknown",
+      "production_status": "unknown",
+      "required": [],
+      "stage_service": null,
+      "production_service": null,
+      "evidence": [],
+      "next_action": "Core conceptual; runtime Cognito still needs an independent operational verification.",
+      "confidence": "preliminary_audit"
+    },
+    {
+      "id": "identity",
+      "name": "Identity & Access",
+      "group": "Platform",
+      "code_status": "implemented",
+      "staging_status": "partial",
+      "production_status": "production",
+      "required": [
+        "core"
+      ],
+      "stage_service": null,
+      "production_service": "rfone-web",
+      "evidence": [],
+      "next_action": "Review session/role boundaries and environment-specific permission gates.",
+      "confidence": "preliminary_audit"
+    },
+    {
+      "id": "registry",
+      "name": "Registry / Roles / Clover IDs",
+      "group": "People",
+      "code_status": "implemented",
+      "staging_status": "staging",
+      "production_status": "production",
+      "required": [
+        "identity",
+        "clover"
+      ],
+      "stage_service": "rfone-staging-world",
+      "production_service": "rfone-web",
+      "evidence": [
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/74",
+          "label": "PR #74"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/80",
+          "label": "PR #80"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/81",
+          "label": "PR #81"
+        }
+      ],
+      "next_action": "Verify identity reconciliation across WP/MD against live Clover identifiers; review open draft branches.",
+      "confidence": "repository_and_audit"
+    },
+    {
+      "id": "clover",
+      "name": "Clover acquisition & synchronization",
+      "group": "Integrations",
+      "code_status": "implemented",
+      "staging_status": "staging",
+      "production_status": "production",
+      "required": [
+        "identity"
+      ],
+      "stage_service": "rfone-staging-world",
+      "production_service": "rfone-web",
+      "evidence": [
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/81",
+          "label": "PR #81"
+        }
+      ],
+      "next_action": "Review multi-site jobs, retries, duplicate prevention and data timestamps.",
+      "confidence": "repository_and_audit"
+    },
+    {
+      "id": "selection",
+      "name": "Selection",
+      "group": "People",
+      "code_status": "implemented",
+      "staging_status": "unknown",
+      "production_status": "production",
+      "required": [
+        "registry"
+      ],
+      "stage_service": null,
+      "production_service": "rfone-selection",
+      "evidence": [],
+      "next_action": "Verify real hiring flow and status of newer staging modules.",
+      "confidence": "preliminary_audit"
+    },
+    {
+      "id": "recruitment",
+      "name": "Recruitment / Job Sources",
+      "group": "People",
+      "code_status": "planned",
+      "staging_status": "unknown",
+      "production_status": "unknown",
+      "required": [
+        "selection"
+      ],
+      "stage_service": null,
+      "production_service": null,
+      "evidence": [],
+      "next_action": "Implement free-source tracking, postings, candidate acquisition and outcome statistics.",
+      "confidence": "preliminary_audit"
+    },
+    {
+      "id": "preselection",
+      "name": "AI Preselection Interview",
+      "group": "People",
+      "code_status": "planned",
+      "staging_status": "unknown",
+      "production_status": "unknown",
+      "required": [
+        "selection",
+        "talent"
+      ],
+      "stage_service": null,
+      "production_service": null,
+      "evidence": [],
+      "next_action": "Define evidence-based behavioral assessment without unsupported IQ claims.",
+      "confidence": "preliminary_audit"
+    },
+    {
+      "id": "training",
+      "name": "Training / Server Course",
+      "group": "People",
+      "code_status": "implemented",
+      "staging_status": "unknown",
+      "production_status": "production",
+      "required": [
+        "registry",
+        "selection"
+      ],
+      "stage_service": null,
+      "production_service": "rfone-training",
+      "evidence": [
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/89",
+          "label": "PR #89"
+        }
+      ],
+      "next_action": "Verify real course assignments, trainer permissions and training-to-hire flow.",
+      "confidence": "repository_and_audit"
+    },
+    {
+      "id": "management_course",
+      "name": "Management Course",
+      "group": "People",
+      "code_status": "implemented",
+      "staging_status": "unknown",
+      "production_status": "unknown",
+      "required": [
+        "training"
+      ],
+      "stage_service": null,
+      "production_service": null,
+      "evidence": [],
+      "next_action": "Confirm whether the separate training app is deployed and usable.",
+      "confidence": "preliminary_audit"
+    },
+    {
+      "id": "talent",
+      "name": "RF Talent Profiling",
+      "group": "People",
+      "code_status": "implemented",
+      "staging_status": "staging",
+      "production_status": "unknown",
+      "required": [
+        "selection",
+        "training"
+      ],
+      "stage_service": "rfone-staging-talent-preview",
+      "production_service": null,
+      "evidence": [],
+      "next_action": "Audit standalone Rev 2.4 and browser acceptance before any merge.",
+      "confidence": "preliminary_audit"
+    },
+    {
+      "id": "organization",
+      "name": "Organization / Responsibilities",
+      "group": "Management",
+      "code_status": "implemented",
+      "staging_status": "staging",
+      "production_status": "production",
+      "required": [
+        "registry"
+      ],
+      "stage_service": null,
+      "production_service": "rfone-web",
+      "evidence": [
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/71",
+          "label": "PR #71"
+        }
+      ],
+      "next_action": "Confirm assigned positions and owners drive MyRF without placeholder records.",
+      "confidence": "repository_and_audit"
+    },
+    {
+      "id": "projects",
+      "name": "Project Management",
+      "group": "Management",
+      "code_status": "implemented",
+      "staging_status": "staging",
+      "production_status": "production",
+      "required": [
+        "organization"
+      ],
+      "stage_service": null,
+      "production_service": "rfone-web",
+      "evidence": [
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/71",
+          "label": "PR #71"
+        }
+      ],
+      "next_action": "Verify end-to-end project tasks and real MyRF feed.",
+      "confidence": "repository_and_audit"
+    },
+    {
+      "id": "rf_management",
+      "name": "RF Management Essential",
+      "group": "Management",
+      "code_status": "implemented",
+      "staging_status": "staging",
+      "production_status": "unknown",
+      "required": [
+        "registry",
+        "organization",
+        "projects"
+      ],
+      "stage_service": "rfone-staging-management",
+      "production_service": null,
+      "evidence": [
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/71",
+          "label": "PR #71"
+        }
+      ],
+      "next_action": "Resume/verify staging service and management role permissions.",
+      "confidence": "repository_and_audit"
+    },
+    {
+      "id": "myrf",
+      "name": "MyRF home (Owner / Manager / Employee)",
+      "group": "Management",
+      "code_status": "implemented",
+      "staging_status": "staging",
+      "production_status": "production",
+      "required": [
+        "registry",
+        "projects",
+        "rf_management"
+      ],
+      "stage_service": "rfone-staging-world",
+      "production_service": "rfone-web",
+      "evidence": [
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/71",
+          "label": "PR #71"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/94",
+          "label": "PR #94"
+        }
+      ],
+      "next_action": "Show only real released and populated frames; review staging parity.",
+      "confidence": "repository_and_audit"
+    },
+    {
+      "id": "scheduled",
+      "name": "MyRF scheduled execution date",
+      "group": "Management",
+      "code_status": "implemented",
+      "staging_status": "not_deployed",
+      "production_status": "unknown",
+      "required": [
+        "myrf",
+        "training",
+        "projects"
+      ],
+      "stage_service": null,
+      "production_service": null,
+      "evidence": [
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/89",
+          "label": "PR #89"
+        }
+      ],
+      "next_action": "Run tests and staging migration; keep execution date distinct from due/completion.",
+      "confidence": "repository_and_audit"
+    },
+    {
+      "id": "bank",
+      "name": "RF Bank reconciliation",
+      "group": "Finance",
+      "code_status": "implemented",
+      "staging_status": "staging",
+      "production_status": "production",
+      "required": [
+        "identity"
+      ],
+      "stage_service": "rfone-staging-bank",
+      "production_service": "rfone-bank",
+      "evidence": [
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/85",
+          "label": "PR #85"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/90",
+          "label": "PR #90"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/91",
+          "label": "PR #91"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/92",
+          "label": "PR #92"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/93",
+          "label": "PR #93"
+        }
+      ],
+      "next_action": "Validate production r14 data, SSO and archive consolidation; review unmerged staging experiments.",
+      "confidence": "repository_and_audit"
+    },
+    {
+      "id": "compensation",
+      "name": "Compensation / Wages / ADP",
+      "group": "Finance",
+      "code_status": "implemented",
+      "staging_status": "unknown",
+      "production_status": "production",
+      "required": [
+        "registry",
+        "tips"
+      ],
+      "stage_service": null,
+      "production_service": "rfone-web",
+      "evidence": [],
+      "next_action": "Verify payroll/tips split, per-site labor and remaining reconciliation gaps.",
+      "confidence": "preliminary_audit"
+    },
+    {
+      "id": "tips",
+      "name": "Tips distribution",
+      "group": "Finance",
+      "code_status": "implemented",
+      "staging_status": "unknown",
+      "production_status": "production",
+      "required": [
+        "clover",
+        "registry"
+      ],
+      "stage_service": null,
+      "production_service": "rfone-tips",
+      "evidence": [],
+      "next_action": "Verify rule versions, split per location, and real payout vs sandbox-only provider.",
+      "confidence": "preliminary_audit"
+    },
+    {
+      "id": "mercury",
+      "name": "Mercury payout connector",
+      "group": "Finance",
+      "code_status": "implemented",
+      "staging_status": "sandbox",
+      "production_status": "unknown",
+      "required": [
+        "tips",
+        "identity"
+      ],
+      "stage_service": null,
+      "production_service": null,
+      "evidence": [],
+      "next_action": "Test real payment with explicit authorization; sandbox success is not a production payout.",
+      "confidence": "preliminary_audit"
+    },
+    {
+      "id": "purchasing",
+      "name": "Purchasing / Suppliers / Invoices",
+      "group": "Operations",
+      "code_status": "implemented",
+      "staging_status": "staging",
+      "production_status": "unknown",
+      "required": [
+        "identity"
+      ],
+      "stage_service": "rfone-purchasing-standalone-staging",
+      "production_service": null,
+      "evidence": [
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/82",
+          "label": "PR #82"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/88",
+          "label": "PR #88"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/94",
+          "label": "PR #94"
+        }
+      ],
+      "next_action": "Operator acceptance of invoice review, standalone supplier catalog, receiving.",
+      "confidence": "repository_and_audit"
+    },
+    {
+      "id": "receiving",
+      "name": "Receiving mobile",
+      "group": "Operations",
+      "code_status": "implemented",
+      "staging_status": "staging",
+      "production_status": "unknown",
+      "required": [
+        "purchasing"
+      ],
+      "stage_service": "rfone-purchasing-standalone-staging",
+      "production_service": null,
+      "evidence": [
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/88",
+          "label": "PR #88"
+        }
+      ],
+      "next_action": "Confirm signed physical delivery flow and differences against real orders.",
+      "confidence": "repository_and_audit"
+    },
+    {
+      "id": "purchase_orders",
+      "name": "Purchase Orders tablet",
+      "group": "Operations",
+      "code_status": "implemented",
+      "staging_status": "staging",
+      "production_status": "unknown",
+      "required": [
+        "purchasing"
+      ],
+      "stage_service": "rfone-purchasing-standalone-staging",
+      "production_service": null,
+      "evidence": [
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/88",
+          "label": "PR #88"
+        }
+      ],
+      "next_action": "Validate real supplier workflow; automatic communication and shortage prediction remain future work.",
+      "confidence": "repository_and_audit"
+    },
+    {
+      "id": "inventory_forecast",
+      "name": "Certified recipe/sales consumption warnings",
+      "group": "Operations",
+      "code_status": "planned",
+      "staging_status": "unknown",
+      "production_status": "unknown",
+      "required": [
+        "purchase_orders",
+        "clover",
+        "kitchen"
+      ],
+      "stage_service": null,
+      "production_service": null,
+      "evidence": [
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/88",
+          "label": "PR #88"
+        }
+      ],
+      "next_action": "Define inputs from certified sales, recipes, average consumption.",
+      "confidence": "repository_and_audit"
+    },
+    {
+      "id": "kitchen",
+      "name": "Kitchen / Recipe catalog",
+      "group": "Restaurant",
+      "code_status": "implemented",
+      "staging_status": "unknown",
+      "production_status": "production",
+      "required": [
+        "registry"
+      ],
+      "stage_service": null,
+      "production_service": "rfone-kitchen",
+      "evidence": [],
+      "next_action": "Verify recipes are certified before using them for purchasing forecasts.",
+      "confidence": "preliminary_audit"
+    },
+    {
+      "id": "kitchen_board",
+      "name": "Kitchen & Bar Board",
+      "group": "Restaurant",
+      "code_status": "implemented",
+      "staging_status": "unknown",
+      "production_status": "production",
+      "required": [
+        "clover",
+        "registry"
+      ],
+      "stage_service": null,
+      "production_service": "rfone-kitchen-board",
+      "evidence": [],
+      "next_action": "Test second sends, changed items, missing drinks and long-running board stability.",
+      "confidence": "preliminary_audit"
+    },
+    {
+      "id": "kitchen_call",
+      "name": "Kitchen Call",
+      "group": "Restaurant",
+      "code_status": "implemented",
+      "staging_status": "unknown",
+      "production_status": "production",
+      "required": [
+        "kitchen_board"
+      ],
+      "stage_service": null,
+      "production_service": "rfone-kitchen-call",
+      "evidence": [],
+      "next_action": "Verify actual alerts and acknowledgement from tablets/watches.",
+      "confidence": "preliminary_audit"
+    },
+    {
+      "id": "pos",
+      "name": "Server POS tablet",
+      "group": "Restaurant",
+      "code_status": "implemented",
+      "staging_status": "unknown",
+      "production_status": "production",
+      "required": [
+        "clover",
+        "registry",
+        "kitchen_board"
+      ],
+      "stage_service": null,
+      "production_service": "rfone-kitchen-call",
+      "evidence": [],
+      "next_action": "Test WP/MD table workflows and void/receipt reliability.",
+      "confidence": "preliminary_audit"
+    },
+    {
+      "id": "wines",
+      "name": "Wines catalog",
+      "group": "Restaurant",
+      "code_status": "implemented",
+      "staging_status": "unknown",
+      "production_status": "production",
+      "required": [
+        "kitchen"
+      ],
+      "stage_service": null,
+      "production_service": "rfone-web",
+      "evidence": [],
+      "next_action": "Verify wine inventory availability and training links.",
+      "confidence": "preliminary_audit"
+    },
+    {
+      "id": "voice",
+      "name": "RF-One Voice / Phone Reservations",
+      "group": "Operations",
+      "code_status": "planned",
+      "staging_status": "unknown",
+      "production_status": "unknown",
+      "required": [
+        "identity"
+      ],
+      "stage_service": null,
+      "production_service": null,
+      "evidence": [],
+      "next_action": "Define Cricket routing, Twilio/voice, OpenTable handoff and real pilot.",
+      "confidence": "preliminary_audit"
+    },
+    {
+      "id": "spending",
+      "name": "Spending Review / Pareto agenda",
+      "group": "Intelligence",
+      "code_status": "planned",
+      "staging_status": "unknown",
+      "production_status": "unknown",
+      "required": [
+        "bank",
+        "purchasing",
+        "myrf"
+      ],
+      "stage_service": null,
+      "production_service": null,
+      "evidence": [],
+      "next_action": "Create issue-to-task briefing agenda with cost-priority and measured outcomes.",
+      "confidence": "preliminary_audit"
+    },
+    {
+      "id": "development_journal",
+      "name": "Development Journal",
+      "group": "Platform",
+      "code_status": "implemented",
+      "staging_status": "unknown",
+      "production_status": "production",
+      "required": [
+        "identity"
+      ],
+      "stage_service": null,
+      "production_service": "rfone-web",
+      "evidence": [],
+      "next_action": "Link verifiable work entries to component evidence; journal phases must not imply deployments.",
+      "confidence": "preliminary_audit"
+    }
+  ]
+}
