@@ -32,7 +32,7 @@ def register_purchase_order_routes(app, store, secure, check_csrf):
             raise ValueError("Maximum 70 lines per Purchase Order")
         # Protect against mismatched/malicious form fields (a common tablet
         # issue when removing a row); do not move a price onto another item.
-        if any(v and len(v)!=size for v in cols.values()):
+        if size and any(len(v)!=size for v in cols.values()):
             raise ValueError("An order line is incomplete. Reload before saving.")
         return [{key:(cols[key][i] if len(cols[key])==size else "")
                  for key in FIELDS} for i in range(size)]
