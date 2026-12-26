@@ -152,7 +152,7 @@
 }
 @media print{
  @page{size:letter;margin:12mm}
- .top,.wrap>.message,.po-print-toolbar,footer,.po-back,.po-touch-link{display:none!important}
+ .top,.wrap>.message,.po-print-toolbar,body>footer,.po-back,.po-touch-link{display:none!important}
  .wrap{padding:0;max-width:none}
  .po-print-paper{border:0;padding:0;box-shadow:none;max-width:none}
  .po-print-table tr,.po-print-parties section{break-inside:avoid}
