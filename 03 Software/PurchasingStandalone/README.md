@@ -39,3 +39,21 @@ No Bank WHO/WHY reads, writes or automatic accounting decisions. Bill To is inde
 Set PURCHASING_TABLE, PURCHASING_BUCKET, PURCHASING_LOGIN_CREDENTIALS (JSON secret with username/password) and PURCHASING_SESSION_SECRET. Deploy this image to its **own** App Runner service. Wire a **dedicated** Lambda image to the private S3 manifest prefix in the independent bucket. Use IAM least-privilege permissions and S3 public-access block. Never point the standalone app at a Bank/MyRF database or reuse their deployed service.
 
 Check /health separately from a signed-in app flow. Run the full HTTP test suite before any production consideration.
+
+## PO-first Receiving + Inventory V1 (2026-12-26)
+
+**New authoritative physical flow: Finalized Purchase Order → signed Receiving → Inventory.**
+
+- The existing Purchase Order tablet editor remains. Supplier, legal buyer, location, product lines, quantities and units are preserved in a FINALIZED PO; any later physical delivery reads this order.
+- Under **Receiving**, operators enter delivered quantities NOW for every PO line. Values are deliberately blank (never copied from the PO), with separate damaged quantity, reason and photo. Shortages, overages and damage create a Purchasing Manager alert **inside this standalone Purchasing app**. This version does NOT email, text or notify the manager in MyRF; those routes are future integrations.
+- Multiple partial deliveries are supported. Each receipt has a signed immutable ID. The same ID cannot post twice. If later goods fulfill the PO, open shortage alerts resolve. The Purchasing Manager may close remaining shortages with a documented decision **without inventing stock**.
+- Accepted quantity = physically delivered minus damaged. PO Receiving and Inventory movement commit in **one DynamoDB transaction** across two staging tables. A failed or duplicated transaction cannot post only one side.
+- New independent DynamoDB table **rfone-inventory-standalone-staging** (same physical schema pk/sk + by_kind GSI): canonical provisional commercial product identities PRODUCT#id; supplier exact identity locks SOURCEKEY#digest; immutable inbound movement batches LOCATION#location/STOCK#timestamp#receipt_id.
+- Location balances are derived with strongly consistent reads from the immutable signed PO Receiving ledger. Numbers represent **recorded goods received**, NOT certified current on-hand stock. Initial stock counts, recipe consumption, wastage, transfers and adjustments are NOT yet implemented.
+- Product identity is **Supplier + exact SKU + purchase unit**, or **Supplier + exact normalized description + purchase unit** without SKU; no fuzzy merging. Products are marked UNMAPPED_TO_KITCHEN. Do not assume cases, bags or bottles are equal across different suppliers; the future connector will confirm product specifications and conversions.
+- A PO may be finalized without a destination; the physical Receiving requires selecting a site owned by its legal purchasing company. The first delivery locks that site for subsequent partial deliveries.
+- Invoice documents are for **commercial checks** only. The former POST /invoices/<id>/receive returns HTTP 410. Old historical invoice-based receipt artifacts are left read-only and **never loaded into Inventory**; there is no invoice-to-stock API.
+- All code and testing are staging-only; no Bank, Kitchen, MyRF or shared production DB writes. Automatic supplier dispatch and recipe/sales-driven shortage forecasts remain later versions.
+
+### Deployment requirements
+Define `PURCHASING_INVENTORY_TABLE=rfone-inventory-standalone-staging` in the standalone App Runner service. Grant its instance role GetItem/Query/TransactWriteItems on that table and its by_kind GSI. The existing Purchasing table is unchanged. The separate Inventory table must exist BEFORE deploying this image. Run the full GitHub Actions and real staging HTTP test before releasing.
