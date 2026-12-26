@@ -16,6 +16,7 @@
     {% else %}<span class="badge">{{ status_label }}</span>{% endif %}
   </div>
   <p class="muted"><strong>Learning objectives:</strong> {{ pill.learning_objectives }}</p>
+  {% if assignment.scheduled_date %}<p class="muted"><strong>Scheduled execution:</strong> {{ assignment.scheduled_date }}</p>{% endif %}
 </div>
 
 {% if dish %}
