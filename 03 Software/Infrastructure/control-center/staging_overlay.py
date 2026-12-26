@@ -11,9 +11,9 @@ HOME = ROOT / "templates" / "home.html"
 REGISTER = """
 # RF1W Control Center; additive only. Production RF-One is not affected.
 from control_center_routes import register_control_center_routes
-register_control_center_routes(app, require_admin=require_admin, require_csrf=require_csrf)
+register_control_center_routes(app, require_login=require_login, SessionFactory=SessionFactory, load_current_account=load_current_account, require_csrf=require_csrf)
 """
-LINK = """{% if account.is_admin %}
+LINK = """{% if account.is_owner %}
 <div class="home-stack" aria-label="RF-One project oversight">
   <a class="domain-card domain-card-released" href="{{ url_for('control_center_home') }}">
     <div class="domain-name">RF-One Control Center</div>
