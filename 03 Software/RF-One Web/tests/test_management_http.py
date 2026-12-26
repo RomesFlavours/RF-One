@@ -64,17 +64,19 @@ check("Remote selected permission enforced", remote.get("/management/team").stat
 check("Who Does What", "Kitchen Lead" in get(remote,"/management/directory"))
 check("Private project not leaked", "Project stock" not in get(remote,"/management/personal"))
 due=mg.today().isoformat()
-assign=dict(owner_employee_id=ids["Lead"][1],title="Private assignment",expected_result="Report stock",verification="Inventory photo",next_action="Count items",due_date=due,reference="LAB-01")
+scheduled=(mg.today()+timedelta(days=1)).isoformat()
+assign=dict(owner_employee_id=ids["Lead"][1],title="Private assignment",expected_result="Report stock",verification="Inventory photo",next_action="Count items",due_date=due,scheduled_date=scheduled,reference="LAB-01")
 check("CSRF rejected", ceo.post("/management/control/assign",data=assign).status_code==400)
 check("Assign", post(ceo,"/management/control/assign",**assign).status_code==302)
 with SessionFactory() as db:
     row=db.scalar(select(m.ManagementActivity)); aid=row.id
+    check("Scheduled date saved independently of due date",row.scheduled_date.isoformat()==scheduled and row.due_date.isoformat()==due)
 check("Assignment shown to owner", "Private assignment" in get(lead,"/management/personal"))
 check("Not shown to remote", "Private assignment" not in get(remote,"/management/personal"))
 check("Other owner cannot update", post(remote,f"/management/activity/{aid}",status="DONE",evidence="fake").status_code==404)
 post(lead,f"/management/activity/{aid}",status="BLOCKED",next_action="Call buyer",evidence="Supplier late")
 with SessionFactory() as db: check("Blocked requires followup",db.get(m.ManagementActivity,aid).status=="ASSIGNED")
-post(lead,f"/management/activity/{aid}",status="BLOCKED",next_action="Call buyer",evidence="Supplier late",followup_date=due)
+post(lead,f"/management/activity/{aid}",status="BLOCKED",next_action="Call buyer",evidence="Supplier late",followup_date=due,scheduled_date=scheduled)
 with SessionFactory() as db:
     check("Block persisted",db.get(m.ManagementActivity,aid).status=="BLOCKED")
     check("Early flag auditable", db.scalar(select(m.ManagementActivityEvent).where(m.ManagementActivityEvent.action=="BLOCKED")).detail["before_deadline"])
@@ -88,8 +90,12 @@ with SessionFactory() as db: check("Verified by CEO",db.get(m.ManagementActivity
 check("Control shows audit and reference", "LAB-01" in get(ceo,"/management/control"))
 check("Team does not reveal private assignment", "Private assignment" not in get(lead,"/management/team"))
 check("Other owner cannot update project",post(remote,f"/management/project-progress/{task_id}",percent=80).status_code==404)
-post(lead,f"/management/project-progress/{task_id}",percent=75)
-with SessionFactory() as db: check("Project updated at source",db.get(m.ProjectTask,task_id).percent_complete==75 and len(list(db.scalars(select(m.ManagementActivity))))==1)
+post(lead,f"/management/project-progress/{task_id}",percent=75,scheduled_date=scheduled)
+with SessionFactory() as db:
+    task=db.get(m.ProjectTask,task_id)
+    check("Project updated at source",task.percent_complete==75 and len(list(db.scalars(select(m.ManagementActivity))))==1)
+    check("Project scheduled date is separate from Gantt start",task.scheduled_date.isoformat()==scheduled and task.planned_start_date.isoformat()!=scheduled)
+check("My Schedule includes both sources","My Schedule" in get(lead,"/management/personal") and "Project stock" in get(lead,"/management/personal"))
 post(ceo,"/management/control/routine",ownership_id=own_id,title="Stock routine",expected_result="Count stock",verification="Report",interval_days=1,start_date=due)
 get(lead,"/"); get(lead,"/")
 with SessionFactory() as db:
