@@ -27,11 +27,15 @@
     <div class="myrf-headrow"><div><h3>{{ a.title }}</h3><small>{{ 'Routine' if a.routine_id else 'Assignment' }} · Due {{ a.due_date }}{% if a.scheduled_date %} · Scheduled {{ a.scheduled_date }}{% endif %} · {{ a.priority|title }} priority</small></div><span class="myrf-pill {{ 'danger' if a.status=='BLOCKED' or a.due_date<today }}">{{ a.status|replace('_',' ')|title }}</span></div>
     <p><strong>Result:</strong> {{ a.expected_result }}</p><p><strong>Verification:</strong> {{ a.verification }}</p>{% if a.reference %}<p>Reference: {{ a.reference }}</p>{% endif %}
     {% if a.checkpoint_date %}<p>Checkpoint: {{ a.checkpoint_date }}</p>{% endif %}
+    <form method="post" action="{{ url_for('management_activity_schedule',activity_id=a.id) }}" class="myrf-inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Scheduled execution date<input type="date" name="scheduled_date" value="{{ a.scheduled_date or '' }}"></label>
+      <button type="submit">Save date</button>
+    </form>
     <form method="post" action="{{ url_for('management_activity_update',activity_id=a.id) }}" class="myrf-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label>Status<select name="status"><option value="IN_PROGRESS" {% if a.status in ('ASSIGNED','IN_PROGRESS') %}selected{% endif %}>Accept / In progress</option><option value="WAITING" {% if a.status=='WAITING' %}selected{% endif %}>Waiting</option><option value="BLOCKED" {% if a.status=='BLOCKED' %}selected{% endif %}>Blocked</option><option value="DONE">Done (result observed)</option></select></label>
     <label>Next action<input name="next_action" value="{{ a.next_action }}" maxlength="4000"></label>
-    <label>Scheduled execution date<input type="date" name="scheduled_date" value="{{ a.scheduled_date or '' }}"></label>
     <label>Follow-up (required if waiting/blocked)<input type="date" name="followup_date" value="{{ a.followup_date or '' }}"></label>
     <label>Outcome / reason / evidence<textarea name="evidence" maxlength="4000" rows="2">{{ a.evidence or '' }}</textarea></label>
     <button type="submit">Save update</button>
