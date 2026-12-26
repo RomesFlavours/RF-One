@@ -111,6 +111,7 @@ class KitchenItemsPOHttpTests(unittest.TestCase):
         self.assertEqual(self.orders.all()[0]["lines"][0]["kitchen_id"],"")
 
     def test_invalid_catalog_rejected_without_invented_kitchen_items(self):
+        self.f.auth()
         self.snapshot({"schema":"wrong","generated_at":"2026-12-26T16:30:00Z","components":[{"id":1,"name":"Fake"}]})
         page=self.client.get("/purchase-orders/new")
         self.assertEqual(page.status_code,200)
