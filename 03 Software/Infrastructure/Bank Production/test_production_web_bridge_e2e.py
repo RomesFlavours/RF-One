@@ -31,7 +31,7 @@ with SessionFactory() as db:
     account_id=user.id
     version=user.session_version
 client=app.app.test_client()
-with client.session_transaction() as sess:
+with client.session_transaction(base_url="https://rfone.romesflavours.com") as sess:
     sess[auth.SESSION_ACCOUNT_KEY]=account_id
     sess[auth.SESSION_VERSION_KEY]=version
 legacy=client.get("/bank",base_url="https://rfone.romesflavours.com",follow_redirects=False)
