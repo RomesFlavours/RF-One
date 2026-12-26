@@ -100,6 +100,8 @@ class ReceivingRepository:
         loc=self.store.location(ident)
         if not loc or loc["company_id"]!=po["company_id"]:
             raise ValueError("Receiving location must belong to the purchasing company")
+        if location_id and location_id!=ident:
+            raise ValueError("The posted delivery location differs from the PO destination")
         if po.get("location_id") and ident!=po["location_id"]:
             raise ValueError("The physical delivery must match the PO destination")
         if po.get("receiving_location_id") and ident!=po["receiving_location_id"]:
@@ -158,6 +160,10 @@ class ReceivingRepository:
             raise ValueError("Only FINALIZED Purchase Orders can be received")
         if original.get("receiving_status") in ("COMPLETE","CLOSED_SHORT","CLOSED_ISSUE"):
             raise ValueError("This PO is already fully closed")
+        if original.get("receiving_status")=="WITH_ISSUES":
+            previous_totals=self.totals(original)
+            if not any(Decimal(row["remaining"])>0 for row in previous_totals):
+                raise ValueError("Resolve the existing delivery discrepancy before posting further goods")
         if self.get_delivery(po_id,token):
             raise ValueError("This delivery was already recorded; no double Inventory entry")
         try:
