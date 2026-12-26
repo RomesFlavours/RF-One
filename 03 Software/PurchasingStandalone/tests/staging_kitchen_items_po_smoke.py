@@ -8,6 +8,7 @@ import os
 import re
 from urllib.parse import urljoin, urlparse
 import boto3
+from boto3.dynamodb.conditions import Key
 import requests
 
 BASE="https://mcyz6c2vdh.us-east-1.awsapprunner.com"
@@ -42,7 +43,7 @@ def main():
     table=boto3.resource("dynamodb",region_name="us-east-1").Table(STAGE_TABLE)
     def records(kind):
         r=table.query(IndexName="by_kind",KeyConditionExpression=
-            boto3.dynamodb.conditions.Key("gpk").eq(kind),Limit=200)
+            Key("gpk").eq(kind),Limit=200)
         return r.get("Items",[])
     vendors=records("SUPPLIER");buyers=records("COMPANY");sites=records("LOCATION")
     vendor=next(x for x in vendors if x["name"]=="TEST SUPPLIER FOR STANDALONE")
