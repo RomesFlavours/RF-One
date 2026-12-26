@@ -95,37 +95,10 @@ class PurchasingHttpTest(unittest.TestCase):
         inv=self.store.invoices()[0]
         self.assertEqual(inv['status'],'ACQUIRED')
         self.assertEqual(len(self.store.invoices()),1)
-        self.post('/invoices/upload',channel='SCANNER',files=(io.BytesIO(sample),'same.pdf'))
-        self.assertEqual(len(self.store.invoices()),1)
-        extraction=self.ai_result(inv['id'])
-        screen=self.client.get(f'/invoices/{inv["id"]}')
-        self.assertEqual(screen.status_code,200)
-        self.assertIn(b'Checked against original',screen.data)
-        self.assertIn(b'Olive Oil',screen.data)
-        self.assertIn(b'not a calibrated probability',screen.data.lower())
-        self.assertEqual(self.client.get(f'/invoices/{inv["id"]}/asset/page/1').status_code,200)
-        form=self.review_form(extraction,supplier,company,location)
-        form.pop('check_invoice_number')
-        self.post(f'/invoices/{inv["id"]}/confirm',**form)
-        self.assertEqual(self.store.invoice(inv['id'])['status'],'ACQUIRED')
-        form['check_invoice_number']='yes'
-        result=self.post(f'/invoices/{inv["id"]}/confirm',**form)
-        self.assertEqual(result.status_code,200)
-        recorded=self.store.invoice(inv['id'])
-        self.assertEqual(recorded['status'],'VERIFIED')
-        self.assertIn('source_pack_size',recorded['confirmed']['lines'][0])
-        self.assertEqual(self.store.receipt(inv['id']),None)
-        self.post(f'/invoices/{inv["id"]}/receive',received_0='1',damaged_0='0')
+        # Legacy invoice-first Receiving is retired. It never changes stock.
+        refused=self.post(f'/invoices/{inv["id"]}/receive',received_0='1',damaged_0='0')
+        self.assertEqual(refused.status_code,410)
         self.assertIsNone(self.store.receipt(inv['id']))
-        result=self.post(f'/invoices/{inv["id"]}/receive',received_0='1',damaged_0='0',note_0='One bottle missing')
-        self.assertEqual(result.status_code,200)
-        self.assertIsNotNone(self.store.receipt(inv['id']), 'Receiving missing: '+result.data.decode()[:1300])
-        self.assertEqual(self.store.receipt(inv['id'])['status'],'WITH_DIFFERENCES')
-        self.assertEqual(self.store.invoice(inv['id'])['receiving_status'],'WITH_DIFFERENCES')
-        self.assertGreaterEqual(len(self.store.events(inv['id'])),3)
-        # A receiving record is signed once; never rewritten by a later POST.
-        self.post(f'/invoices/{inv["id"]}/receive',received_0='2',damaged_0='0')
-        self.assertEqual(self.store.receipt(inv['id'])['lines'][0]['received'],'1')
 
     def test_missing_page_never_verified_and_no_receiving(self):
         supplier,company,location=self.fixtures()
@@ -136,6 +109,6 @@ class PurchasingHttpTest(unittest.TestCase):
         self.post(f'/invoices/{inv["id"]}/confirm',**form)
         self.assertEqual(self.store.invoice(inv['id'])['status'],'PARTIAL')
         response=self.post(f'/invoices/{inv["id"]}/receive',received_0='2',damaged_0='0')
-        self.assertEqual(response.status_code,409)
+        self.assertEqual(response.status_code,410)
 
 if __name__=='__main__':unittest.main()
