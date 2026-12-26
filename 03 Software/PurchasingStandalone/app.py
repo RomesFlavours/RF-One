@@ -100,7 +100,11 @@ def init_app(store=None, testing=False):
     @secure
     def home():
         suppliers = db.suppliers(); invoices = db.invoices()
+        from purchase_orders import PORepository
+        purchase_orders=PORepository(db).all()
         return render_template("home.html", n_suppliers=len(suppliers), n_invoices=len(invoices),
+            n_purchase_orders=len(purchase_orders),
+            n_po_draft=sum(x.get("status")=="DRAFT" for x in purchase_orders),
             n_unreviewed=sum(x.get("status") == "ACQUIRED" for x in invoices),
             n_verified=sum(x.get("status") == "VERIFIED" for x in invoices),
             n_received=sum(x.get("receiving_status") in ("VERIFIED", "WITH_DIFFERENCES") for x in invoices))
@@ -347,6 +351,9 @@ def init_app(store=None, testing=False):
         except (ValueError,ClientError) as e: flash(str(e)[:350],"error")
         return redirect(url_for("review",identifier=identifier))
 
+    # Independent Purchase Orders V1: no Bank/MyRF coupling.
+    from purchase_order_routes import register_purchase_order_routes
+    register_purchase_order_routes(app, db, secure, check_csrf)
     return app
 
 app = init_app() if os.environ.get("PURCHASING_TABLE") and os.environ.get("PURCHASING_BUCKET") else None
