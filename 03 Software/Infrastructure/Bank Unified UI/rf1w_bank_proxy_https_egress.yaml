@@ -1,0 +1,108 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Isolated HTTPS egress for RF1W Bank same-origin proxy.
+  Uses NEW subnets and leaves existing staging subnet route tables and RDS untouched.
+Resources:
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+  InternetGatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: vpc-09be7fd2979c98fea
+      InternetGatewayId: !Ref InternetGateway
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: vpc-09be7fd2979c98fea
+      CidrBlock: 10.213.3.0/24
+      AvailabilityZone: us-east-1a
+      MapPublicIpOnLaunch: false
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: vpc-09be7fd2979c98fea
+  PublicDefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: InternetGatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+  PublicSubnetAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnet
+      RouteTableId: !Ref PublicRouteTable
+  NatElasticIP:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+  NatGateway:
+    Type: AWS::EC2::NatGateway
+    DependsOn:
+      - InternetGatewayAttachment
+      - PublicDefaultRoute
+    Properties:
+      SubnetId: !Ref PublicSubnet
+      AllocationId: !GetAtt NatElasticIP.AllocationId
+  ProxySubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: vpc-09be7fd2979c98fea
+      CidrBlock: 10.213.4.0/24
+      AvailabilityZone: us-east-1a
+      MapPublicIpOnLaunch: false
+  ProxySubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: vpc-09be7fd2979c98fea
+      CidrBlock: 10.213.5.0/24
+      AvailabilityZone: us-east-1b
+      MapPublicIpOnLaunch: false
+  ProxyRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: vpc-09be7fd2979c98fea
+  ProxyNatRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref ProxyRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref NatGateway
+  ProxySubnetAssocA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref ProxySubnetA
+      RouteTableId: !Ref ProxyRouteTable
+  ProxySubnetAssocB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref ProxySubnetB
+      RouteTableId: !Ref ProxyRouteTable
+  HttpsEgressSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: RF1W Bank proxy HTTPS only; DB uses original staging SG
+      VpcId: vpc-09be7fd2979c98fea
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+  BankProxyVpcConnector:
+    Type: AWS::AppRunner::VpcConnector
+    Properties:
+      VpcConnectorName: rf1w-bank-proxy-https-20261226
+      Subnets:
+        - !Ref ProxySubnetA
+        - !Ref ProxySubnetB
+      SecurityGroups:
+        - sg-01edadd8ed1583450
+        - !Ref HttpsEgressSecurityGroup
+Outputs:
+  VpcConnectorArn:
+    Value: !GetAtt BankProxyVpcConnector.VpcConnectorArn
+  NatGatewayId:
+    Value: !Ref NatGateway
+  HttpsSecurityGroupId:
+    Value: !Ref HttpsEgressSecurityGroup
