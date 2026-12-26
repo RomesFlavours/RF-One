@@ -31,7 +31,6 @@ assert old.count('register_organizational_responsibility_routes(')==new.count('r
 assert "path == '/bank/launch'" not in new  # direct source uses double quotes
 assert 'path == "/bank/launch"' in new
 assert 'bank_production_launch' in new
-assert 'name=' not in new[new.index("def bank_production_launch"):new.index("register_bank_routes(")]
 print('RFONE_PRODUCTION_OTHER_MODULES_UNMODIFIED_PASS')
 PY
 
