@@ -23,9 +23,14 @@ addition = """
 {% endif %}
 """
 if start not in text:
-    if text.count(anchor) != 1:
-        raise RuntimeError("Unexpected staged MyRF Home layout; refusing to change template")
-    updated = text.replace(anchor, anchor + "\n" + addition, 1)
+    if text.count(anchor) == 1:
+        updated = text.replace(anchor, anchor + "\n" + addition, 1)
+    elif text.count("{% block content %}") == 1:
+        # Staging's Home uses a different layout from the GitHub main template.
+        # Inserting inside the existing content block preserves all existing cards.
+        updated = text.replace("{% block content %}", "{% block content %}" + addition, 1)
+    else:
+        raise RuntimeError("Unknown staged Home template: no content block; refusing patch")
     path.write_text(updated, encoding="utf-8")
 else:
     updated = text
