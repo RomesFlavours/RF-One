@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% import "_bank_macros.html" as bank %}
+{% block page_title %}How works · Bank · RF-One{% endblock %}
+{% block wrap_class %}wrap-wide bank-help-wrap{% endblock %}
+{% block head_extra %}{{ super() }}
+<style>
+.bank-help-wrap { max-width:1120px; }
+.bank-help-intro { margin:1.3rem 0; padding:1.2rem 1.3rem; border:1px solid #d9decc; border-radius:10px; background:#f8f9f4; }
+.bank-help-intro h2 { margin:.1rem 0 .5rem; color:#364123; }
+.bank-help-intro p { line-height:1.55; }
+.bank-help-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(270px,1fr)); gap:1rem; margin:1.2rem 0; }
+.bank-help-card { background:white; border:1px solid #d9decc; border-radius:10px; padding:1rem 1.2rem; }
+.bank-help-card h3 { font-size:1.07rem; color:#354224; margin:0 0 .55rem; }
+.bank-help-card p { line-height:1.55; margin:.3rem 0; }
+.bank-help-card a { color:#4a6332; }
+.bank-help-step { display:inline-flex; align-items:center; justify-content:center; height:26px; min-width:26px; border-radius:50%; color:white; background:#637043; font-size:.85rem; margin-right:7px; }
+.bank-help-note { margin:.9rem 0; padding:1rem; border-left:3px solid #647344; background:#f8f9f4; line-height:1.55; }
+.bank-help-wrap a.bank-help-back { display:inline-block; margin:1rem 0; font-weight:650; }
+</style>
+{% endblock %}
+{% block content %}
+{{ bank.module_nav('instructions') }}
+<div class="bank-help-intro">
+  <h2>How works · Come funziona Bank</h2>
+  <p>Bank riconcilia gli estratti bancari e le carte, riconosce le controparti
+  <strong>WHO</strong>, determina le causali <strong>WHY</strong> e le destinazioni contabili
+  <strong>WHAT</strong>, con la società che sostiene il costo. La classificazione è
+  automatica dove le evidenze sono sufficienti e sempre correggibile.</p>
+</div>
+<div class="bank-help-grid">
+  <section class="bank-help-card">
+    <h3><span class="bank-help-step">1</span> Carica i documenti</h3>
+    <p>Importa gli estratti originali di banche e carte. Bank conserva fonte, data,
+    importo e descrizione. I duplicati non devono diventare nuovi movimenti.</p>
+    <p>Puoi aggiungere gli arricchitori, come Zelle e PayPal: completano le informazioni
+    già presenti, senza sostituire il documento originale.</p>
+  </section>
+  <section class="bank-help-card">
+    <h3><span class="bank-help-step">2</span> Lascia lavorare Bank</h3>
+    <p>Bank prova a riconoscere <strong>WHO</strong>, <strong>WHY</strong>, <strong>WHAT</strong>
+    e la società di competenza. I WHY provengono dal catalogo dinamico e le regole
+    apprese devono essere tracciabili.</p>
+    <p>Per i pagamenti Zelle <em>Pay</em>, il motore Zelle consulta ADP
+    alla data del pagamento bancario + 7 giorni. <em>Tip/Tips</em> restano
+    distribuzioni di mance.</p>
+  </section>
+  <section class="bank-help-card">
+    <h3><span class="bank-help-step">3</span> Correggi liberamente</h3>
+    <p>In <a href="/bank/movimenti">Movimenti</a> puoi cambiare il WHO o il WHY,
+    creare un nuovo WHO e assegnare contestualmente il WHY, e correggere la
+    società di competenza.</p>
+    <p>Nel selettore WHY, una parola filtra i testi. Una domanda in linguaggio
+    naturale chiede all'AI una proposta tra i WHY già attivi: scegli e salva tu.</p>
+  </section>
+  <section class="bank-help-card">
+    <h3><span class="bank-help-step">4</span> Consolida Bank</h3>
+    <p>Quando i movimenti canonici sono completi, premi
+    <strong>Consolida Bank</strong>. Non occorre confermare singolarmente i
+    movimenti o selezionarli a gruppi.</p>
+    <p>Il consolidamento crea una versione datata con lo stato dell'intero archivio,
+    le causali e le attribuzioni già verificate.</p>
+  </section>
+  <section class="bank-help-card">
+    <h3><span class="bank-help-step">5</span> Modifica e riconolida</h3>
+    <p>Puoi modificare i movimenti anche dopo aver consolidato. Bank indica
+    quelli modificati dall'ultima versione e conserva lo storico per audit.</p>
+    <p>Per rendere ufficiali le correzioni, esegui un nuovo consolidamento:
+    la precedente versione non viene cancellata.</p>
+  </section>
+  <section class="bank-help-card">
+    <h3><span class="bank-help-step">6</span> Dati ed esportazione</h3>
+    <p>Gli export contabili prendono come riferimento l'ultima versione
+    consolidata e mantengono gli altri controlli previsti. Le modifiche successive
+    richiedono un nuovo consolidamento per essere nuovamente valide.</p>
+    <p>Bank resta autonomo da Purchasing: il catalogo WHO comprende tutte
+    le controparti bancarie, non soltanto i fornitori.</p>
+  </section>
+</div>
+<div class="bank-help-note">
+  <strong>Attenzione:</strong> gli importi con valuta ipotizzata, i trasferimenti tra
+  conti e le eccezioni contabili devono essere verificati prima di utilizzare i
+  risultati ufficialmente. Una proposta AI non è una conferma umana.
+</div>
+<a class="bank-help-back" href="/bank/movimenti">Torna a Movimenti</a>
+{% endblock %}
