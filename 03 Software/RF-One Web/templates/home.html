@@ -56,6 +56,9 @@
     <div class="domain-card home-block">
       <div class="domain-name">Administration</div>
       {% if account.is_admin %}
+      {% if account.is_owner %}
+      <a class="home-row" href="{{ url_for('control_center_home') }}"><strong>RF-One Control Center</strong> &mdash; Verified project inventory, dependencies, staging and production evidence.</a>
+      {% endif %}
       <a class="home-row" href="{{ url_for('email_control') }}"><strong>Email Control</strong> &mdash; Monitor the shared email service.</a>
       {% endif %}
       {% if can_manage_profiles %}

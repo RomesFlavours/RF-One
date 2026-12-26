@@ -1,0 +1,1316 @@
+{
+  "schema_version": 1,
+  "snapshot_utc": "2026-12-26T15:52:55.278871+00:00",
+  "notice": "Read-only observations, not an E2E readiness certification. No secrets or business records captured.",
+  "source_links": {
+    "aws": "https://us-east-1.console.aws.amazon.com/apprunner/home?region=us-east-1",
+    "git": "https://github.com/RomesFlavours/RF-One/pulls"
+  },
+  "aws": {
+    "observed_utc": "2026-12-26T15:52:55.278871+00:00",
+    "region": "us-east-1",
+    "app_runner": [
+      {
+        "name": "rfone-bank",
+        "status": "RUNNING",
+        "image": "rfone-bank:bank-r14-rfone-shell-20261226-r2",
+        "url": "g42u5bw5i8.us-east-1.awsapprunner.com",
+        "updated": "2026-12-26T14:25:38+00:00"
+      },
+      {
+        "name": "rfone-purchasing-standalone-staging",
+        "status": "RUNNING",
+        "image": "rfone-purchasing-standalone-stage:po-v1-20261226-r1",
+        "url": "mcyz6c2vdh.us-east-1.awsapprunner.com",
+        "updated": "2026-12-26T00:25:11+00:00"
+      },
+      {
+        "name": "rfone-staging-talent-preview",
+        "status": "RUNNING",
+        "image": "rfone-staging-foundation-web:rftp24-preview-068ae3339334",
+        "url": "3aebfd6e6a.us-east-1.awsapprunner.com",
+        "updated": "2026-12-24T21:11:54+00:00"
+      },
+      {
+        "name": "rfone-staging-bank",
+        "status": "RUNNING",
+        "image": "rfone-staging-foundation-web:bank-unified-rfone-shell-20261226-r15",
+        "url": "q5pnyrdr6h.us-east-1.awsapprunner.com",
+        "updated": "2026-12-26T12:44:39+00:00"
+      },
+      {
+        "name": "rfone-staging-world",
+        "status": "RUNNING",
+        "image": "rfone-staging-foundation-web:home-acquisti-bank-world-20261226-r6",
+        "url": "ztfr9wqfvq.us-east-1.awsapprunner.com",
+        "updated": "2026-12-23T23:27:30+00:00"
+      },
+      {
+        "name": "rfone-staging-management",
+        "status": "PAUSED",
+        "image": "rfone-staging-foundation-web:management-staging-hub-20261223-r3",
+        "url": "pnmj3r2dqp.us-east-1.awsapprunner.com",
+        "updated": "2026-12-23T21:35:06+00:00"
+      },
+      {
+        "name": "rfone-kitchen-board",
+        "status": "RUNNING",
+        "image": "rfone-tips:kitchen-board-barnow-20261217b",
+        "url": "mupr53pev5.us-east-1.awsapprunner.com",
+        "updated": "2026-11-26T07:08:13+00:00"
+      },
+      {
+        "name": "rfone-kitchen-call",
+        "status": "RUNNING",
+        "image": "rfone-selection-ai-test:kitchen-call-pos-20261212",
+        "url": "e3fpf3pxzb.us-east-1.awsapprunner.com",
+        "updated": "2026-11-26T06:50:03+00:00"
+      },
+      {
+        "name": "rfone-conoscenza",
+        "status": "RUNNING",
+        "image": "rfone-web:conoscenza-20261124-cb5513e",
+        "url": "wfgjjqjqgn.us-east-1.awsapprunner.com",
+        "updated": "2026-11-24T13:36:41+00:00"
+      },
+      {
+        "name": "bbc-wine",
+        "status": "RUNNING",
+        "image": "bbc-wine:bbc-wine-20261111t161724z",
+        "url": "ivwqg2zxjw.us-east-1.awsapprunner.com",
+        "updated": "2026-11-11T16:20:00+00:00"
+      },
+      {
+        "name": "rfone-training",
+        "status": "RUNNING",
+        "image": "rfone-web:training-management-trainer-5ef41a1-r2",
+        "url": "8nbpmjd3pp.us-east-1.awsapprunner.com",
+        "updated": "2026-11-10T16:41:51+00:00"
+      },
+      {
+        "name": "rfone-kitchen",
+        "status": "RUNNING",
+        "image": "rfone-web:kitchen-local-20261116t151940z",
+        "url": "zmvdmhpdbi.us-east-1.awsapprunner.com",
+        "updated": "2026-11-10T15:04:57+00:00"
+      },
+      {
+        "name": "rfone-trainer-management-test",
+        "status": "RUNNING",
+        "image": "rfone-selection-ai-test:trainer-20261110T203304",
+        "url": "ypcejyrxvm.us-east-1.awsapprunner.com",
+        "updated": "2026-11-06T19:15:47+00:00"
+      },
+      {
+        "name": "rfone-trainer-test",
+        "status": "RUNNING",
+        "image": "rfone-selection-ai-test:trainer-20261209T1900",
+        "url": "grjswwm9u4.us-east-1.awsapprunner.com",
+        "updated": "2026-10-29T19:37:23+00:00"
+      },
+      {
+        "name": "rfone-selection",
+        "status": "RUNNING",
+        "image": "rfone-selection:sel-videos-e53c680f",
+        "url": "z6f6m8uphk.us-east-1.awsapprunner.com",
+        "updated": "2026-10-03T21:05:27+00:00"
+      },
+      {
+        "name": "rfone-web",
+        "status": "RUNNING",
+        "image": "rfone-web:bank-r14-same-origin-20261226-r2",
+        "url": "vhmsm9mgh8.us-east-1.awsapprunner.com",
+        "updated": "2026-09-11T00:23:56+00:00"
+      },
+      {
+        "name": "rfone-tips",
+        "status": "RUNNING",
+        "image": "rfone-tips:tips-entitlement-sort-ec31bac",
+        "url": "mxgsc3nwha.us-east-1.awsapprunner.com",
+        "updated": "2026-09-08T12:48:23+00:00"
+      }
+    ],
+    "databases": [
+      {
+        "name": "rfone-dev",
+        "status": "available",
+        "engine": "postgres"
+      },
+      {
+        "name": "rfone-myrf-staging-clone-20261224",
+        "status": "available",
+        "engine": "postgres"
+      },
+      {
+        "name": "rfone-staging-quarantine",
+        "status": "available",
+        "engine": "postgres"
+      }
+    ],
+    "dynamodb_tables": [
+      "rfone-purchasing-standalone-staging"
+    ],
+    "lambdas": [
+      {
+        "name": "rfone-purchasing-invoice-openai-staging",
+        "updated": "2026-12-25T22:24:44.000+0000"
+      },
+      {
+        "name": "rfone-purchasing-standalone-ai-stage",
+        "updated": "2026-12-26T00:18:09.550+0000"
+      },
+      {
+        "name": "rfone-selection-mail-worker",
+        "updated": "2026-10-30T17:26:01.000+0000"
+      }
+    ],
+    "ecs_clusters": [
+      "rfone-jobs",
+      "rfone-staging-foundation-ecs"
+    ],
+    "ecr_repositories": [
+      "rfone-selection-ai-test",
+      "rfone-selection",
+      "rfone-purchasing-ai-staging",
+      "rfone-bank",
+      "bbc-wine",
+      "rfone-purchasing-standalone-stage",
+      "rfone-tips",
+      "rfone-web",
+      "rfone-staging-foundation-web"
+    ],
+    "rfone_s3_buckets": [
+      "rfone-bank-production-418674484214-us-east-1",
+      "rfone-kitchen-media-418674484214",
+      "rfone-selection-ai-test-documents-418674484214",
+      "rfone-selection-documents-418674484214",
+      "rfone-staging-build-418674484214-us-east-1",
+      "rfone-staging-purchasing-v1-418674484214",
+      "rfone-tips-deploy-418674484214"
+    ]
+  },
+  "github": {
+    "repo": "RomesFlavours/RF-One",
+    "coverage_note": "GitHub API first 100 PRs; if repository exceeds 100, further pages are required",
+    "pulled_count": 97,
+    "pull_requests": [
+      {
+        "number": 98,
+        "title": "RF1W Bank proxy: rebase onto latest staging-world r4 without regression",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-26T15:40:49Z",
+        "head_branch": "fix/rf1w-bank-proxy-rebase-r5-20261226",
+        "head_sha": "5343df3b24ae036e8b12dc70059b866ddcf14f15",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/98"
+      },
+      {
+        "number": 96,
+        "title": "RF Bank: RF-One shell, How works, home link and same-origin URL proxy",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-26T15:31:15Z",
+        "head_branch": "fix/bank-r14-unified-shell-proxy-20261226",
+        "head_sha": "a9a8733301d87cbc056d799742f7af757159218a",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/96"
+      },
+      {
+        "number": 95,
+        "title": "RF-One Control Center: project inventory, dependency map and read-only audit refresh",
+        "state": "open",
+        "draft": true,
+        "merged": false,
+        "updated_at": "2026-12-26T15:52:21Z",
+        "head_branch": "feature/rf1-control-center-20261226",
+        "head_sha": "f3bb1567a76ef1df1374cc181aa35a488b81d26d",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/95"
+      },
+      {
+        "number": 94,
+        "title": "MyRF Home: collegamento ad Acquisti V1 autonomo (solo navigazione)",
+        "state": "open",
+        "draft": true,
+        "merged": false,
+        "updated_at": "2026-12-26T15:42:48Z",
+        "head_branch": "feature/purchasing-home-shortcut-20261226",
+        "head_sha": "401ca0e4f5ffd546742042588211c0dc2a37c4fb",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/94"
+      },
+      {
+        "number": 93,
+        "title": "RF Bank r14 production: dedicated service, secure SSO, data copy and rollback",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-26T14:39:12Z",
+        "head_branch": "release/bank-r14-production-cutover-20261226",
+        "head_sha": "d5f2c3883abd34ff68a52b78b7ba7558882e1383",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/93"
+      },
+      {
+        "number": 92,
+        "title": "RF Bank r14: freeze exact tested source in isolated release subtree",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-26T13:50:16Z",
+        "head_branch": "release/bank-r14-source-20261226",
+        "head_sha": "8041506bdb74509a530035f5e00d72753ae7fd32",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/92"
+      },
+      {
+        "number": 91,
+        "title": "RF Bank: AI-supported WHY search using grounded Bedrock catalog ranking",
+        "state": "open",
+        "draft": true,
+        "merged": false,
+        "updated_at": "2026-12-26T13:23:09Z",
+        "head_branch": "fix/bank-why-ai-search-20261226",
+        "head_sha": "48bb02ef6caa8f1ec70cd14c0cab496a9f2450d7",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/91"
+      },
+      {
+        "number": 90,
+        "title": "Bank staging: Zelle Pay WHY from ADP presence at bank date +7",
+        "state": "open",
+        "draft": true,
+        "merged": false,
+        "updated_at": "2026-12-26T12:49:47Z",
+        "head_branch": "fix/bank-zelle-adp-plus7-20261226",
+        "head_sha": "b40c721e210a0720ed9afc51d26f31f45dd12e0e",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/90"
+      },
+      {
+        "number": 89,
+        "title": "MyRF — Scheduled execution dates for activities, projects and Training",
+        "state": "open",
+        "draft": true,
+        "merged": false,
+        "updated_at": "2026-12-26T05:02:37Z",
+        "head_branch": "feature/myrf-scheduled-execution-20261225",
+        "head_sha": "f6c8b518712578b0ed7c46dfe830fb63f5c8a2c3",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/89"
+      },
+      {
+        "number": 88,
+        "title": "Purchasing V1 standalone + tablet Purchase Orders — staging E2E verified",
+        "state": "open",
+        "draft": true,
+        "merged": false,
+        "updated_at": "2026-12-26T15:22:00Z",
+        "head_branch": "feature/purchasing-standalone-flow-v1-20261225",
+        "head_sha": "89abda10f8b89320cecd809bf098b849ed43348d",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/88"
+      },
+      {
+        "number": 87,
+        "title": "Bank staging: create new WHO together with selected WHY in one action",
+        "state": "open",
+        "draft": true,
+        "merged": false,
+        "updated_at": "2026-12-26T00:01:45Z",
+        "head_branch": "fix/bank-create-who-with-why-20261225",
+        "head_sha": "aae8d16f4b888957a724d8a483a9b0dedcb822ac",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/87"
+      },
+      {
+        "number": 86,
+        "title": "Bank staging: fix movement detail drawer overlapping transaction table",
+        "state": "open",
+        "draft": true,
+        "merged": false,
+        "updated_at": "2026-12-25T23:43:54Z",
+        "head_branch": "fix/bank-movimenti-drawer-no-overlap-20261225",
+        "head_sha": "0c5bed65ae3cf03b244e401d9068144ef6df104e",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/86"
+      },
+      {
+        "number": 85,
+        "title": "Bank: consolidate entire classified archive, remove row confirmations",
+        "state": "open",
+        "draft": true,
+        "merged": false,
+        "updated_at": "2026-12-25T23:32:00Z",
+        "head_branch": "fix/bank-global-consolidation-20261225",
+        "head_sha": "003d2a4a8bf83d277844fb9db0701962b90e236c",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/85"
+      },
+      {
+        "number": 84,
+        "title": "RF Bank staging: Zelle uses dynamic WHY catalog and verified 1099 evidence",
+        "state": "open",
+        "draft": true,
+        "merged": false,
+        "updated_at": "2026-12-25T22:31:09Z",
+        "head_branch": "fix/bank-zelle-dynamic-why-20261225",
+        "head_sha": "18b490e5a562757eabdb9412374cbb9c4b91256f",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/84"
+      },
+      {
+        "number": 83,
+        "title": "Bank staging: cautious WHO→WHY learning and vendor proposals",
+        "state": "open",
+        "draft": true,
+        "merged": false,
+        "updated_at": "2026-12-25T21:01:02Z",
+        "head_branch": "fix/bank-why-learning-20261225",
+        "head_sha": "e0c4cdaa3eb6781f558489544f474343cb2fc79a",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/83"
+      },
+      {
+        "number": 82,
+        "title": "Purchasing V1: optional Supplier evidence for standalone Bank — staged",
+        "state": "open",
+        "draft": true,
+        "merged": false,
+        "updated_at": "2026-12-25T22:56:19Z",
+        "head_branch": "feature/purchasing-openai-receiving-v1-20261225",
+        "head_sha": "bfbfc08f50565d0e75def020484361744a55bc07",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/82"
+      },
+      {
+        "number": 81,
+        "title": "RF1W staging: Registry background identity flow-first integration",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-24T18:25:15Z",
+        "head_branch": "refactor/registry-flow-first-integration-20261224",
+        "head_sha": "5b3b74c4fc8e1ab417d5eb0fb401b1fb69357173",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/81"
+      },
+      {
+        "number": 80,
+        "title": "Registry flow-first — integrated identity reconciliation and Clover retry",
+        "state": "open",
+        "draft": true,
+        "merged": false,
+        "updated_at": "2026-12-24T18:13:19Z",
+        "head_branch": "refactor/registry-flow-first-integration-20261224",
+        "head_sha": "5b3b74c4fc8e1ab417d5eb0fb401b1fb69357173",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/80"
+      },
+      {
+        "number": 79,
+        "title": "Registry flow-first (phase 2): bounded automatic retries for Clover sync",
+        "state": "closed",
+        "draft": true,
+        "merged": false,
+        "updated_at": "2026-12-24T18:13:28Z",
+        "head_branch": "refactor/registry-sync-bounded-retry-20261224",
+        "head_sha": "9543a39cbca97c58b308d72704d02aad3f863e85",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/79"
+      },
+      {
+        "number": 78,
+        "title": "RF1W: latest Registry identity happy-path simplification",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-24T18:09:49Z",
+        "head_branch": "refactor/registry-identity-flow-first-20261224",
+        "head_sha": "775513184390ae7715ca779b1e8f3bd0dc94f364",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/78"
+      },
+      {
+        "number": 77,
+        "title": "Registry flow-first (phase 1): stop unverified automatic Clover identity merges",
+        "state": "closed",
+        "draft": true,
+        "merged": false,
+        "updated_at": "2026-12-24T18:13:26Z",
+        "head_branch": "refactor/registry-identity-flow-first-20261224",
+        "head_sha": "775513184390ae7715ca779b1e8f3bd0dc94f364",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/77"
+      },
+      {
+        "number": 76,
+        "title": "RF1W staging: Functional Flow First engineering policy",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-24T18:00:02Z",
+        "head_branch": "policy/functional-flow-first-20261224",
+        "head_sha": "5b873ea16fc378167dda46aa293b995f9c2916ea",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/76"
+      },
+      {
+        "number": 75,
+        "title": "RF1W staging: newest Registry canonical person/role fixes",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-24T17:59:51Z",
+        "head_branch": "fix/registry-canonical-person-roles-20261224",
+        "head_sha": "fdb69f7f5c45b488ae601f31a494c353901d43cc",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/75"
+      },
+      {
+        "number": 74,
+        "title": "Registry: canonical person roles and merchant-scoped Clover alignment",
+        "state": "open",
+        "draft": true,
+        "merged": false,
+        "updated_at": "2026-12-24T18:57:12Z",
+        "head_branch": "fix/registry-canonical-person-roles-20261224",
+        "head_sha": "6b6d6d3df3b2e2cf5b7cbbede9ad948354f8c5cd",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/74"
+      },
+      {
+        "number": 73,
+        "title": "RF1W staging-only: recover Bank web and coverage controls from local branch",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-24T17:58:15Z",
+        "head_branch": "codex/rfbank-onedrive-20261218",
+        "head_sha": "aa2d1f96591a08a28f3566fe46db1911aa180daa",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/73"
+      },
+      {
+        "number": 72,
+        "title": "RF1W staging-only: staging guards and dual-release audit",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-24T17:58:05Z",
+        "head_branch": "feature/rf1-staging-world-dual-release-20261223",
+        "head_sha": "440e93100389b10249f8ddc1626c4524004e9b23",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/72"
+      },
+      {
+        "number": 71,
+        "title": "RF1W staging only: bring MyRF Management + Projects clone audit",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-24T17:57:52Z",
+        "head_branch": "feature/myrf-projects-clone-audit-20261224",
+        "head_sha": "4055335d367a740c1fcbe9940a307d3827d11c6b",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/71"
+      },
+      {
+        "number": 70,
+        "title": "Policy: Functional Flow First and independent Claude audits",
+        "state": "open",
+        "draft": true,
+        "merged": false,
+        "updated_at": "2026-12-24T17:46:06Z",
+        "head_branch": "policy/functional-flow-first-20261224",
+        "head_sha": "5b873ea16fc378167dda46aa293b995f9c2916ea",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/70"
+      },
+      {
+        "number": 69,
+        "title": "Sort Tips employee entitlements by employee and role",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-24T17:09:05Z",
+        "head_branch": "fix/tips-entitlement-sort",
+        "head_sha": "ec31bac0c1a39ea8debb69ecf99a200a9c1ad7ee",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/69"
+      },
+      {
+        "number": 68,
+        "title": "Compensation: explicitly warn about Tips not consolidated in RF-One",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-24T17:16:52Z",
+        "head_branch": "fix/compensation-tips-consolidation-warning",
+        "head_sha": "0ad48b52a8649004c4201c05f9a4fc41c86d2bce",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/68"
+      },
+      {
+        "number": 67,
+        "title": "Registry and Training · automatic Trainer access for Owner and Management",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-24T13:16:37Z",
+        "head_branch": "fix/registry-management-trainer",
+        "head_sha": "5ef41a17fd534f34df2109a223ad05aaa0369994",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/67"
+      },
+      {
+        "number": 66,
+        "title": "RF1: staging-world audit, paired staging-first deployment guards",
+        "state": "open",
+        "draft": false,
+        "merged": false,
+        "updated_at": "2026-12-23T20:55:54Z",
+        "head_branch": "feature/rf1-staging-world-dual-release-20261223",
+        "head_sha": "440e93100389b10249f8ddc1626c4524004e9b23",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/66"
+      },
+      {
+        "number": 65,
+        "title": "Registry · correct Server to Trainee on the same Clover employee",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-23T15:03:42Z",
+        "head_branch": "fix/registry-trainee-correction",
+        "head_sha": "48936c2e8bffd58b7713198b7f493822a7a0507f",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/65"
+      },
+      {
+        "number": 64,
+        "title": "Registry · active banking details and role history on dismissal",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-23T13:18:30Z",
+        "head_branch": "fix/registry-active-banking-history",
+        "head_sha": "7e3622dee11c6ab0dd009edad81c721637b94586",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/64"
+      },
+      {
+        "number": 63,
+        "title": "Monthly email: who no longer works here; dismissed people off the server tablets",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-22T16:35:13Z",
+        "head_branch": "shelbi/monthly-staff-check",
+        "head_sha": "457d9526bfe852663c798df30ac1138ca80fd3be",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/63"
+      },
+      {
+        "number": 62,
+        "title": "Registry: daily duplicate check with email and banner",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-21T19:04:55Z",
+        "head_branch": "shelbi/registry-duplicate-watch",
+        "head_sha": "510c2d3904104a0512af509ae538d1a32f445cca",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/62"
+      },
+      {
+        "number": 61,
+        "title": "Registry: no second card or Clover employee for someone already on Clover",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-21T16:27:55Z",
+        "head_branch": "shelbi/registry-duplicate-fix",
+        "head_sha": "55599cdcd22e4547612e68d301b505af8a3ddc11",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/61"
+      },
+      {
+        "number": 60,
+        "title": "Integrate Registry saves, Training conversion and invitation checks, and Hourly wages protection",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-21T01:27:22Z",
+        "head_branch": "integration/registry-training-20261220",
+        "head_sha": "bce22e309dc49157d409a06abc781e1b72187213",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/60"
+      },
+      {
+        "number": 59,
+        "title": "UI: hide the company switch",
+        "state": "open",
+        "draft": false,
+        "merged": false,
+        "updated_at": "2026-12-21T01:05:16Z",
+        "head_branch": "ui/hide-company-switch",
+        "head_sha": "d14607629c26bc76886ba75856a9057a4c48fca0",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/59"
+      },
+      {
+        "number": 58,
+        "title": "Registry — preserve People filters and show Training errors in Edit Person",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-20T18:59:52Z",
+        "head_branch": "fix/registry-card-training-filters",
+        "head_sha": "9d59e5efaff380069b740d6d163aeb4cd4ccf638",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/58"
+      },
+      {
+        "number": 57,
+        "title": "Compensation — align main with December 19–20 AWS releases",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-20T18:57:00Z",
+        "head_branch": "sync/compensation-live-20261220",
+        "head_sha": "b56bc6b27b1c584fbf17803cccbbd7fe70909fbb",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/57"
+      },
+      {
+        "number": 56,
+        "title": "Registry — save edits without waiting for Clover, retain filters and show sync status",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-20T18:39:07Z",
+        "head_branch": "fix/registry-background-clover-edit",
+        "head_sha": "e756c434921d3774d6a5a5ba94d9443298dfd2c3",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/56"
+      },
+      {
+        "number": 55,
+        "title": "Mount Dora tablet: one bill per table, safe waiting items, seven servers, freeing tables, two bills warning",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-19T13:51:13Z",
+        "head_branch": "shelbi/tablet-safe-and-fast",
+        "head_sha": "7758c8c328791f09ea226c729bbc3af9a7c386bc",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/55"
+      },
+      {
+        "number": 54,
+        "title": "Registry: no involuntary duplicate card or Clover employee",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-19T03:14:56Z",
+        "head_branch": "fix/registry-add-person-duplicates",
+        "head_sha": "80c4f85c66d5c321f415dc6653a824bd7a93f7fa",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/54"
+      },
+      {
+        "number": 53,
+        "title": "Registry Add person: save once, close after save, ask before a possible duplicate",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-19T00:52:52Z",
+        "head_branch": "fix/registry-add-person-duplicates",
+        "head_sha": "8089dc28f6dc2657ac9e91bf926733dd90c9c418",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/53"
+      },
+      {
+        "number": 52,
+        "title": "Mount Dora bar screen: drinks at once, one tap Picked up; kitchen screen: \"2 Carbonara\"",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-17T23:02:29Z",
+        "head_branch": "shelbi/bar-now",
+        "head_sha": "9fa2ac779278b40b15ee8e7c03843f587dc1ac7d",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/52"
+      },
+      {
+        "number": 51,
+        "title": "Server tablet: remove, void with the manager passcode, retry when Clover is busy",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-17T17:09:21Z",
+        "head_branch": "shelbi/tablet-void",
+        "head_sha": "8c291d284176412feff8d9bd8fb715d1f301ae11",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/51"
+      },
+      {
+        "number": 50,
+        "title": "Registry: immediately create and update Clover employees on save",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-18T02:16:06Z",
+        "head_branch": "feature/registry-immediate-clover-sync",
+        "head_sha": "7e4520f207f9940f1a5d51eee9782a75c0733401",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/50"
+      },
+      {
+        "number": 49,
+        "title": "Registry — encrypted Banking Information for employee ACH",
+        "state": "open",
+        "draft": true,
+        "merged": false,
+        "updated_at": "2026-12-17T02:20:34Z",
+        "head_branch": "feature/registry-banking-information",
+        "head_sha": "a2fd9555dabc9b0cc75b8c55d3ccdf44ba458a74",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/49"
+      },
+      {
+        "number": 48,
+        "title": "Registry · Invito individuale a uno o più corsi dalla scheda del dipendente",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-17T01:56:25Z",
+        "head_branch": "feature/registry-continuous-training",
+        "head_sha": "8f74a34abfc44537e245b2f8c08d5c7e5c3da7a0",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/48"
+      },
+      {
+        "number": 47,
+        "title": "Registry: assign continuous Training courses and safely delete mistaken employee records",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-17T01:56:26Z",
+        "head_branch": "feature/registry-training-safe-delete",
+        "head_sha": "21f3a1566ded87e0fc11113c05234c6a61244ae8",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/47"
+      },
+      {
+        "number": 46,
+        "title": "Kitchen Board: cleaner table box for tablet orders",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-16T20:59:24Z",
+        "head_branch": "shelbi/tablet-ticket-look",
+        "head_sha": "70511bc76bfe857a26920012f05b168062bdcefb",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/46"
+      },
+      {
+        "number": 45,
+        "title": "Server tablets: names as Anna F., chosen print device",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-16T20:37:15Z",
+        "head_branch": "shelbi/pos-names-printer",
+        "head_sha": "e0697b38031498d879042a980266d47d6dbdb64d",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/45"
+      },
+      {
+        "number": 44,
+        "title": "Kitchen Board: second sends from the server tablet always show",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-16T20:06:29Z",
+        "head_branch": "shelbi/board-second-send",
+        "head_sha": "c7835f87b87cc9fb93e716f1f5943a9d3e41f004",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/44"
+      },
+      {
+        "number": 43,
+        "title": "Server tablets go-live: requests in parallel, BBC Wines on the bar screen",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-15T23:50:05Z",
+        "head_branch": "shelbi/go-live-bar-wines",
+        "head_sha": "d6cfa64badce720453f1846f71acafc699583738",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/43"
+      },
+      {
+        "number": 42,
+        "title": "POS tablet: centre the floor plan, keep tables off the edge",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-15T16:38:40Z",
+        "head_branch": "shelbi/tablet-edge-gap",
+        "head_sha": "08fae9bd51eb3fbc90a283f8323750396c59358b",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/42"
+      },
+      {
+        "number": 41,
+        "title": "POS tablet: tables fit the screen, cleaner top strip",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-15T16:16:43Z",
+        "head_branch": "shelbi/tablet-small-tables",
+        "head_sha": "2cee491df1184ac58ee60277a8620e20188b5262",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/41"
+      },
+      {
+        "number": 40,
+        "title": "POS: tablet home-screen icon (Rome's Flavours logo, Kitchen Call)",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-15T15:27:53Z",
+        "head_branch": "shelbi/tablet-icon",
+        "head_sha": "cb6df8c31818b8b019366968e5d3b79ce018482b",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/40"
+      },
+      {
+        "number": 39,
+        "title": "POS: short address /tablet for the server tablets",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-15T15:00:32Z",
+        "head_branch": "shelbi/tablet-short-address",
+        "head_sha": "f06f26d6a053635ce717e7800e39c972166f450f",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/39"
+      },
+      {
+        "number": 38,
+        "title": "POS: manager passcode puts a signed-out server tablet back in service",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-15T14:20:55Z",
+        "head_branch": "shelbi/tablet-manager-passcode",
+        "head_sha": "a2dca2effeb3dc38646715d1337e31ad28dd98d5",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/38"
+      },
+      {
+        "number": 37,
+        "title": "POS: server tablet with no RF-One sign-in, Kitchen Call look, table big on the ring",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-15T13:04:25Z",
+        "head_branch": "shelbi/server-tablet-no-login",
+        "head_sha": "7993d3d8d526e727888639f8a6a6279c8a1b451a",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/37"
+      },
+      {
+        "number": 36,
+        "title": "Red banner on every RF-One page while a person added in Clover waits in Registry",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-14T23:24:12Z",
+        "head_branch": "shelbi/clover-wait-banner",
+        "head_sha": "120b41dab8e4967a1d99771e4c3feb8a4618d801",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/36"
+      },
+      {
+        "number": 35,
+        "title": "Clover worker startup check: fingerprints for main, auto-file tests included",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-14T22:20:40Z",
+        "head_branch": "shelbi/clover-worker-manifest",
+        "head_sha": "0db145208c5271e01be267254cb60249e19ffd81",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/35"
+      },
+      {
+        "number": 34,
+        "title": "People added in Clover are filed in RF-One automatically; Tips will not finalize work with no person",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-14T22:08:57Z",
+        "head_branch": "shelbi/clover-auto-file",
+        "head_sha": "0d0f4a2f4549772285f62e803901ae406a071f62",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/34"
+      },
+      {
+        "number": 33,
+        "title": "Kitchen Board: find the server through the Registry's Clover links and never erase it",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-14T20:18:48Z",
+        "head_branch": "shelbi/kitchen-board-keeps-server",
+        "head_sha": "7aa5c6ad71f94bf1b2c04f4b7f52d5db2da9cb6f",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/33"
+      },
+      {
+        "number": 32,
+        "title": "Record AWS migration to head p3m120261212 (Compensation overtime je12…",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-14T19:19:09Z",
+        "head_branch": "shelbi/record-p3m-applied",
+        "head_sha": "1787fd8dbd9a303e4d67dc0ff0582dfc7c583a45",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/32"
+      },
+      {
+        "number": 31,
+        "title": "Visual Menu: pine nuts in the nut warnings (live in Training since 24 Nov, now in main)",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-14T19:03:41Z",
+        "head_branch": "shelbi/pine-nuts-into-main",
+        "head_sha": "5183500f49cb88b74f8dda6c4f07949d95b8a082",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/31"
+      },
+      {
+        "number": 30,
+        "title": "Training and Registry: every way in reaches Registry and Clover; Release from Training",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-14T16:54:36Z",
+        "head_branch": "shelbi/training-hire-record",
+        "head_sha": "7603c0da897b30475d6e64708ea9989b697a95ba",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/30"
+      },
+      {
+        "number": 29,
+        "title": "Bring into main two things that are live but were never in main",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-14T16:09:21Z",
+        "head_branch": "shelbi/live-into-main",
+        "head_sha": "3bdf7bc16bea16b22da29b5dba618017040de02f",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/29"
+      },
+      {
+        "number": 28,
+        "title": "Count weekly Compensation overtime across confirmed joint employers",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-14T14:39:47Z",
+        "head_branch": "fix/compensation-joint-employer-overtime",
+        "head_sha": "a04ba10f38dfd2b2a917929b1249e43133fa85c3",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/28"
+      },
+      {
+        "number": 27,
+        "title": "Registry: close the person editor after saving changes",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-13T18:15:20Z",
+        "head_branch": "fix/registry-close-person-after-save",
+        "head_sha": "fd1c1416aa6f8d212a37cc5643976b35e535cb6d",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/27"
+      },
+      {
+        "number": 26,
+        "title": "POS: tap your name, so each order goes into Clover under the server",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-14T14:54:54Z",
+        "head_branch": "shelbi/pos-tap-your-name",
+        "head_sha": "2cd3884e9fa76953c8671843e318c95dc8faae29",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/26"
+      },
+      {
+        "number": 25,
+        "title": "Kitchen Board: bar board, BAR label, room colours, big table numbers",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-14T14:50:26Z",
+        "head_branch": "shelbi/kitchen-board-bar-rooms",
+        "head_sha": "4806e7af4105240d8af42d7d65749972103d950c",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/25"
+      },
+      {
+        "number": 24,
+        "title": "Kitchen Board: live kitchen screen with Send out, Picked up and the stacked list",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-11T18:30:53Z",
+        "head_branch": "shelbi/kitchen-board-tv",
+        "head_sha": "dfc4fabeeda468587501ffbc50d66f88dcf0b269",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/24"
+      },
+      {
+        "number": 23,
+        "title": "Tips: show people with their full Registry name (TIPS_FULL_NAMES_001)",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-11T15:52:36Z",
+        "head_branch": "fix/tips-full-names-main",
+        "head_sha": "9b737626ea2f231ae39b13e15ecc41c6ed45a4b8",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/23"
+      },
+      {
+        "number": 22,
+        "title": "Registry: show people with their full name everywhere (REGISTRY_FULL_NAMES_001)",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-11T15:48:03Z",
+        "head_branch": "fix/registry-full-names",
+        "head_sha": "a391f16ebcba6aa2a01efc848cc9b3d5aba54e5a",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/22"
+      },
+      {
+        "number": 21,
+        "title": "Tips: Role column shows the person's Registry roles for the site and period (TIPS_ROLE_COLUMN_001)",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-11T05:08:25Z",
+        "head_branch": "fix/tips-role-column-main",
+        "head_sha": "febf21282e011674a69d2f746ccb680965fe3084",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/21"
+      },
+      {
+        "number": 20,
+        "title": "POS: Add to order and Close table (Mount Dora)",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-10T21:23:00Z",
+        "head_branch": "shelbi/pos-add-close",
+        "head_sha": "737c42246eedebe6589fa21b22da16784febe92a",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/20"
+      },
+      {
+        "number": 19,
+        "title": "Registry: New person uses the person's Clover record instead of making a second one",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-14T14:47:27Z",
+        "head_branch": "shelbi/registry-new-person-clover",
+        "head_sha": "e8f587f719b3ca13b985439ec6906f5cba191971",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/19"
+      },
+      {
+        "number": 18,
+        "title": "POS: send orders Clover accepts (# Guest quantity, modifier name and price)",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-10T15:54:20Z",
+        "head_branch": "shelbi/pos-clover-order-fix",
+        "head_sha": "529cf0a0022e4e28dfe0a03943d8cf3a4913e9bd",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/18"
+      },
+      {
+        "number": 17,
+        "title": "Selection: hiring videos page, View button, English fixes, interview emails, drive time",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-09T15:33:12Z",
+        "head_branch": "shelbi/selection-how-it-works",
+        "head_sha": "e53c680fc9df24383a73a5ede2c9818b4310fc36",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/17"
+      },
+      {
+        "number": 16,
+        "title": "Registry one-way: Registry decides a person's site, Clover role scripts removed",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-08T15:24:06Z",
+        "head_branch": "shelbi/registry-one-way",
+        "head_sha": "2f1d526d55f217a086e37150b04390513205ef40",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/16"
+      },
+      {
+        "number": 15,
+        "title": "POS Mount Dora: fewer taps, review before send, give back a table opened by mistake",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-08T15:24:40Z",
+        "head_branch": "shelbi/pos-fine-tuning",
+        "head_sha": "76fe5c709de2fbd0b3dbf65e7c7a76fa6c4eb537",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/15"
+      },
+      {
+        "number": 14,
+        "title": "HIRE_FLOW_001 into main: Registry, Training and Selection as deployed",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-04T02:27:42Z",
+        "head_branch": "feature/hire-flow-001-main",
+        "head_sha": "f2c7de068f5e15c7cf2107fa1008c4f75ec3abe6",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/14"
+      },
+      {
+        "number": 13,
+        "title": "Registry -> Clover: a 404 on a linked Clover employee is a link to verify",
+        "state": "closed",
+        "draft": false,
+        "merged": false,
+        "updated_at": "2026-12-04T02:28:18Z",
+        "head_branch": "fix/registry-clover-404",
+        "head_sha": "32a0d37250325828739ade2526564849b2303eee",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/13"
+      },
+      {
+        "number": 12,
+        "title": "Integrate the Mount Dora POS prototype into main",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-04T01:05:40Z",
+        "head_branch": "feature/pos-md-prototype-main",
+        "head_sha": "0d322853a24b99ea3c412493c2d0149927025ef1",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/12"
+      },
+      {
+        "number": 11,
+        "title": "Training: install requests for the Clover connector (HIRE_FLOW_001)",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-04T02:27:19Z",
+        "head_branch": "fix/training-requests",
+        "head_sha": "3d2d28deda44166eee4355ab04c23b36193e7e59",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/11"
+      },
+      {
+        "number": 10,
+        "title": "Training: The Service at Rome's Flavours",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-14T14:49:53Z",
+        "head_branch": "shelbi/service-course",
+        "head_sha": "3e3afbd2e8558d0e999069f799501ca2f9f3748a",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/10"
+      },
+      {
+        "number": 9,
+        "title": "Kitchen Board: clear open tickets at close; keep Clover 'Various' off the kitchen screen",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-11-30T16:49:56Z",
+        "head_branch": "shelbi/kitchen-board-nightly-clear",
+        "head_sha": "4287766ee7ab35ecab851c095a770ab1d43561ec",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/9"
+      },
+      {
+        "number": 8,
+        "title": "Bank: import Mercury transactions exports",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-11-30T16:50:00Z",
+        "head_branch": "shelbi/bank-mercury-import",
+        "head_sha": "218c601d1370b6e25decc52b24edb12afcb0aca6",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/8"
+      },
+      {
+        "number": 7,
+        "title": "Registry: confirm Clover names only with a signed-in account; keep the other restaurant's roles",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-11-30T16:50:24Z",
+        "head_branch": "shelbi/registry-clover-safety",
+        "head_sha": "0336b87ae77ee3ea271c5b308ae61745f37b26bb",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/7"
+      },
+      {
+        "number": 6,
+        "title": "Merge Wines drink card into main (feature/wines-drink-card)",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-14T14:48:44Z",
+        "head_branch": "merge/wines-drink-card-into-main",
+        "head_sha": "8be9bb5ee62b188bfcfa325dd70f81b2d54cf725",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/6"
+      },
+      {
+        "number": 5,
+        "title": "Merge Tips per site into main (feature/tips-per-site)",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-12-14T14:48:21Z",
+        "head_branch": "merge/tips-per-site-into-main",
+        "head_sha": "638be3e9f8f85e39eaa42458984f936432232754",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/5"
+      },
+      {
+        "number": 4,
+        "title": "Merge everything running on AWS into main (23 Nov 2026)",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-11-24T13:52:39Z",
+        "head_branch": "merge/live-into-main-20261123",
+        "head_sha": "e8a3e1cadb53a1ac1ef1fc52ba744c146dc45e7c",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/4"
+      },
+      {
+        "number": 3,
+        "title": "docs: reconcile Selection → Training → Registry lifecycle sources",
+        "state": "open",
+        "draft": true,
+        "merged": false,
+        "updated_at": "2026-11-21T19:24:58Z",
+        "head_branch": "docs/selection-training-lifecycle-20261121",
+        "head_sha": "d8ecb548fa86dd76c6ef7263299cddfecf655ba0",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/3"
+      },
+      {
+        "number": 2,
+        "title": "docs: agent governance entrypoints on main (documentation only)",
+        "state": "closed",
+        "draft": false,
+        "merged": true,
+        "updated_at": "2026-11-21T19:43:29Z",
+        "head_branch": "docs/agent-governance-main-20261121",
+        "head_sha": "cc2b81d04a112d36aa9dccea45ce4b993a5ca1a5",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/2"
+      },
+      {
+        "number": 1,
+        "title": "docs: align Claude/Codex governance and record documentation audit",
+        "state": "closed",
+        "draft": true,
+        "merged": false,
+        "updated_at": "2026-11-21T19:43:43Z",
+        "head_branch": "docs/agent-governance-alignment",
+        "head_sha": "3a6cd1835ab3a6a532bf31dc052d6ed6ad4da7c1",
+        "link": "https://github.com/RomesFlavours/RF-One/pull/1"
+      }
+    ]
+  },
+  "project_decisions": [
+    {
+      "date": "2026-12-24",
+      "topic": "Functional Flow First",
+      "decision": "Collaudare prima il percorso operativo principale; sicurezza, integrità dati e finanza non derogabili; Claude soprattutto per audit indipendente.",
+      "confidence": "product_owner_decision"
+    },
+    {
+      "date": "2026-12-25",
+      "topic": "Bank Independence",
+      "decision": "Bank standalone, WHO e WHY esclusivi Bank; Purchasing/Suppliers non obbligatori per Bank.",
+      "confidence": "product_owner_decision"
+    },
+    {
+      "date": "2026-12-25",
+      "topic": "Purchasing",
+      "decision": "Invoices, Suppliers, physical Receiving, PO tablet, OpenAI extraction; Bank financial ownership separate.",
+      "confidence": "product_owner_decision"
+    },
+    {
+      "date": "2026-12-25",
+      "topic": "Recruitment to Hire",
+      "decision": "Recruitment → Candidate Registry → AI Preselection → human review → Selection → Training → Hiring; no duplicate identities.",
+      "confidence": "product_owner_decision"
+    },
+    {
+      "date": "2026-12-24",
+      "topic": "RF1W",
+      "decision": "Staging parallelo isolato con ultima versione per ogni componente; non rilasciare in produzione senza autorizzazione.",
+      "confidence": "product_owner_decision"
+    },
+    {
+      "date": "2026-12-22",
+      "topic": "MyRF",
+      "decision": "Only show released frames populated by real data; three role-specific views.",
+      "confidence": "product_owner_decision"
+    },
+    {
+      "date": "2026-12-25",
+      "topic": "Spending Review",
+      "decision": "Pareto priorities and manually observed variances must generate real manager briefing agenda and verifiable actions in MyRF.",
+      "confidence": "product_owner_decision"
+    },
+    {
+      "date": "2026-12-25",
+      "topic": "Purchase Orders predictive warning",
+      "decision": "Warn based on certified sold items/recipes and consumption averages before finalizing, and later supplier-specific authorized dispatch.",
+      "confidence": "product_owner_decision"
+    }
+  ]
+}
