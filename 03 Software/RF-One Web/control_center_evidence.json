@@ -7,127 +7,110 @@
     "git": "https://github.com/RomesFlavours/RF-One/pulls"
   },
   "aws": {
-    "observed_utc": "2026-12-26T22:36:51.710466+00:00",
+    "observed_utc": "2026-12-26T23:17:00+00:00",
     "region": "us-east-1",
     "app_runner": [
       {
         "name": "rfone-bank",
         "status": "RUNNING",
         "image": "rfone-bank:bank-r14-rfone-shell-20261226-r2",
-        "url": "g42u5bw5i8.us-east-1.awsapprunner.com",
-        "updated": "2026-12-26T14:25:38+00:00"
+        "url": "g42u5bw5i8.us-east-1.awsapprunner.com"
       },
       {
         "name": "rfone-purchasing-standalone-staging",
         "status": "RUNNING",
-        "image": "rfone-purchasing-standalone-stage:planning-quick-v2-20261226-r1",
-        "url": "mcyz6c2vdh.us-east-1.awsapprunner.com",
-        "updated": "2026-12-26T00:25:11+00:00"
+        "image": "rfone-purchasing-standalone-stage:planning-components-only-20261226-r1",
+        "url": "mcyz6c2vdh.us-east-1.awsapprunner.com"
       },
       {
         "name": "rfone-staging-talent-preview",
         "status": "RUNNING",
         "image": "rfone-staging-foundation-web:rftp24-preview-068ae3339334",
-        "url": "3aebfd6e6a.us-east-1.awsapprunner.com",
-        "updated": "2026-12-24T21:11:54+00:00"
+        "url": "3aebfd6e6a.us-east-1.awsapprunner.com"
       },
       {
         "name": "rfone-staging-bank",
         "status": "RUNNING",
         "image": "rfone-staging-foundation-web:bank-unified-rfone-shell-20261226-r15",
-        "url": "q5pnyrdr6h.us-east-1.awsapprunner.com",
-        "updated": "2026-12-26T12:44:39+00:00"
+        "url": "q5pnyrdr6h.us-east-1.awsapprunner.com"
       },
       {
         "name": "rfone-staging-world",
         "status": "RUNNING",
-        "image": "rfone-staging-foundation-web:myrf-mobile-stage-20261226-r4",
-        "url": "ztfr9wqfvq.us-east-1.awsapprunner.com",
-        "updated": "2026-12-23T23:27:30+00:00"
+        "image": "rfone-staging-foundation-web:myrf-otp-stage-20261226-a3",
+        "url": "ztfr9wqfvq.us-east-1.awsapprunner.com"
       },
       {
         "name": "rfone-staging-management",
         "status": "PAUSED",
         "image": "rfone-staging-foundation-web:management-staging-hub-20261223-r3",
-        "url": "pnmj3r2dqp.us-east-1.awsapprunner.com",
-        "updated": "2026-12-23T21:35:06+00:00"
+        "url": "pnmj3r2dqp.us-east-1.awsapprunner.com"
       },
       {
         "name": "rfone-kitchen-board",
         "status": "RUNNING",
         "image": "rfone-tips:kitchen-board-barnow-20261217b",
-        "url": "mupr53pev5.us-east-1.awsapprunner.com",
-        "updated": "2026-11-26T07:08:13+00:00"
+        "url": "mupr53pev5.us-east-1.awsapprunner.com"
       },
       {
         "name": "rfone-kitchen-call",
         "status": "RUNNING",
         "image": "rfone-selection-ai-test:kitchen-call-pos-20261212",
-        "url": "e3fpf3pxzb.us-east-1.awsapprunner.com",
-        "updated": "2026-11-26T06:50:03+00:00"
+        "url": "e3fpf3pxzb.us-east-1.awsapprunner.com"
       },
       {
         "name": "rfone-conoscenza",
         "status": "RUNNING",
         "image": "rfone-web:conoscenza-20261124-cb5513e",
-        "url": "wfgjjqjqgn.us-east-1.awsapprunner.com",
-        "updated": "2026-11-24T13:36:41+00:00"
+        "url": "wfgjjqjqgn.us-east-1.awsapprunner.com"
       },
       {
         "name": "bbc-wine",
         "status": "RUNNING",
         "image": "bbc-wine:bbc-wine-20261111t161724z",
-        "url": "ivwqg2zxjw.us-east-1.awsapprunner.com",
-        "updated": "2026-11-11T16:20:00+00:00"
+        "url": "ivwqg2zxjw.us-east-1.awsapprunner.com"
       },
       {
         "name": "rfone-training",
         "status": "RUNNING",
         "image": "rfone-web:training-management-trainer-5ef41a1-r2",
-        "url": "8nbpmjd3pp.us-east-1.awsapprunner.com",
-        "updated": "2026-11-10T16:41:51+00:00"
+        "url": "8nbpmjd3pp.us-east-1.awsapprunner.com"
       },
       {
         "name": "rfone-kitchen",
         "status": "RUNNING",
         "image": "rfone-web:kitchen-local-20261116t151940z",
-        "url": "zmvdmhpdbi.us-east-1.awsapprunner.com",
-        "updated": "2026-11-10T15:04:57+00:00"
+        "url": "zmvdmhpdbi.us-east-1.awsapprunner.com"
       },
       {
         "name": "rfone-trainer-management-test",
         "status": "RUNNING",
         "image": "rfone-selection-ai-test:trainer-20261110T203304",
-        "url": "ypcejyrxvm.us-east-1.awsapprunner.com",
-        "updated": "2026-11-06T19:15:47+00:00"
+        "url": "ypcejyrxvm.us-east-1.awsapprunner.com"
       },
       {
         "name": "rfone-trainer-test",
         "status": "RUNNING",
         "image": "rfone-selection-ai-test:trainer-20261209T1900",
-        "url": "grjswwm9u4.us-east-1.awsapprunner.com",
-        "updated": "2026-10-29T19:37:23+00:00"
+        "url": "grjswwm9u4.us-east-1.awsapprunner.com"
       },
       {
         "name": "rfone-selection",
         "status": "RUNNING",
         "image": "rfone-selection:sel-videos-e53c680f",
-        "url": "z6f6m8uphk.us-east-1.awsapprunner.com",
-        "updated": "2026-10-03T21:05:27+00:00"
+        "url": "z6f6m8uphk.us-east-1.awsapprunner.com"
       },
       {
         "name": "rfone-web",
         "status": "RUNNING",
         "image": "rfone-web:control-center-owner-production-20261226-r1",
-        "url": "vhmsm9mgh8.us-east-1.awsapprunner.com",
-        "updated": "2026-09-11T00:23:56+00:00"
+        "url": "vhmsm9mgh8.us-east-1.awsapprunner.com"
       },
       {
         "name": "rfone-tips",
         "status": "RUNNING",
         "image": "rfone-tips:tips-entitlement-sort-ec31bac",
-        "url": "mxgsc3nwha.us-east-1.awsapprunner.com",
-        "updated": "2026-09-08T12:48:23+00:00"
+        "url": "mxgsc3nwha.us-east-1.awsapprunner.com"
       }
     ],
     "databases": [

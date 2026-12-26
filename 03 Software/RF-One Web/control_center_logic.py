@@ -218,3 +218,20 @@ def portfolio(report, snapshot, live=None):
                     row[env+'_url'] = 'https://' + url + ('/admin/control-center' if row['id']=='control' else '/')
         if row["phase"] == "Operativo" and row["production_label"] != "Pubblicato":
             row["phase"] = "Da verificare"
+        if not row.get('verified_stage'):
+            continue
+        svc = row.get('stage_service')
+        current = services.get(svc, {})
+        row.pop('staging_url', None)
+        if svc and current.get('status') != 'RUNNING':
+            continue
+        if svc and live is not None and current.get('image') != row.get('expected_staging_image'):
+            row['staging_label'] = 'Versione cambiata' if current.get('image') else 'Versione non letta'
+            continue
+        row['staging_label'] = row['verified_stage']
+        path = row.get('verified_path')
+        if row['id'] in ('talent','bank','mobile'):
+            path = '/'
+        url = current.get('url','')
+        if path and url and url.endswith('.us-east-1.awsapprunner.com'):
+            row['staging_url'] = 'https://' + url + path

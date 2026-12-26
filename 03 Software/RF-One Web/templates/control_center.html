@@ -50,6 +50,11 @@
 <form method="post" action="{{ url_for('control_center_home') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button>Aggiorna verifiche AWS e GitHub</button></form></header>
 <p>Catalogo del {{ report.baseline_date }} · Servizi AWS verificati il {{ report.timestamp if report.sources_probed.aws else evidence_snapshot.aws.observed_utc[:16]|replace('T',' ') ~ ' UTC' }}. Le verifiche aggiornano questa vista. La fase descrive il progetto, la pubblicazione indica dove si trova la versione censita.</p>
 {% for error in report.probe_errors %}<p class="cc-error">Verifica non riuscita. Restano visibili i dati archiviati. {{ error }}</p>{% endfor %}
+<details id="cc-pc-panel"><summary>Verifica sul PC · confronta la cartella RF-One</summary>
+<p>Seleziona la cartella che contiene “03 Software”. Il browser controlla solo i percorsi previsti. I file rimangono sul PC. I risultati restano visibili fino a quando ricarichi la pagina.</p>
+<button type="button" id="cc-pc">Scegli cartella RF-One</button> <span id="cc-pc-info" role="status"></span>
+</details>
+<p>“RF1W · accesso” indica che la pagina risponde. “Codice in RF1W” indica che il software è incluso, con uso da confermare. Le schede distinguono i servizi separati e le prove parziali.</p>
 <div class="cc-phases"><button data-phase="" aria-pressed="true">Tutti · {{ report.count }}</button>
 {% for phase, rows in report.components|groupby('phase') %}<button data-phase="{{ phase }}" aria-pressed="false">{{ phase }} · {{ rows|length }}</button>{% endfor %}</div>
 <div class="cc-tools"><input type="search" id="cc-search" aria-label="Cerca" placeholder="Cerca modulo, funzione o collegamento">
@@ -62,7 +67,8 @@
 <summary class="cc-line"><b>{{item.name}}<small>{{item.purpose}}</small></b><em data-p="{{item.phase}}">{{item.phase}}</em>
 <span><small>Staging</small>{{item.staging_label}}</span><span><small>Produzione</small>{{item.production_label}}</span></summary>
 <div class="cc-grid"><section><strong>Cosa fa oggi</strong>{{item.today}}</section><section><strong>Cosa farà</strong>{{item.goal}}</section><section><strong>Prossimo passo</strong>{{item.next_step}}</section></div>
-<p>Codice su GitHub · {{ 'Presente nel repository o in una proposta di modifica' if item.source_code else 'Da verificare' }} &nbsp; / &nbsp; PC locale · Da verificare</p>
+<p><strong>Verifica staging</strong> · {{item.check_note}}</p>
+<p>Codice su GitHub · {{ 'Presente nel repository o in una proposta di modifica' if item.source_code else 'Da verificare' }} &nbsp; / &nbsp; PC · <span class="pc-match" data-marker="{{item.marker|default('')}}">{{'Non controllato' if item.marker else 'Nessun percorso univoco'}}</span>{% if item.drive_date %}<br>OneDrive · {{item.marker}} · modifica {{item.drive_date}}{% endif %}</p>
 {% for env,title in [('staging','staging'),('production','produzione')] %}
 {% if item[env+'_url'] %}<a href="{{item[env+'_url']}}" target="_blank" rel="noopener noreferrer">Apri servizio in {{title}} ↗</a> &nbsp;{% endif %}
 {% endfor %}
@@ -70,7 +76,8 @@
 {% if ids %}<div class="cc-graph"><b>{{title}}</b>{% for dep in ids %}<a href="#component-{{dep}}">{{by_id[dep].name}}</a>{% endfor %}</div>{% endif %}
 {% endfor %}
 <details><summary>Fonti e verifiche tecniche</summary>
-<p>Staging · <code>{{item.staging_version or 'Da verificare'}}</code><br>Produzione · <code>{{item.production_version or 'Da verificare'}}</code></p>
+<p>Verifica del 26 dicembre 2026 · {{item.verified_path|default('')}} · RF1W MyRF OTP a3 e servizi collegati. Fonti AWS CodeBuild · 153a9156, b6a002db, b0039a2e, c6c897c6, af16c798.</p>
+<p>Staging al rilevamento · <code>{{item.staging_version or 'Da verificare'}}</code><br>Produzione · <code>{{item.production_version or 'Da verificare'}}</code></p>
 <p>{{item.next_action}}</p>
     {% if item.evidence %}
      <p><b>References:</b>
@@ -146,6 +153,30 @@ q.oninput=()=>filter();el('cc-reset').onclick=reset;
 sort.onchange=()=>rows.sort((a,b)=>a.dataset[sort.value].localeCompare(b.dataset[sort.value],'it')||a.dataset.name.localeCompare(b.dataset.name,'it')).forEach(r=>box.append(r));
 window.addEventListener('hashchange',reveal);
 box.addEventListener('click',e=>{if(e.target.hash&&e.target.hash===location.hash)reveal()});
+const pc=el('cc-pc'),info=el('cc-pc-info');
+if(!window.showDirectoryPicker){pc.disabled=true;info.textContent='Apri in Edge o Chrome su PC.'}
+pc.onclick=async()=>{
+ pc.disabled=true;
+ try{
+  const root=await window.showDirectoryPicker({mode:'read'});
+  try{await root.getDirectoryHandle('03 Software')}catch{info.textContent='Seleziona la cartella che contiene 03 Software.';return}
+  let hits=0,total=0;
+  for(const target of box.querySelectorAll('[data-marker]')){
+   if(!target.dataset.marker)continue;
+   total++;
+   let dir=root;
+   const parts=target.dataset.marker.split('/'),leaf=parts.pop();
+   try{
+    for(const part of parts)dir=await dir.getDirectoryHandle(part);
+    if(leaf.includes('.'))await dir.getFileHandle(leaf);else await dir.getDirectoryHandle(leaf);
+    hits++;target.textContent='Trovato · '+target.dataset.marker;
+   }catch(e){target.textContent=e.name==='NotFoundError'?'Percorso non trovato · '+target.dataset.marker:'Non leggibile'}
+  }
+  info.textContent=hits+' schede con riscontro su '+total+' controllate. La presenza del file non dimostra che la versione sia aggiornata.';
+  filter();
+ }catch(e){info.textContent=e.name==='AbortError'?'Selezione annullata':'Accesso alla cartella non disponibile'}
+ finally{pc.disabled=false}
+};
 filter();reveal();
 })();
 </script>

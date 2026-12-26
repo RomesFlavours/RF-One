@@ -38,7 +38,7 @@ class ControlCenterTest(unittest.TestCase):
         before = json.dumps(self.catalog, sort_keys=True)
         report = logic.evaluate(self.catalog,
               aws_services={"rfone-bank": {"status": "RUNNING"},
-                            "rfone-staging-management": {"status": "PAUSED"}},
+                            "rfone-staging-world": {"status": "PAUSED"}},
               github_prs={88: {"merged": True, "state": "closed", "draft": False}})
         after = json.dumps(self.catalog, sort_keys=True)
         self.assertEqual(before, after)
@@ -72,3 +72,17 @@ class PortfolioTests(unittest.TestCase):
         logic.portfolio(r,snap,{'rfone-staging-bank':{'status':'PAUSED'}})
         self.assertEqual(rows['bank']['staging_label'],'Servizio sospeso')
         self.assertEqual(rows['bank']['production_label'],'Da verificare')
+
+    def test_stage_audit(self):
+        r=logic.evaluate(logic.catalog_from_file())
+        snap=json.loads((ROOT/'control_center_evidence.json').read_text())
+        logic.portfolio(r,snap)
+        rows={x['id']:x for x in r['components']}
+        self.assertEqual(len(rows),75)
+        self.assertTrue(all(x['check_note'] and x['verified_stage'] for x in rows.values()))
+        self.assertTrue(rows['inventory']['staging_url'].endswith('/inventory'))
+        self.assertNotIn('staging_url',rows['selection'])
+        self.assertEqual(rows['rf_management']['staging_label'],'RF1W · accesso')
+        logic.portfolio(r,snap,{'rfone-staging-world':{'status':'RUNNING','image':'other'}})
+        self.assertEqual(rows['rf_management']['staging_label'],'Versione cambiata')
+        self.assertNotIn('staging_url',rows['rf_management'])
