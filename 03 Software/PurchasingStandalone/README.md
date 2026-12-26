@@ -107,3 +107,28 @@ Define `PURCHASING_INVENTORY_TABLE=rfone-inventory-standalone-staging` in the st
 - App Runner isolated staging image planning-quick-v2-20261226-r1.
 - Authenticated live AWS CodeBuild smoke rfone-staging-image-build:144fc2f8-23ed-4033-9d95-42d20278ace9 passed compact list/A-Z wrapping/1–100 selector/Info/Save. One QA test item saved 6 then updated to 8 packages; stale version rejected; no PO generated. Its saved record and two test events were deleted transactionally afterward.
 - Production, Bank, Kitchen and Inventory data unchanged.
+
+
+## Kitchen category correction — 2026-12-26
+
+Purchase Planning and the Kitchen Item selector in Purchase Orders now distinguish
+**Kitchen COMPONENT (ingredient/material)** from **Kitchen DISH (finished menu
+dish/recipe)**. Only COMPONENT entries can appear in the purchasing item list,
+be selected in the PO Kitchen picker, or be saved as a Kitchen-linked PO item.
+Forged POST/Info requests referring to DISH are rejected on the server, not
+merely hidden in the browser.
+
+Do not remove the canonical DISH records from the Kitchen reference snapshot:
+they remain needed for subsequent sales × recipes consumption calculations.
+Likewise, a component such as "Cannoli Shell 5in" must remain available even
+though the separate final-menu dish named "Cannoli" is excluded. The system
+distinguishes by immutable Kitchen kind and ID, never by text substring.
+
+The source Kitchen catalog snapshot contains 203 COMPONENT and 164 DISH items.
+The corrected purchasable Kitchen choices are the 203 COMPONENT records; 
+their supplier matching, package conversions and pricing remain separate facts
+and must not be invented.
+
+The correction also removes a duplicate hidden Kitchen ID field in the
+pre-rendered existing-PO form row. 51 independent Python/HTTP tests passed.
+Staging image: planning-components-only-20261226-r1. No production changes.

@@ -37,14 +37,14 @@ class KitchenItemsPOHttpTests(unittest.TestCase):
         return {
             "supplier_id":supplier["id"],"company_id":company["id"],
             "location_id":site["id"],
-            "line_description[]":["Mozzarella Fior di Latte","Amatriciana"],
+            "line_description[]":["Mozzarella Fior di Latte","Extra Virgin Olive Oil"],
             "line_sku[]":["MZ-442",""],
             "line_quantity[]":["2","1"],
             "line_unit[]":["case","ea"],
             "line_unit_price[]":["12.50",""],
             "line_notes[]":["Supplier package not yet matched","Requires later vendor mapping"],
-            "line_kitchen_kind[]":["COMPONENT","DISH"],
-            "line_kitchen_id[]":["105","88"],
+            "line_kitchen_kind[]":["COMPONENT","COMPONENT"],
+            "line_kitchen_id[]":["105","109"],
         }
 
     def test_po_tablet_renders_real_names_with_stable_ids(self):
@@ -52,9 +52,9 @@ class KitchenItemsPOHttpTests(unittest.TestCase):
         page=self.client.get("/purchase-orders/new")
         self.assertEqual(page.status_code,200)
         self.assertIn(b"Mozzarella Fior di Latte",page.data)
-        self.assertIn(b"Amatriciana",page.data)
+        self.assertNotIn(b"Amatriciana",page.data)
         self.assertIn(b'data-id="105"',page.data)
-        self.assertIn(b'data-id="88"',page.data)
+        self.assertNotIn(b'data-id="88"',page.data)
         self.assertNotIn(b"Archived ingredient",page.data)
         self.assertIn(b"po-kitchen-items.js",page.data)
         self.assertIn(b"po-kitchen-modal",page.data)
@@ -66,12 +66,23 @@ class KitchenItemsPOHttpTests(unittest.TestCase):
         self.assertEqual(po["lines"][0]["kitchen_id"],"105")
         self.assertEqual(po["lines"][0]["kitchen_name"],"Mozzarella Fior di Latte")
         self.assertEqual(po["lines"][0]["sku"],"MZ-442")
-        self.assertEqual(po["lines"][1]["kitchen_kind"],"DISH")
-        self.assertEqual(po["lines"][1]["kitchen_name"],"Amatriciana")
+        self.assertEqual(po["lines"][1]["kitchen_kind"],"COMPONENT")
+        self.assertEqual(po["lines"][1]["kitchen_name"],"Extra Virgin Olive Oil")
         self.assertEqual(po["lines"][1]["sku"],"")
         self.assertEqual(po["lines"][0]["unit"],"case")
         self.assertEqual(po["lines"][1]["unit"],"ea")
         self.assertEqual(po["lines"][0]["quantity"],"2")
+
+    def test_finished_dish_cannot_be_ordered_as_kitchen_product(self):
+        supplier,company,site=self.f.fixtures()
+        payload=self.payload(supplier,company,site)
+        payload["line_description[]"][1]="Amatriciana"
+        payload["line_kitchen_kind[]"][1]="DISH"
+        payload["line_kitchen_id[]"][1]="88"
+        result=self.f.post("/purchase-orders",**payload)
+        self.assertEqual(result.status_code,422)
+        self.assertIn(b"not a finished menu dish",result.data)
+        self.assertEqual(self.orders.all(),[])
 
     def test_forged_kitchen_name_rejected(self):
         supplier,company,site=self.f.fixtures()

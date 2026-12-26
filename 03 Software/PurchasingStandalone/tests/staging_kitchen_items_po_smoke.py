@@ -37,6 +37,7 @@ def main():
     dishes={x["name"]:x for x in catalog["dishes"]}
     check(len(components)>50 and len(dishes)>50,"Nonempty actual Kitchen catalog synchronized")
     ingredient=components["Arugula"]
+    other=components["Almonds"]
     dish=dishes["Cannoli"]
     creds=json.loads(boto3.client("secretsmanager",region_name="us-east-1")
                      .get_secret_value(SecretId="rfone/staging/uat-login")["SecretString"])
@@ -57,8 +58,11 @@ def main():
     check(r.status_code in (302,303),"Standalone staging owner authentication succeeds")
     editor=browser.get(BASE+"/purchase-orders/new",timeout=20)
     check(editor.status_code==200,"Purchase Order tablet page is available")
-    for name in ("Arugula","Cannoli"):
-        check(name in editor.text,"Actual Kitchen Item label rendered: "+name)
+    for name in ("Arugula","Almonds"):
+        check(name in editor.text,"Actual Kitchen COMPONENT label rendered: "+name)
+    check('data-kind="DISH"' not in editor.text and
+          'data-id="'+str(dish["id"])+'"' not in editor.text,
+          "Menu DISH is excluded from Kitchen purchasing picker")
     check('po-kitchen-modal' in editor.text and 'po-kitchen-choose' in editor.text,
           "Touch-first Kitchen Item chooser rendered")
     for asset in ("/static/po-kitchen-items.js","/static/po-kitchen-items.css"):
@@ -73,15 +77,23 @@ def main():
       "buyer_reference":"QA-KITCHEN-ITEMS-NO-SUPPLIER-SEND",
       "supplier_note":"SYNTHETIC STAGING TEST - DO NOT ORDER",
       "internal_note":"Read-only Kitchen names verified, no vendor product match",
-      "line_description[]":["Arugula","Cannoli"],
-      "line_kitchen_kind[]":["COMPONENT","DISH"],
-      "line_kitchen_id[]":[str(ingredient["id"]),str(dish["id"])],
+      "line_description[]":["Arugula","Almonds"],
+      "line_kitchen_kind[]":["COMPONENT","COMPONENT"],
+      "line_kitchen_id[]":[str(ingredient["id"]),str(other["id"])],
       "line_sku[]":["",""],
       "line_quantity[]":["1","2"],
       "line_unit[]":["case","ea"],
       "line_unit_price[]":["",""],
-      "line_notes[]":["QA only, vendor pack unverified","QA only, dish not recipe-expanded"],
+      "line_notes[]":["QA only, vendor pack unverified","QA only, Kitchen component only"],
     }
+    spoof={**form,
+           "line_description[]":["Arugula","Cannoli"],
+           "line_kitchen_kind[]":["COMPONENT","DISH"],
+           "line_kitchen_id[]":[str(ingredient["id"]),str(dish["id"])]}
+    rejected=browser.post(BASE+"/purchase-orders",data=spoof,
+                          allow_redirects=False,timeout=20)
+    check(rejected.status_code==422,
+          "A crafted PO that tries to order a finished dish is rejected")
     r=browser.post(BASE+"/purchase-orders",data=form,allow_redirects=False,timeout=20)
     check(r.status_code in (302,303),"Kitchen-based synthetic PO DRAFT created")
     doc=urlparse(urljoin(BASE,r.headers.get("Location",""))).path.rsplit("/",1)[-1]
@@ -90,13 +102,13 @@ def main():
     check(d["status"]=="DRAFT","QA PO remains draft, never sent to supplier")
     lines=d["lines"]
     check([(x["kitchen_kind"],x["kitchen_id"],x["kitchen_name"]) for x in lines]==[
-         ("COMPONENT",str(ingredient["id"]),"Arugula"),("DISH",str(dish["id"]),"Cannoli")],
+         ("COMPONENT",str(ingredient["id"]),"Arugula"),("COMPONENT",str(other["id"]),"Almonds")],
          "Exact Kitchen stable IDs/names persisted in PO")
     check(all(not x.get("sku") for x in lines),"No supplier SKU was invented by Kitchen selection")
     check(len(lines)==2 and lines[0]["quantity"]=="1" and lines[1]["quantity"]=="2",
           "PO quantities retained without vendor pack conversion")
     detail=browser.get(BASE+"/purchase-orders/"+doc,timeout=20)
-    check(detail.status_code==200 and "Arugula" in detail.text and "Cannoli" in detail.text,
+    check(detail.status_code==200 and "Arugula" in detail.text and "Almonds" in detail.text,
           "Saved Kitchen selections survive page reload")
     print("KITCHEN_ITEMS_PO_LIVE_STAGE_OK",doc,len(components),len(dishes),flush=True)
 

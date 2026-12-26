@@ -42,7 +42,8 @@ class QuickPlanningTests(unittest.TestCase):
         self.assertIn(b"Purchase Planning",page.data)
         self.assertIn(b"Mozzarella Fior di Latte",page.data)
         self.assertIn(b"Arugula",page.data)
-        self.assertIn(b"Cannoli",page.data)
+        self.assertNotIn(b"Cannoli",page.data)
+        self.assertEqual(len(self.quick.index()),2)
         self.assertIn(b'id="qp-letters"',page.data)
         self.assertIn(b'data-letter="Z"',page.data)
         self.assertIn(b'id="qp-wheel-list"',page.data)
@@ -137,6 +138,17 @@ class QuickPlanningTests(unittest.TestCase):
         self.assertIn("FINALIZED PO",r.json["price_note"])
         self.assertIn("MZ-442",self.client.get("/purchase-planning").get_data(as_text=True)
             ) if False else None
+
+    def test_menu_dish_cannot_be_saved_as_product_or_opened_in_info(self):
+        # Cannoli is a finished dish, not a purchasable Kitchen COMPONENT.
+        resp=self.post(kind="DISH",identifier="88",qty="2",version="0")
+        self.assertEqual(resp.status_code,422)
+        self.assertIn(b"COMPONENT products only",resp.data)
+        details=self.client.get("/purchase-planning/item/DISH/88/info")
+        self.assertEqual(details.status_code,404)
+        self.assertEqual(self.orders.all(),[])
+        self.assertIsNone(self.store.table.get_item(
+            Key={"pk":"PLANNING#DISH:88","sk":"META"},ConsistentRead=True).get("Item"))
 
     def test_retired_supplier_picker_endpoint_no_po(self):
         payload={"selected_json":"[]","supplier_id":self.supplier["id"]}
