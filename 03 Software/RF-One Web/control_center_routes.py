@@ -1,7 +1,7 @@
 """Owner-facing RF-One Control Center (diagnostic and read-only)."""
 from __future__ import annotations
 
-from flask import render_template, request
+from flask import abort, render_template, request
 from pathlib import Path
 import json
 
@@ -10,10 +10,19 @@ from control_center_logic import (
 )
 
 
-def register_control_center_routes(app, *, require_admin, require_csrf):
+def account_is_owner(account):
+    """The immutable installation Owner flag, not Admin or a display-name match."""
+    return bool(account is not None and account.is_owner and account.status == "ACTIVE")
+
+
+def register_control_center_routes(app, *, require_login, SessionFactory, load_current_account, require_csrf):
     @app.route("/admin/control-center", methods=["GET", "POST"])
-    @require_admin
+    @require_login
     def control_center_home():
+        # The direct URL and refresh POST share the same server-side Owner gate.
+        with SessionFactory() as db:
+            if not account_is_owner(load_current_account(db)):
+                abort(403)
         catalog = catalog_from_file()
         aws_services, github_prs = None, None
         errors = []
