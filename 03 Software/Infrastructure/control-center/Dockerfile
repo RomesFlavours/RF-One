@@ -3,6 +3,7 @@ ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
 WORKDIR "/app/RF-One Web"
 COPY control_center_catalog.json ./control_center_catalog.json
+COPY control_center_evidence.json ./control_center_evidence.json
 COPY control_center_logic.py ./control_center_logic.py
 COPY control_center_routes.py ./control_center_routes.py
 COPY control_center.html ./templates/control_center.html
