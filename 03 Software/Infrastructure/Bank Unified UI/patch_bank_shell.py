@@ -88,11 +88,7 @@ def movements_html(src):
         ".movements-wrap .site-header .brand-wordmark{font-size:1.7rem;}"
         ".movements-wrap .site-header .brand-suffix{font-size:.84rem;letter-spacing:.1em;}",
         "normal RF-One brand shell")
-    return s
-
-
-def movements_js(src):
-    s = once(src, "const key = 'rfbank.movimenti.compactHeader.v2';",
+    s = once(s, "const key = 'rfbank.movimenti.compactHeader.v2';",
              "const key = 'rfbank.movimenti.compactHeader.v3';",
              "new default header visibility preference")
     s = once(s,
@@ -102,6 +98,11 @@ def movements_js(src):
     s = once(s, "} catch { compact(true); }", "} catch { compact(false); }",
              "RF-One shell visibility fallback")
     return s
+
+
+def movements_js(src):
+    # The compact-header controller is inline in the Movimenti HTML, not JS.
+    return src
 
 
 def server_with_home(src):
