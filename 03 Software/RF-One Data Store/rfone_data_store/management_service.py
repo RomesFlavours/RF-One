@@ -168,6 +168,7 @@ def create_activity(db, actor, form):
     if pid not in participants(db):
         raise ValueError("Select a person with confirmed Registry identity and Personal access.")
     due = parse_date(form.get("due_date"), "due date")
+    scheduled = parse_date(form.get("scheduled_date"), "scheduled date", optional=True)
     checkpoint = parse_date(form.get("checkpoint_date"), "checkpoint", optional=True)
     if checkpoint and checkpoint > due:
         raise ValueError("Checkpoint cannot follow the due date.")
@@ -177,11 +178,11 @@ def create_activity(db, actor, form):
     activity = m.ManagementActivity(owner_employee_id=pid, title=required(form.get("title"), "Title", 200),
         expected_result=required(form.get("expected_result"), "Expected result"),
         verification=required(form.get("verification"), "Verification criterion"), reference=optional_reference(form), priority=priority,
-        due_date=due, checkpoint_date=checkpoint, next_action=required(form.get("next_action"), "Next action"),
+        due_date=due, scheduled_date=scheduled, checkpoint_date=checkpoint, next_action=required(form.get("next_action"), "Next action"),
         status="ASSIGNED", created_by_account_id=actor.id)
     db.add(activity)
     db.flush()
-    _event(db, activity, actor.id, "ASSIGNED", owner=pid, due=str(due))
+    _event(db, activity, actor.id, "ASSIGNED", owner=pid, due=str(due), scheduled=str(scheduled) if scheduled else None)
     return activity
 
 
@@ -287,9 +288,11 @@ def update_activity(db, activity, actor, form):
         raise ValueError("Invalid activity status.")
     prior = activity.status
     before = dict(status=prior, next_action=activity.next_action, evidence=activity.evidence,
+                  scheduled=str(activity.scheduled_date) if activity.scheduled_date else None,
                   followup=str(activity.followup_date) if activity.followup_date else None)
     next_action = (form.get("next_action") or "").strip()
     followup = parse_date(form.get("followup_date"), "follow-up date", optional=True)
+    scheduled = parse_date(form.get("scheduled_date"), "scheduled date", optional=True) if "scheduled_date" in form else activity.scheduled_date
     evidence = (form.get("evidence") or "").strip()
     if target in ("WAITING", "BLOCKED"):
         required(next_action, "Next action")
@@ -310,6 +313,7 @@ def update_activity(db, activity, actor, form):
         activity.completed_at = now
     activity.status = target
     activity.next_action = next_action
+    activity.scheduled_date = scheduled
     activity.followup_date = followup if target in ("WAITING", "BLOCKED") else None
     activity.evidence = evidence or None
     if target == "BLOCKED":
@@ -333,7 +337,7 @@ def update_activity(db, activity, actor, form):
                 attention_service.resolve_attention(db, item=item, by=identities[0])
     _event(db, activity, actor.id, target, previous=prior, before=before,
            authority="Confirmed owner", acting_identity_ids=[a.id for a in own_identities(db, actor)], next_action=next_action,
-           followup=str(followup) if followup else None, evidence=evidence,
+           followup=str(followup) if followup else None, scheduled=str(scheduled) if scheduled else None, evidence=evidence,
            before_deadline=(today() <= activity.due_date) if target == "BLOCKED" else None)
 
 
