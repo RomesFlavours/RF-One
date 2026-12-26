@@ -74,6 +74,16 @@
      {% endfor %}
     {% else %}<span class="cc-subtle">none recorded</span>{% endif %}
    </div>
+   {% if item.optional %}
+   <div class="cc-graph"><b>Optional integrations:</b>
+    {% for dep in item.optional %}<a href="#component-{{ dep }}">{{ by_id[dep].name }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
+   </div>
+   {% endif %}
+   {% if item.consumed_by %}
+   <div class="cc-graph"><b>Required by:</b>
+    {% for dep in item.consumed_by %}<a href="#component-{{ dep }}">{{ by_id[dep].name }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
+   </div>
+   {% endif %}
    <details>
     <summary>Evidence and reasoning · {{ item.finding_count }} review items</summary>
     {% if item.evidence %}
