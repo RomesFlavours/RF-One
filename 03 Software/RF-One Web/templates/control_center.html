@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block page_title %}RF-One · Control Center{% endblock %}
+{% block content %}
+<style>
+.cc-heading {display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;align-items:end}
+.cc-heading h1 {margin-bottom:.25rem}
+.cc-subtle {color:#667085;font-size:.91rem}
+.cc-stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0}
+.cc-stat {border:1px solid #d0d5dd;border-radius:10px;padding:14px}
+.cc-stat strong {display:block;font-size:1.65rem}
+.cc-tag {display:inline-block;border-radius:5px;background:#eef2f6;color:#344054;padding:2px 7px;font-size:.78rem;margin-right:3px}
+.cc-row {border:1px solid #d0d5dd;border-radius:10px;padding:15px;margin:10px 0;background:transparent}
+.cc-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px;margin:12px 0}
+.cc-row summary {cursor:pointer;font-weight:600}
+.cc-row h3 {margin-top:0}
+.cc-list {margin:.25rem 0 .75rem;padding-left:1.5rem}
+.cc-error {border-left:4px solid #b54708;padding:9px;margin:12px 0;background:rgba(181,71,8,.07)}
+.cc-search {width:100%;margin:12px 0;padding:10px}
+.cc-group {margin-top:1.5rem}
+.cc-group h2 {margin-bottom:6px}
+.cc-graph {display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.cc-graph a {text-decoration:underline}
+@media print {.cc-refresh,.cc-search {display:none}details {display:block}}
+</style>
+<nav><a href="{{ url_for('home') }}">RF-One Home</a> / Control Center</nav>
+<div class="cc-heading">
+ <div><h1>RF-One · Control Center</h1>
+  <p class="cc-subtle">Project-wide register, relationships, evidence and observed runtime drift.</p>
+ </div>
+ <form class="cc-refresh" method="post" action="{{ url_for('control_center_home') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button type="submit">Refresh evidence (read only)</button>
+ </form>
+</div>
+<p><strong>Baseline:</strong> {{ report.baseline_date }} ·
+<strong>View:</strong> {{ report.timestamp }} ·
+{% if refreshed %}Live probes attempted{% else %}Saved baseline only; live services not rechecked{% endif %}</p>
+<p class="cc-subtle">{{ data_policy }}</p>
+<div class="cc-stats" aria-label="Project inventory">
+ <div class="cc-stat"><strong>{{ report.count }}</strong>components inventoried</div>
+ <div class="cc-stat"><strong>{{ report.prod_count }}</strong>production footprint reported</div>
+ <div class="cc-stat"><strong>{{ report.stage_count }}</strong>staging footprint reported</div>
+ <div class="cc-stat"><strong>{{ report.planned_count }}</strong>planned only</div>
+</div>
+{% for error in report.probe_errors %}
+ <div class="cc-error" role="status">{{ error }} — do not infer a healthy or broken service from this failed probe.</div>
+{% endfor %}
+{% if report.alerts %}
+ <h2>Runtime anomalies to investigate</h2>
+ {% for alert in report.alerts %}
+  <div class="cc-error"><strong>{{ alert.component }}:</strong> {{ alert.reason }}</div>
+ {% endfor %}
+{% endif %}
+<p class="cc-subtle"><b>Important:</b> A RUNNING AWS service proves deployment presence, not a passed business workflow. A merged PR proves source integration, not a production release. Neither changes a component's reviewed status automatically.</p>
+<label for="cc-search">Filter by module, dependency or next step</label>
+<input class="cc-search" id="cc-search" type="search" placeholder="e.g. Registry, Bank, Training">
+{% for group, components in report.components|groupby("group") %}
+ <section class="cc-group" aria-label="{{ group }}">
+ <h2>{{ group }}</h2>
+ {% for item in components %}
+  <article class="cc-row" id="component-{{ item.id }}" data-search="{{ (item.name ~ ' ' ~ item.group ~ ' ' ~ item.next_action ~ ' ' ~ item.required|join(' '))|lower }}">
+   <h3>{{ item.name }}</h3>
+   <div class="cc-grid">
+    <div><span class="cc-subtle">Code / design</span><div><span class="cc-tag">{{ item.code_status }}</span></div></div>
+    <div><span class="cc-subtle">Staging evidence</span><div><span class="cc-tag">{{ item.staging_status }}</span></div></div>
+    <div><span class="cc-subtle">Production footprint</span><div><span class="cc-tag">{{ item.production_status }}</span></div></div>
+    <div><span class="cc-subtle">Evidence confidence</span><div><span class="cc-tag">{{ item.confidence }}</span></div></div>
+   </div>
+   <p><b>Next verification:</b> {{ item.next_action }}</p>
+   <div class="cc-graph"><b>Dependencies:</b>
+    {% if item.required %}
+     {% for dep in item.required %}
+       <a href="#component-{{ dep }}">{{ by_id[dep].name }}</a>{% if not loop.last %} · {% endif %}
+     {% endfor %}
+    {% else %}<span class="cc-subtle">none recorded</span>{% endif %}
+   </div>
+   <details>
+    <summary>Evidence and reasoning · {{ item.finding_count }} review items</summary>
+    {% if item.evidence %}
+     <p><b>References:</b>
+     {% for source in item.evidence %}
+      <a href="{{ source.url }}" rel="noopener noreferrer" target="_blank">{{ source.label }}</a>{% if not loop.last %} · {% endif %}
+     {% endfor %}
+     </p>
+    {% endif %}
+    {% if item.observations %}
+     <p><b>Observed now:</b></p><ul class="cc-list">
+     {% for obs in item.observations %}<li>{{ obs }}</li>{% endfor %}
+     </ul>
+    {% endif %}
+    {% if item.findings %}
+     <p><b>Suggested review:</b></p><ul class="cc-list">
+     {% for finding in item.findings %}<li>{{ finding }}</li>{% endfor %}
+     </ul>
+    {% else %}<p>No automated findings. This does not certify the functional flow.</p>{% endif %}
+   </details>
+  </article>
+ {% endfor %}
+ </section>
+{% endfor %}
+<script>
+(function () {
+ var field = document.getElementById("cc-search");
+ if (!field) return;
+ field.addEventListener("input", function () {
+  var q = field.value.trim().toLowerCase();
+  document.querySelectorAll(".cc-row").forEach(function (row) {
+   row.hidden = !!q && !row.getAttribute("data-search").includes(q);
+  });
+  document.querySelectorAll(".cc-group").forEach(function (group) {
+   group.hidden = !group.querySelector(".cc-row:not([hidden])");
+  });
+ });
+})();
+</script>
+{% endblock %}
