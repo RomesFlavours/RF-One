@@ -5,7 +5,7 @@ STAGE_BASE="$REG/rfone-staging-foundation-web@sha256:a3bff70f00cbc39f184a668b242
 PROD_BASE="$REG/rfone-bank@sha256:028bb9fdcfe013b8a65a682d76ca6a5245bed56d36d88eaf83bb7f31d0f8e8c8"
 STAGE_TARGET="$REG/rfone-staging-foundation-web:bank-unified-rfone-shell-20261226-r15"
 PROD_TARGET="$REG/rfone-bank:bank-r14-rfone-shell-20261226-r2"
-ROOT='https://raw.githubusercontent.com/RomesFlavours/RF-One/fix/bank-r14-unified-shell-proxy-20261226/03%20Software/Infrastructure/Bank%20Unified%20UI'
+ROOT='https://raw.githubusercontent.com/RomesFlavours/RF-One/7eecc2695302b2ba4676e03ffe9e732f7997e8fd/03%20Software/Infrastructure/Bank%20Unified%20UI'
 WD=/tmp/bank-unified-shell-r15
 mkdir -p "$WD"
 aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin "$REG" >/dev/null
