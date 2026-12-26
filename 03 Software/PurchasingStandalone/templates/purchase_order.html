@@ -68,8 +68,6 @@
     {% if not rows and not frozen %}{% set rows=[{'description':'','sku':'','quantity':'','unit':'ea','unit_price':'','notes':''}] %}{% endif %}
     {% for line in rows %}
      <article class="po-line" role="listitem">
-  <input type="hidden" name="line_kitchen_kind[]" value="">
-  <input type="hidden" name="line_kitchen_id[]" value="">
       <input type="hidden" name="line_kitchen_kind[]" value="{{ line.get('kitchen_kind','') }}">
       <input type="hidden" name="line_kitchen_id[]" value="{{ line.get('kitchen_id','') }}">
       <div class="po-line-top">
