@@ -107,7 +107,9 @@ def init_app(store=None, testing=False):
             n_po_draft=sum(x.get("status")=="DRAFT" for x in purchase_orders),
             n_unreviewed=sum(x.get("status") == "ACQUIRED" for x in invoices),
             n_verified=sum(x.get("status") == "VERIFIED" for x in invoices),
-            n_received=sum(x.get("receiving_status") in ("VERIFIED", "WITH_DIFFERENCES") for x in invoices))
+            n_received=sum(bool(x.get("last_received_at")) for x in purchase_orders),
+            n_alerts=sum(bool(x.get("alert_open")) for x in purchase_orders),
+            n_inventory=len(app.extensions["inventory_repo"].products()))
 
     @app.get("/suppliers")
     @secure
@@ -310,50 +312,18 @@ def init_app(store=None, testing=False):
         except ValueError as e:flash(str(e),"error")
         return redirect(url_for("review",identifier=identifier))
 
-    @app.get("/receiving")
-    @secure
-    def receiving_list():
-        pending=[i for i in db.invoices() if i.get("status")=="VERIFIED" and i.get("receiving_status")=="NOT_VERIFIED"]
-        return render_template("receiving.html",invoices=pending)
-
     @app.post("/invoices/<identifier>/receive")
     @secure
-    def receive(identifier):
-        check_csrf()
-        inv=db.invoice(identifier)
-        if not inv:abort(404)
-        if inv.get("status")!="VERIFIED":abort(409)
-        uploaded=[]
-        observed=[]
-        for line in expected_physical_lines(inv["confirmed"]):
-            # DynamoDB returns numeric indices as Decimal; receiving indices
-            # are an integer contract, not a financial quantity.
-            i=int(line["index"])
-            photo_key=None
-            photo=request.files.get(f"damage_photo_{i}")
-            if photo and photo.filename:
-                raw=photo.read(4*1024*1024+1)
-                if len(raw)>4*1024*1024:abort(413)
-                try:
-                    with Image.open(io.BytesIO(raw)) as img: img.verify()
-                except Exception:abort(400,"Invalid damage photo")
-                photo_key=f"purchasing-receiving/private/{identifier}/damage/{i}-{uuid.uuid4().hex[:8]}.jpg"
-                uploaded.append((photo_key,raw,photo.mimetype or "image/jpeg"))
-            observed.append({"index":i,"received":request.form.get(f"received_{i}",""),
-                             "damaged":request.form.get(f"damaged_{i}","0"),
-                             "note":request.form.get(f"note_{i}",""),"photo_key":photo_key})
-        try:
-            state,confirmed=validate_receiving(inv["confirmed"],observed)
-            for key,blob,mime in uploaded:
-                db.s3.put_object(Bucket=db.bucket,Key=key,Body=blob,ContentType=mime,ServerSideEncryption="AES256")
-            db.save_receiving(identifier,confirmed,state,session["actor"],request.form.get("notes",""))
-            flash(f"Physical receiving signed: {state}","success")
-        except (ValueError,ClientError) as e: flash(str(e)[:350],"error")
-        return redirect(url_for("review",identifier=identifier))
+    def retired_invoice_receiving(identifier):
+        # Legacy endpoint intentionally retired: supplier invoices arrive later,
+        # and must NEVER be a source of physical Inventory movements.
+        abort(410, "Invoice-based Receiving has been retired. Receive against the Purchase Order.")
 
     # Independent Purchase Orders V1: no Bank/MyRF coupling.
     from purchase_order_routes import register_purchase_order_routes
     register_purchase_order_routes(app, db, secure, check_csrf)
+    from po_receiving_routes import register_receiving_routes
+    register_receiving_routes(app, db, secure, check_csrf, testing=testing)
     return app
 
 app = init_app() if os.environ.get("PURCHASING_TABLE") and os.environ.get("PURCHASING_BUCKET") else None
