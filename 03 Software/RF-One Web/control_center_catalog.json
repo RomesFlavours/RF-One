@@ -41,6 +41,20 @@
           "kind": "github_pr",
           "url": "https://github.com/RomesFlavours/RF-One/pull/93",
           "label": "PR #93"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/96",
+          "label": "PR #96"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/98",
+          "label": "PR #98"
+        },
+        {
+          "kind": "product_owner_decision",
+          "label": "Product Owner decision (Dec 2026)"
         }
       ],
       "next_action": "Validate production r14 data, SSO and archive consolidation; review unmerged staging experiments.",
@@ -50,7 +64,7 @@
         "compensation"
       ],
       "expected_production_image": "rfone-bank:bank-r14-production-20261226-r1",
-      "expected_staging_image": "rfone-staging-foundation-web:bank-why-ai-search-20261226-r14"
+      "expected_staging_image": "rfone-staging-foundation-web:bank-unified-rfone-shell-20261226-r15"
     },
     {
       "id": "clover",
@@ -187,7 +201,13 @@
       ],
       "stage_service": null,
       "production_service": "rfone-web",
-      "evidence": [],
+      "evidence": [
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/96",
+          "label": "PR #96"
+        }
+      ],
       "next_action": "Review session/role boundaries and environment-specific permission gates.",
       "confidence": "preliminary_audit",
       "optional": []
@@ -389,6 +409,20 @@
           "kind": "github_pr",
           "url": "https://github.com/RomesFlavours/RF-One/pull/94",
           "label": "PR #94"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/96",
+          "label": "PR #96"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/98",
+          "label": "PR #98"
+        },
+        {
+          "kind": "product_owner_decision",
+          "label": "Product Owner decision (Dec 2026)"
         }
       ],
       "next_action": "Released-only frame rule: display only frames backed by currently deployed real data; cross-domain feeds optional until verified.",
@@ -400,7 +434,7 @@
         "rf_management",
         "spending"
       ],
-      "expected_staging_image": "rfone-staging-foundation-web:home-acquisti-visible-20261226-r3"
+      "expected_staging_image": "rfone-staging-foundation-web:home-acquisti-bank-world-20261226-r6"
     },
     {
       "id": "organization",
@@ -478,8 +512,8 @@
       "id": "preselection",
       "name": "AI Preselection Interview",
       "group": "People",
-      "code_status": "planned",
-      "staging_status": "unknown",
+      "code_status": "implemented",
+      "staging_status": "tested_synthetic",
       "production_status": "unknown",
       "required": [
         "selection",
@@ -487,8 +521,18 @@
       ],
       "stage_service": null,
       "production_service": null,
-      "evidence": [],
-      "next_action": "Define evidence-based behavioral assessment without unsupported IQ claims.",
+      "evidence": [
+        {
+          "kind": "github_branch",
+          "url": "https://github.com/RomesFlavours/RF-One/tree/feature/selection-recruitment-preselection-20261225",
+          "label": "Recruitment/Preselection feature branch"
+        },
+        {
+          "kind": "product_owner_decision",
+          "label": "Product Owner decision (Dec 2026)"
+        }
+      ],
+      "next_action": "AI preselection with human review and candidate safeguards developed in Recruitment feature branch; real AI-provider E2E not verified and not published in RF1W.",
       "confidence": "preliminary_audit",
       "optional": []
     },
@@ -532,6 +576,10 @@
           "kind": "github_pr",
           "url": "https://github.com/RomesFlavours/RF-One/pull/88",
           "label": "PR #88"
+        },
+        {
+          "kind": "product_owner_decision",
+          "label": "Product Owner decision (Dec 2026)"
         }
       ],
       "next_action": "Validate real supplier workflow; automatic communication and shortage prediction remain future work.",
@@ -589,6 +637,10 @@
           "kind": "github_pr",
           "url": "https://github.com/RomesFlavours/RF-One/pull/94",
           "label": "PR #94"
+        },
+        {
+          "kind": "product_owner_decision",
+          "label": "Product Owner decision (Dec 2026)"
         }
       ],
       "next_action": "Operator acceptance of invoice review, standalone supplier catalog, receiving.",
@@ -630,16 +682,26 @@
       "id": "recruitment",
       "name": "Recruitment / Job Sources",
       "group": "People",
-      "code_status": "planned",
-      "staging_status": "unknown",
+      "code_status": "implemented",
+      "staging_status": "tested_no_ui",
       "production_status": "unknown",
       "required": [
         "selection"
       ],
       "stage_service": null,
       "production_service": null,
-      "evidence": [],
-      "next_action": "Implement free-source tracking, postings, candidate acquisition and outcome statistics.",
+      "evidence": [
+        {
+          "kind": "github_branch",
+          "url": "https://github.com/RomesFlavours/RF-One/tree/feature/selection-recruitment-preselection-20261225",
+          "label": "Recruitment/Preselection feature branch"
+        },
+        {
+          "kind": "product_owner_decision",
+          "label": "Product Owner decision (Dec 2026)"
+        }
+      ],
+      "next_action": "Review branch feature/selection-recruitment-preselection-20261225: reported synthetic staging tests; link to RF1W UI, live model and source account integrations not verified.",
       "confidence": "preliminary_audit",
       "optional": []
     },
@@ -701,6 +763,11 @@
           "kind": "github_pr",
           "url": "https://github.com/RomesFlavours/RF-One/pull/65",
           "label": "PR #65"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/98",
+          "label": "PR #98"
         }
       ],
       "next_action": "Verify identity reconciliation across WP/MD against live Clover identifiers; review open draft branches.",
@@ -798,7 +865,12 @@
       ],
       "stage_service": null,
       "production_service": null,
-      "evidence": [],
+      "evidence": [
+        {
+          "kind": "product_owner_decision",
+          "label": "Product Owner decision (Dec 2026)"
+        }
+      ],
       "next_action": "Create issue-to-task briefing agenda with cost-priority and measured outcomes.",
       "confidence": "preliminary_audit",
       "optional": [
@@ -816,7 +888,12 @@
       "required": [],
       "stage_service": "rfone-staging-talent-preview",
       "production_service": null,
-      "evidence": [],
+      "evidence": [
+        {
+          "kind": "product_owner_decision",
+          "label": "Product Owner decision (Dec 2026)"
+        }
+      ],
       "next_action": "Test standalone quiz/profiling Rev 2.4 first; Selection/Training integrations must not block it.",
       "confidence": "preliminary_audit",
       "optional": [
