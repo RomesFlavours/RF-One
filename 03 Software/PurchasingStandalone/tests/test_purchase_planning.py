@@ -53,7 +53,7 @@ class PurchasePlanningHttpTests(unittest.TestCase):
         self.assertIn(b"planning-alpha",page.data)
         self.assertIn(b"planning-search",page.data)
         self.assertIn(b"purchase-planning.js",page.data)
-        self.assertIn(b"No certified",page.data)
+        self.assertIn(b"Sales suggestions need validated recipes and actual sales",page.data)
         self.assertEqual(self.client.get("/static/purchase-planning.css").status_code,200)
 
     def test_operator_override_and_whole_pack_conversion_to_draft(self):
