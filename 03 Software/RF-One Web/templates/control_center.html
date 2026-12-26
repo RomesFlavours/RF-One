@@ -13,6 +13,10 @@
 .cc-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px;margin:12px 0}
 .cc-row summary {cursor:pointer;font-weight:600}
 .cc-row h3 {margin-top:0}
+.cc-functional {margin:.8rem 0;padding:.85rem 1rem;border-left:3px solid #98a2b3;background:rgba(130,145,160,.07);border-radius:0 7px 7px 0}
+.cc-functional p {margin:.3rem 0;line-height:1.45}
+.cc-functional strong {display:inline-block;min-width:105px}
+.cc-relation-note {margin-top:.45rem;font-size:.82rem;color:#667085}
 .cc-list {margin:.25rem 0 .75rem;padding-left:1.5rem}
 .cc-error {border-left:4px solid #b54708;padding:9px;margin:12px 0;background:rgba(181,71,8,.07)}
 .cc-search {width:100%;margin:12px 0;padding:10px}
@@ -82,19 +86,25 @@
 <li><b>{{ decision.topic }}</b> ({{ decision.date }}): {{ decision.decision }}</li>
 {% endfor %}</ul>
 </details>
-<label for="cc-search">Filter by module, dependency or next step</label>
+<p class="cc-relation-note">Le relazioni necessarie e facoltative qui sotto sono collegamenti funzionali, non ancora precedenze temporali di un PERT. Per il futuro PERT andranno definiti attività, durate e milestone.</p>
+<label for="cc-search">Cerca componente, funzione o collegamento</label>
 <input class="cc-search" id="cc-search" type="search" placeholder="e.g. Registry, Bank, Training">
 {% for group, components in report.components|groupby("group") %}
  <section class="cc-group" aria-label="{{ group }}">
  <h2>{{ group }}</h2>
  {% for item in components %}
-  <article class="cc-row" id="component-{{ item.id }}" data-search="{{ (item.name ~ ' ' ~ item.group ~ ' ' ~ item.next_action ~ ' ' ~ item.required|join(' '))|lower }}">
+  <article class="cc-row" id="component-{{ item.id }}" data-search="{{ (item.name ~ ' ' ~ item.group ~ ' ' ~ item.next_action ~ ' ' ~ item.functional_summary.purpose ~ ' ' ~ item.functional_summary.does ~ ' ' ~ item.functional_summary.interacts ~ ' ' ~ item.required|join(' ') ~ ' ' ~ item.optional|join(' '))|lower }}">
    <h3>{{ item.name }}</h3>
    <div class="cc-grid">
     <div><span class="cc-subtle">Code / design</span><div><span class="cc-tag">{{ item.code_status }}</span></div></div>
     <div><span class="cc-subtle">Staging evidence</span><div><span class="cc-tag">{{ item.staging_status }}</span></div></div>
     <div><span class="cc-subtle">Production footprint</span><div><span class="cc-tag">{{ item.production_status }}</span></div></div>
     <div><span class="cc-subtle">Evidence confidence</span><div><span class="cc-tag">{{ item.confidence }}</span></div></div>
+   </div>
+   <div class="cc-functional" aria-label="Descrizione funzionale di {{ item.name }}">
+    <p><strong>A cosa serve</strong> {{ item.functional_summary.purpose }}</p>
+    <p><strong>Cosa fa</strong> {{ item.functional_summary.does }}</p>
+    <p><strong>Con chi interagisce</strong> {{ item.functional_summary.interacts }}</p>
    </div>
    <p><b>Next verification:</b> {{ item.next_action }}</p>
    <div class="cc-graph"><b>Dependencies:</b>
