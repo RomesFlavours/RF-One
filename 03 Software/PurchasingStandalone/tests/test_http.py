@@ -119,6 +119,7 @@ class PurchasingHttpTest(unittest.TestCase):
         self.assertIsNone(self.store.receipt(inv['id']))
         result=self.post(f'/invoices/{inv["id"]}/receive',received_0='1',damaged_0='0',note_0='One bottle missing')
         self.assertEqual(result.status_code,200)
+        self.assertIsNotNone(self.store.receipt(inv['id']), 'Receiving missing: '+result.data.decode()[:1300])
         self.assertEqual(self.store.receipt(inv['id'])['status'],'WITH_DIFFERENCES')
         self.assertEqual(self.store.invoice(inv['id'])['receiving_status'],'WITH_DIFFERENCES')
         self.assertGreaterEqual(len(self.store.events(inv['id'])),3)
