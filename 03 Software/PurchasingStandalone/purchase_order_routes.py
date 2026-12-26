@@ -7,8 +7,10 @@ from __future__ import annotations
 
 from flask import abort, flash, redirect, render_template, request, session, url_for
 from purchase_orders import PORepository
+from kitchen_items_connector import read_catalog, KitchenCatalogError
 
 FIELDS=("description","sku","quantity","unit","unit_price","notes")
+KITCHEN_FIELDS=("kitchen_kind","kitchen_id")
 HEADER=("supplier_id","company_id","location_id","expected_date","buyer_reference",
         "supplier_note","internal_note")
 
@@ -30,17 +32,28 @@ def register_purchase_order_routes(app, store, secure, check_csrf):
         size=max((len(v) for v in cols.values()),default=0)
         if size>70:
             raise ValueError("Maximum 70 lines per Purchase Order")
-        # Protect against mismatched/malicious form fields (a common tablet
-        # issue when removing a row); do not move a price onto another item.
+        # Required columns always align; optional Kitchen identifiers may be
+        # absent from older PO clients, but must align when supplied.
         if size and any(len(v)!=size for v in cols.values()):
             raise ValueError("An order line is incomplete. Reload before saving.")
-        return [{key:(cols[key][i] if len(cols[key])==size else "")
-                 for key in FIELDS} for i in range(size)]
+        extra={key:request.form.getlist("line_"+key+"[]") for key in KITCHEN_FIELDS}
+        if any(len(v) not in (0,size) for v in extra.values()):
+            raise ValueError("Kitchen Item selection does not match PO lines. Reload.")
+        return [{**{key:cols[key][i] for key in FIELDS},
+                 **{key:(extra[key][i] if extra[key] else "") for key in KITCHEN_FIELDS}}
+                for i in range(size)]
 
     def render_order(order, *, is_new=False, error=None, status=200):
-        return (render_template("purchase_order.html",
-            order=order,is_new=is_new,error=error,**choices()),status) if status!=200 else render_template(
-            "purchase_order.html",order=order,is_new=is_new,error=error,**choices())
+        try:
+            kitchen_catalog=read_catalog(store)
+            kitchen_issue=None
+        except KitchenCatalogError as exc:
+            kitchen_catalog={"available":False,"generated_at":None,"items":[]}
+            kitchen_issue=str(exc)
+        content=render_template("purchase_order.html",order=order,
+            is_new=is_new,error=error,kitchen_catalog=kitchen_catalog,
+            kitchen_issue=kitchen_issue,**choices())
+        return (content,status) if status!=200 else content
 
     def form_order(existing=None):
         value=dict(existing or {})
