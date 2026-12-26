@@ -20,6 +20,10 @@ def patch(raw):
         "    eligible=[]\n",
         "    from .zelle_adp_plus7 import ZelleADPIndex\n"
         "    adp_index = ZelleADPIndex.load(session)\n"
+        "    if tables.has_table('bank_consolidations'):\n"
+        "        version=session.execute(text('SELECT max(id) FROM bank_consolidations')).scalar_one_or_none()\n"
+        "        if version is not None:\n"
+        "            protected.update(session.scalars(text('SELECT transaction_id FROM bank_consolidation_records WHERE consolidation_id=:v'),{'v':version}))\n"
         "    eligible=[]\n")
     current=once(current,
         "        if e and (e.decision_source!='RULE' or e.decision_status!='NEEDS_HUMAN_REVIEW' or\n"
