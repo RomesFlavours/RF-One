@@ -2,7 +2,7 @@
 set -euo pipefail
 REG=418674484214.dkr.ecr.us-east-1.amazonaws.com
 IMG="$REG/rfone-web:bank-r14-production-bridge-20261226"
-BASE='https://raw.githubusercontent.com/RomesFlavours/RF-One/8c3beddea45db214bcb97a7b2279c4fcda821a8e/03%20Software/Infrastructure/Bank%20Production'
+BASE='https://raw.githubusercontent.com/RomesFlavours/RF-One/3befe591f9981f28b1b1c40cb8738bbfb882d394/03%20Software/Infrastructure/Bank%20Production'
 aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin "$REG" >/dev/null
 docker pull "$IMG" >/dev/null
 aws s3 cp s3://rfone-staging-build-418674484214-us-east-1/source/bank-prod-sqlite-integrity-test-20261226.sqlite3 /tmp/bridge-copy.sqlite3 >/dev/null
