@@ -40,7 +40,7 @@ docker run --rm --entrypoint python -e 'PYTHONPATH=/srv/bank' \
  -v "$WD/test_sso.py:/tmp/test_sso.py:ro" \
  "$TARGET" /tmp/test_sso.py
 
-aws s3 cp s3://rfone-staging-build-418674484214-us-east-1/bank-uat/private/state.sqlite3 "$WD/state-for-check.sqlite3" >/dev/null
+aws s3 cp s3://rfone-staging-build-418674484214-us-east-1/source/bank-prod-sqlite-integrity-test-20261226.sqlite3 "$WD/state-for-check.sqlite3" >/dev/null
 docker run --rm --entrypoint python \
  -e 'PYTHONPATH=/srv/bank' \
  -v "$WD/state-for-check.sqlite3:/tmp/bank.sqlite3:ro" \
