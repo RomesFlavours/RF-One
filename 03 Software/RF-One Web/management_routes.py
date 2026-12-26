@@ -4,11 +4,34 @@ from sqlalchemy import select
 from rfone_data_store import management_service as mg, models as m, rfone_web_session as access
 from rfone_data_store import employee_directory as directory
 from rfone_data_store.projects import service as projects
+from rfone_data_store.training import service as training_service
 
 
 def can_control(db, account):
     return (access.account_may_use_domain_item(db, account, "MANAGEMENT", "control")
             and access.account_is_domain_admin(db, account, "MANAGEMENT"))
+
+
+def own_courses(db, account):
+    """Only Training assignments linked to this exact authenticated RF-One account."""
+    rows = db.scalars(select(m.TrainingAssignment)
+        .join(m.TrainingNeed, m.TrainingAssignment.need_id == m.TrainingNeed.id)
+        .join(m.RFOneTrainingIdentityLink,
+              m.TrainingNeed.student_account_id == m.RFOneTrainingIdentityLink.training_account_id)
+        .where(m.RFOneTrainingIdentityLink.rfone_account_id == account.id)
+        .order_by(m.TrainingAssignment.assigned_at, m.TrainingAssignment.id)).all()
+    return [(a, training_service.assignment_status(db, a)) for a in rows]
+
+
+def personal_schedule(activities, project_tasks, courses):
+    """One date-oriented list, only from existing assignments (no shadow tasks)."""
+    items = [dict(date=a.scheduled_date, title=a.title, kind='Activity')
+             for a in activities if a.scheduled_date and a.status in mg.OPEN]
+    items += [dict(date=t.scheduled_date, title=t.title, kind='Project')
+              for t, _p, _due in project_tasks if t.scheduled_date and t.percent_complete < 100]
+    items += [dict(date=a.scheduled_date, title=a.pill.title, kind='Training')
+              for a, status in courses if a.scheduled_date and status != training_service.ASSIGNMENT_COMPLETED]
+    return sorted(items, key=lambda row: (row['date'], row['title'].casefold()))
 
 
 def home_dashboard(db, account):
@@ -49,9 +72,13 @@ def register_management_routes(app, *, require_domain_access, SessionFactory, re
             account = load_current_account(db)
             mg.generate_due(db)
             db.commit()
+            activities = mg.activity_rows(db, account, closed=True)
+            project_tasks = mg.personal_projects(db, account, closed=True)
+            courses = own_courses(db, account)
             return render_template("management.html", tab="personal", account=account,
-                roles=mg.role_rows(db, account), activities=mg.activity_rows(db, account, closed=True),
-                project_tasks=mg.personal_projects(db, account, closed=True), attention=mg.personal_attention(db, account),
+                roles=mg.role_rows(db, account), activities=activities, project_tasks=project_tasks,
+                courses=courses, schedule=personal_schedule(activities, project_tasks, courses),
+                attention=mg.personal_attention(db, account),
                 identity_ok=mg.person_id(db, account) is not None, today=mg.today())
 
     @app.post("/management/activity/<int:activity_id>")
@@ -85,13 +112,42 @@ def register_management_routes(app, *, require_domain_access, SessionFactory, re
                 abort(404)
             try:
                 project_id = db.get(m.ProjectChapter, task.chapter_id).project_id
-                projects.update_task_progress(db, project_id, task.id, int(request.form.get("percent", "")))
+                projects.update_task_progress(db, project_id, task.id, int(request.form.get("percent", "")),
+                    scheduled_date=mg.parse_date(request.form.get("scheduled_date"), "scheduled date", optional=True),
+                    update_schedule="scheduled_date" in request.form)
                 db.commit()
                 flash("Project progress updated in the original project.", "info")
             except (ValueError, projects.ProjectValidationError) as exc:
                 db.rollback()
                 flash(str(exc), "error")
         return redirect(url_for("management_personal") + f"#project-{task_id}")
+
+    @app.post("/management/training-schedule/<int:assignment_id>")
+    @gate
+    def management_training_schedule(assignment_id):
+        require_csrf()
+        with SessionFactory() as db:
+            account = load_current_account(db)
+            row = db.scalar(select(m.TrainingAssignment)
+                .join(m.TrainingNeed, m.TrainingAssignment.need_id == m.TrainingNeed.id)
+                .join(m.RFOneTrainingIdentityLink,
+                      m.TrainingNeed.student_account_id == m.RFOneTrainingIdentityLink.training_account_id)
+                .where(m.TrainingAssignment.id == assignment_id,
+                       m.RFOneTrainingIdentityLink.rfone_account_id == account.id)
+                .with_for_update())
+            if row is None:
+                abort(404)
+            if training_service.assignment_status(db, row) == training_service.ASSIGNMENT_COMPLETED:
+                flash("Completed courses cannot be rescheduled.", "error")
+            else:
+                try:
+                    row.scheduled_date = mg.parse_date(request.form.get("scheduled_date"), "scheduled date", optional=True)
+                    db.commit()
+                    flash("Training date saved.", "info")
+                except ValueError as exc:
+                    db.rollback()
+                    flash(str(exc), "error")
+        return redirect(url_for("management_personal") + f"#course-{assignment_id}")
 
     @app.get("/management/directory")
     @gate
