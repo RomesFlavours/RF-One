@@ -22,6 +22,11 @@ if r.status_code not in (302,303):
 else:
     home=s.get(BASE+"/",timeout=65)
     print("STAGING_HOME_STATUS",home.status_code,flush=True)
+    from urllib.parse import urlparse
+    print("STAGING_HOME_FINAL_PATH",urlparse(home.url).path,flush=True)
+    print("STAGING_HOME_TITLE",re.findall(r"<title[^>]*>(.*?)</title>",home.text,re.I|re.S)[:2],flush=True)
+    print("STAGING_HOME_HEADINGS",re.findall(r"<h[12][^>]*>(.*?)</h[12]>",home.text,re.I|re.S)[:6],flush=True)
+    print("STAGING_HOME_IS_LOGIN",('name="password"' in home.text),flush=True)
     print("STAGING_HOME_HAS_ACQUISTI","Acquisti / Purchasing" in home.text,flush=True)
     print("STAGING_HOME_HAS_STANDALONE_URL","https://mcyz6c2vdh.us-east-1.awsapprunner.com/" in home.text,flush=True)
     if home.status_code!=200 or "Acquisti / Purchasing" not in home.text:
