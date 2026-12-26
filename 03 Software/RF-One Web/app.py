@@ -609,7 +609,8 @@ register_dev_journal_routes(
 
 # RF-One Control Center — read-only, admin-gated project evidence.
 register_control_center_routes(
-    app, require_admin=require_admin, require_csrf=require_csrf,
+    app, require_login=require_login, SessionFactory=SessionFactory,
+    load_current_account=load_current_account, require_csrf=require_csrf,
 )
 
 
