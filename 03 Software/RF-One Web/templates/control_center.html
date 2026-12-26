@@ -52,6 +52,36 @@
  {% endfor %}
 {% endif %}
 <p class="cc-subtle"><b>Important:</b> A RUNNING AWS service proves deployment presence, not a passed business workflow. A merged PR proves source integration, not a production release. Neither changes a component's reviewed status automatically.</p>
+<details id="all-evidence" style="margin:1rem 0;padding:1rem;border:1px solid #d0d5dd;border-radius:10px">
+<summary><strong>Evidence archive</strong> · {{ evidence_snapshot.github.pull_requests|length }} GitHub PRs · {{ evidence_snapshot.aws.app_runner|length }} App Runner services · {{ evidence_snapshot.project_decisions|length }} project decisions</summary>
+<p class="cc-subtle">Captured {{ evidence_snapshot.snapshot_utc }}. The archive is a dated reference, not a live audit. Refresh evidence above to observe changes.</p>
+<h3>AWS App Runner</h3>
+<div style="overflow-x:auto">
+<table style="width:100%;border-collapse:collapse">
+<thead><tr><th align="left">Service</th><th align="left">Status at capture</th><th align="left">Deployed image</th></tr></thead>
+<tbody>
+{% for svc in evidence_snapshot.aws.app_runner|sort(attribute="name") %}
+<tr><td>{{ svc.name }}</td><td>{{ svc.status }}</td><td style="overflow-wrap:anywhere"><code>{{ svc.image }}</code></td></tr>
+{% endfor %}
+</tbody></table></div>
+<h3>Other AWS resources</h3>
+<p>RDS: {% for item in evidence_snapshot.aws.databases %}<span class="cc-tag">{{ item.name }}: {{ item.status }}</span>{% endfor %}</p>
+<p>DynamoDB: {% for name in evidence_snapshot.aws.dynamodb_tables %}<span class="cc-tag">{{ name }}</span>{% endfor %}</p>
+<p>Lambda: {% for item in evidence_snapshot.aws.lambdas %}<span class="cc-tag">{{ item.name }}</span>{% endfor %}</p>
+<p>ECS: {% for name in evidence_snapshot.aws.ecs_clusters %}<span class="cc-tag">{{ name }}</span>{% endfor %}</p>
+<p>ECR: {% for name in evidence_snapshot.aws.ecr_repositories %}<span class="cc-tag">{{ name }}</span>{% endfor %}</p>
+<h3>GitHub PR index</h3>
+<p class="cc-subtle">{{ evidence_snapshot.github.coverage_note }}</p>
+<ul class="cc-list">
+{% for pr in evidence_snapshot.github.pull_requests %}
+<li><a href="{{ pr.link }}" target="_blank" rel="noopener noreferrer">#{{ pr.number }} {{ pr.title }}</a> — {{ "Merged" if pr.merged else ("Draft" if pr.draft else pr.state) }} · {{ pr.updated_at[:10] }}</li>
+{% endfor %}
+</ul>
+<h3>Confirmed product-owner decisions</h3>
+<ul class="cc-list">{% for decision in evidence_snapshot.project_decisions %}
+<li><b>{{ decision.topic }}</b> ({{ decision.date }}): {{ decision.decision }}</li>
+{% endfor %}</ul>
+</details>
 <label for="cc-search">Filter by module, dependency or next step</label>
 <input class="cc-search" id="cc-search" type="search" placeholder="e.g. Registry, Bank, Training">
 {% for group, components in report.components|groupby("group") %}
@@ -89,7 +119,7 @@
     {% if item.evidence %}
      <p><b>References:</b>
      {% for source in item.evidence %}
-      <a href="{{ source.url }}" rel="noopener noreferrer" target="_blank">{{ source.label }}</a>{% if not loop.last %} · {% endif %}
+      {% if source.url is defined %}<a href="{{ source.url }}" rel="noopener noreferrer" target="_blank">{{ source.label }}</a>{% else %}<span>{{ source.label }}</span>{% endif %}{% if not loop.last %} · {% endif %}
      {% endfor %}
      </p>
     {% endif %}
