@@ -59,7 +59,8 @@ def main():
     body=page.text
     check("id=\"qp-list\"" in body and "id=\"qp-letters\"" in body and
           "id=\"qp-wheel-list\"" in body,"Compact list, alphabet and vertical wheel render")
-    check("Arugula" in body and "Cannoli" in body,"Actual Kitchen names render")
+    check("Arugula" in body and "Cannoli" not in body,
+          "Actual ingredient Kitchen items render and finished dishes are excluded")
     check('id="planning-supplier"' not in body and 'type="checkbox"' not in body,
           "No supplier controls or item checkboxes")
     for asset in ("/static/purchase-planning.js","/static/purchase-planning.css"):
