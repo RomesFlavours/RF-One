@@ -60,6 +60,7 @@ def main():
     suppliers = request_ok(session,"/suppliers","Suppliers")
     invoices = request_ok(session,"/invoices","Invoice list")
     receiving = request_ok(session,"/receiving","Receiving list")
+    purchase_orders = request_ok(session,"/purchase-orders","Purchase Orders tablet list")
     print("LIVE_INDEPENDENT_SERVICE_OK", flush=True)
     if not uploads:
         return
