@@ -8,6 +8,7 @@ from __future__ import annotations
 import hmac
 import io
 import json
+import mimetypes
 import os
 import re
 import secrets
@@ -254,7 +255,7 @@ def init_app(store=None, testing=False):
         if kind=="original":
             if index>=len(inv.get("files", [])):abort(404)
             key=inv["files"][index]["key"]
-            mime="application/pdf" if key.lower().endswith(".pdf") else "image/jpeg"
+            mime=mimetypes.guess_type(key)[0] or "application/octet-stream"
         else:
             result,extraction=get_extract(identifier,inv)
             if not extraction:abort(404)
