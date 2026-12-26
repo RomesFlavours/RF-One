@@ -17,6 +17,7 @@ class PurchasingHttpTest(unittest.TestCase):
         self.aws=mock_aws();self.aws.start()
         os.environ.update(AWS_DEFAULT_REGION='us-east-1',AWS_ACCESS_KEY_ID='testing',AWS_SECRET_ACCESS_KEY='testing',
             PURCHASING_TABLE='purchasing-standalone-unit',PURCHASING_BUCKET='rfone-staging-purchasing-unit',
+            PURCHASING_INVENTORY_TABLE='inventory-standalone-unit',
             PURCHASING_LOGIN_CREDENTIALS=json.dumps(LOGIN),PURCHASING_SESSION_SECRET='test-stage-session-key-not-for-use-in-production')
         self.dynamodb=boto3.resource('dynamodb',region_name='us-east-1')
         self.dynamodb.create_table(TableName=os.environ['PURCHASING_TABLE'],
@@ -25,6 +26,13 @@ class PurchasingHttpTest(unittest.TestCase):
                                   {'AttributeName':'gpk','AttributeType':'S'},{'AttributeName':'gsk','AttributeType':'S'}],
             GlobalSecondaryIndexes=[{'IndexName':'by_kind','KeySchema':[{'AttributeName':'gpk','KeyType':'HASH'},{'AttributeName':'gsk','KeyType':'RANGE'}],
                 'Projection':{'ProjectionType':'ALL'}}],BillingMode='PAY_PER_REQUEST')
+        self.dynamodb.create_table(TableName=os.environ['PURCHASING_INVENTORY_TABLE'],
+            KeySchema=[{'AttributeName':'pk','KeyType':'HASH'},{'AttributeName':'sk','KeyType':'RANGE'}],
+            AttributeDefinitions=[{'AttributeName':'pk','AttributeType':'S'},{'AttributeName':'sk','AttributeType':'S'},
+                                  {'AttributeName':'gpk','AttributeType':'S'},{'AttributeName':'gsk','AttributeType':'S'}],
+            GlobalSecondaryIndexes=[{'IndexName':'by_kind','KeySchema':[{'AttributeName':'gpk','KeyType':'HASH'},
+                {'AttributeName':'gsk','KeyType':'RANGE'}],'Projection':{'ProjectionType':'ALL'}}],
+            BillingMode='PAY_PER_REQUEST')
         self.s3=boto3.client('s3',region_name='us-east-1');self.s3.create_bucket(Bucket=os.environ['PURCHASING_BUCKET'])
         self.store=Store(); self.application=init_app(store=self.store,testing=True)
         self.application.config['TESTING']=True
@@ -95,9 +103,29 @@ class PurchasingHttpTest(unittest.TestCase):
         inv=self.store.invoices()[0]
         self.assertEqual(inv['status'],'ACQUIRED')
         self.assertEqual(len(self.store.invoices()),1)
-        # Legacy invoice-first Receiving is retired. It never changes stock.
-        refused=self.post(f'/invoices/{inv["id"]}/receive',received_0='1',damaged_0='0')
-        self.assertEqual(refused.status_code,410)
+        self.post('/invoices/upload',channel='SCANNER',files=(io.BytesIO(sample),'same.pdf'))
+        self.assertEqual(len(self.store.invoices()),1)
+        extraction=self.ai_result(inv['id'])
+        screen=self.client.get(f'/invoices/{inv["id"]}')
+        self.assertEqual(screen.status_code,200)
+        self.assertIn(b'Checked against original',screen.data)
+        self.assertIn(b'Olive Oil',screen.data)
+        self.assertIn(b'not a calibrated probability',screen.data.lower())
+        self.assertEqual(self.client.get(f'/invoices/{inv["id"]}/asset/page/1').status_code,200)
+        form=self.review_form(extraction,supplier,company,location)
+        form.pop('check_invoice_number')
+        self.post(f'/invoices/{inv["id"]}/confirm',**form)
+        self.assertEqual(self.store.invoice(inv['id'])['status'],'ACQUIRED')
+        form['check_invoice_number']='yes'
+        result=self.post(f'/invoices/{inv["id"]}/confirm',**form)
+        self.assertEqual(result.status_code,200)
+        recorded=self.store.invoice(inv['id'])
+        self.assertEqual(recorded['status'],'VERIFIED')
+        self.assertIn('source_pack_size',recorded['confirmed']['lines'][0])
+        self.assertEqual(self.store.receipt(inv['id']),None)
+        # Invoices are commercial checks only. Invoice Receiving is removed.
+        rejected=self.post(f'/invoices/{inv["id"]}/receive',received_0='1',damaged_0='0')
+        self.assertEqual(rejected.status_code,410)
         self.assertIsNone(self.store.receipt(inv['id']))
 
     def test_missing_page_never_verified_and_no_receiving(self):
