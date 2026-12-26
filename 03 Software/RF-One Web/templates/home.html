@@ -14,6 +14,16 @@
 <h1>Welcome, {{ account.display_name }}</h1>
 
 <h2>MyRFOne</h2>
+
+{# Acquisti V1 runs independently; this is navigation only, never a database link. #}
+{% if account.is_admin %}
+<div class="home-stack" aria-label="Acquisti">
+  <a class="domain-card domain-card-released" href="https://mcyz6c2vdh.us-east-1.awsapprunner.com/" target="_blank" rel="noopener noreferrer">
+    <div class="domain-name">Acquisti / Purchasing</div>
+    <div class="domain-description">Fornitori, fatture, ordini di acquisto e ricevimento merci. Apri il modulo autonomo in staging.</div>
+  </a>
+</div>
+{% endif %}
 {% include '_how_works.html' %}
 {% if interview_tasks %}
 <div class="home-stack" aria-label="Requested interviews">
