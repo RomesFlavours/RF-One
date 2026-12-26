@@ -5,6 +5,7 @@ bank payments, physical receipts or automatically generated PO.
 """
 import json
 import unittest
+from boto3.dynamodb.conditions import Key
 from test_http import PurchasingHttpTest
 from kitchen_items_connector import SCHEMA,CATALOG_KEY
 from quick_planning import QuickPlanningRepository
@@ -78,8 +79,8 @@ class QuickPlanningTests(unittest.TestCase):
         self.assertEqual(self.quick.get("COMPONENT","105")["version"],2)
         page=self.client.get("/purchase-planning")
         self.assertIn(b'"quantity": 8',page.data)
-        history=self.store.table.query(KeyConditionExpression=__import__("boto3").dynamodb.conditions.Key("pk").eq("PLANNING#COMPONENT:105")
-                   & __import__("boto3").dynamodb.conditions.Key("sk").begins_with("EVENT#"))
+        history=self.store.table.query(KeyConditionExpression=Key("pk").eq("PLANNING#COMPONENT:105")
+                   & Key("sk").begins_with("EVENT#"))
         self.assertEqual(len(history.get("Items",[])),2)
 
     def test_no_silent_overwrite_or_double_save(self):
