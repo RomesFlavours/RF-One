@@ -29,7 +29,7 @@ from datetime import datetime, time, timedelta, timezone
 
 from sqlalchemy import func, select
 
-from rfone_data_store import models as m
+from rfone_data_store import models as m, kitchen  # register kitchen recipe tables for create_all
 from rfone_data_store import operational_acquisition as oa
 from rfone_data_store.clover_acquisition_validation import FakeCloverClient, _FakeResult
 from rfone_data_store.database import create_configured_engine, create_session_factory
@@ -233,6 +233,25 @@ class CloverAcquisitionEngineTest(unittest.TestCase):
         self.assertEqual(len(self.requests(kind="SCHEDULED")), 4)
         status = self.status(self.wp_id)
         self.assertEqual((status.covered_from, status.covered_through), (BACKFILL_END, next_day))
+
+    def test_registry_alignment_runs_only_after_successful_scheduled_download(self):
+        from unittest.mock import patch
+        self.clients[self.md_id] = _client(MD_MERCHANT, "MD", cls=_BrokenClover)
+        with patch("rfone_data_store.clover_role_sync.align_after_download",
+                   return_value="Registry alignment: DONE=1") as align:
+            outcomes = self.tick_all(MIDNIGHT_ET + timedelta(seconds=5))
+            self.assertEqual(outcomes[self.wp_id].status, "COMPLETE")
+            self.assertEqual(outcomes[self.md_id].status, "FAILED")
+            self.assertEqual(align.call_count, 1)
+            self.assertEqual(align.call_args.args[1:], (self.wp_id, WP_MERCHANT))
+            self.assertIn("Registry alignment: DONE=1", outcomes[self.wp_id].summary)
+        self.clients[self.md_id] = _client(MD_MERCHANT, "MD")
+        with patch("rfone_data_store.clover_role_sync.align_after_download", side_effect=RuntimeError):
+            outcomes = self.tick_all(MIDNIGHT_ET + timedelta(days=1, seconds=5))
+            for outcome in outcomes.values():
+                self.assertEqual(outcome.status, "COMPLETE")
+                self.assertIn("Registry alignment: FAILED", outcome.summary)
+                self.assertIsNotNone(outcome.coverage_end)
 
     # -- 2. the user changes the time -------------------------------------------
     def test_change_of_time(self):

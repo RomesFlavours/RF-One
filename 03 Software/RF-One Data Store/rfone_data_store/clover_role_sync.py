@@ -9,7 +9,7 @@ Registry is the official source of roles. For one site (one Clover merchant):
    in ROLE_MAP uses the existing Clover role named there (General Manager -> Admin) and is never created.
 2. People (per person and per site, Product Owner 2026-12-03): for a card linked with certainty to one Clover
    employee at the site, when Registry has one or more roles there, the Clover-managed operational assignments become that list
-   (plus Trainee while the card is a Trainee there); Clover-only and native POS access roles are preserved, on the same Clover employee ID. When Registry has no role
+   (plus Trainee while the card is a Trainee there); the explicit Registry role is projected on the same Clover employee ID. When Registry has no role
    there (no assignment, or no presence at the site) nothing is written: the person is reported as
    "Role missing in Registry". An explicit Registry correction to Trainee overrides an existing operational role.
 3. "Link to verify" only when the identity is uncertain, and nothing is created: a card with more than one
@@ -25,8 +25,8 @@ merchant WP3NHX517C0M1 with the test employee RF1-TEST-PR50 only; every real WP/
 Clover's documentation offers no per-employee endpoint to add or remove a single role (only the employee
 update, or `employeesRef` on a role, which rewrites the role for the whole staff and is not used). So RF-One
 sends exactly one role, chosen by the four rules approved by the Product Owner on 2026-12-17 (`decide`):
-1. Admin, Manager and Owner on Clover are kept whatever the Registry roles; other Clover-only roles are kept
-   too, except the generic Employee role (KEPT).
+1. An explicitly assigned/selected Registry role determines the Clover role. Native or custom Clover roles
+   do not override it. No role is written when the Registry role is absent or the choice is ambiguous.
 2. Registry may hold several roles per person and site; with more than one, the role synchronized is the
    one chosen in Registry for that site (`CompanyMembership.clover_role_id`); RF-One never picks one
    (CHOOSE_ROLE until a choice is made).
@@ -60,7 +60,7 @@ ROLE_ALIASES = {"Cook": ("Line Cook",), "Dishwasher": ("Dishwashers",), "Team Le
 # Registry roles carried by an existing Clover role of another name, never created or renamed on Clover
 # (Product Owner 2026-12-03): the role with that name in the merchant of the site is used.
 ROLE_MAP = {"General Manager": "Admin"}
-# Native POS access roles are never implicitly revoked by a Registry save.
+# Native Clover tiers are not used as a second source of operational role assignments.
 PROTECTED_CLOVER_ROLES = {"Admin", "Manager", "Owner"}
 NEW_ROLE_TIER = "EMPLOYEE"          # least privilege; the tier of a role is changed only on Clover
 INACTIVE_LINK_STATES = ("CORRECTED", "MISSING_REVIEW")
@@ -220,19 +220,10 @@ def decide(db, card_id, site, current_roles, registry, trainee):
     """Which single role goes to Clover for this person at this site. Reads RF-One only, never Clover."""
     if not registry and not trainee:
         return Decision(None, "MISSING_ROLE", "MISSING", registry=registry)            # nothing is written
+    # Registry is authoritative; Clover's current native or custom role does not
+    # silently override an explicitly selected operational role in Registry.
     key = lambda r: same_name_key(r["name"])
-    protected_keys = {same_name_key(n) for n in PROTECTED_CLOVER_ROLES | set(ROLE_MAP.values())}
-    protected = [r for r in current_roles if key(r) in protected_keys]
-    if protected:                                                                    # rule 1
-        # Already satisfied when the Registry role itself maps to that protected role (General Manager -> Admin).
-        wanted = None if trainee else (registry[0] if len(registry) == 1 else clover_role_choice(db, card_id, site.company_id))
-        if wanted in registry and wanted in ROLE_MAP and same_name_key(ROLE_MAP[wanted]) in {key(r) for r in protected}:
-            return Decision(wanted, None, "SINGLE" if len(registry) == 1 else "CHOSEN", registry=registry)
-        return Decision(None, KEPT, "PROTECTED", protected, registry)
     managed = _managed_keys(db, registry)
-    clover_only = [r for r in current_roles if key(r) not in managed and key(r) != same_name_key(EMPLOYEE_ROLE)]
-    if clover_only:                                                                  # rule 1 (Employee excepted, rule 4)
-        return Decision(None, KEPT, "CLOVER_ONLY", clover_only, registry)
     if trainee:                                                                      # rule 3
         operational = [r for r in current_roles if key(r) in managed and key(r) != same_name_key(TRAINEE)]
         if operational and not registry_trainee.correction(db, card_id, site):
@@ -285,8 +276,12 @@ def _read_employee(writer, employee_id, name):
         read = writer.read_employee(employee_id)
     else:                                                   # a writer without classified reads
         read = clover.EmployeeRead(writer.get_employee(employee_id), clover.READ_UNAVAILABLE)
-    if read.view is not None:
+    if read.view is not None and read.view.employee_id == employee_id:
         return read.view, None
+    if read.view is not None or read.problem == clover.READ_ID_MISMATCH:
+        return None, ("VERIFY", dict(name=name, clover_id=employee_id,
+            reason=_t("Clover returned a different employee ID; no link was changed.",
+                      "Clover ha restituito un ID dipendente diverso; nessun collegamento modificato.")))
     if read.problem == clover.READ_NOT_FOUND:
         return None, ("VERIFY", dict(name=name, clover_id=employee_id, reason=_t(*NOT_FOUND_AT_SITE)))
     if read.problem == clover.READ_RATE_LIMITED:
@@ -306,6 +301,10 @@ def sync_person(db, card_id, site, writer, *, employee_id=None, sync_name=False,
     card = db.get(m.Employee, card_id)
     name = card.display_name if card else str(card_id)
     links = site_links(db, card_id, site.location_id)
+    if any(link.merchant_id != site.merchant_id for link in links) or len(links) > 1:
+        return "VERIFY", dict(name=name, reason="Ambiguous or wrong-merchant Clover link.")
+    if employee_id is not None and (not links or links[0].external_employee_id != employee_id):
+        return "VERIFY", dict(name=name, clover_id=employee_id, reason="Employee ID is not linked to this card at this merchant.")
     if employee_id is None:
         if len(links) > 1:
             return "VERIFY", dict(name=name, reason=_t("more than one Clover employee at this site", "più di un dipendente Clover in questa sede"))
@@ -336,10 +335,14 @@ def sync_person(db, card_id, site, writer, *, employee_id=None, sync_name=False,
         return "UNCHANGED", dict(name=name, clover_id=employee_id, before=before, after=before, rule=decision.rule,
                                  **_role_delta(view.roles, view.roles, []))
     result = writer.set_roles(employee_id, target, name=target_name)
+    if result.outcome == "ID_MISMATCH" or (result.employee_id is not None and result.employee_id != employee_id):
+        return "VERIFY", dict(name=name, clover_id=employee_id, reason="Clover update returned a different employee ID; no link changed.")
     if result.outcome == "REFUSED":
         return "REFUSED", dict(name=name, clover_id=employee_id, before=before, rule=decision.rule,
                                reason=_t("Clover refused the roles", "Clover ha rifiutato i ruoli") + (f": {result.message}" if result.message else ""))
-    after_view = writer.get_employee(employee_id)
+    after_view, read_problem = _read_employee(writer, employee_id, name)
+    if read_problem is not None and read_problem[0] == "VERIFY":
+        return read_problem
     if after_view is None:
         return "UNKNOWN", dict(name=name, clover_id=employee_id, before=before, requested=requested, rule=decision.rule,
                                reason=_t("Outcome unknown: Clover could not be read back after the update.",
@@ -375,7 +378,11 @@ def _keep_role(db, card_id, site, writer, employee_id, name, view, target_name, 
                                " Il nome non è stato inviato: Clover mostra più o meno di un ruolo.")
         return "PARTIAL", detail
     result = writer.set_roles(employee_id, [view.roles[0]["id"]], name=target_name)
-    after_view = writer.get_employee(employee_id) if result.outcome != "REFUSED" else None
+    if result.outcome == "ID_MISMATCH" or (result.employee_id is not None and result.employee_id != employee_id):
+        return "VERIFY", dict(detail, reason="Clover update returned a different employee ID; no link changed.")
+    after_view, read_problem = _read_employee(writer, employee_id, name) if result.outcome != "REFUSED" else (None, None)
+    if read_problem is not None and read_problem[0] == "VERIFY":
+        return read_problem
     if (after_view is not None and after_view.name == target_name
             and [r["id"] for r in after_view.roles] == [view.roles[0]["id"]]):
         directory._event(db, "CLOVER_ROLES_FROM_REGISTRY", employee_id=card_id, account_id=actor_id, details={
@@ -764,6 +771,11 @@ def _link_or_verify(db, card_id, site, name, employee_id):
 
 def _adopt(db, row_id, card_id, site, writer, name, code, employee_id, roles, *, newly_created, sync_name, actor_id):
     """Link the Clover employee created for this card (now or by an earlier attempt) and align its role."""
+    view, identity_problem = _read_employee(writer, employee_id, name)
+    if identity_problem is not None or view.custom_id != code:
+        reason = "Clover creation identity or RF-One custom ID could not be confirmed; no link changed."
+        _set_creation(db, row_id, C_UNCERTAIN, reason=reason)
+        return "VERIFY", dict(name=name, clover_id=employee_id, reason=reason)
     problem = _link_or_verify(db, card_id, site, name, employee_id)
     if problem is not None:
         db.rollback()
@@ -1072,7 +1084,7 @@ def registry_company_ids(db, card_id):
         profiles.CompanyMembership.valid_to.is_(None))))
 
 
-def sync_saved_person(db, card_id, company_ids, *, actor_id, writer_factory=None):
+def sync_saved_person(db, card_id, company_ids, *, actor_id, writer_factory=None, location_id=None, after_download=False):
     """Immediately align ONLY the saved person's affected Clover sites.
 
     Called after the Registry transaction commits, so a remote failure never
@@ -1086,7 +1098,7 @@ def sync_saved_person(db, card_id, company_ids, *, actor_id, writer_factory=None
         return []
     outcomes = []
     for site in sites(db):
-        if site.company_id not in company_ids:
+        if site.company_id not in company_ids or (location_id is not None and site.location_id != location_id):
             continue
         name = card.display_name
         links = site_links(db, card_id, site.location_id)
@@ -1124,12 +1136,62 @@ def sync_saved_person(db, card_id, company_ids, *, actor_id, writer_factory=None
             except clover.WriterNotAvailable as exc:
                 state, detail = "FAILED", dict(name=name, reason=str(exc))
         outcome = dict(detail, state=state, site=site.name, merchant_id=site.merchant_id)
-        directory._event(db, "CLOVER_REGISTRY_SAVE", employee_id=card_id, account_id=actor_id, details={
-            "site": site.name, "merchant_id": site.merchant_id, "state": state,
-            "clover_employee_id": detail.get("clover_id"), "reason": detail.get("reason"),
-            **{key: detail[key] for key in ("added", "removed", "preserved", "rule") if key in detail}})
+        if not after_download or state not in ("UNCHANGED", "KEPT", "MISSING_ROLE"):
+            directory._event(db, "CLOVER_AUTO_SYNC" if after_download else "CLOVER_REGISTRY_SAVE", employee_id=card_id, account_id=actor_id, details={
+                "site": site.name, "merchant_id": site.merchant_id, "state": state,
+                "clover_employee_id": detail.get("clover_id"), "reason": detail.get("reason"),
+                **{key: detail[key] for key in ("added", "removed", "preserved", "rule") if key in detail}})
         outcomes.append(outcome)
     return outcomes
+
+
+def align_after_download(db, location_id, merchant_id, *, writer_factory=None):
+    """After a successful committed download: apply Registry to this one merchant.
+    Keep download coverage independent of employee alignment and persist each outcome.
+    No writes if the site's writer is disabled; never use another site's credentials.
+    """
+    import os
+    from collections import Counter
+    from .hire_flow import sites
+    if writer_factory is None and (os.getenv("RFONE_STAGING_WORLD_MODE") or os.getenv("RFONE_STAGING_MODE")) and clover.enabled_mode() != "simulated":
+        return "Registry alignment: external writes disabled in staging."
+    candidates = [site for site in sites(db) if site.location_id == location_id and site.merchant_id == merchant_id]
+    if len(candidates) != 1 or candidates[0].company_id is None:
+        return "Registry alignment: site/company mapping unavailable."
+    site = candidates[0]
+    try:
+        writer = (writer_factory or clover.get_writer)(merchant_id)
+    except clover.WriterNotAvailable:
+        return "Registry alignment: Clover writer unavailable; no writes."
+    roster = list(db.scalars(select(m.EmployeeCloverLink).where(m.EmployeeCloverLink.location_id == location_id)))
+    linked = {link.employee_id for link in roster if link.employee_id is not None}
+    cards = sorted({directory.resolve_employee_id(db, card) for card in linked} | set(cards_without_clover(db, site)))
+    counts = Counter()
+    pending = sum(link.employee_id is None for link in roster)
+    if pending:
+        counts["PENDING_LINK"] = pending
+    for card_id in cards:
+        try:
+            links = [link for link in roster if link.employee_id == card_id]
+            if any(link.merchant_id != merchant_id or link.state != "PRESENT" for link in links):
+                counts["VERIFY"] += 1
+                continue
+            outcomes = sync_saved_person(db, card_id, {site.company_id}, actor_id=None,
+                                         writer_factory=lambda requested: writer, location_id=location_id, after_download=True)
+            db.commit()
+            if not outcomes:
+                counts["INACTIVE_REVIEW"] += 1
+            for outcome in outcomes:
+                counts[outcome["state"]] += 1
+        except Exception as exc:
+            db.rollback()
+            counts["FAILED"] += 1
+            directory._event(db, "CLOVER_REGISTRY_DOWNLOAD_FAILED", employee_id=card_id,
+                             details={"merchant_id": merchant_id, "error_type": type(exc).__name__})
+            db.commit()
+    directory._event(db, "REGISTRY_AFTER_DOWNLOAD", details={"location_id": location_id, "merchant_id": merchant_id, "results": dict(counts)})
+    db.commit()
+    return "Registry alignment: " + (", ".join(f"{key}={value}" for key, value in sorted(counts.items())) or "no people.")
 
 
 def _preview_catalog(roles, actions):
