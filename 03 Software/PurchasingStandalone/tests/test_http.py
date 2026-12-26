@@ -43,8 +43,12 @@ class PurchasingHttpTest(unittest.TestCase):
         self.assertEqual(r.status_code,200)
     def fixtures(self):
         self.auth()
-        self.post('/companies',name='Angeli e Demoni LLC')
-        self.post('/suppliers',name='Cheney Brothers')
+        c=self.post('/companies',name='Angeli e Demoni LLC')
+        v=self.post('/suppliers',name='Cheney Brothers')
+        self.assertEqual(len(self.store.companies()),1,
+                         'Company creation failed: '+c.data.decode()[-900:])
+        self.assertEqual(len(self.store.suppliers()),1,
+                         'Supplier creation failed: '+v.data.decode()[-900:])
         supplier=self.store.suppliers()[0];company=self.store.companies()[0]
         self.post(f'/suppliers/{supplier["id"]}/companies',company_id=company['id'])
         self.post('/locations',name='Winter Park',address='Winter Park, FL',company_id=company['id'])
