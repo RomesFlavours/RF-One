@@ -537,6 +537,13 @@ def distinct_assigned_pills(session: Session, student_account_id: int) -> list[m
     return [p for p in seen.values() if p.slug != 'visual-menu' and session.get(m.TrainingCourse,p.id) is None]
 
 
+def set_assignment_schedule(session: Session, assignment: m.TrainingAssignment, scheduled_date: date | None) -> None:
+    """Course schedule is independent of course opening and completion."""
+    if assignment_status(session, assignment) == ASSIGNMENT_COMPLETED:
+        raise ValueError("Completed courses cannot be rescheduled.")
+    assignment.scheduled_date = scheduled_date
+
+
 def student_assignments(session: Session, student_account_id: int) -> list[m.TrainingAssignment]:
     return list(
         session.scalars(
