@@ -28,16 +28,32 @@ def main():
     if not APP.is_file() or not HOME.is_file():
         raise RuntimeError("Unknown RF1W staging image layout; refusing overlay")
     app = APP.read_text(encoding="utf-8")
+    legacy = "register_control_center_routes(app, require_admin=require_admin, require_csrf=require_csrf)"
+    if legacy in app:
+        if not all(k in app for k in ("require_login", "SessionFactory", "load_current_account")):
+            raise RuntimeError("Missing owner authentication helpers")
+        app = app.replace(legacy, REGISTER.strip().splitlines()[-1])
+        APP.write_text(app, encoding="utf-8")
     if "register_control_center_routes(app," not in app:
         if "def home():" not in app or "require_admin" not in app:
             raise RuntimeError("Unknown RF1W route authorization; refusing overlay")
         APP.write_text(app + "\n\n" + REGISTER, encoding="utf-8")
+    source = APP.read_text(encoding="utf-8")
+    if source.count(REGISTER.strip().splitlines()[-1]) != 1:
+        raise RuntimeError("Unexpected Owner registration")
+    compile(source, "app.py", "exec")
     home = HOME.read_text(encoding="utf-8")
     if "url_for('control_center_home')" not in home:
         anchor = "{% block content %}"
         if home.count(anchor) != 1:
             raise RuntimeError("Unknown Home template; refusing overlay")
         HOME.write_text(home.replace(anchor, anchor + "\n" + LINK, 1), encoding="utf-8")
+    else:
+        import re
+        home = re.sub(r"""<a\b[^>]*url_for\('control_center_home'\)[^>]*>.*?</a>""",
+                      lambda m: "{% if account.is_owner %}" + m.group() + "{% endif %}",
+                      home, flags=re.S)
+        HOME.write_text(home, encoding="utf-8")
     print("CONTROL_CENTER_OVERLAY_OK: only additive routes/home and new isolated files")
 
 
