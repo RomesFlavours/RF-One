@@ -68,3 +68,24 @@ Define `PURCHASING_INVENTORY_TABLE=rfone-inventory-standalone-staging` in the st
 - The synchronization uses only Kitchen production *read* queries, writes solely to the isolated Purchasing staging S3 bucket, and never modifies Kitchen or its database. Kitchen staging's reference tables were empty at the time of auditing, so the exporter uses the actual canonical Kitchen source, not fabricated staging records.
 - **Do not merge or deploy to production** until visual tablet acceptance. The future supplier-product mapping, recipe consumption forecasting, shortage warnings, and supplier channel dispatch are separate projects.
 
+
+
+## Purchase Planning V1 — tablet-before-PO (2026-12-26)
+
+**Flow:** Kitchen names -> rapid physical count and buying selection -> certified demand, when available -> operator override -> supplier packages -> atomic DRAFT PO. No stock posting and no supplier communication.
+
+- GET /purchase-planning lists the complete read-only Kitchen catalog. Components filter by default, optional Dishes/All/Selected, A-Z jump and instant search. Touching an item reveals its controls in-place.
+- Operator chooses supplier, legal company, delivery location and 1–30 days to cover, counts physically available units and enters/overrides desired purchase units. Explicit units include ea, kg, g, lb, L and ml; no conversion is inferred.
+- Registered packaging is learned by supplier and exact Kitchen Item ID: units per supplier package, package type and optional supplier SKU. On subsequent sessions it loads automatically. Whole-pack rounding uses Decimal arithmetic. Counted stock, requested units, rounded units and selected item IDs are preserved in the generated DRAFT PO.
+- One supplier per Purchase Planning form and PO draft. Supplier communication, multi-supplier grouping and recipe-driven shortage warnings are future versions.
+- An idempotency claim is committed in the same DynamoDB transaction as the PO, event, and packaging memory, so replay cannot generate duplicate orders.
+- Statistical proposal is max(0, certified average daily consumption multiplied by requested days, minus physically counted available). Only fresh verified actual Clover sales and validated Kitchen recipe evidence in matching units is accepted. The optional S3 feed path is kitchen-reference/private/consumption-v1.json, with schema rfone.kitchen.certified-consumption.v1.
+- On 2026-12-26, canonical Kitchen had 164 dishes with validation_status=pending; thus the stage feed is explicitly certified=false and contains no numerical proposals. The operator sees Unavailable and enters quantities manually. No heuristic or fabricated forecast.
+- Planning counts are observational, not Inventory postings. Only PO-first signed Receiving changes physical stock; invoices remain commercial/financial checks.
+
+### Tests and stage release
+- 49 Python unit/domain/HTTP tests plus Jinja parsing and JavaScript checks passed on GitHub.
+- Staging App Runner image: rfone-purchasing-standalone-stage:planning-tablet-20261226-r1; URL path /purchase-planning.
+- Real authenticated AWS stage smoke with real Kitchen name Arugula, synthetic supplier SKU: 18 units on hand, 32 units requested, 10 per case -> four cases in DRAFT PO. Supplier pack memory persisted, duplicate submission returned same PO, Inventory movement count unchanged.
+- CodeBuild audit: rfone-staging-image-build:13ed7314-3308-4f03-af89-41ba4627a747 SUCCEEDED.
+- Staging only, no production deploy or merge, no supplier message, no Kitchen DB modifications.

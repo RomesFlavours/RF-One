@@ -324,6 +324,8 @@ def init_app(store=None, testing=False):
     register_purchase_order_routes(app, db, secure, check_csrf)
     from po_receiving_routes import register_receiving_routes
     register_receiving_routes(app, db, secure, check_csrf, testing=testing)
+    from purchase_planning_routes import register_planning_routes
+    register_planning_routes(app, db, secure, check_csrf)
     return app
 
 app = init_app() if os.environ.get("PURCHASING_TABLE") and os.environ.get("PURCHASING_BUCKET") else None

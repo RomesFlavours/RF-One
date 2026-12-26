@@ -4,7 +4,7 @@
 <div class="page-heading po-heading">
  <div><div class="eyebrow">02 / ORDERING</div><h1>Purchase Orders</h1>
  <p>Create orders for the right Supplier and legal buyer. Drafts remain editable; finalized orders are preserved and printable.</p></div>
- <a class="primary po-touch-link" href="{{ url_for('purchase_order_new') }}">+ New Purchase Order</a>
+ <div class="po-index-actions"><a class="primary po-touch-link" href="{{ url_for('purchase_planning') }}">Purchase Planning →</a><a class="primary po-touch-link" href="{{ url_for('purchase_order_new') }}">+ New Purchase Order</a></div>
 </div>
 <section class="po-overview" aria-label="Order filters">
  <a href="{{ url_for('purchase_orders_list') }}" class="{{ 'chosen' if selected=='ALL' else '' }}">All <strong>{{ n_all }}</strong></a>

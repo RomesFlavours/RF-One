@@ -1,0 +1,60 @@
+/* Purchase Planning V1: one-screen, rapid tablet shelf check. */
+.planning-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.planning-heading>div{flex:1;min-width:240px}
+.planning-back{min-height:46px;display:inline-flex;align-items:center;font-weight:700}
+.planning-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.planning-facts>div{display:flex;flex-direction:column;gap:5px;padding:7px}
+.planning-facts strong{font-size:1.2rem;color:#265b72}
+.planning-facts small{color:#677f93}
+.planning-form{padding-bottom:114px}
+.planning-section-title{display:flex;align-items:center;gap:10px;margin:3px 0 17px}
+.planning-section-title>span{width:32px;height:32px;border-radius:50%;background:#e5f3f9;color:#14617c;display:inline-flex;align-items:center;justify-content:center;font-weight:850}
+.planning-section-title h2{margin:0;font-size:1.16rem}
+.planning-config-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px}
+.planning-config-grid label{font-weight:600}
+.planning-config-grid input,.planning-config-grid select{min-height:50px!important}
+.planning-config-grid label>strong{color:#bf5d42}
+.planning-supplier-hint{background:#eef5f9;border-radius:10px;padding:12px 15px;color:#527183;font-size:.82rem;margin:13px 0 0}
+.planning-how{color:#667f90;font-size:.92rem;line-height:1.5}
+.planning-toolbar{position:sticky;top:0;z-index:30;background:#fff;border:1px solid #d8e7ef;border-radius:12px;padding:10px 12px;box-shadow:0 4px 15px #15283d0c;margin:14px 0}
+.planning-search-label{display:flex;flex-direction:column;gap:5px;font-weight:700}
+.planning-search-label input{min-height:54px!important;font-size:1.1rem!important}
+.planning-filters{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.planning-filter{min-height:43px!important;border-radius:9px;background:#e9f2f7!important;color:#21536f!important;border:1px solid #d4e4ed!important;font-weight:700!important;padding:7px 15px!important}
+.planning-filter.is-active{background:#185f83!important;color:#fff!important}
+.planning-alpha{display:flex;gap:2px;justify-content:space-between;margin-top:12px;overflow-x:auto}
+.planning-alpha button{min-width:24px;min-height:35px!important;padding:2px!important;flex:1;background:#f4f7fb;border:0;color:#355e76;font-size:.82rem;font-weight:750;border-radius:5px}
+.planning-alpha button:hover{background:#dcecf5}
+.planning-items{display:flex;flex-direction:column;gap:5px}
+.planning-item{border:1px solid #e0e9ef;border-radius:12px;background:#fff;content-visibility:auto;contain-intrinsic-size:auto 72px}
+.planning-item[hidden]{display:none!important}
+.planning-item.is-selected{border-color:#76afc5;background:#f9fcff;contain-intrinsic-size:auto 330px}
+.planning-item-top{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 15px;min-height:60px}
+.planning-check{display:flex;align-items:center;gap:13px;flex:1;cursor:pointer;margin:0!important;min-height:42px}
+.planning-check input{appearance:auto;accent-color:#176d8c;min-width:25px;min-height:25px;width:25px;height:25px;flex-shrink:0}
+.planning-item-name{font-size:1.03rem;font-weight:730;color:#1c455f;line-height:1.35}
+.planning-item-kind{font-size:.74rem;color:#698497;border-radius:15px;background:#ecf4f9;padding:5px 10px;white-space:nowrap}
+.planning-item-fields{border-top:1px solid #e0e9f0;padding:13px 14px 16px}
+.planning-item-fields[hidden]{display:none!important}
+.planning-stock-grid{display:grid;grid-template-columns:1fr .75fr 1.3fr 1fr;align-items:end;gap:10px}
+.planning-pack-grid{display:grid;grid-template-columns:1fr 1fr 1.2fr 1.2fr;align-items:end;gap:10px;margin-top:14px}
+.planning-item-fields label{display:flex;flex-direction:column;font-size:.79rem;color:#526c7c;font-weight:690;gap:7px;margin:0}
+.planning-item-fields input,.planning-item-fields select{min-height:48px!important;font-size:.99rem!important;border-radius:8px}
+.planning-proposal,.planning-calculated{background:#eef5f9;border-radius:10px;min-height:77px;display:flex;flex-direction:column;gap:5px;padding:10px 12px}
+.planning-proposal small,.planning-calculated small{font-size:.7rem;line-height:1.25;color:#5b788d}
+.planning-proposal strong,.planning-calculated strong{font-size:1.12rem;color:#165677}
+.planning-buy input{border-color:#82afc6!important;background:#fbfdff}
+.planning-line-note{margin-top:14px!important}
+.planning-warning-text{min-height:18px;margin:12px 0 0;color:#276e50;font-size:.82rem}
+.planning-item.has-errors .planning-warning-text{color:#9d641c}
+.planning-empty{text-align:center;padding:35px;color:#607d8f}
+.planning-sticky{position:sticky;bottom:0;z-index:35;border:1px solid #b7d1de;background:#fff;border-radius:13px;padding:14px 17px;box-shadow:0 -6px 25px #17354a23;display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:15px}
+.planning-selection-summary{display:flex;flex-direction:column;gap:5px}
+.planning-selection-summary strong{font-size:1.2rem;color:#214b65}
+.planning-selection-summary span{font-weight:680}
+.planning-selection-summary small{font-size:.77rem;color:#708498}
+.planning-generate{background:#186b59!important;color:#fff!important;border:0;border-radius:10px;min-height:57px!important;padding:13px 20px!important;font-weight:770!important;cursor:pointer}
+.planning-warning{background:#fff4e4;border:1px solid #f0d2a3}
+@media(max-width:1050px){.planning-stock-grid,.planning-pack-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.planning-config-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.planning-facts{grid-template-columns:1fr}.planning-facts>div{padding:4px}.planning-config-grid{grid-template-columns:1fr}.planning-stock-grid,.planning-pack-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.planning-item-top{padding:10px}.planning-item-kind{font-size:.69rem}.planning-alpha button{min-width:24px;flex:0 0 28px}.planning-sticky{flex-direction:column;align-items:stretch}.planning-generate{width:100%}.planning-toolbar{top:0}.planning-item-fields{padding:11px}}
+@media(max-width:390px){.planning-stock-grid,.planning-pack-grid{grid-template-columns:1fr}.planning-item-kind{white-space:normal}}
