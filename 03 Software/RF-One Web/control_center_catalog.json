@@ -62,6 +62,36 @@
           "kind": "github_pr",
           "url": "https://github.com/RomesFlavours/RF-One/pull/81",
           "label": "PR #81"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/50",
+          "label": "PR #50"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/54",
+          "label": "PR #54"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/56",
+          "label": "PR #56"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/60",
+          "label": "PR #60"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/61",
+          "label": "PR #61"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/65",
+          "label": "PR #65"
         }
       ],
       "next_action": "Verify identity reconciliation across WP/MD against live Clover identifiers; review open draft branches.",
@@ -84,6 +114,21 @@
           "kind": "github_pr",
           "url": "https://github.com/RomesFlavours/RF-One/pull/81",
           "label": "PR #81"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/34",
+          "label": "PR #34"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/35",
+          "label": "PR #35"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/36",
+          "label": "PR #36"
         }
       ],
       "next_action": "Review multi-site jobs, retries, duplicate prevention and data timestamps.",
@@ -101,9 +146,15 @@
       ],
       "stage_service": null,
       "production_service": "rfone-selection",
-      "evidence": [],
+      "evidence": [
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/3",
+          "label": "PR #3"
+        }
+      ],
       "next_action": "Verify real hiring flow and status of newer staging modules.",
-      "confidence": "preliminary_audit"
+      "confidence": "repository_and_audit"
     },
     {
       "id": "recruitment",
@@ -156,6 +207,21 @@
           "kind": "github_pr",
           "url": "https://github.com/RomesFlavours/RF-One/pull/89",
           "label": "PR #89"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/47",
+          "label": "PR #47"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/48",
+          "label": "PR #48"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/67",
+          "label": "PR #67"
         }
       ],
       "next_action": "Verify real course assignments, trainer permissions and training-to-hire flow.",
@@ -370,9 +436,20 @@
       ],
       "stage_service": null,
       "production_service": "rfone-web",
-      "evidence": [],
+      "evidence": [
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/57",
+          "label": "PR #57"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/68",
+          "label": "PR #68"
+        }
+      ],
       "next_action": "Verify payroll/tips split, per-site labor and remaining reconciliation gaps.",
-      "confidence": "preliminary_audit"
+      "confidence": "repository_and_audit"
     },
     {
       "id": "tips",
@@ -387,9 +464,15 @@
       ],
       "stage_service": null,
       "production_service": "rfone-tips",
-      "evidence": [],
+      "evidence": [
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/69",
+          "label": "PR #69"
+        }
+      ],
       "next_action": "Verify rule versions, split per location, and real payout vs sandbox-only provider.",
-      "confidence": "preliminary_audit"
+      "confidence": "repository_and_audit"
     },
     {
       "id": "mercury",
@@ -537,9 +620,25 @@
       ],
       "stage_service": null,
       "production_service": "rfone-kitchen-board",
-      "evidence": [],
+      "evidence": [
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/44",
+          "label": "PR #44"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/46",
+          "label": "PR #46"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/52",
+          "label": "PR #52"
+        }
+      ],
       "next_action": "Test second sends, changed items, missing drinks and long-running board stability.",
-      "confidence": "preliminary_audit"
+      "confidence": "repository_and_audit"
     },
     {
       "id": "kitchen_call",
@@ -553,9 +652,15 @@
       ],
       "stage_service": null,
       "production_service": "rfone-kitchen-call",
-      "evidence": [],
+      "evidence": [
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/52",
+          "label": "PR #52"
+        }
+      ],
       "next_action": "Verify actual alerts and acknowledgement from tablets/watches.",
-      "confidence": "preliminary_audit"
+      "confidence": "repository_and_audit"
     },
     {
       "id": "pos",
@@ -571,9 +676,20 @@
       ],
       "stage_service": null,
       "production_service": "rfone-kitchen-call",
-      "evidence": [],
+      "evidence": [
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/51",
+          "label": "PR #51"
+        },
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/55",
+          "label": "PR #55"
+        }
+      ],
       "next_action": "Test WP/MD table workflows and void/receipt reliability.",
-      "confidence": "preliminary_audit"
+      "confidence": "repository_and_audit"
     },
     {
       "id": "wines",
@@ -587,9 +703,15 @@
       ],
       "stage_service": null,
       "production_service": "rfone-web",
-      "evidence": [],
+      "evidence": [
+        {
+          "kind": "github_pr",
+          "url": "https://github.com/RomesFlavours/RF-One/pull/6",
+          "label": "PR #6"
+        }
+      ],
       "next_action": "Verify wine inventory availability and training links.",
-      "confidence": "preliminary_audit"
+      "confidence": "repository_and_audit"
     },
     {
       "id": "voice",
