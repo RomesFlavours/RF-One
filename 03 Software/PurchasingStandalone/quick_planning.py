@@ -23,8 +23,8 @@ MAX_REFERENCES=4000
 
 
 def item_key(kind,identifier):
-    if kind not in ("COMPONENT","DISH"):
-        raise ValueError("Unknown Kitchen Item type")
+    if kind != "COMPONENT":
+        raise ValueError("Purchase Planning accepts Kitchen COMPONENT products only, not finished dishes")
     try:
         numeric=int(str(identifier))
     except (TypeError,ValueError):
@@ -221,6 +221,9 @@ class QuickPlanningRepository:
         refs=self.references()
         rows=[]
         for item in catalog["items"]:
+            # A DISH is a sold recipe, not a commercial product to purchase.
+            if item["kind"] != "COMPONENT":
+                continue
             k=item_key(item["kind"],item["id"])
             source=refs.get(k,[])
             primary=self._display_ref(source[0]) if source else None
@@ -235,6 +238,7 @@ class QuickPlanningRepository:
         return rows
 
     def detail(self,kind,identifier):
+        item_key(kind,identifier)  # Reject DISH even on a crafted Info URL.
         item=resolve_catalog_item(read_catalog(self.store),kind,str(identifier))
         refs=self.references().get(item_key(kind,identifier),[])
         return {"item":item,"preferred":self._display_ref(refs[0]) if refs else None,
