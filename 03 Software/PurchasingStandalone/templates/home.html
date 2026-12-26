@@ -1,0 +1,11 @@
+{% extends 'base.html' %}{% block title %}Overview{% endblock %}{% block content %}
+<div class="page-heading"><div class="eyebrow">PRODUCT / INDEPENDENT</div><h1>Purchasing</h1><p>From supplier document to verified invoice and, when applicable, physical receiving. All operations work without Bank or MyRF.</p></div>
+<section class="metrics"><a href="{{ url_for('suppliers') }}" class="metric"><strong>{{ n_suppliers }}</strong><span>Suppliers</span></a><a href="{{ url_for('invoices') }}" class="metric"><strong>{{ n_invoices }}</strong><span>Invoices</span></a><a href="{{ url_for('invoices') }}" class="metric"><strong>{{ n_unreviewed }}</strong><span>Awaiting visual review</span></a><a href="{{ url_for('invoices') }}" class="metric"><strong>{{ n_verified }}</strong><span>Verified invoices</span></a><a href="{{ url_for('receiving_list') }}" class="metric"><strong>{{ n_received }}</strong><span>Received</span></a></section>
+<section class="flow">
+<a class="step" href="{{ url_for('suppliers') }}"><span class="num">01</span><h2>Suppliers & companies</h2><p>One vendor identity. Separate legal buyers and delivery sites.</p><span class="action">Open registry</span></a>
+<a class="step" href="{{ url_for('invoices') }}"><span class="num">02</span><h2>Acquire & read</h2><p>Upload scanner PDFs, emailed files or tablet photos. OpenAI reads automatically.</p><span class="action">Acquire invoice</span></a>
+<a class="step" href="{{ url_for('invoices') }}"><span class="num">03</span><h2>Visual confirmation</h2><p>Review the value next to its original source crop. Correct and sign.</p><span class="action">Review invoices</span></a>
+<a class="step" href="{{ url_for('receiving_list') }}"><span class="num">04</span><h2>Physical receiving</h2><p>Explicit received quantities, differences and damage evidence.</p><span class="action">Open receiving</span></a>
+</section>
+<section class="panel"><h2>Operational rule</h2><p>OpenAI proposes values. A person must verify every invoice field and line against the real source before it becomes verified. Scanning a document does <strong>not</strong> confirm that merchandise arrived.</p></section>
+{% endblock %}
