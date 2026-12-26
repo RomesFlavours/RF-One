@@ -46,7 +46,7 @@ class PurchasingHttpTest(unittest.TestCase):
         c=self.post('/companies',name='Angeli e Demoni LLC')
         v=self.post('/suppliers',name='Cheney Brothers')
         self.assertEqual(len(self.store.companies()),1,
-                         'Company creation failed, messages='+str(re.findall(rb\'<div class="message[^>]*>(.*?)</div>\',c.data))+' raw='+str(self.store.table.scan().get("Items",[])))
+                         'Company creation failed. Raw items='+str(self.store.table.scan().get('Items',[]))+' Body='+c.data.decode()[:1100])
         self.assertEqual(len(self.store.suppliers()),1,
                          'Supplier creation failed: '+v.data.decode()[-900:])
         supplier=self.store.suppliers()[0];company=self.store.companies()[0]
