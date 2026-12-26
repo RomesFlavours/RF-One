@@ -134,6 +134,18 @@ def init_app(store=None, testing=False):
         if not vendor:abort(404)
         return render_template("supplier.html", vendor=vendor, companies=db.companies(), associated=db.supplier_companies(identifier))
 
+    @app.post("/suppliers/<identifier>/delivery")
+    @secure
+    def supplier_delivery(identifier):
+        check_csrf()
+        try:
+            db.set_supplier_delivery(identifier,request.form.get("delivery_days",""),
+                                     request.form.get("delivery_hours",""),session["actor"])
+            flash("Supplier delivery schedule saved","success")
+        except ValueError as e:
+            flash(str(e),"error")
+        return redirect(url_for("supplier",identifier=identifier))
+
     @app.post("/suppliers/<identifier>/alias")
     @secure
     def supplier_alias(identifier):
