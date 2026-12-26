@@ -58,6 +58,7 @@ class TaskInput:
     planned_start_date: date
     planned_duration_days: int
     actual_duration_days: int | None
+    scheduled_date: date | None = None
     predecessor_ids: list[int] = field(default_factory=list)
     # As typed or picked in the dialog: an existing name of the Project, a new
     # one (added to its list), or empty for none.
@@ -101,6 +102,11 @@ def task_input_from_form(form) -> TaskInput:
         start = date.fromisoformat(raw_start)
     except ValueError:
         raise ProjectValidationError(f"Invalid planned start date (“{raw_start}”).") from None
+    raw_scheduled = _text(form, "scheduled_date")
+    try:
+        scheduled = date.fromisoformat(raw_scheduled) if raw_scheduled else None
+    except ValueError:
+        raise ProjectValidationError("Invalid scheduled execution date.") from None
     raw_predecessors = form.getlist("predecessor_ids") if hasattr(form, "getlist") else form.get("predecessor_ids", [])
     try:
         predecessor_ids = sorted({int(v) for v in raw_predecessors if str(v).strip()})
@@ -115,6 +121,7 @@ def task_input_from_form(form) -> TaskInput:
         planned_start_date=start,
         planned_duration_days=_whole_number(form, "planned_duration_days", "Planned days", required=True),
         actual_duration_days=_whole_number(form, "actual_duration_days", "Actual days", required=False),
+        scheduled_date=scheduled,
         predecessor_ids=predecessor_ids,
         responsible_name=_text(form, "responsible_name"),
         responsible_id=_optional_id(form, "responsible_id"),
@@ -544,6 +551,7 @@ def create_task(session: Session, project_id: int, data: TaskInput) -> m.Project
         title=title, description=data.description,
         percent_complete=data.percent_complete, planned_start_date=data.planned_start_date,
         planned_duration_days=data.planned_duration_days, actual_duration_days=data.actual_duration_days,
+        scheduled_date=data.scheduled_date,
         sort_order=_next_sort_order(session, m.ProjectTask),
     )
     session.add(task)
@@ -569,17 +577,21 @@ def update_task(session: Session, project_id: int, task_id: int, data: TaskInput
     task.planned_start_date = data.planned_start_date
     task.planned_duration_days = data.planned_duration_days
     task.actual_duration_days = data.actual_duration_days
+    task.scheduled_date = data.scheduled_date
     session.flush()
     _set_predecessors(session, task.id, data.predecessor_ids)
     return task
 
 
-def update_task_progress(session: Session, project_id: int, task_id: int, percent: int) -> m.ProjectTask:
-    """Single-field update for an authorized assignee's MyRF projection."""
+def update_task_progress(session: Session, project_id: int, task_id: int, percent: int, *,
+                         scheduled_date: date | None = None, update_schedule: bool = False) -> m.ProjectTask:
+    """Update progress and, optionally, the independent execution date."""
     if not 0 <= percent <= 100:
         raise ProjectValidationError("The completion percentage must be between 0 and 100.")
     task = _task_in(session, project_id, task_id)
     task.percent_complete = percent
+    if update_schedule:
+        task.scheduled_date = scheduled_date
     session.flush()
     return task
 
@@ -612,6 +624,7 @@ class PlanTask:
     planned_duration_days: int
     planned_end_date: date
     actual_duration_days: int | None
+    scheduled_date: date | None = None
     responsible_id: int | None = None
     responsible_name: str = ""  # read from the list at every display, so a rename shows everywhere
     predecessors: list["PlanTask"] = field(default_factory=list)
@@ -701,7 +714,7 @@ def build_plan(session: Session, project_id: int) -> Plan:
             parent_task_id=row.parent_task_id, percent_complete=row.percent_complete,
             planned_start_date=row.planned_start_date, planned_duration_days=row.planned_duration_days,
             planned_end_date=planned_end(row.planned_start_date, row.planned_duration_days),
-            actual_duration_days=row.actual_duration_days,
+            actual_duration_days=row.actual_duration_days, scheduled_date=row.scheduled_date,
             responsible_id=row.responsible_id, responsible_name=responsible_names.get(row.responsible_id, ""),
         )
     for row in rows:  # rows are in display order, so children keep it too
