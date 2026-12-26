@@ -8,7 +8,10 @@ import json
 import os
 import re
 import time
+import sys
+from pathlib import Path
 import uuid
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from urllib.parse import urljoin, urlparse
 
 import boto3
@@ -65,7 +68,7 @@ def main():
     catalog=Store(table=DDB,bucket=BUCKET)
     supplier=next(x for x in catalog.suppliers() if x["name"]==name)
     company=next(x for x in catalog.companies() if x["name"]==buyer)
-    if company["id"] not in catalog.supplier_companies(supplier["id"]):
+    if not any(x["id"]==company["id"] for x in catalog.supplier_companies(supplier["id"])):
         post(f'/suppliers/{supplier["id"]}/companies',company_id=company["id"])
     existing=[x for x in catalog.locations() if x["name"]==location and x["company_id"]==company["id"]]
     if not existing:
