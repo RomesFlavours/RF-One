@@ -88,11 +88,33 @@ def main():
     target=h.headers.get("Location","")
     check("/invoices/" in target,"Invoice redirected to source-specific review page")
     url=urljoin(BASE,target)
+    inv_id=urlparse(url).path.rsplit("/",1)[-1]
     for attempt in range(25):
         page=session.get(url,timeout=12)
         check(page.status_code==200, "Acquired invoice review responds")
         if "BBC Wine Imports" in page.text and "Invoice Reading Review" in page.text:
             if "Source appears complete" in page.text or "Document status" in page.text:
+                check("7143" in page.text, "BBC invoice number is visible in live review")
+                check("BBC Wine Imports" in page.text, "BBC Supplier name is visible in live review")
+                for kind,index,content_type in [("page",1,"image/jpeg"),("line",0,"image/jpeg"),("original",0,"application/pdf")]:
+                    asset=session.get(url+f"/asset/{kind}/{index}",timeout=15)
+                    check(asset.status_code==200, f"Authenticated {kind} source loads from private S3")
+                    check(content_type in asset.headers.get("Content-Type",""),
+                          f"Original {kind} has correct content type")
+                    check(asset.content.startswith(b"%PDF-") if kind=="original"
+                          else asset.content.startswith(bytes.fromhex("ffd8")),
+                          f"Original {kind} bytes are intact")
+                rawai=s3.get_object(Bucket=BUCKET,Key=f"purchasing-results/private/{inv_id}/result.json")
+                parsed=json.loads(rawai["Body"].read())
+                extraction=parsed["extraction"]
+                check(parsed["status"]=="AI_READY" and parsed["page_count"]==2,
+                      "Two-page BBC original has completed OpenAI reading")
+                check(extraction["header"]["invoice_number"]=="7143" and
+                      extraction["header"]["total"]=="1580.00" and
+                      len(extraction["lines"])==12,
+                      "BBC commercial identity, amount and 12 item rows match")
+                check(sum(str(line.get("quantity"))=="0" for line in extraction["lines"])==4,
+                      "BBC retains four zero-quantity rows")
                 print("REAL_BBC_ORIGINAL_REVIEW_PAGE_READY",urlparse(url).path,flush=True)
                 return
         time.sleep(4)
