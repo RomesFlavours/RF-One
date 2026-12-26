@@ -10,9 +10,13 @@ f=Path("/app/RF-One Web/purchasing_stage_catalog_hook.py")
 s=f.read_text(encoding="utf-8")
 old='path in ("/", "/purchasing")'
 new='path == "/purchasing"'
-if s.count(old)!=1:
+if s.count(old)==1:
+    s=s.replace(old,new,1)
+elif s.count(new)==1:
+    pass  # Newer staging image already contains the correction.
+else:
     raise RuntimeError("Unexpected catalog hook version; refusing stage patch.")
-f.write_text(s.replace(old,new,1),encoding="utf-8")
+f.write_text(s,encoding="utf-8")
 import py_compile
 py_compile.compile(str(f),doraise=True)
 print("MYRF_HOME_OPTIONAL_CATALOG_SIDE_EFFECT_DISABLED; SUPPLIER_UPDATES_UNCHANGED")
