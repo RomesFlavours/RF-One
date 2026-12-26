@@ -15,7 +15,7 @@ Sources inspected:
 - `rfone-purchasing-standalone-staging`: RUNNING, image `po-v1-20261226-r1`; PR #88 open draft, acceptance and production promotion outstanding.
 - `rfone-staging-talent-preview`: RUNNING, image `rftp24-preview-068ae3339334`; production status unverified.
 - `rfone-staging-management`: PAUSED during read; a working management flow was **not** established by this observation.
-- `rfone-staging-world`: OPERATION_IN_PROGRESS during read; verify update result rather than claiming failure or success.
+- `rfone-staging-world`: **initially** OPERATION_IN_PROGRESS, then **RUNNING** on the follow-up read; latest UPDATE_SERVICE operation **SUCCEEDED** (2026-12-26 15:20:24 UTC). Browser workflows and MyRF role data remain unverified by this service check.
 - `rfone-tips`, `rfone-selection`, `rfone-training`, `rfone-kitchen-board`, `rfone-kitchen-call` and other listed RF-One services: App Runner RUNNING; this proves service presence, **not** end-to-end functional acceptance.
 - Three RDS PostgreSQL instances were reported AVAILABLE. This was only a resource-status check, not a SQL content audit.
 - `PROJECT_STATE.md` is explicitly a dated state index. Its Bank/Training claims cannot override current AWS and merged release evidence.
@@ -33,7 +33,7 @@ Sources inspected:
 ## Priority review items
 | Priority | Finding | Next verification |
 |---|---|---|
-| P1 | Staging-world not in a confirmed stable state at read time | Inspect completed AWS operation and smoke-test Owner/Manager/Employee |
+| P2 | Staging-world deployment operation completed successfully, but role-based flow remains unverified | Smoke-test Owner/Manager/Employee using real staging data |
 | P1 | Management staging service was PAUSED | Check intended endpoint, test source of MyRF responsibility/task feed, avoid treating as production |
 | P1 | Registry ↔ Clover multi-site identity may have open draft integration branches | Check deployed image, exact commit, 2-merchant identity, retries, and data-level invariants |
 | P1 | Published Bank differs from frozen staging snapshot narrative | Record canonical release manifest and show production r14 alongside unmerged newer staging changes |
