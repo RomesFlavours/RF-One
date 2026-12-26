@@ -3,9 +3,9 @@ set -euo pipefail
 
 REG=418674484214.dkr.ecr.us-east-1.amazonaws.com
 BASE="$REG/rfone-staging-foundation-web@sha256:b044d36a04397fa1c36a27b8666d2a63687137ee9e6ecc5497828bf0e1ad21bb"
-TARGET="$REG/rfone-staging-foundation-web:bank-why-ai-search-20261226-r13"
-ROOT='https://raw.githubusercontent.com/RomesFlavours/RF-One/c5a84a0c2a4ab13eea10a60b81c9d86c57fd82f1/03%20Software'
-WD=/tmp/bank-why-ai-r13
+TARGET="$REG/rfone-staging-foundation-web:bank-why-ai-search-20261226-r14"
+ROOT='https://raw.githubusercontent.com/RomesFlavours/RF-One/1fd27c3ecd50c06beea3e8aa67325d70ecdbf127/03%20Software'
+WD=/tmp/bank-why-ai-r14
 
 mkdir -p "$WD"
 aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin "$REG" >/dev/null
@@ -28,7 +28,7 @@ python3 -m py_compile "$WD/bank_movements.py" "$WD/bank_why_ai.py" "$WD/patch.py
 node --check "$WD/bank-movements.js"
 python3 - <<'PY'
 from pathlib import Path
-d=Path('/tmp/bank-why-ai-r13')
+d=Path('/tmp/bank-why-ai-r14')
 h=(d/'bank_movements.html').read_text()
 p=(d/'bank_movements.py').read_text()
 js=(d/'bank-movements.js').read_text()
@@ -63,6 +63,6 @@ docker run --rm --entrypoint python \
  -v "$WD/test_bank_why_ai.py:/tmp/test_bank_why_ai.py:ro" \
  "$TARGET" /tmp/test_bank_why_ai.py
 
-echo 'BANK_WHY_AI_R13_ALL_TESTS_PASS'
+echo 'BANK_WHY_AI_R14_ALL_TESTS_PASS'
 docker push "$TARGET"
-echo 'BANK_WHY_AI_R13_PUSH_OK'
+echo 'BANK_WHY_AI_R14_PUSH_OK'
