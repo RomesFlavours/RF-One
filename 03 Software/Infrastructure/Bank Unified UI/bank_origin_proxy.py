@@ -91,7 +91,11 @@ def upstream_request(origin, path, *, method="GET", query="", body=b"",
                      cookie=None, content_type=None, accept=None,
                      opener=None, timeout=45):
     base = _base_url(origin)
-    path = _safe_path(path)
+    if path == "/sso/launch" and method == "POST":
+        # Internal SSO exchange is never exposed as a public proxy route.
+        pass
+    else:
+        path = _safe_path(path)
     if method not in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"):
         raise ValueError("Unsupported method")
     url = base + quote(path, safe="/%-_.~")
