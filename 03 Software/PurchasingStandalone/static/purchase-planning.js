@@ -1,234 +1,220 @@
 (() => {
 'use strict';
-const form=document.getElementById('planning-form'),seed=document.getElementById('planning-seed');
-if(!form||!seed)return;
-const data=JSON.parse(seed.textContent),items=data.items||[],stats=data.stats||{};
-const list=document.getElementById('planning-items'),supplier=document.getElementById('planning-supplier');
-const company=document.getElementById('planning-company'),location=document.getElementById('planning-location');
-const days=document.getElementById('planning-days'),search=document.getElementById('planning-search');
-const empty=document.getElementById('planning-empty'),hint=document.getElementById('planning-supplier-hint');
-const countEl=document.getElementById('planning-selected-count'),packsEl=document.getElementById('planning-package-count');
-const issueEl=document.getElementById('planning-issue-count');
-const rows=new Map();
-const key=x=>x.kind+':'+x.id;
-const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const num=x=>x===''||x==null?null:Number(x);
-const valid=x=>x!==null&&Number.isFinite(x)&&x>=0;
-const show=x=>Number.isFinite(x)?String(Math.round(x*10000)/10000):'';
+const target=document.getElementById('qp-list'),seed=document.getElementById('qp-seed');
+const cfgNode=document.getElementById('qp-config');
+if(!target||!seed||!cfgNode)return;
+const items=JSON.parse(seed.textContent),cfg=JSON.parse(cfgNode.textContent);
+const byId=new Map();
+const search=document.getElementById('qp-search'),empty=document.getElementById('qp-empty');
+const counter=document.getElementById('qp-saved-count');
+const overlay=document.getElementById('qp-wheel-backdrop'),wheel=document.getElementById('qp-wheel-list');
+const closeWheel=document.getElementById('qp-wheel-close');
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=x=>String(x||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase();
-const stockUnits=['','ea','g','kg','lb','oz','l','ml','bottle','portion'];
-const packUnits=['','case','pack','box','bag','bottle','pail','tub','tray','ea','roll'];
-let filter='COMPONENT',term='',packageMap={},sequence=0;
+const key=x=>x.kind+':'+x.id;
+let current=null;
+let searchQuery='';
+const numbers=document.createDocumentFragment();
+for(let n=1;n<=100;n++){
+ const btn=document.createElement('button');
+ btn.className='qp-wheel-number';btn.type='button';
+ btn.dataset.quantity=String(n);btn.textContent=String(n);
+ btn.role='option';btn.setAttribute('aria-label',n+' confezioni');
+ numbers.appendChild(btn);
+}
+wheel.appendChild(numbers);
 
-function options(values){
- return values.map(x=>'<option value="'+safe(x)+'">'+safe(x||'Choose unit')+'</option>').join('');
+function status(node,message,kind='neutral'){
+ const label=node.querySelector('.qp-status');
+ if(label){label.textContent=message;label.dataset.kind=kind;}
 }
-function createRow(item){
- const id=key(item);
- const state={...item,key:id,selected:false,available:'',buy_units:'',unit:'',
-             units_per_pack:'',pack_unit:'',sku:'',notes:'',manual:false};
- rows.set(id,state);
- const el=document.createElement('article');el.className='planning-item';
- el.dataset.key=id;el.dataset.letter=(item.name[0]||'#').toUpperCase();
- el.dataset.find=norm(item.name+' '+item.code+' '+item.kind);
- el.innerHTML=[
- '<div class="planning-item-top"><label class="planning-check">',
- '<input type="checkbox" class="planning-tick" aria-label="Buy '+safe(item.name)+'">',
- '<span class="planning-item-name">'+safe(item.name)+'</span></label>',
- '<span class="planning-item-kind">'+(item.kind==='COMPONENT'?'Ingredient':'Dish / Recipe')+'</span></div>',
- '<div class="planning-item-fields" hidden>',
- '<div class="planning-stock-grid">',
- '<label>Present NOW<input data-field="available" type="number" min="0" step="0.0001" inputmode="decimal" placeholder="Physical count"></label>',
- '<label>Unit<select data-field="unit">'+options(stockUnits)+'</select></label>',
- '<div class="planning-proposal"><small>Sales-based proposal</small><strong data-proposal>Unavailable</strong><small data-proposal-info>No certified sales and recipes</small></div>',
- '<label class="planning-buy">Units to buy<input data-field="buy_units" type="number" min="0" step="0.0001" inputmode="decimal" placeholder="Enter / override"></label>',
- '</div><div class="planning-pack-grid">',
- '<label>Units per package<input data-field="units_per_pack" type="number" min="0.0001" step="0.0001" inputmode="decimal" placeholder="e.g. 10"></label>',
- '<label>Supplier package<select data-field="pack_unit">'+options(packUnits)+'</select></label>',
- '<label>Supplier code (optional)<input data-field="sku" maxlength="80" placeholder="Known SKU"></label>',
- '<div class="planning-calculated"><small>Draft PO quantity</small><strong data-packs>—</strong><small data-rounding>Enter units/package</small></div>',
- '</div><label class="planning-line-note">Notes<input data-field="notes" maxlength="150" placeholder="Brand, packaging, handling…"></label>',
- '<p class="planning-warning-text" data-warning></p></div>'
+function priceRef(row){
+ if(!row.price)return '—';
+ return '$'+row.price;
+}
+function packRef(row){
+ const p=row.packaging;
+ if(!p||!p.units_per_pack)return '—';
+ return p.units_per_pack+' '+(p.stock_unit||'unità')+' / '+(p.package_unit||'pacchetto');
+}
+function build(item){
+ const identifier=key(item),value=item.saved?.quantity||null,version=item.saved?.version||0;
+ const row={...item,quantity:value,version:Number(version),dirty:false,busy:false,expanded:false};
+ byId.set(identifier,row);
+ const article=document.createElement('article');
+ article.className='qp-item';article.dataset.key=identifier;
+ article.dataset.name=norm(item.name+' '+(item.code||''));
+ article.dataset.letter=(item.name.charAt(0)||'#').toLocaleUpperCase();
+ article.innerHTML=[
+ '<div class="qp-row">',
+  '<div class="qp-actions">',
+   '<button type="button" class="qp-save" title="Salva la quantità" aria-label="Salva '+esc(item.name)+'">Salva</button>',
+   '<button type="button" class="qp-info" title="Informazioni sul prodotto" aria-label="Info '+esc(item.name)+'" aria-expanded="false">Info</button>',
+  '</div>',
+  '<strong class="qp-name">'+esc(item.name)+'</strong>',
+  '<span class="qp-pack">'+esc(packRef(item))+'</span>',
+  '<span class="qp-price">'+esc(priceRef(item))+'</span>',
+  '<button type="button" class="qp-qty" aria-label="Quantità confezioni per '+esc(item.name)+'">'+(value||'—')+'<span class="qp-wheel-chev">⌄</span></button>',
+ '</div>',
+ '<div class="qp-status" data-kind="'+(value?'saved':'neutral')+'" aria-live="polite">'+
+   (value?'Salvato: '+value+' confezioni':'')+'</div>',
+ '<section class="qp-detail" hidden aria-label="Dettagli del prodotto"></section>',
  ].join('');
- el.querySelector('.planning-tick').addEventListener('change',event=>{
-   state.selected=event.target.checked;
-   el.classList.toggle('is-selected',state.selected);
-   el.querySelector('.planning-item-fields').hidden=!state.selected;
-   update(state,el);summary();
- });
- el.addEventListener('input',event=>change(event,state,el));
- el.addEventListener('change',event=>{if(event.target.matches('select[data-field]'))change(event,state,el);});
- return el;
-}
-function demand(row){
- const evidence=stats[row.key];
- if(!evidence||evidence.unit!==row.unit)return null;
- const available=num(row.available),daily=num(evidence.daily),horizon=num(days.value);
- if(!valid(available)||!valid(daily)||!valid(horizon)||horizon<1||horizon>30)return null;
- return Math.max(0,daily*horizon-available);
-}
-function update(row,el){
- const statistical=demand(row);
- el.querySelector('[data-proposal]').textContent=statistical===null?
-     'Unavailable':show(statistical)+' '+row.unit;
- el.querySelector('[data-proposal-info]').textContent=statistical===null?
-     'Recipe/sales evidence not yet certified':'Certified sales × validated recipes; editable';
- if(!row.manual&&statistical!==null&&row.selected){
-   row.buy_units=show(statistical);
-   const input=el.querySelector('[data-field="buy_units"]');
-   if(document.activeElement!==input)input.value=row.buy_units;
- }
- const requested=num(row.buy_units),size=num(row.units_per_pack);
- const count=valid(requested)&&size!==null&&size>0?Math.ceil(requested/size):null;
- el.querySelector('[data-packs]').textContent=count===null?'—':count+' '+(row.pack_unit||'packages');
- el.querySelector('[data-rounding]').textContent=count===null?'Enter units and package size':
-     'Ordered '+show(count*size)+' '+(row.unit||'units')+' after package rounding';
- const problems=[];
- if(row.selected){
-   if(!valid(num(row.available)))problems.push('Count available units');
-   if(!row.unit)problems.push('Choose unit');
-   if(!valid(requested)||requested<=0)problems.push('Enter units to buy');
-   if(size===null||size<=0)problems.push('Units per package');
-   if(!row.pack_unit)problems.push('Supplier package');
- }
- el.querySelector('[data-warning]').textContent=problems.length?problems.join(' · '):'Ready for PO draft';
- el.classList.toggle('has-errors',row.selected&&problems.length>0);
- return problems;
-}
-function change(event,row,el){
- const target=event.target,field=target.dataset.field;
- if(!field)return;
- row[field]=target.value;
- if(field==='buy_units')row.manual=true;
- if(['available','unit','buy_units','units_per_pack','pack_unit'].includes(field)){
-   update(row,el);summary();
- }
-}
-function summary(){
- const selected=[...rows.values()].filter(x=>x.selected);
- let packages=0,issues=0;
- for(const row of selected){
-   const el=list.querySelector('[data-key="'+row.key+'"]');
-   if(el&&update(row,el).length)issues++;
-   const qty=num(row.buy_units),size=num(row.units_per_pack);
-   if(valid(qty)&&size>0)packages+=Math.ceil(qty/size);
- }
- countEl.textContent=selected.length+' selected';
- packsEl.textContent=packages+' supplier packages';
- issueEl.textContent=issues?issues+' products need quantities or packaging':
-    selected.length?'Ready to create PO draft; no supplier message is sent':
-                    'Select products and count their physical availability';
-}
-function applyPackages(){
- for(const row of rows.values()){
-   const el=list.querySelector('[data-key="'+row.key+'"]');
-   const saved=packageMap[row.key];
-   ['unit','units_per_pack','pack_unit','sku'].forEach(field=>{
-     row[field]=saved?.[field]||'';
-     const input=el?.querySelector('[data-field="'+field+'"]');
-     if(input)input.value=row[field];
-   });
-   if(el)update(row,el);
- }
- summary();
-}
-async function loadPackages(){
- const id=supplier.value,version=++sequence;
- packageMap={};
- if(!id){applyPackages();return;}
- hint.textContent='Loading previously registered supplier packages…';
- try{
-   const response=await fetch(form.dataset.packagingUrl+'?supplier_id='+encodeURIComponent(id),
-      {credentials:'same-origin',headers:{Accept:'application/json'}});
-   if(!response.ok)throw Error('Unavailable');
-   const json=await response.json();
-   if(version!==sequence)return;
-   packageMap=json.packages||{};
-   const size=Object.keys(packageMap).length;
-   hint.textContent=size+' supplier packaging records already known. For new products, register quantity and package type once.';
- }catch(_){
-   if(version!==sequence)return;
-   hint.textContent='Packaging not yet available. Enter the contents per package manually.';
- }
- applyPackages();
-}
-function filterBuyers(){
- const allowed=(supplier.selectedOptions[0]?.dataset.companies||'').split(',').filter(Boolean);
- for(const option of company.options){
-   if(!option.value)continue;
-   option.hidden=!!supplier.value&&!allowed.includes(option.value);
-   option.disabled=!!supplier.value&&!allowed.includes(option.value);
- }
- if(company.selectedOptions[0]?.disabled)company.value='';
- filterSites();
-}
-function filterSites(){
- for(const option of location.options){
-   if(!option.value)continue;
-   const allowed=!!company.value&&option.dataset.company===company.value;
-   option.hidden=!allowed;option.disabled=!allowed;
- }
- if(location.selectedOptions[0]?.disabled)location.value='';
-}
-function filtering(){
- let n=0;
- for(const row of rows.values()){
-   const el=list.querySelector('[data-key="'+row.key+'"]');
-   if(!el)continue;
-   const kind=filter==='ALL'||filter==='SELECTED'||row.kind===filter;
-   const selected=filter!=='SELECTED'||row.selected;
-   el.hidden=!(kind&&selected&&(!term||el.dataset.find.includes(term)));
-   if(!el.hidden)n++;
- }
- empty.hidden=n!==0;
-}
-function selectedPayload(){
- return [...rows.values()].filter(x=>x.selected).map(x=>({
-   kind:x.kind,id:x.id,name:x.name,available:x.available,buy_units:x.buy_units,
-   unit:x.unit,units_per_pack:x.units_per_pack,pack_unit:x.pack_unit,sku:x.sku,notes:x.notes
- }));
+ return article;
 }
 const fragment=document.createDocumentFragment();
-items.forEach(row=>fragment.appendChild(createRow(row)));
-list.appendChild(fragment);
-supplier.addEventListener('change',()=>{filterBuyers();loadPackages();});
-company.addEventListener('change',filterSites);
-days.addEventListener('input',summary);
-search.addEventListener('input',()=>{term=norm(search.value).trim();filtering();});
-document.querySelectorAll('.planning-filter').forEach(button=>button.addEventListener('click',()=>{
- filter=button.dataset.filter;
- document.querySelectorAll('.planning-filter').forEach(b=>b.classList.toggle('is-active',b===button));
- filtering();
-}));
-document.querySelectorAll('#planning-alpha button').forEach(button=>button.addEventListener('click',()=>{
- if(filter==='SELECTED')return;
- const target=[...list.children].find(el=>!el.hidden&&el.dataset.letter===button.dataset.letter);
- if(target)target.scrollIntoView({behavior:'auto',block:'center'});
-}));
-form.addEventListener('submit',event=>{
- const chosen=selectedPayload();
- if(!chosen.length||chosen.length>70){
-   event.preventDefault();alert('Choose 1–70 products for this supplier PO.');return;
+for(const item of items)fragment.appendChild(build(item));
+target.appendChild(fragment);
+
+function updateCounter(){
+ let count=0;
+ for(const row of byId.values())if(row.version>0)count++;
+ counter.textContent=count+' quantità salvate';
+}
+function openWheel(item,node){
+ current={item,node};
+ document.getElementById('qp-wheel-title').textContent=item.name+' · confezioni';
+ for(const button of wheel.children){
+   const chosen=Number(button.dataset.quantity)===item.quantity;
+   button.setAttribute('aria-selected',chosen?'true':'false');
+   button.classList.toggle('is-selected',chosen);
  }
- if(!supplier.value||!company.value||!location.value){
-   event.preventDefault();alert('Select supplier, legal buyer and delivery site.');return;
- }
- for(const row of chosen){
-   const el=list.querySelector('[data-key="'+row.kind+':'+row.id+'"]');
-   const missing=el?update(row,el):['Item not found'];
-   if(missing.length){
-     event.preventDefault();
-     filter='SELECTED';
-     document.querySelectorAll('.planning-filter').forEach(b=>b.classList.toggle('is-active',b.dataset.filter==='SELECTED'));
-     filtering();el.hidden=false;el.scrollIntoView({behavior:'auto',block:'center'});
-     alert(row.name+': '+missing.join(' · '));return;
-   }
- }
- if(!confirm('Create a DRAFT Purchase Order for '+chosen.length+
-     ' products? It will NOT be sent to the supplier.')){
-   event.preventDefault();return;
- }
- document.getElementById('planning-selected-json').value=JSON.stringify(chosen);
+ overlay.hidden=false;
+ document.body.classList.add('qp-wheel-open');
+ const active=wheel.querySelector('.is-selected')||wheel.querySelector('[data-quantity="1"]');
+ requestAnimationFrame(()=>active?.scrollIntoView({block:'center',behavior:'instant'}));
+}
+function wheelClose(){
+ overlay.hidden=true;
+ document.body.classList.remove('qp-wheel-open');
+ current?.node.querySelector('.qp-qty')?.focus();
+ current=null;
+}
+wheel.addEventListener('click',event=>{
+ const button=event.target.closest('[data-quantity]');
+ if(!button||!current)return;
+ const {item,node}=current;
+ item.quantity=Number(button.dataset.quantity);
+ item.dirty=item.quantity!==item.saved?.quantity;
+ node.querySelector('.qp-qty').innerHTML=String(item.quantity)+'<span class="qp-wheel-chev">⌄</span>';
+ node.classList.toggle('qp-dirty',item.dirty);
+ status(node,item.dirty?'Modificato · premi Salva':'Quantità già salvata',item.dirty?'dirty':'saved');
+ wheelClose();
 });
-filterBuyers();loadPackages();filtering();summary();
+closeWheel.addEventListener('click',wheelClose);
+overlay.addEventListener('click',event=>{if(event.target===overlay)wheelClose();});
+window.addEventListener('keydown',event=>{if(event.key==='Escape'&&!overlay.hidden)wheelClose();});
+
+async function save(row,node){
+ if(row.busy)return;
+ if(!row.quantity){
+   openWheel(row,node);return;
+ }
+ row.busy=true;
+ const button=node.querySelector('.qp-save');
+ button.disabled=true;
+ status(node,'Salvataggio…','loading');
+ try{
+   const params=new URLSearchParams({csrf:cfg.csrf,kind:row.kind,id:String(row.id),
+      quantity:String(row.quantity),version:String(row.version)});
+   const result=await fetch(cfg.save_url,{method:'POST',
+      headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},
+      credentials:'same-origin',body:params});
+   const data=await result.json();
+   if(!result.ok||!data.ok)throw Error(data.error||'Salvataggio non riuscito');
+   row.version=data.saved.version;
+   row.saved={quantity:data.saved.quantity,version:row.version,
+              updated_at:data.saved.updated_at,updated_by:data.saved.updated_by};
+   row.dirty=false;node.classList.remove('qp-dirty');
+   status(node,'Salvato · '+row.quantity+' confezioni','saved');
+   updateCounter();
+ }catch(err){status(node,'Errore: '+err.message,'error');}
+ finally{row.busy=false;button.disabled=false;}
+}
+function refCell(title,value){
+ return '<div class="qp-detail-line"><span>'+esc(title)+'</span><strong>'+esc(value||'Non registrato')+'</strong></div>';
+}
+function vendorCard(row,number){
+ let html='<article class="qp-vendor-card">';
+ html+='<div class="qp-vendor-title"><strong>'+esc(row.supplier)+'</strong>';
+ if(number>0)html+='<small>Fornitore alternativo</small>';else html+='<small>Ultimo fornitore registrato</small>';
+ html+='</div>';
+ html+=refCell('Codice fornitore',row.sku);
+ html+=refCell('Confezione',row.units_per_pack?(row.units_per_pack+' '+(row.stock_unit||'unità')+' / '+(row.package_unit||'pack')):null);
+ html+=refCell('Ultimo prezzo registrato',row.last_price?'$'+row.last_price+' (PO finalizzato)':'—');
+ html+=refCell('Data ultimo prezzo',row.last_price_date?.slice(0,10));
+ html+=refCell('Giorni consegna',row.delivery_days);
+ html+=refCell('Orario consegna',row.delivery_hours);
+ if(row.notes)html+=refCell('Note fornitore',row.notes);
+ html+='</article>';
+ return html;
+}
+async function info(row,node){
+ const panel=node.querySelector('.qp-detail'),button=node.querySelector('.qp-info');
+ if(row.expanded){
+   panel.hidden=true;row.expanded=false;button.setAttribute('aria-expanded','false');
+   return;
+ }
+ row.expanded=true;panel.hidden=false;button.setAttribute('aria-expanded','true');
+ if(panel.dataset.loaded)return;
+ panel.innerHTML='<p class="qp-loading">Caricamento informazioni…</p>';
+ try{
+   const response=await fetch(cfg.info_url_prefix+encodeURIComponent(row.kind)+'/'+encodeURIComponent(row.id)+'/info',
+      {credentials:'same-origin',headers:{Accept:'application/json'}});
+   const result=await response.json();
+   if(!response.ok||result.error)throw Error(result.error||'Dettagli non disponibili');
+   let html='<div class="qp-detail-top"><strong>'+esc(result.item.name)+'</strong><span>'+
+     esc(result.item.kind)+' · Kitchen ID '+esc(result.item.id)+'</span></div>';
+   html+='<p class="qp-detail-note">'+esc(result.selection_basis)+'</p>';
+   if(result.preferred){
+     html+=vendorCard(result.preferred,0);
+   }else{
+     html+='<p class="qp-detail-none">Nessun fornitore/packaging associato in Acquisti. Nessun prezzo o orario inventato.</p>';
+   }
+   if(result.alternatives?.length){
+     html+='<h4>Alternative presso altri fornitori</h4><div class="qp-vendor-alternatives">';
+     result.alternatives.forEach((v,i)=>html+=vendorCard(v,i+1));
+     html+='</div>';
+   }else{
+     html+='<p class="qp-detail-none">Altri fornitori: nessuna alternativa verificata.</p>';
+   }
+   html+='<p class="qp-detail-footnote">'+esc(result.price_note)+'</p>';
+   panel.innerHTML=html;panel.dataset.loaded='true';
+ }catch(err){
+   panel.innerHTML='<p class="qp-detail-none">Non è stato possibile leggere le informazioni: '+esc(err.message)+'</p>';
+ }
+}
+target.addEventListener('click',event=>{
+ const targetButton=event.target.closest('button');
+ if(!targetButton)return;
+ const node=targetButton.closest('.qp-item');
+ if(!node)return;
+ const row=byId.get(node.dataset.key);
+ if(!row)return;
+ if(targetButton.classList.contains('qp-qty'))openWheel(row,node);
+ else if(targetButton.classList.contains('qp-save'))save(row,node);
+ else if(targetButton.classList.contains('qp-info'))info(row,node);
+});
+function visibleRows(){
+ const q=norm(search.value.trim());
+ let shown=0;
+ for(const node of target.children){
+   const visible=!q||node.dataset.name.includes(q);
+   node.hidden=!visible;
+   if(visible)shown++;
+ }
+ empty.hidden=shown!==0;
+}
+search.addEventListener('input',visibleRows);
+document.getElementById('qp-letters').addEventListener('click',event=>{
+ const button=event.target.closest('button[data-letter]');
+ if(!button)return;
+ // A-Z should jump to the corresponding item even when a search is active.
+ search.value='';
+ visibleRows();
+ const letter=button.dataset.letter;
+ const node=[...target.children].find(el=>el.dataset.letter===letter);
+ node?.scrollIntoView({behavior:'auto',block:'start'});
+});
+updateCounter();
 })();

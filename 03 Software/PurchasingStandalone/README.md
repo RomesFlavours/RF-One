@@ -89,3 +89,21 @@ Define `PURCHASING_INVENTORY_TABLE=rfone-inventory-standalone-staging` in the st
 - Real authenticated AWS stage smoke with real Kitchen name Arugula, synthetic supplier SKU: 18 units on hand, 32 units requested, 10 per case -> four cases in DRAFT PO. Supplier pack memory persisted, duplicate submission returned same PO, Inventory movement count unchanged.
 - CodeBuild audit: rfone-staging-image-build:13ed7314-3308-4f03-af89-41ba4627a747 SUCCEEDED.
 - Staging only, no production deploy or merge, no supplier message, no Kitchen DB modifications.
+
+
+## Purchase Planning V2 — compact shelf checklist (2026-12-26)
+
+- One fast-scrolling alphabetical list of actual Kitchen Components and Dishes; A-Z flex-wrap automatically breaks letters into rows at tablet/mobile widths.
+- Each line only has Save, Info, familiar Kitchen name, supplier units-per-package where recorded, last documented FINALIZED PO price where recorded, and a vertically scrollable shared 1–100 package-quantity selector. No checkbox, supplier/company/site choice or PO generation in this screen.
+- Save persists a signed, versioned, globally unassigned Kitchen-item demand record under PLANNING#KIND:ID. Quantity is packages, not measured stock units. Each successful update produces an audit event. Optimistic concurrency prevents silent overrides.
+- Info expands that row, loading recorded supplier details lazily: SKU, package contents, latest finalized PO unit price/date, supplier delivery days/hours if configured, and alternative suppliers. Unrecorded prices, schedules and associations are shown as missing, not fabricated.
+- Supplier delivery days/hours are optional fields editable from the existing Supplier page; no external suppliers are contacted.
+- The previous POST /purchase-planning/generate route is retired (HTTP 410). Supplier consolidation and automatic dispatch are later projects; Save does not create a PO.
+- Certified sales-derived quantity suggestions remain unavailable while Kitchen recipes are pending validation. Inventory never changes from Planning saves.
+
+### V2 staging audit
+
+- 49 automated Python tests passed, plus Jinja/JS checks.
+- App Runner isolated staging image planning-quick-v2-20261226-r1.
+- Authenticated live AWS CodeBuild smoke rfone-staging-image-build:144fc2f8-23ed-4033-9d95-42d20278ace9 passed compact list/A-Z wrapping/1–100 selector/Info/Save. One QA test item saved 6 then updated to 8 packages; stale version rejected; no PO generated. Its saved record and two test events were deleted transactionally afterward.
+- Production, Bank, Kitchen and Inventory data unchanged.

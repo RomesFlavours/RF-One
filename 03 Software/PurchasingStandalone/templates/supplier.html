@@ -2,5 +2,13 @@
 <div class="page-heading"><a href="{{ url_for('suppliers') }}">Suppliers</a><h1>{{ vendor.name }}</h1><p>Canonical identity · {{ vendor.id }}</p></div>
 <div class="cols"><section class="panel"><h2>Known aliases</h2><ul class="sublist">{% for a in vendor.aliases %}<li>{{ a }}</li>{% else %}<li>No aliases yet.</li>{% endfor %}</ul><form method="post" action="{{ url_for('supplier_alias',identifier=vendor.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><label>Verified alternative name<input name="alias" required placeholder="Name as shown on an invoice"></label><button>Add alias</button></form></section>
 <section class="panel"><h2>Companies served</h2><ul class="sublist">{% for c in associated %}<li>{{ c.name }}</li>{% else %}<li>None linked yet.</li>{% endfor %}</ul><form method="post" action="{{ url_for('supplier_company',identifier=vendor.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><label>Legal company<select name="company_id" required><option value="">Choose</option>{% for c in companies %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></label><button>Associate</button></form></section></div>
+<section class="panel"><h2>Confirmed delivery schedule</h2>
+<p class="muted">Visible in Purchase Planning → Info. Leave blank when the supplier has not confirmed days or hours.</p>
+<form method="post" action="{{ url_for('supplier_delivery',identifier=vendor.id) }}">
+<input type="hidden" name="csrf" value="{{ csrf_token() }}">
+<label>Delivery days<input name="delivery_days" maxlength="120" value="{{ vendor.get('delivery_days','') }}" placeholder="e.g. Tuesday and Friday"></label>
+<label>Delivery hours<input name="delivery_hours" maxlength="120" value="{{ vendor.get('delivery_hours','') }}" placeholder="e.g. 8:00–11:00 AM"></label>
+<button type="submit">Save confirmed schedule</button>
+</form></section>
 <p class="muted">This Supplier is owned by Purchasing only. It is not automatically a Bank WHO.</p>
 {% endblock %}

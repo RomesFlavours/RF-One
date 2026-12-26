@@ -1,80 +1,44 @@
 {% extends 'base.html' %}
 {% block title %}Purchase Planning{% endblock %}
 {% block content %}
-<div class="page-heading planning-heading">
- <div>
-  <div class="eyebrow">02 / BUYING DECISION · BEFORE PURCHASE ORDER</div>
-  <h1>Purchase Planning</h1>
-  <p>Walk the shelves, count what is present, flag what to buy and decide the units. The system converts those units into the supplier's registered packaging before creating a PO draft.</p>
+<section class="qp-page" aria-label="Purchase Planning">
+ <header class="qp-heading">
+  <div><div class="eyebrow">PURCHASING / FAST SHELF CHECK</div><h1>Purchase Planning</h1>
+   <p>Scorri i prodotti, scegli quante confezioni comprare e premi <strong>Salva</strong>. Il fornitore e il PO verranno gestiti successivamente.</p></div>
+  <div class="qp-count" id="qp-saved-count">{{ n_saved }} quantità salvate</div>
+ </header>
+ {% if warning %}
+ <div class="message error" role="alert">Il catalogo Kitchen non è disponibile: {{ warning }}. Non vengono inventati prodotti.</div>
+ {% endif %}
+ <div class="qp-tools">
+  <label for="qp-search" class="qp-search-label"><span class="sr-only">Cerca un prodotto</span>
+   <input type="search" id="qp-search" placeholder="Cerca un prodotto Kitchen…" autocomplete="off">
+  </label>
+  <div class="qp-letters" id="qp-letters" role="group" aria-label="Indice alfabetico">
+   {% for letter in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' %}
+    <button type="button" data-letter="{{ letter }}" aria-label="Vai alla lettera {{ letter }}">{{ letter }}</button>
+   {% endfor %}
+  </div>
  </div>
- <a href="{{ url_for('purchase_orders_list') }}" class="planning-back">View Purchase Orders</a>
-</div>
-{% if error %}<div class="message error" role="alert">{{ error }}</div>{% endif %}
-{% if not catalog.available %}
-<section class="panel planning-warning"><strong>Kitchen Items are not synchronized.</strong>
-<p>{{ issues or 'The Kitchen catalog has not been exported yet.' }} Purchase Planning cannot generate a Kitchen-based PO until names and IDs are available.</p></section>
-{% else %}
-<section class="panel planning-facts">
- <div><strong>{{ catalog['items']|length }}</strong><small>Kitchen names available</small></div>
- <div><strong>Tablet-first</strong><small>Fast alphabetical scrolling and search</small></div>
- <div><strong>Evidence-only</strong><small>Sales suggestions need validated recipes and actual sales</small></div>
+ <div class="qp-columns" aria-hidden="true">
+  <span>Azioni</span><span>Prodotto Kitchen</span><span>Unità / confezione</span><span>Ultimo prezzo registrato</span><span>Q.tà pacchi</span>
+ </div>
+ <section class="qp-list" id="qp-list" aria-label="Prodotti Kitchen"></section>
+ <p id="qp-empty" class="qp-empty" hidden>Nessun prodotto corrispondente.</p>
+ <p class="qp-footnote">Le quantità salvate sono fabbisogni da consolidare: non generano un PO e non modificano Inventory. Il prezzo mostrato, se disponibile, proviene dall’ultimo PO finalizzato, non da una fattura verificata.</p>
 </section>
-{% endif %}
-<form method="post" action="{{ url_for('purchase_planning_generate') }}" id="planning-form" data-packaging-url="{{ url_for('planning_packaging') }}" class="planning-form">
- <input type="hidden" name="csrf" value="{{ csrf_token() }}">
- <input type="hidden" name="token" value="{{ token }}">
- <input type="hidden" name="selected_json" value="" id="planning-selected-json">
- <section class="panel planning-settings">
-  <div class="planning-section-title"><span>1</span><h2>Supplier, site and planning horizon</h2></div>
-  <div class="planning-config-grid">
-   <label>Supplier <strong>*</strong><select id="planning-supplier" name="supplier_id" required>
-    <option value="">Choose supplier</option>
-    {% for s in suppliers %}<option value="{{ s.id }}" data-companies="{{ relations.get(s.id,[])|join(',') }}" {% if orig.get('supplier_id')==s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
-   </select></label>
-   <label>Legal buyer <strong>*</strong><select id="planning-company" name="company_id" required>
-    <option value="">Choose company</option>{% for c in companies %}<option value="{{ c.id }}" {% if orig.get('company_id')==c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
-   </select></label>
-   <label>Delivery site <strong>*</strong><select id="planning-location" name="location_id" required>
-    <option value="">Choose location</option>{% for l in locations %}<option value="{{ l.id }}" data-company="{{ l.company_id }}" {% if orig.get('location_id')==l.id %}selected{% endif %}>{{ l.name }}{% if l.address %} · {{ l.address }}{% endif %}</option>{% endfor %}
-   </select></label>
-   <label>Days to cover <strong>*</strong><input name="days" id="planning-days" type="number" min="1" max="30" step="1" value="{{ orig.get('days','7') }}" required inputmode="numeric"></label>
-   <label>Delivery date <input name="expected_date" type="date" value="{{ orig.get('expected_date','') }}"></label>
-   <label>Reference <input name="buyer_reference" maxlength="80" value="{{ orig.get('buyer_reference','') }}" placeholder="Optional internal reference"></label>
-  </div>
-  <label>Supplier instructions <textarea name="supplier_note" maxlength="500" rows="2" placeholder="Delivery instructions; nothing will be sent automatically">{{ orig.get('supplier_note','') }}</textarea></label>
-  <div class="planning-supplier-hint" id="planning-supplier-hint">Select a supplier to load its previously confirmed packaging. Without a registered pack size, enter and save it with the PO.</div>
- </section>
 
- <section class="panel planning-list-panel">
-  <div class="planning-section-title"><span>2</span><h2>Fast product check</h2></div>
-  <p class="planning-how">Scroll quickly, search by name, or tap a letter. Select only what you want to buy. Enter the quantity physically available and the quantity needed in units; RF-One calculates packages. A manual override always wins.</p>
-  <div class="planning-toolbar" id="planning-toolbar">
-   <label class="planning-search-label"><span>Find Kitchen Item</span><input type="search" id="planning-search" placeholder="Search ingredients or dishes…" autocomplete="off"></label>
-   <div class="planning-filters" role="group" aria-label="Item type">
-    <button type="button" class="planning-filter is-active" data-filter="COMPONENT">Ingredients</button>
-    <button type="button" class="planning-filter" data-filter="DISH">Dishes</button>
-    <button type="button" class="planning-filter" data-filter="ALL">All</button>
-    <button type="button" class="planning-filter" data-filter="SELECTED">Selected</button>
-   </div>
-   <div class="planning-alpha" id="planning-alpha" aria-label="Jump alphabetically">
-    {% for letter in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' %}<button type="button" data-letter="{{ letter }}" aria-label="Items starting {{ letter }}">{{ letter }}</button>{% endfor %}
-   </div>
+<div class="qp-wheel-backdrop" id="qp-wheel-backdrop" hidden>
+ <div class="qp-wheel-sheet" role="dialog" aria-modal="true" aria-labelledby="qp-wheel-title">
+  <div class="qp-wheel-title"><strong id="qp-wheel-title">Quantità da acquistare</strong>
+   <button type="button" id="qp-wheel-close" class="qp-wheel-close">Chiudi</button>
   </div>
-  <div id="planning-items" class="planning-items" aria-live="off"></div>
-  <div id="planning-empty" class="planning-empty" hidden>No matching Kitchen items.</div>
-  <noscript><p>Purchase Planning requires JavaScript for fast tablet search and unit/package conversion.</p></noscript>
- </section>
-
- <div class="planning-sticky" role="status">
-  <div class="planning-selection-summary">
-   <strong id="planning-selected-count">0 selected</strong>
-   <span id="planning-package-count">No packages calculated</span>
-   <small id="planning-issue-count">Choose products, count available units and enter packages.</small>
-  </div>
-  <button class="planning-generate" type="submit" id="planning-create-po">Create PO draft from selected</button>
+  <p>Seleziona il numero di confezioni, da 1 a 100. Poi premi Salva sulla riga.</p>
+  <div class="qp-wheel-list" id="qp-wheel-list" role="listbox" aria-label="Numero di confezioni"></div>
  </div>
-</form>
+</div>
 
-<script type="application/json" id="planning-seed">{{ seed|tojson }}</script>
+<script type="application/json" id="qp-seed">{{ rows|tojson }}</script>
+<script type="application/json" id="qp-config">{{ {'save_url':url_for('planning_save_one'), 'info_url_prefix':'/purchase-planning/item/', 'csrf':csrf_token()}|tojson }}</script>
 <script src="{{ url_for('static',filename='purchase-planning.js') }}" defer></script>
 {% endblock %}
