@@ -59,16 +59,22 @@ def main():
     body=page.text
     check("id=\"qp-list\"" in body and "id=\"qp-letters\"" in body and
           "id=\"qp-wheel-list\"" in body,"Compact list, alphabet and vertical wheel render")
-    check("Arugula" in body and "Cannoli" not in body,
-          "Actual ingredient Kitchen items render and finished dishes are excluded")
+    seed_match=re.search(r'<script[^>]*id="qp-seed"[^>]*>(.*?)</script>',body,re.S)
+    check(seed_match is not None,"Purchase Planning has embedded Kitchen catalog data")
+    displayed=json.loads(seed_match.group(1))
+    check("Arugula" in body and len(displayed)>190 and
+          all(entry.get("kind")=="COMPONENT" for entry in displayed) and
+          not any(entry.get("name")=="Cannoli" and entry.get("kind")=="DISH" for entry in displayed),
+          "Only Kitchen COMPONENT identities render; Cannoli Shell ingredient remains distinct from Cannoli dish")
     check('id="planning-supplier"' not in body and 'type="checkbox"' not in body,
           "No supplier controls or item checkboxes")
     # Confirm the PO Kitchen picker also excludes the finished menu dish.
     po_editor=browser.get(BASE+"/purchase-orders/new",timeout=20)
     check(po_editor.status_code==200 and "Arugula" in po_editor.text,
           "Tablet Purchase Order Kitchen catalog still includes ingredients")
-    check("Cannoli" not in po_editor.text,
-          "Tablet Purchase Order selector excludes finished menu dishes")
+    check('data-kind="DISH"' not in po_editor.text and
+          'data-id="563"' not in po_editor.text,
+          "Tablet Purchase Order excludes DISH type and canonical Cannoli dish ID 563")
     dish_info=browser.get(BASE+"/purchase-planning/item/DISH/563/info",timeout=20)
     check(dish_info.status_code==404,
           "Crafted DISH Info URL cannot expose a purchasable product")
