@@ -72,6 +72,16 @@ with SessionFactory() as db:
     row=db.scalar(select(m.ManagementActivity)); aid=row.id
     check("Scheduled date saved independently of due date",row.scheduled_date.isoformat()==scheduled and row.due_date.isoformat()==due)
 check("Assignment shown to owner", "Private assignment" in get(lead,"/management/personal"))
+post(lead,f"/management/activity/{aid}/schedule", scheduled_date=(mg.today()+timedelta(days=2)).isoformat())
+with SessionFactory() as db:
+    act=db.get(m.ManagementActivity,aid)
+    check("Scheduled date can change without accepting the activity",
+          act.status=="ASSIGNED" and act.due_date.isoformat()==due
+          and act.scheduled_date.isoformat()!=(scheduled))
+    check("Rescheduling leaves an audit event",
+          bool(db.scalar(select(m.ManagementActivityEvent)
+              .where(m.ManagementActivityEvent.action=="RESCHEDULED"))))
+post(lead,f"/management/activity/{aid}/schedule", scheduled_date=scheduled)
 check("Not shown to remote", "Private assignment" not in get(remote,"/management/personal"))
 check("Other owner cannot update", post(remote,f"/management/activity/{aid}",status="DONE",evidence="fake").status_code==404)
 post(lead,f"/management/activity/{aid}",status="BLOCKED",next_action="Call buyer",evidence="Supplier late")
