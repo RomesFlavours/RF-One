@@ -48,7 +48,9 @@
       "optional": [
         "purchasing",
         "compensation"
-      ]
+      ],
+      "expected_production_image": "rfone-bank:bank-r14-production-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:bank-why-ai-search-20261226-r14"
     },
     {
       "id": "clover",
@@ -397,7 +399,8 @@
         "tips",
         "rf_management",
         "spending"
-      ]
+      ],
+      "expected_staging_image": "rfone-staging-foundation-web:home-acquisti-visible-20261226-r3"
     },
     {
       "id": "organization",
@@ -536,7 +539,8 @@
       "optional": [
         "bank",
         "myrf"
-      ]
+      ],
+      "expected_staging_image": "rfone-purchasing-standalone-stage:po-v1-20261226-r1"
     },
     {
       "id": "purchased",
@@ -593,7 +597,8 @@
         "bank",
         "myrf",
         "purchased"
-      ]
+      ],
+      "expected_staging_image": "rfone-purchasing-standalone-stage:po-v1-20261226-r1"
     },
     {
       "id": "receiving",
@@ -618,7 +623,8 @@
       "confidence": "repository_and_audit",
       "optional": [
         "bank"
-      ]
+      ],
+      "expected_staging_image": "rfone-purchasing-standalone-stage:po-v1-20261226-r1"
     },
     {
       "id": "recruitment",
@@ -724,7 +730,8 @@
       ],
       "next_action": "Resume/verify staging service and management role permissions.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "expected_staging_image": "rfone-staging-foundation-web:management-staging-hub-20261223-r3"
     },
     {
       "id": "scheduled",
@@ -815,7 +822,8 @@
       "optional": [
         "selection",
         "training"
-      ]
+      ],
+      "expected_staging_image": "rfone-staging-foundation-web:rftp24-preview-068ae3339334"
     },
     {
       "id": "tips",
@@ -839,7 +847,8 @@
       ],
       "next_action": "Verify rule versions, split per location, and real payout vs sandbox-only provider.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "expected_production_image": "rfone-tips:tips-entitlement-sort-ec31bac"
     },
     {
       "id": "training",
