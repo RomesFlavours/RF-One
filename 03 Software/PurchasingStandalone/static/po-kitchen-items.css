@@ -1,0 +1,26 @@
+/* Kitchen Items picker inside Purchasing PO; tablet first. */
+.po-kitchen-intro{border:1px solid #bdd5e6;border-radius:13px;padding:13px 16px;background:#eff7fc;margin-bottom:14px}
+.po-kitchen-intro strong{display:block;margin-bottom:5px}
+.po-kitchen-intro p{font-size:.85rem;line-height:1.5;margin:4px 0}
+.po-kitchen-intro small{color:#597c90}
+.po-kitchen-caution{color:#8b6427!important}
+.po-kitchen-row-tools{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin-right:auto;margin-left:12px;min-width:150px}
+.po-kitchen-choose{min-height:44px!important;border:1px solid #91bdd3!important;color:#145679!important;background:#eaf4fa!important;padding:8px 13px!important;font-weight:740!important;border-radius:9px}
+.po-kitchen-choose:disabled{opacity:.5}
+.po-kitchen-selected{color:#637b91;font-size:.76rem;max-width:300px;overflow-wrap:anywhere}
+.po-kitchen-modal[hidden],.po-kitchen-choice[hidden],#po-kitchen-no-results[hidden]{display:none!important}
+.po-kitchen-modal{position:fixed;inset:0;z-index:9999;display:flex;justify-content:center;align-items:flex-end;background:#081a2fc9;padding:12px}
+.po-kitchen-modal-active{overflow:hidden}
+.po-kitchen-sheet{max-width:840px;width:100%;max-height:88dvh;overflow:auto;background:white;border-radius:16px;box-shadow:0 20px 60px #001c304c;padding:18px;display:flex;flex-direction:column;gap:10px}
+.po-kitchen-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.po-kitchen-sheet-head strong{font-size:1.25rem}
+.po-kitchen-sheet-head button{min-height:48px!important}
+.po-kitchen-sheet label{font-weight:700}
+.po-kitchen-sheet input[type=search]{width:100%;min-height:56px!important;font-size:1.07rem!important;margin-top:6px}
+.po-kitchen-hint{font-size:.85rem;color:#6a8191;margin:0}
+.po-kitchen-results{display:flex;flex-direction:column;gap:6px;overflow:auto;min-height:80px;max-height:60dvh}
+.po-kitchen-choice{display:flex;flex-direction:column;align-items:flex-start;gap:6px;border:1px solid #dfebf2;background:#f8fbfe;text-align:left;border-radius:11px;min-height:62px;padding:12px 15px;color:#21485f}
+.po-kitchen-choice strong{font-size:1.04rem}
+.po-kitchen-choice small{font-size:.79rem;color:#6a7f8e}
+.po-kitchen-choice:focus,.po-kitchen-choice:hover{border-color:#3281a2;background:#eaf5fc}
+@media(max-width:780px){.po-kitchen-row-tools{margin-left:0;min-width:unset}.po-kitchen-sheet{max-height:95dvh;padding:13px}.po-kitchen-modal{padding:0}.po-kitchen-sheet{border-radius:16px 16px 0 0}.po-line-top{flex-wrap:wrap}.po-kitchen-row-tools{order:3;width:100%}.po-kitchen-choose{width:100%}}
