@@ -222,6 +222,7 @@ class DuplicateAssignmentError(ValueError):
 
 def assign_pill(
     session: Session, *, need_id: int, pill_id: int, assigned_by_account_id: int,
+    scheduled_date: date | None = None,
 ) -> m.TrainingAssignment:
     """Creates one (need, pill) assignment. The proactive existence check
     below is purely a friendlier error message; the `uq_training_
@@ -240,7 +241,8 @@ def assign_pill(
     if existing is not None:
         raise DuplicateAssignmentError("This pill is already assigned to this need.")
 
-    assignment = m.TrainingAssignment(need_id=need_id, pill_id=pill_id, assigned_by_account_id=assigned_by_account_id)
+    assignment = m.TrainingAssignment(need_id=need_id, pill_id=pill_id,
+                                      assigned_by_account_id=assigned_by_account_id, scheduled_date=scheduled_date)
     session.add(assignment)
     try:
         session.flush()
