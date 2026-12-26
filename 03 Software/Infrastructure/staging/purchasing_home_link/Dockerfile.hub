@@ -1,0 +1,6 @@
+# syntax=docker/dockerfile:1.4
+FROM 418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-staging-foundation-web:home-acquisti-no-catalog-sync-20261226-r4
+USER root
+RUN --mount=type=bind,source="03 Software/Infrastructure/staging/purchasing_home_link/add_hub_card.py",target=/tmp/add_hub_card.py,ro \
+    python /tmp/add_hub_card.py
+USER rfone
