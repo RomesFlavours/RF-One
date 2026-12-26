@@ -102,7 +102,7 @@ class PurchasingHttpTest(unittest.TestCase):
         self.assertEqual(screen.status_code,200)
         self.assertIn(b'Checked against original',screen.data)
         self.assertIn(b'Olive Oil',screen.data)
-        self.assertIn(b'not a calibrated probability',screen.data)
+        self.assertIn(b'not a calibrated probability',screen.data.lower())
         self.assertEqual(self.client.get(f'/invoices/{inv["id"]}/asset/page/1').status_code,200)
         form=self.review_form(extraction,supplier,company,location)
         form.pop('check_invoice_number')
