@@ -182,9 +182,14 @@ class Store:
             raise
 
     def asset(self,key):
+        # The full ORIGINAL PDF may be up to 12 MB; thumbnails and crops
+        # remain limited to 5 MB. Never truncate a signed source document.
+        limit = 12*1024*1024 if "/originals/" in key else 5*1024*1024
         result=self.s3.get_object(Bucket=self.bucket,Key=key)
-        b=result["Body"].read(5*1024*1024+1)
-        if len(b)>5*1024*1024:raise ValueError("Image is too large")
+        if result.get("ContentLength",0)>limit:
+            raise ValueError("Source asset exceeds allowed size")
+        b=result["Body"].read(limit+1)
+        if len(b)>limit:raise ValueError("Source asset exceeds allowed size")
         return b
 
     def verify(self,id,state,confirmed,user):
