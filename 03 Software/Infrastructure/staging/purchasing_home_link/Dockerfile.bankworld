@@ -1,0 +1,7 @@
+# syntax=docker/dockerfile:1.4
+FROM 418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-staging-foundation-web:bank-world-same-origin-20261226-r5
+USER root
+RUN --mount=type=bind,source="03 Software/Infrastructure/staging/purchasing_home_link/add_hub_card.py",target=/tmp/add_hub_card.py,ro \
+    --mount=type=bind,source="03 Software/Infrastructure/staging/purchasing_home_link/avoid_home_catalog_sync.py",target=/tmp/avoid_home_catalog_sync.py,ro \
+    python /tmp/add_hub_card.py && python /tmp/avoid_home_catalog_sync.py
+USER rfone
