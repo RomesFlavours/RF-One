@@ -1,0 +1,9 @@
+FROM 418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-staging-foundation-web:bank-adp-moved-r18
+USER root
+COPY ["03 Software/Infrastructure/staging/purchasing_connector/bank_optional_purchasing_stage.py", "/srv/bank/bank_optional_purchasing_stage.py"]
+COPY ["03 Software/Infrastructure/staging/purchasing_connector/install_bank_stage.py", "/srv/bank/install_bank_stage.py"]
+COPY ["03 Software/Infrastructure/staging/purchasing_connector/test_bank_optional_purchasing_stage.py", "/srv/bank/test_bank_optional_purchasing_stage.py"]
+RUN python /srv/bank/install_bank_stage.py
+RUN python -m py_compile /srv/bank/bank_optional_purchasing_stage.py /srv/bank/staging_bank_server.py
+RUN cd /srv/bank && python -m unittest -v test_bank_optional_purchasing_stage
+USER bank

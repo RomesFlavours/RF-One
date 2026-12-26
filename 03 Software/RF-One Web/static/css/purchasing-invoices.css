@@ -1,0 +1,30 @@
+.invoice-shell{max-width:1280px;margin:0 auto;padding:12px}
+.invoice-intro{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+.invoice-muted{font-size:13px;color:#657388}
+.invoice-panel{border:1px solid #d8dee6;background:#fff;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 1px 3px #1423310c}
+.invoice-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.invoice-three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.invoice-kpis{display:flex;gap:8px;flex-wrap:wrap}.invoice-kpi{background:#eef2f6;padding:9px 12px;border-radius:8px}
+.invoice-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;padding:13px 0;border-bottom:1px solid #e5e9ee;align-items:center}
+.invoice-row:last-child{border-bottom:none}
+.invoice-snippet{display:flex;align-items:center;justify-content:center;min-height:75px;border:1px solid #d4dde4;border-radius:8px;background:#f3f5f7;overflow:hidden;cursor:zoom-in}
+.invoice-snippet img{display:block;max-width:100%;max-height:175px;object-fit:contain}
+.invoice-snippet:hover{box-shadow:0 0 0 2px #b2cce4}
+.invoice-value{min-width:0}.invoice-value label{font-size:12px;color:#617183;font-weight:650;display:block;margin-bottom:5px}
+.invoice-value input,.invoice-value select,.invoice-value textarea{display:block;width:100%;padding:9px 10px;border:1px solid #b6c3d0;border-radius:8px;font:inherit;min-width:0}
+.invoice-value textarea{min-height:65px}.invoice-control{display:flex;align-items:center;gap:7px;margin-top:7px;font-size:12px}
+.invoice-control input{width:auto}.invoice-flag{font-weight:700;font-size:12px;padding:3px 9px;border-radius:12px;background:#eef1f4}
+.invoice-flag.high{color:#0b674c;background:#d9f0e5}.invoice-flag.med{color:#835200;background:#fcf0cf}
+.invoice-flag.low{color:#a22c2c;background:#fbe1e1}
+.invoice-linehead{font-size:14px;font-weight:750;margin:18px 0 4px}
+.invoice-actions{display:flex;gap:10px;flex-wrap:wrap;margin:15px 0}
+.invoice-button{padding:10px 14px;border:0;border-radius:9px;background:#214d71;color:#fff;font-weight:700;cursor:pointer}
+.invoice-button.light{background:#eaf0f5;color:#214d71}
+.invoice-warning{border-left:4px solid #b77b27;padding:10px;background:#fff8e9}
+.invoice-table{width:100%;border-collapse:collapse}.invoice-table td,.invoice-table th{padding:11px 9px;text-align:left;border-bottom:1px solid #e2e7ed}
+.invoice-dialog{border:0;border-radius:12px;width:min(94vw,1200px);max-width:1200px;height:min(92vh,900px);background:#fff}
+.invoice-dialog::backdrop{background:rgba(0,0,0,.75)}
+.invoice-stage{height:calc(100% - 56px);overflow:auto;background:#252d36;display:flex;align-items:flex-start;justify-content:center;padding:24px}
+.invoice-stage img{max-width:none;transform-origin:top center;display:block}
+.invoice-tools{display:flex;align-items:center;justify-content:space-between;padding:9px}
+@media(max-width:750px){.invoice-grid,.invoice-row,.invoice-three{grid-template-columns:1fr}.invoice-row{gap:8px}.invoice-snippet img{max-height:220px}}

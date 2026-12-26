@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block page_title %}Invoice Reading Review{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static',filename='css/purchasing-invoices.css') }}">{% endblock %}
+{% block content %}<main class="invoice-shell">
+<p class="invoice-muted"><a href="{{ url_for('purchasing_invoice_inbox') }}">Invoices</a> / {{ invoice.id }}</p>
+<div class="invoice-intro"><div><h1>Invoice Review</h1>
+<p class="invoice-muted">Source: {{ invoice.source_channel }} · {{ invoice.created_at.strftime('%Y-%m-%d %H:%M') }} · Operator confirmation is mandatory.</p></div>
+<div class="invoice-kpis"><div class="invoice-kpi"><strong>{{ invoice.reading_status }}</strong><br><small>Reading</small></div>
+<div class="invoice-kpi"><strong>{{ invoice.receiving_status }}</strong><br><small>Receiving</small></div></div></div>
+
+{% if invoice.reading_status=='QUEUED' %}
+<div class="invoice-panel"><h2>OpenAI is processing this invoice</h2><p>Originals are safely stored. Refresh to see the extracted data when available.</p>
+<a href="{{ url_for('purchasing_invoice_review',invoice_id=invoice.id) }}" class="invoice-button light">Refresh reading</a></div>
+{% elif invoice.reading_status=='AI_FAILED' %}
+<div class="invoice-panel invoice-warning"><h2>Reading failed</h2><p>{{ invoice.error_message }}</p>
+<form method="post" action="{{ url_for('purchasing_invoice_retry',invoice_id=invoice.id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<button class="invoice-button" type="submit">Retry OpenAI reading</button></form></div>
+{% else %}
+{% set header=extraction.header if extraction.header else {} %}
+{% set is_saved=invoice.verified_by_account_id is not none %}
+{% if corrected and corrected.header %}{% set header=corrected.header %}{% endif %}
+<section class="invoice-panel">
+<div class="invoice-intro"><div><h2>Reading confidence — {{ confidence.score if confidence.score is defined else '—' }} / 100</h2>
+<p class="invoice-muted">Indicative heuristic, <strong>not a calibrated probability</strong>. Individual field/line scores and source snippets take priority.</p></div>
+{% if extraction.complete %}<span class="invoice-flag high">Document appears complete</span>{% else %}<span class="invoice-flag low">Incomplete / ambiguous source</span>{% endif %}</div>
+{% if confidence.issues %}<div class="invoice-warning"><strong>Review required</strong><ul>{% for issue in confidence.issues %}<li>{{ issue }}</li>{% endfor %}</ul></div>{% endif %}
+</section>
+<form method="post" action="{{ url_for('purchasing_invoice_confirm',invoice_id=invoice.id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<section class="invoice-panel"><h2>Original document pages</h2>
+<p class="invoice-muted">Open a whole page only when a cropped source region is absent, incomplete or ambiguous.</p>
+<div class="invoice-actions">
+{% for p in range(1,(extraction.page_count|default(1, true)|int)+1) %}
+<a class="invoice-button light" target="_blank" rel="noopener" href="{{ url_for('purchasing_invoice_asset',invoice_id=invoice.id,kind='page',page=p) }}">Open original page {{ p }}</a>
+{% endfor %}
+</div></section>
+<section class="invoice-panel"><h2>Header · extracted value beside original snippet</h2>
+<div class="invoice-grid">
+{% for k,label in [('supplier_name','Supplier'),('invoice_number','Invoice number'),('invoice_date','Invoice date (YYYY-MM-DD)'),('due_date','Due date'),('bill_to','Bill to / legal purchaser'),('ship_to','Ship to / delivery address'),('subtotal','Subtotal'),('tax','Tax'),('total','Invoice total'),('payment_terms','Terms'),('currency','Currency')] %}
+{% set ns=namespace(index=none,docfield=none) %}
+{% for f in extraction.fields %}{% if f.key==k and ns.docfield is none %}{% set ns.docfield=f %}{% set ns.index=loop.index0 %}{% endif %}{% endfor %}
+<div class="invoice-row" style="grid-template-columns:1fr 1fr">
+<div class="invoice-value"><label for="h-{{ k }}">{{ label }}
+{% if confidence.field_scores and k in confidence.field_scores %}<span class="invoice-flag {{ 'high' if confidence.field_scores[k]>=80 else 'med' if confidence.field_scores[k]>=60 else 'low' }}">{{ confidence.field_scores[k] }}/100</span>{% endif %}
+</label>
+<input id="h-{{ k }}" name="header_{{ k }}" value="{{ header.get(k) or '' }}" {% if is_saved %}readonly{% endif %}>
+<label class="invoice-control"><input type="checkbox" name="verify_{{ k }}" value="yes" {% if is_saved %}checked disabled{% endif %}> Visually checked</label></div>
+<div>
+{% if ns.docfield and ns.docfield.snippet_key %}
+<div class="invoice-snippet" data-invoice-zoom data-image-label="{{ label }}" role="button" tabindex="0">
+<img src="{{ url_for('purchasing_invoice_asset',invoice_id=invoice.id,kind='field',page=ns.index) }}" alt="Original source of {{ label }}"></div>
+{% else %}<div class="invoice-warning invoice-muted">No reliable crop; use the complete original page.</div>{% endif %}
+{% if ns.docfield and ns.docfield.page %}<small><a target="_blank" href="{{ url_for('purchasing_invoice_asset',invoice_id=invoice.id,kind='page',page=ns.docfield.page) }}">Full page {{ ns.docfield.page }} · zoomable</a></small>{% endif %}
+</div></div>
+{% endfor %}
+</div></section>
+<section class="invoice-panel"><h2>Lines · inspect every product and charge</h2>
+{% for line in extraction.lines %}
+{% set i=loop.index0 %}
+<div class="invoice-linehead">Line {{ i+1 }} · {{ line.item_code or '' }}
+{% if confidence.line_scores and confidence.line_scores|length>i %}<span class="invoice-flag {{ 'high' if confidence.line_scores[i]>=80 else 'med' if confidence.line_scores[i]>=60 else 'low' }}">{{ confidence.line_scores[i] }}/100</span>{% endif %}</div>
+<div class="invoice-row">
+<div>
+<div class="invoice-three">
+{% for col,display in [('description','Description'),('quantity','Billed quantity'),('unit','Unit'),('unit_price','Unit price'),('amount','Line total')] %}
+<div class="invoice-value"><label>{{ display }}</label><input name="line_{{ col }}_{{ i }}" value="{{ corrected.lines[i].get(col) if corrected and corrected.lines and corrected.lines|length>i else line.get(col) or '' }}" {% if is_saved %}readonly{% endif %}></div>
+{% endfor %}
+</div>
+<p class="invoice-muted">Type: {{ line.kind }} · Packaging: {{ line.pack_size or 'unknown' }} · Page {{ line.page }}</p>
+<label class="invoice-control"><input type="checkbox" name="verify_line_{{ i }}" value="yes" {% if is_saved %}checked disabled{% endif %}> Confirm the entire source line, including quantities and zero-quantity rows</label>
+</div>
+<div>
+{% if line.snippet_key %}
+<div class="invoice-snippet" data-invoice-zoom data-image-label="Invoice row {{ i+1 }}" role="button" tabindex="0">
+<img src="{{ url_for('purchasing_invoice_asset',invoice_id=invoice.id,kind='line',page=i) }}" alt="Original invoice row {{ i+1 }}"></div>
+{% else %}<div class="invoice-warning invoice-muted">Snippet not localized. Check original full page.</div>{% endif %}
+<a target="_blank" href="{{ url_for('purchasing_invoice_asset',invoice_id=invoice.id,kind='page',page=line.page if line.page else 1) }}">View/zoom complete page</a>
+</div></div>
+{% endfor %}
+</section>
+{% if not is_saved %}
+<section class="invoice-panel"><h2>Confirm supplier, legal buyer and delivery site independently</h2>
+<div class="invoice-three">
+<div class="invoice-value"><label>Canonical Supplier</label>
+<select name="supplier_master_id" required><option value="">Choose verified supplier</option>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.canonical_name }}</option>{% endfor %}</select></div>
+<div class="invoice-value"><label>Legal buyer</label><select name="legal_entity_id" required>
+<option value="">Choose confirmed company</option>{% for e in companies %}<option value="{{ e.id }}">{{ e.legal_name }}</option>{% endfor %}</select></div>
+<div class="invoice-value"><label>Operational receiving site</label><select name="restaurant_id" required>
+<option value="">Choose site</option>{% for r in restaurants %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select></div>
+</div>
+<p class="invoice-muted">No supplier? <a href="{{ url_for('purchasing_suppliers') }}" target="_blank">Create or verify it in Suppliers</a>. Company and site cannot be inferred from a vendor name.</p>
+<div class="invoice-value"><label>Commercial discrepancy note, if line totals do not match invoice total</label><textarea name="commercial_exception_note" placeholder="Explain any visible arithmetic exception"></textarea></div>
+{% if not extraction.complete %}<div class="invoice-value"><label>Explain missing pages / incomplete original (mandatory)</label><textarea name="incomplete_reason" required></textarea></div>{% endif %}
+<div class="invoice-actions"><button class="invoice-button" type="submit">Confirm reading and file invoice</button></div>
+</section>{% endif %}
+</form>
+{% if is_saved %}
+<section class="invoice-panel"><h2>Confirmed document</h2>
+<p>Confirmed by RF-One account #{{ invoice.verified_by_account_id }} at {{ invoice.verified_at }}.</p>
+<p>Purchased source ID: {{ invoice.purchased_document_id if invoice.purchased_document_id else 'Not linked: verify company/site correspondence' }}. Payment match is exclusively Bank's decision.</p></section>
+{% if not receipt %}
+<section class="invoice-panel"><h2>Receiving Mobile · actual products delivered</h2>
+<p class="invoice-muted">Every physical line requires an explicit observed quantity, not prefilled from the invoice. Zero-quantity items and surcharges are not physically received.</p>
+<form enctype="multipart/form-data" method="post" action="{{ url_for('purchasing_invoice_receiving',invoice_id=invoice.id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{% for line in physical_lines %}
+{% set i=line.index %}
+<div class="invoice-row">
+<div><strong>{{ line.description }}</strong><div class="invoice-muted">Billed: {{ line.quantity or 'Unknown' }} {{ line.unit or '' }}</div></div>
+<div class="invoice-three">
+<div class="invoice-value"><label>Received</label><input name="received_{{ i }}" type="number" min="0" step="0.0001" placeholder="Required" required></div>
+<div class="invoice-value"><label>Damaged</label><input name="damaged_{{ i }}" type="number" min="0" step="0.0001" value="0"></div>
+<div class="invoice-value"><label>Difference reason</label><input name="note_{{ i }}" placeholder="If not matching"></div>
+<div class="invoice-value"><label>Separate damage photo</label><input type="file" name="damage_{{ i }}" accept="image/*" capture="environment"></div></div></div>
+{% endfor %}
+<div class="invoice-value"><label>Notes</label><textarea name="receiving_notes"></textarea></div>
+<button class="invoice-button">Save signed receiving</button></form></section>
+{% else %}
+<section class="invoice-panel"><h2>Physical receipt: {{ receipt.result_status }}</h2><p>Recorded by account #{{ receipt.confirmed_by_account_id }} at {{ receipt.received_at }}. Original confirmation is preserved and cannot be silently overwritten.</p></section>
+{% endif %}
+{% endif %}
+{% endif %}
+<dialog class="invoice-dialog" id="invoice-zoom" aria-label="Original source zoom">
+<div class="invoice-tools"><strong class="image-label">Original</strong><div>
+<button data-zoom-out class="invoice-button light" type="button">−</button>
+<button data-zoom-in class="invoice-button light" type="button">+</button>
+<button data-close class="invoice-button" type="button">Close</button></div></div>
+<div class="invoice-stage"><img alt="Zoomable crop from original invoice"></div></dialog>
+</main><script src="{{ url_for('static',filename='js/purchasing-invoices.js') }}"></script>{% endblock %}

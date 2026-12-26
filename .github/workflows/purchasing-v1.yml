@@ -1,0 +1,88 @@
+name: Purchasing OpenAI / Receiving V1
+
+on:
+  pull_request:
+    paths:
+      - "03 Software/InvoiceIntake/**"
+      - "03 Software/RF-One Web/purchasing_*.py"
+      - "03 Software/RF-One Web/templates/purchasing/**"
+      - "03 Software/RF-One Data Store/rfone_data_store/bank_reconciliation/optional_supplier_evidence.py"
+      - "03 Software/Infrastructure/staging/purchasing/**"
+      - "03 Software/Infrastructure/staging/purchasing_e2e/**"
+      - "03 Software/Infrastructure/staging/purchasing_ai/**"
+      - "03 Software/Infrastructure/staging/purchasing_connector/**"
+      - ".github/workflows/purchasing-v1.yml"
+  workflow_dispatch:
+
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: "03 Software/InvoiceIntake"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install reader dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pdfplumber Pillow boto3
+          python -m pip install -r "../RF-One Data Store/requirements.txt"
+      - name: Validate OpenAI reader and physical receipt contract (mock only)
+        run: |
+          python -m unittest -v test_openai_invoice_reader test_receiving_confirmation
+
+      - name: Verify Purchasing supplier isolation and Bank optional port
+        run: |
+          cd "../RF-One Web"
+          PYTHONPATH="../RF-One Data Store" python -m unittest -v test_purchasing_supplier_master
+      - name: Invoice review and receiving domain regression
+        run: |
+          cd "../RF-One Web"
+          PYTHONPATH="../RF-One Data Store:../Infrastructure/staging/purchasing_e2e" python -m unittest -v test_invoice_domain test_invoice_reference_cases
+          python -m py_compile purchasing_invoice_store.py purchasing_invoice_routes.py purchasing_supplier_index.py
+      - name: Validate original snippets, PDF rendering and OpenAI worker contract
+        env:
+          AWS_EC2_METADATA_DISABLED: "true"
+        run: |
+          python -m pip install "pymupdf>=1.24,<1.29" "Pillow>=13,<14" jinja2
+          cd "../Infrastructure/staging/purchasing_ai"
+          python -m unittest -v test_purchasing_invoice_worker
+          python -m py_compile purchasing_mailbox_poll.py
+      - name: Parse Invoice Review templates and JS
+        run: |
+          python - <<'PY'
+          from jinja2 import Environment
+          from pathlib import Path
+          root=Path("../RF-One Web/templates/purchasing")
+          for file in ("invoice_review.html","invoice_inbox.html"):
+              Environment().parse((root/file).read_text())
+              print("Jinja valid:",file)
+          PY
+          node --check "../RF-One Web/static/js/purchasing-invoices.js"
+
+      - name: Validate staging overlays syntactically
+        run: |
+          python -m py_compile "../Infrastructure/staging/purchasing/purchasing_stage_overlay_install.py" "../Infrastructure/staging/purchasing/purchasing_stage_bootstrap.py"
+
+  staging-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify new MyRF staging application responds without assuming login
+        run: |
+          for i in $(seq 1 18); do
+            HEALTH=$(curl --max-time 8 -s -o /dev/null -w "%{http_code}" "https://ztfr9wqfvq.us-east-1.awsapprunner.com/health" || true)
+            ROUTE=$(curl --max-time 8 -s -o /dev/null -w "%{http_code}" "https://ztfr9wqfvq.us-east-1.awsapprunner.com/purchasing" || true)
+            echo "Check $i: health=$HEALTH purchasing=$ROUTE"
+            if [ "$HEALTH" = "200" ] && { [ "$ROUTE" = "302" ] || [ "$ROUTE" = "303" ] || [ "$ROUTE" = "401" ]; }; then
+              echo "Purchasing staging route is responding behind authentication."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Purchasing staging route is not verifiably published yet."
+          exit 1

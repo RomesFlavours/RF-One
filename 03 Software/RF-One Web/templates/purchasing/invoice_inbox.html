@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block page_title %}Invoices · Acquisti{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static',filename='css/purchasing-invoices.css') }}">{% endblock %}
+{% block content %}<main class="invoice-shell">
+<div class="invoice-intro"><div><p class="invoice-muted"><a href="{{ url_for('purchasing_home') }}">Purchasing</a> / Invoices</p><h1>Invoice Intake & Review</h1>
+<p class="invoice-muted">OpenAI reads. A human verifies against actual source images. Receiving and Bank stay independent.</p></div>
+<a href="{{ url_for('purchasing_suppliers') }}">Supplier registry</a></div>
+{% if receiving_ready %}<p class="invoice-muted">Physical receiving schema: ready for invoice-backed deliveries.</p>
+{% else %}<div class="invoice-warning">Physical receiving migration pending. Reading, scanning and invoice review remain available; receiving will stay blocked until the canonical schema is ready.</div>{% endif %}
+{% if schema_ready is defined and not schema_ready %}<div class="invoice-panel invoice-warning"><h2>Purchasing staging schema is pending</h2><p>The existing MyRF service remains available. No invoice has been acquired or changed. Open this page again to retry the controlled migration.</p></div>{% else %}
+<section class="invoice-panel"><h2>Acquire an invoice</h2>
+<p>Scanner PDFs, supplier email attachments (EML), photos from tablet or smartphone. Multiple pictures must belong to the <strong>same invoice</strong> and be in page order.</p>
+<form method="post" enctype="multipart/form-data" action="{{ url_for('purchasing_invoice_upload') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="invoice-three">
+<div class="invoice-value"><label for="channel">Source</label><select name="channel" id="channel"><option value="SCANNER">Scanner / manual</option><option value="EMAIL">Email attachment or EML</option><option value="RECEIVING_MOBILE">Delivery photo</option></select></div>
+<div class="invoice-value" style="grid-column:span 2"><label for="files">Document pages / PDF / EML</label><input type="file" name="files" id="files" accept=".pdf,.jpg,.jpeg,.png,.webp,.tif,.tiff,.eml" multiple required>
+<label for="invoice-camera">Or take another photo of a delivery page</label>
+<input type="file" id="invoice-camera" accept="image/*" capture="environment">
+<p id="invoice-page-count" class="invoice-muted" aria-live="polite">Files are kept in the order you select them.</p></div></div>
+<div class="invoice-actions"><button class="invoice-button">Acquire & read with OpenAI</button></div>
+<p class="invoice-muted">Original files are preserved in isolated private staging storage. The same source cannot be registered twice.</p>
+</form></section>{% endif %}
+<section class="invoice-panel"><h2>Invoices · {{ records|length }} recent</h2>
+<table class="invoice-table"><thead><tr><th>Received</th><th>Channel</th><th>Reading</th><th>Physical receipt</th><th>Open</th></tr></thead><tbody>
+{% for i in records %}
+<tr><td>{{ i.created_at.strftime('%Y-%m-%d %H:%M') if i.created_at else '—' }}</td><td>{{ i.source_channel }}</td>
+<td><span class="invoice-flag">{{ i.reading_status }}</span></td><td>{{ i.receiving_status }}</td>
+<td><a href="{{ url_for('purchasing_invoice_review',invoice_id=i.id) }}">Review</a></td></tr>
+{% else %}<tr><td colspan="5">No documents acquired yet. Try uploading a real supplier invoice.</td></tr>{% endfor %}
+</tbody></table></section>
+</main><script src="{{ url_for('static',filename='js/purchasing-invoices.js') }}"></script>{% endblock %>

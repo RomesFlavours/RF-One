@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% block page_title %}Suppliers | Purchasing{% endblock %}{% block content %}
+<style>
+.purchasing-wrap{max-width:1150px;margin:0 auto}.purchasing-nav{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 22px}
+.purchasing-nav a{border:1px solid #d3dbe5;padding:8px 12px;border-radius:10px;text-decoration:none}
+.purchasing-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.purchasing-card{border:1px solid #d3dbe5;border-radius:13px;padding:15px;background:var(--surface,#fff);margin-bottom:14px}
+.purchasing-card strong.number{font-size:28px;display:block}
+.purchasing-table{width:100%;border-collapse:collapse}.purchasing-table th,.purchasing-table td{border-bottom:1px solid #d3dbe5;text-align:left;padding:9px}
+.purchasing-wrap input,.purchasing-wrap select{padding:8px;margin:4px 0;border:1px solid #c5d0da;border-radius:8px;max-width:100%}
+.purchasing-wrap label{display:block;font-size:13px;margin-top:6px}
+.purchasing-wrap button{padding:9px 13px;border-radius:8px;border:0;background:#294d6c;color:white;margin-top:8px}
+.purchasing-muted{color:#637387;font-size:13px}.purchasing-card form{margin-top:8px}
+.purchasing-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+</style><div class="purchasing-wrap"><h1>Supplier Registry</h1><nav class="purchasing-nav" aria-label="Purchasing navigation">
+<a href="{{ url_for('purchasing_home') }}">Purchasing</a>
+<a href="{{ url_for('purchasing_suppliers') }}">Suppliers</a>
+<a href="{{ url_for('purchasing_supplier_lookup') }}">Supplier candidates</a>
+<a href="{{ url_for('purchasing_invoice_inbox') }}">Invoices</a>
+</nav>
+<p class="purchasing-muted">Canonical identities are independent of Bank WHO and legal entities. No automatic merges.</p>
+{% if can_write %}<div class="purchasing-card"><h2>Create canonical supplier</h2>
+<form method="post" action="{{ url_for('purchasing_supplier_create') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label>Canonical legal/commercial name <input name="name" required maxlength="255" size="45"></label>
+<label>Notes <input name="notes" maxlength="400" size="45"></label><button>Create supplier</button></form></div>{% endif %}
+<div class="purchasing-card"><h2>Canonical suppliers · {{ suppliers|length }}</h2>
+<table class="purchasing-table"><thead><tr><th>ID</th><th>Name</th><th>Status</th><th>Details</th></tr></thead>
+<tbody>{% for s in suppliers %}<tr><td>{{ s.id }}</td><td>{{ s.canonical_name }}</td><td>{{ s.status }}</td><td><a href="{{ url_for('purchasing_supplier_detail',supplier_id=s.id) }}">Open</a></td></tr>
+{% else %}<tr><td colspan="4">No global suppliers created yet. Import/link verified entries; do not create duplicates automatically.</td></tr>{% endfor %}</tbody></table></div>
+<div class="purchasing-card"><h2>Unlinked historical Supplier records · first 100</h2>
+<p class="purchasing-muted">These are pre-existing restaurant-scoped entries, NOT newly created canonical suppliers. Link only after checking identity.</p>
+<table class="purchasing-table"><thead><tr><th>Legacy ID</th><th>Name</th><th>Restaurant ID</th></tr></thead>
+<tbody>{% for s in unlinked %}<tr><td>{{ s.id }}</td><td>{{ s.name }}</td><td>{{ s.restaurant_id or 'Unknown' }}</td></tr>
+{% else %}<tr><td colspan="3">None</td></tr>{% endfor %}</tbody></table></div></div>{% endblock %}

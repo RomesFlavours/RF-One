@@ -5801,18 +5801,18 @@ class ReceivingRecord(Base):
 
 class ReceivingLine(Base):
     """One observed item on a Receiving Record (Purchasing/
-    EntityDefinitions.md, "Receiving Line"). No `purchase_order_line_id` ⇒
+    EntityDefinitions.md, "Receiving Line"). No Purchase Order line AND no Purchase Document line =>
     Extra/Unexpected Item, by definition — never a separate entity/flag
     (same document, same "do not overmodel" instruction TASK_PURCHASING_003
     §6 gave the Domain). The two CheckConstraints below make Rules 29-30's
     mandatory-photo requirement a structural guarantee rather than an
-    application convention: an Extra/Unexpected Item (no Purchase Order
-    Line) or a damaged quantity cannot be inserted without photo evidence."""
+    application convention: an Extra/Unexpected Item (neither an order nor invoice line) or
+    damaged quantity cannot be inserted without separate photo evidence."""
 
     __tablename__ = "receiving_lines"
     __table_args__ = (
         CheckConstraint(
-            "purchase_order_line_id IS NOT NULL OR photo_evidence IS NOT NULL",
+            "purchase_order_line_id IS NOT NULL OR purchase_line_id IS NOT NULL OR photo_evidence IS NOT NULL",
             name="ck_receiving_lines_extra_item_requires_photo",
         ),
         CheckConstraint(

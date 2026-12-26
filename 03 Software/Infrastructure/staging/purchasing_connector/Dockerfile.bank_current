@@ -1,0 +1,13 @@
+# syntax=docker/dockerfile:1.4
+ARG BANK_STAGE_BASE
+FROM ${BANK_STAGE_BASE}
+USER root
+RUN --mount=type=bind,source="03 Software/Infrastructure/staging/purchasing_connector",target=/src,ro \
+    set -eu; \
+    cp /src/bank_optional_purchasing_stage.py /srv/bank/bank_optional_purchasing_stage.py; \
+    cp /src/test_bank_optional_purchasing_stage.py /srv/bank/test_bank_optional_purchasing_stage.py; \
+    cp /src/install_bank_stage.py /srv/bank/install_bank_stage.py; \
+    python /srv/bank/install_bank_stage.py; \
+    python -m py_compile /srv/bank/staging_bank_server.py /srv/bank/bank_optional_purchasing_stage.py; \
+    cd /srv/bank; python -m unittest -v test_bank_optional_purchasing_stage
+USER bank

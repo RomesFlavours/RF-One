@@ -546,9 +546,9 @@ def start_receiving(
 
 
 def add_receiving_line(session: Session, receiving_record_id: int, line: dict[str, Any]) -> m.ReceivingLine:
-    """A Receiving Line with no `purchase_order_line_id` is an
-    Extra/Unexpected Item by definition (`ReceivingLine`'s CheckConstraint
-    then requires `photo_evidence`) — never a separate flag/entity."""
+    """A Receiving Line linked to neither a Purchase Order line nor an Invoice
+    Purchase Line is Extra/Unexpected and requires separate photo evidence.
+    An invoice-backed line is an expected physical product even without a PO."""
 
     receiving_line = m.ReceivingLine(
         receiving_record_id=receiving_record_id,
@@ -642,7 +642,8 @@ def reconcile_receiving_line(session: Session, receiving_line_id: int) -> list[s
         invoice_quantity=_effective_invoice_quantity(session, purchase_line),
         received_quantity=receiving_line.observed_quantity,
         damaged_quantity=receiving_line.damaged_quantity,
-        is_extra_item=receiving_line.purchase_order_line_id is None,
+        is_extra_item=(receiving_line.purchase_order_line_id is None
+                       and receiving_line.purchase_line_id is None),
         identity_substituted_vs_order=identity_substituted_vs_order,
         identity_substituted_vs_invoice=identity_substituted_vs_invoice,
     )

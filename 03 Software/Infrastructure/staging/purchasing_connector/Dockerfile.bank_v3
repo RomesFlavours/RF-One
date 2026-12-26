@@ -1,0 +1,10 @@
+# syntax=docker/dockerfile:1.4
+FROM 418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-staging-foundation-web:bank-zelle-dynamic-20261225-r3
+USER root
+RUN --mount=type=bind,source="03 Software/Infrastructure/staging/purchasing_connector",target=/src/bridge,ro \
+    set -eu; \
+    cp /src/bridge/bank_optional_purchasing_stage.py /srv/bank/bank_optional_purchasing_stage.py; \
+    cp /src/bridge/test_bank_optional_purchasing_stage.py /srv/bank/test_bank_optional_purchasing_stage.py; \
+    python -m py_compile /srv/bank/bank_optional_purchasing_stage.py; \
+    cd /srv/bank; python -m unittest -v test_bank_optional_purchasing_stage
+USER bank
