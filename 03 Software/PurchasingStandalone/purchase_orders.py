@@ -12,6 +12,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from boto3.dynamodb.conditions import Key
 from domain import cents, quantity
 from store import now
+from kitchen_items_connector import read_catalog, resolve_catalog_item
 
 
 MAX_LINES = 70
@@ -51,7 +52,7 @@ def order_header(values):
     }
 
 
-def order_lines(rows, *, required=False):
+def order_lines(rows, *, required=False, kitchen_catalog=None):
     if len(rows)>MAX_LINES:
         raise ValueError("Purchase Orders are limited to 70 product lines")
     cleaned=[]
@@ -67,6 +68,14 @@ def order_lines(rows, *, required=False):
         # Ignore the truly blank, initial tablet editor row only.
         if not any((description,sku,raw_qty,raw_price,notes)):
             continue
+        kitchen_kind=bounded(source.get("kitchen_kind"),16,"Kitchen Item type")
+        kitchen_id=bounded(source.get("kitchen_id"),16,"Kitchen Item ID")
+        kitchen_item=None
+        if kitchen_kind or kitchen_id:
+            kitchen_item=resolve_catalog_item(kitchen_catalog or {},kitchen_kind,kitchen_id)
+            if description and description!=kitchen_item["name"]:
+                raise ValueError("Kitchen Item name changed. Select it again from the catalog.")
+            description=kitchen_item["name"]
         if not description:
             raise ValueError("Product %s needs a description"%position)
         qty=quantity(raw_qty)
@@ -93,6 +102,9 @@ def order_lines(rows, *, required=False):
             "index":len(cleaned),
             "sku":sku,
             "description":description,
+            "kitchen_kind":kitchen_item["kind"] if kitchen_item else "",
+            "kitchen_id":kitchen_item["id"] if kitchen_item else "",
+            "kitchen_name":kitchen_item["name"] if kitchen_item else "",
             "quantity":format(qty,"f"),
             "unit":unit or "ea",
             "unit_price":(format(Decimal(price)/100,".2f") if price is not None else ""),
@@ -150,7 +162,8 @@ class PORepository:
     def create(self, header_values, line_rows, actor):
         header=order_header(header_values)
         self.check_parties(header)
-        computed=order_lines(line_rows)
+        computed=order_lines(line_rows,
+            kitchen_catalog=read_catalog(self.store) if any(x.get("kitchen_id") or x.get("kitchen_kind") for x in line_rows) else None)
         ident=str(uuid.uuid4())
         timestamp=now()
         number="PO-"+datetime.now(timezone.utc).strftime("%Y%m%d")+"-"+ident[:8].upper()
@@ -185,7 +198,8 @@ class PORepository:
             raise ValueError("This order was changed in another tab. Reload before saving")
         header=order_header(header_values)
         self.check_parties(header)
-        computed=order_lines(line_rows,required=finalize)
+        computed=order_lines(line_rows,required=finalize,
+            kitchen_catalog=read_catalog(self.store) if any(x.get("kitchen_id") or x.get("kitchen_kind") for x in line_rows) else None)
         latest={
             **original,**header,**computed,
             "status":"FINALIZED" if finalize else "DRAFT",

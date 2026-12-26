@@ -50,6 +50,16 @@
   </section>
   <section class="panel po-panel po-lines-panel">
    <div class="po-section-caption"><span>02</span><h2>What do we need?</h2></div>
+   <div class="po-kitchen-intro">
+     <strong>Kitchen Item catalog · Our familiar names</strong>
+     {% if kitchen_catalog.available %}
+       <p>{{ kitchen_catalog['items']|length }} Kitchen records available: ingredients/components and dishes. Select a name for any PO line. The supplier's item code stays independent.</p>
+       <small>Read-only Kitchen catalog · Updated {{ kitchen_catalog.generated_at[:16] }}</small>
+     {% else %}
+       <p>Kitchen catalog is not synchronized yet. You can still enter products manually. {{ kitchen_issue or '' }}</p>
+     {% endif %}
+     <p class="po-kitchen-caution">Dish selection names a recipe; it does not automatically order ingredients or convert a dish into an inventory product.</p>
+   </div>
    <div class="po-line-heading"><span>Tap + to add products. Prices are optional; missing prices are clearly shown as pending, never assumed zero.</span>
     {% if not frozen %}<button type="button" id="po-add-top" class="po-add">+ Add product</button>{% endif %}
    </div>
@@ -58,8 +68,16 @@
     {% if not rows and not frozen %}{% set rows=[{'description':'','sku':'','quantity':'','unit':'ea','unit_price':'','notes':''}] %}{% endif %}
     {% for line in rows %}
      <article class="po-line" role="listitem">
+  <input type="hidden" name="line_kitchen_kind[]" value="">
+  <input type="hidden" name="line_kitchen_id[]" value="">
+      <input type="hidden" name="line_kitchen_kind[]" value="{{ line.get('kitchen_kind','') }}">
+      <input type="hidden" name="line_kitchen_id[]" value="{{ line.get('kitchen_id','') }}">
       <div class="po-line-top">
        <strong class="po-line-number">Product {{ loop.index }}</strong>
+       <span class="po-kitchen-row-tools">
+         {% if not frozen %}<button type="button" class="po-kitchen-choose" {% if not kitchen_catalog.available %}disabled{% endif %}>Choose Kitchen Item</button>{% endif %}
+         <small class="po-kitchen-selected">{{ (line.get('kitchen_kind','') ~ ' · ' ~ line.get('kitchen_name','')) if line.get('kitchen_id') else 'Manual product' }}</small>
+       </span>
        {% if not frozen %}<div class="po-row-actions">
         <button type="button" class="po-move-up" aria-label="Move product up">↑</button>
         <button type="button" class="po-move-down" aria-label="Move product down">↓</button>
@@ -138,9 +156,30 @@
  <a href="{{ url_for('purchase_order_print',identifier=order.id) }}">Printable view</a>
 </section>
 {% endif %}
+<div class="po-kitchen-modal" id="po-kitchen-modal" role="dialog" aria-modal="true" aria-label="Choose a Kitchen Item" hidden>
+  <div class="po-kitchen-sheet">
+    <div class="po-kitchen-sheet-head"><strong>Choose a Kitchen Item</strong><button type="button" id="po-kitchen-close">Close</button></div>
+    <label>Search the names we use in Kitchen
+      <input id="po-kitchen-search" type="search" autocomplete="off" placeholder="Ingredient, preparation, or dish name…">
+    </label>
+    <p class="po-kitchen-hint">Select a known Kitchen name. Supplier code, packaging and price remain separate. No automatic communication is sent.</p>
+    <div class="po-kitchen-results" id="po-kitchen-results">
+      {% for item in kitchen_catalog['items'] %}
+      <button type="button" class="po-kitchen-choice" data-kind="{{ item.kind }}" data-id="{{ item.id }}" data-name="{{ item.name }}" data-code="{{ item.code }}">
+        <strong>{{ item.name }}</strong>
+        <small>{{ 'Ingredient / Component' if item.kind=='COMPONENT' else 'Menu Dish / Recipe' }}{% if item.code %} · {{ item.code }}{% endif %} · Kitchen ID {{ item.id }}</small>
+      </button>
+      {% else %}
+      <p>No synchronized Kitchen Items. Continue with manual PO entry.</p>
+      {% endfor %}
+    </div>
+    <p id="po-kitchen-no-results" hidden>No matching Kitchen name. Try a different search.</p>
+  </div>
+</div>
 <template id="po-line-template">
  <article class="po-line" role="listitem">
   <div class="po-line-top"><strong class="po-line-number">Product</strong>
+   <span class="po-kitchen-row-tools"><button class="po-kitchen-choose" type="button" {% if not kitchen_catalog.available %}disabled{% endif %}>Choose Kitchen Item</button><small class="po-kitchen-selected">Manual product</small></span>
    <div class="po-row-actions"><button type="button" class="po-move-up" aria-label="Move product up">↑</button><button type="button" class="po-move-down" aria-label="Move product down">↓</button><button type="button" class="po-remove" aria-label="Remove product">Remove</button></div>
   </div>
   <div class="po-line-main">
@@ -157,4 +196,5 @@
  </article>
 </template>
 <script src="{{ url_for('static',filename='po-tablet.js') }}" defer></script>
+<script src="{{ url_for('static',filename='po-kitchen-items.js') }}" defer></script>
 {% endblock %}
