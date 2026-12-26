@@ -1,5 +1,5 @@
 """Student roster metadata and assignment orchestration; canonical Training data."""
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import secrets
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, select, func
 from .. import models as m, rfone_account_service as accounts
@@ -118,7 +118,11 @@ def archive_student(db, training_id, archived):
     db.flush()
 
 
-def assign(db, *, trainer_id, recipients, pill_ids, purpose, token):
+def assign(db, *, trainer_id, recipients, pill_ids, purpose, token, scheduled_date=None):
+    try:
+        scheduled = date.fromisoformat(scheduled_date) if scheduled_date else None
+    except (TypeError, ValueError):
+        raise ValueError('Invalid scheduled execution date.') from None
     if not purpose.strip() or not recipients or not pill_ids:
         raise ValueError('Provide the objective, at least one recipient and at least one content item.')
     trainer=db.get(m.TrainingAccount,trainer_id)
@@ -164,5 +168,6 @@ def assign(db, *, trainer_id, recipients, pill_ids, purpose, token):
     for student_id in set(students):
         need=service.create_need(db,student_account_id=student_id,text=purpose,origin='other',created_by_account_id=trainer_id)
         for pill_id in sorted(set(pill_ids)):
-            service.assign_pill(db,need_id=need.id,pill_id=pill_id,assigned_by_account_id=trainer_id)
+            service.assign_pill(db,need_id=need.id,pill_id=pill_id,
+                                assigned_by_account_id=trainer_id,scheduled_date=scheduled)
     return len(set(students))*len(set(pill_ids))
