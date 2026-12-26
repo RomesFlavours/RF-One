@@ -13,7 +13,7 @@ from typing import Any
 import boto3
 from botocore.config import Config
 
-MODEL_ID = "amazon.nova-micro-v1:0"
+MODEL_ID = "amazon.nova-lite-v1:0"
 MAX_QUESTION = 500
 MAX_REASONS = 150
 
