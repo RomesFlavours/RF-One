@@ -1,0 +1,35 @@
+/* PO-first Receiving and inbound Inventory, tablet first. */
+.rx-header{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;flex-wrap:wrap}
+.rx-header>div{flex:1;min-width:230px}
+.rx-btn{min-height:54px!important;min-width:160px;font-weight:750;padding:12px 17px!important}
+.rx-chip{border-radius:20px;padding:6px 11px;background:#eef4f8;color:#34596f;font-size:.78rem;font-weight:750;display:inline-flex}
+.rx-chip-alert{background:#fff0da;color:#955412}
+.rx-chip-ok{background:#e2f4eb;color:#176a51}
+.rx-alert-panel{border:1px solid #e7c08c!important;background:#fffaf2}
+.rx-order-list,.rx-lines{display:flex;flex-direction:column;gap:12px}
+.rx-order-card{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:17px;background:#fff;border:1px solid #dce5ed;border-radius:12px;color:inherit}
+.rx-order-card>div{flex:1;display:flex;flex-direction:column;gap:5px;min-width:200px}
+.rx-order-card strong{font-size:1.02rem}
+.rx-order-card div span{color:#73899a;font-size:.83rem}
+.rx-order-card:hover{background:#f5fbfe;text-decoration:none}
+.rx-instructions{background:#eff7fa}
+.rx-form{display:flex;flex-direction:column;gap:14px;padding-bottom:105px}
+.rx-form-head select{min-height:50px!important}
+.rx-line{background:#f8fbfd;border:1px solid #dae5ec;border-radius:13px;padding:18px}
+.rx-line-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:13px}
+.rx-line-top strong{font-size:1.06rem}
+.rx-baseline{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:15px}
+.rx-baseline>div{border-radius:8px;background:#fff;padding:12px;display:flex;flex-direction:column;gap:5px}
+.rx-baseline small{color:#71899b}
+.rx-baseline strong{font-size:1.13rem;color:#28566d}
+.rx-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 16px}
+.rx-inputs input{min-height:55px!important;font-size:1rem!important}
+.rx-input-wide{grid-column:1/-1}
+.rx-badges{display:flex;gap:7px;flex-wrap:wrap}
+.rx-history{padding:12px 0;border-bottom:1px solid #dce5ec}
+.rx-history summary{min-height:44px;cursor:pointer}
+.rx-sticky{position:sticky;bottom:0;z-index:50;background:#fff;border:1px solid #c9dce7;border-radius:12px;box-shadow:0 -2px 20px #182d4421;padding:13px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.rx-sticky>div{display:flex;flex-direction:column}
+.rx-sticky small{color:#698092}
+@media(max-width:760px){.rx-baseline{grid-template-columns:repeat(2,minmax(0,1fr))}.rx-inputs{grid-template-columns:1fr}.rx-input-wide{grid-column:1}.rx-sticky{flex-direction:column;align-items:stretch}.rx-sticky .rx-btn{width:100%}.rx-header .rx-btn{width:100%}.rx-line{padding:12px}}
+@media print{.rx-sticky{display:none}}
