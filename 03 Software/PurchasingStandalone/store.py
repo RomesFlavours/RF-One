@@ -88,6 +88,25 @@ class Store:
         self._transact([{"Put":{"TableName":self.name,"Item":self._item(i),"ConditionExpression":"attribute_not_exists(pk)"}} for i in (item,claim)])
         return item
 
+    def set_supplier_delivery(self, supplier_id, delivery_days, delivery_hours, actor):
+        """Operator-confirmed delivery schedule; no invented calendar slots."""
+        supplier=self.supplier(supplier_id)
+        if not supplier:raise ValueError("Supplier does not exist")
+        days=str(delivery_days or "").strip()
+        hours=str(delivery_hours or "").strip()
+        if len(days)>120 or len(hours)>120:
+            raise ValueError("Delivery days/hours exceed 120 characters")
+        old_version=int(supplier.get("version",1))
+        updated={**supplier,
+                 "delivery_days":days,"delivery_hours":hours,
+                 "version":old_version+1,"updated_at":now(),"updated_by":actor}
+        self._transact([{"Put":{"TableName":self.name,
+            "Item":self._item(updated),
+            "ConditionExpression":"#v=:old",
+            "ExpressionAttributeNames":{"#v":"version"},
+            "ExpressionAttributeValues":{":old":self._serializer.serialize(old_version)}}}])
+        return updated
+
     def create_company(self, name, actor):
         name=(name or "").strip(); key=norm(name)
         if len(name) < 3 or len(name) > 255: raise ValueError("Company legal name required")
