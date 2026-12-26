@@ -5,7 +5,7 @@ WEB_BASE="$REG/rfone-web@sha256:f12e9f107328050096e79d4c6d9510253ef02f0266ebd1b9
 STAGE_WORLD_BASE="$REG/rfone-staging-foundation-web@sha256:e85a2827e9ddbc4f106b772b6eecb833f03b3d0ab9bcc005d6f85ec9d64d834f"
 WEB_TARGET="$REG/rfone-web:bank-r14-same-origin-20261226-r2"
 STAGE_TARGET="$REG/rfone-staging-foundation-web:bank-world-same-origin-20261226-r3"
-ROOT='https://raw.githubusercontent.com/RomesFlavours/RF-One/fix/bank-r14-unified-shell-proxy-20261226/03%20Software/Infrastructure/Bank%20Unified%20UI'
+ROOT='https://raw.githubusercontent.com/RomesFlavours/RF-One/7eecc2695302b2ba4676e03ffe9e732f7997e8fd/03%20Software/Infrastructure/Bank%20Unified%20UI'
 WD=/tmp/rfbank-origin-proxy
 mkdir -p "$WD"
 
