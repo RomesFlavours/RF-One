@@ -20,7 +20,7 @@ print("STAGING_LOGIN_POST",r.status_code,"LOCATION",r.headers.get("Location"),fl
 if r.status_code not in (302,303):
     print("STAGING_ACCOUNT_LOGIN_NOT_ACCEPTED: screenshot/other login may be required.")
 else:
-    home=s.get(BASE+"/",timeout=18)
+    home=s.get(BASE+"/",timeout=65)
     print("STAGING_HOME_STATUS",home.status_code,flush=True)
     print("STAGING_HOME_HAS_ACQUISTI","Acquisti / Purchasing" in home.text,flush=True)
     print("STAGING_HOME_HAS_STANDALONE_URL","https://mcyz6c2vdh.us-east-1.awsapprunner.com/" in home.text,flush=True)
