@@ -6,7 +6,7 @@ from pathlib import Path
 import json
 
 from control_center_logic import (
-    catalog_from_file, collect_aws_services, collect_github_prs, evaluate
+    catalog_from_file, collect_aws_services, collect_github_prs, evaluate, portfolio
 )
 
 
@@ -36,6 +36,7 @@ def register_control_center_routes(app, *, require_login, SessionFactory, load_c
                           github_prs=github_prs, probe_errors=errors)
         with (Path(__file__).with_name("control_center_evidence.json")).open(encoding="utf-8") as stream:
             evidence_snapshot = json.load(stream)
+        portfolio(report, evidence_snapshot, aws_services)
         by_id = {row["id"]: row for row in report["components"]}
         return render_template(
             "control_center.html", report=report, refreshed=refreshed,

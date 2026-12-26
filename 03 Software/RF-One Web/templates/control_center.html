@@ -20,38 +20,77 @@
 .cc-group h2 {margin-bottom:6px}
 .cc-graph {display:flex;flex-wrap:wrap;gap:5px;align-items:center}
 .cc-graph a {text-decoration:underline}
-@media print {.cc-refresh,.cc-search {display:none}details {display:block}}
+#portfolio {max-width:1180px;margin:auto;line-height:1.45}
+#portfolio button,#portfolio input,#portfolio select {padding:.6rem .8rem;border:1px solid #aebdbd;border-radius:9px;background:white;color:#193c3a;font:inherit}
+#portfolio button, #portfolio summary{cursor:pointer}
+#portfolio button[aria-pressed=true],#portfolio button:hover{background:#144f49;color:white}
+#portfolio header,.cc-tools,.cc-phases{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:14px 0}
+.cc-tools input{flex:1;min-width:150px}
+.cc-phases{justify-content:start}
+.cc-line{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:12px;align-items:center;overflow-wrap:anywhere}
+.cc-line small{display:block;font-weight:400;margin-top:.2rem}
+.cc-line span{font-size:.91rem}
+.cc-line em{font-style:normal;display:inline-block;border-radius:6px;background:#fff0ce;color:#724707;padding:5px 8px}
+.cc-line em[data-p="Operativo"]{background:#d8f1e6;color:#12593d}
+.cc-line em[data-p="In collaudo"]{background:#dceafc;color:#19487e}
+.cc-line em[data-p="Idea"]{background:#edeaf8;color:#513680}
+.cc-row[open]{border-color:#387c74}
+.cc-row[open]>summary{border-bottom:1px solid #ccd9d7;padding-bottom:14px}
+.cc-grid section{padding:12px;background:#f2f6f5;color:#183936;border-radius:8px}
+.cc-grid strong{display:block;margin-bottom:6px}
+.cc-graph{margin:8px 0}
+.cc-graph a{display:inline-block;padding:4px}
+.cc-row code{overflow-wrap:anywhere}
+#portfolio [hidden]{display:none}
+@media(max-width:700px){.cc-line{grid-template-columns:1fr 1fr}.cc-line b{grid-column:1/-1}.cc-line em{grid-column:1/-1;justify-self:start}.cc-grid{grid-template-columns:1fr}.cc-tools select{max-width:100%}}
 </style>
-<nav><a href="{{ url_for('home') }}">RF-One Home</a> / Control Center</nav>
-<div class="cc-heading">
- <div><h1>RF-One · Control Center</h1>
-  <p class="cc-subtle">Project-wide register, relationships, evidence and observed runtime drift.</p>
- </div>
- <form class="cc-refresh" method="post" action="{{ url_for('control_center_home') }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <button type="submit">Refresh evidence (read only)</button>
- </form>
-</div>
-<p><strong>Baseline:</strong> {{ report.baseline_date }} ·
-<strong>View:</strong> {{ report.timestamp }} ·
-{% if refreshed %}Live probes attempted{% else %}Saved baseline only; live services not rechecked{% endif %}</p>
-<p class="cc-subtle">{{ data_policy }}</p>
-<div class="cc-stats" aria-label="Project inventory">
- <div class="cc-stat"><strong>{{ report.count }}</strong>components inventoried</div>
- <div class="cc-stat"><strong>{{ report.prod_count }}</strong>production footprint reported</div>
- <div class="cc-stat"><strong>{{ report.stage_count }}</strong>staging footprint reported</div>
- <div class="cc-stat"><strong>{{ report.planned_count }}</strong>planned only</div>
-</div>
-{% for error in report.probe_errors %}
- <div class="cc-error" role="status">{{ error }} — do not infer a healthy or broken service from this failed probe.</div>
+<div id="portfolio">
+<nav><a href="{{ url_for('home') }}">MyRF</a> / Control Center</nav>
+<header><div><h1>Control Center</h1>RF-One · {{ report.count }} moduli, componenti e proposte</div>
+<form method="post" action="{{ url_for('control_center_home') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button>Aggiorna verifiche AWS e GitHub</button></form></header>
+<p>Catalogo del {{ report.baseline_date }} · Servizi AWS verificati il {{ report.timestamp if report.sources_probed.aws else evidence_snapshot.aws.observed_utc[:16]|replace('T',' ') ~ ' UTC' }}. Le verifiche aggiornano questa vista. La fase descrive il progetto, la pubblicazione indica dove si trova la versione censita.</p>
+{% for error in report.probe_errors %}<p class="cc-error">Verifica non riuscita. Restano visibili i dati archiviati. {{ error }}</p>{% endfor %}
+<div class="cc-phases"><button data-phase="" aria-pressed="true">Tutti · {{ report.count }}</button>
+{% for phase, rows in report.components|groupby('phase') %}<button data-phase="{{ phase }}" aria-pressed="false">{{ phase }} · {{ rows|length }}</button>{% endfor %}</div>
+<div class="cc-tools"><input type="search" id="cc-search" aria-label="Cerca" placeholder="Cerca modulo, funzione o collegamento">
+<select id="cc-sort" aria-label="Ordina per"><option value="name">Nome A–Z</option><option value="phase">Fase</option><option value="stage">Staging</option><option value="prod">Produzione</option></select>
+<button id="cc-reset">Azzera filtri</button></div>
+<small id="cc-result" aria-live="polite"></small>
+<div id="cc-rows">
+{% for item in report.components|sort(attribute='name') %}
+<details class="cc-row" id="component-{{item.id}}" data-name="{{item.name}}" data-phase="{{item.phase}}" data-stage="{{item.staging_label}}" data-prod="{{item.production_label}}">
+<summary class="cc-line"><b>{{item.name}}<small>{{item.purpose}}</small></b><em data-p="{{item.phase}}">{{item.phase}}</em>
+<span><small>Staging</small>{{item.staging_label}}</span><span><small>Produzione</small>{{item.production_label}}</span></summary>
+<div class="cc-grid"><section><strong>Cosa fa oggi</strong>{{item.today}}</section><section><strong>Cosa farà</strong>{{item.goal}}</section><section><strong>Prossimo passo</strong>{{item.next_step}}</section></div>
+<p>Codice su GitHub · {{ 'Presente nel repository o in una proposta di modifica' if item.source_code else 'Da verificare' }} &nbsp; / &nbsp; PC locale · Da verificare</p>
+{% for env,title in [('staging','staging'),('production','produzione')] %}
+{% if item[env+'_url'] %}<a href="{{item[env+'_url']}}" target="_blank" rel="noopener noreferrer">Apri servizio in {{title}} ↗</a> &nbsp;{% endif %}
 {% endfor %}
-{% if report.alerts %}
- <h2>Runtime anomalies to investigate</h2>
- {% for alert in report.alerts %}
-  <div class="cc-error"><strong>{{ alert.component }}:</strong> {{ alert.reason }}</div>
- {% endfor %}
-{% endif %}
-<p class="cc-subtle"><b>Important:</b> A RUNNING AWS service proves deployment presence, not a passed business workflow. A merged PR proves source integration, not a production release. Neither changes a component's reviewed status automatically.</p>
+{% for title,ids in [('Richiede',item.required),('Collegamenti',item.optional),('Usato da',item.consumed_by)] %}
+{% if ids %}<div class="cc-graph"><b>{{title}}</b>{% for dep in ids %}<a href="#component-{{dep}}">{{by_id[dep].name}}</a>{% endfor %}</div>{% endif %}
+{% endfor %}
+<details><summary>Fonti e verifiche tecniche</summary>
+<p>Staging · <code>{{item.staging_version or 'Da verificare'}}</code><br>Produzione · <code>{{item.production_version or 'Da verificare'}}</code></p>
+<p>{{item.next_action}}</p>
+    {% if item.evidence %}
+     <p><b>References:</b>
+     {% for source in item.evidence %}
+      {% if source.url is defined %}<a href="{{ source.url }}" rel="noopener noreferrer" target="_blank">{{ source.label }}</a>{% else %}<span>{{ source.label }}</span>{% endif %}{% if not loop.last %} · {% endif %}
+     {% endfor %}
+     </p>
+    {% endif %}
+    {% if item.observations %}
+     <p><b>Observed now:</b></p><ul class="cc-list">
+     {% for obs in item.observations %}<li>{{ obs }}</li>{% endfor %}
+     </ul>
+    {% endif %}
+    {% if item.findings %}
+     <p><b>Suggested review:</b></p><ul class="cc-list">
+     {% for finding in item.findings %}<li>{{ finding }}</li>{% endfor %}
+     </ul>
+    {% else %}<p>No automated findings. This does not certify the functional flow.</p>{% endif %}
+   </details>
+</details>{% endfor %}</div>
 <details id="all-evidence" style="margin:1rem 0;padding:1rem;border:1px solid #d0d5dd;border-radius:10px">
 <summary><strong>Evidence archive</strong> · {{ evidence_snapshot.github.pull_requests|length }} GitHub PRs · {{ evidence_snapshot.aws.app_runner|length }} App Runner services · {{ evidence_snapshot.project_decisions|length }} project decisions</summary>
 <p class="cc-subtle">Captured {{ evidence_snapshot.snapshot_utc }}. The archive is a dated reference, not a live audit. Refresh evidence above to observe changes.</p>
@@ -82,75 +121,32 @@
 <li><b>{{ decision.topic }}</b> ({{ decision.date }}): {{ decision.decision }}</li>
 {% endfor %}</ul>
 </details>
-<label for="cc-search">Filter by module, dependency or next step</label>
-<input class="cc-search" id="cc-search" type="search" placeholder="e.g. Registry, Bank, Training">
-{% for group, components in report.components|groupby("group") %}
- <section class="cc-group" aria-label="{{ group }}">
- <h2>{{ group }}</h2>
- {% for item in components %}
-  <article class="cc-row" id="component-{{ item.id }}" data-search="{{ (item.name ~ ' ' ~ item.group ~ ' ' ~ item.next_action ~ ' ' ~ item.required|join(' '))|lower }}">
-   <h3>{{ item.name }}</h3>
-   <div class="cc-grid">
-    <div><span class="cc-subtle">Code / design</span><div><span class="cc-tag">{{ item.code_status }}</span></div></div>
-    <div><span class="cc-subtle">Staging evidence</span><div><span class="cc-tag">{{ item.staging_status }}</span></div></div>
-    <div><span class="cc-subtle">Production footprint</span><div><span class="cc-tag">{{ item.production_status }}</span></div></div>
-    <div><span class="cc-subtle">Evidence confidence</span><div><span class="cc-tag">{{ item.confidence }}</span></div></div>
-   </div>
-   <p><b>Next verification:</b> {{ item.next_action }}</p>
-   <div class="cc-graph"><b>Dependencies:</b>
-    {% if item.required %}
-     {% for dep in item.required %}
-       <a href="#component-{{ dep }}">{{ by_id[dep].name }}</a>{% if not loop.last %} · {% endif %}
-     {% endfor %}
-    {% else %}<span class="cc-subtle">none recorded</span>{% endif %}
-   </div>
-   {% if item.optional %}
-   <div class="cc-graph"><b>Optional integrations:</b>
-    {% for dep in item.optional %}<a href="#component-{{ dep }}">{{ by_id[dep].name }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
-   </div>
-   {% endif %}
-   {% if item.consumed_by %}
-   <div class="cc-graph"><b>Required by:</b>
-    {% for dep in item.consumed_by %}<a href="#component-{{ dep }}">{{ by_id[dep].name }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
-   </div>
-   {% endif %}
-   <details>
-    <summary>Evidence and reasoning · {{ item.finding_count }} review items</summary>
-    {% if item.evidence %}
-     <p><b>References:</b>
-     {% for source in item.evidence %}
-      {% if source.url is defined %}<a href="{{ source.url }}" rel="noopener noreferrer" target="_blank">{{ source.label }}</a>{% else %}<span>{{ source.label }}</span>{% endif %}{% if not loop.last %} · {% endif %}
-     {% endfor %}
-     </p>
-    {% endif %}
-    {% if item.observations %}
-     <p><b>Observed now:</b></p><ul class="cc-list">
-     {% for obs in item.observations %}<li>{{ obs }}</li>{% endfor %}
-     </ul>
-    {% endif %}
-    {% if item.findings %}
-     <p><b>Suggested review:</b></p><ul class="cc-list">
-     {% for finding in item.findings %}<li>{{ finding }}</li>{% endfor %}
-     </ul>
-    {% else %}<p>No automated findings. This does not certify the functional flow.</p>{% endif %}
-   </details>
-  </article>
- {% endfor %}
- </section>
-{% endfor %}
+</div>
 <script>
-(function () {
- var field = document.getElementById("cc-search");
- if (!field) return;
- field.addEventListener("input", function () {
-  var q = field.value.trim().toLowerCase();
-  document.querySelectorAll(".cc-row").forEach(function (row) {
-   row.hidden = !!q && !row.getAttribute("data-search").includes(q);
-  });
-  document.querySelectorAll(".cc-group").forEach(function (group) {
-   group.hidden = !group.querySelector(".cc-row:not([hidden])");
-  });
- });
+(()=>{
+const el=id=>document.getElementById(id), box=el('cc-rows'), rows=Array.from(box.children),q=el('cc-search'),sort=el('cc-sort'),btns=document.querySelectorAll('.cc-phases button');
+let phase='';
+function filter(value=phase){
+ phase=value;
+ btns.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.phase===phase)));
+ let count=0;
+ for(const r of rows){
+ r.hidden=!!((phase&&r.dataset.phase!==phase)||!r.textContent.toLowerCase().includes(q.value.toLowerCase().trim()));
+ if(!r.hidden)count++;
+ }
+ el('cc-result').textContent=count?count+' di '+rows.length:'Nessun risultato. Azzera i filtri per rivedere tutti i moduli.';
+}
+function reset(){q.value='';filter('')}
+function reveal(){
+ const r=el(location.hash.slice(1));
+ if(r&&r.parentNode===box){reset();r.open=true;r.scrollIntoView({block:'start'})}
+}
+btns.forEach(b=>b.onclick=()=>filter(b.dataset.phase));
+q.oninput=()=>filter();el('cc-reset').onclick=reset;
+sort.onchange=()=>rows.sort((a,b)=>a.dataset[sort.value].localeCompare(b.dataset[sort.value],'it')||a.dataset.name.localeCompare(b.dataset.name,'it')).forEach(r=>box.append(r));
+window.addEventListener('hashchange',reveal);
+box.addEventListener('click',e=>{if(e.target.hash&&e.target.hash===location.hash)reveal()});
+filter();reveal();
 })();
 </script>
 {% endblock %}

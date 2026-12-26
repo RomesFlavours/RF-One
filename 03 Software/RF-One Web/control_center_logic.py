@@ -68,6 +68,7 @@ def collect_aws_services():
                 services[svc["ServiceName"]] = {
                     "status": svc.get("Status", "UNKNOWN"),
                     "arn": svc.get("ServiceArn"),
+                    "url": svc.get("ServiceUrl"),
                 }
         # Version evidence is essential for identifying staging/production drift.
         # Failure to describe one service is recorded as uncertainty, not a release failure.
@@ -184,3 +185,36 @@ def evaluate(catalog, *, aws_services=None, github_prs=None, probe_errors=()):
         "probe_errors": list(probe_errors),
         "sources_probed": {"aws": aws_services is not None, "github": github_prs is not None},
     }
+
+
+def portfolio(report, snapshot, live=None):
+    services = {s["name"]:s for s in snapshot["aws"]["app_runner"]} if live is None else live
+    for row in report["components"]:
+        for env, key in (("staging","stage_service"), ("production","production_service")):
+            service = row.get(key)
+            row.pop(env+"_url", None)
+            obs = services.get(service, {})
+            status = row[env+"_status"]
+            label = {"partial":"Parziale", "sandbox":"Simulazione", "tested_synthetic":"Test simulati",
+                     "tested_no_ui":"Test senza interfaccia","not_deployed":"Non pubblicato",
+                     "production":"Pubblicato","staging":"In prova"}.get(status,"Da verificare")
+            if service:
+                state = obs.get("status")
+                if state != "RUNNING":
+                    label = {"PAUSED":"Servizio sospeso","OPERATION_IN_PROGRESS":"Aggiornamento"}.get(state,"Da verificare")
+                elif service == "rfone-purchasing-standalone-staging":
+                    label = "Acquisti · prova"
+                elif service == "rfone-staging-talent-preview":
+                    label = "Anteprima"
+                elif service == "rfone-staging-world" and status == "staging":
+                    label = "RF1W"
+                elif row["id"] == "pos":
+                    label = "Prototipo"
+            row[env+"_label"] = label
+            row[env+"_version"] = obs.get("image")
+            if service and obs.get("status") == "RUNNING" and row['id'] in ('bank','purchasing','talent','myrf','selection','training','tips','kitchen','kitchen_call','kitchen_board','control'):
+                url = obs.get('url')
+                if url and url.endswith('.us-east-1.awsapprunner.com'):
+                    row[env+'_url'] = 'https://' + url + ('/admin/control-center' if row['id']=='control' else '/')
+        if row["phase"] == "Operativo" and row["production_label"] != "Pubblicato":
+            row["phase"] = "Da verificare"

@@ -64,7 +64,13 @@
         "compensation"
       ],
       "expected_production_image": "rfone-bank:bank-r14-production-20261226-r1",
-      "expected_staging_image": "rfone-staging-foundation-web:bank-unified-rfone-shell-20261226-r15"
+      "expected_staging_image": "rfone-staging-foundation-web:bank-unified-rfone-shell-20261226-r15",
+      "purpose": "Riconciliare entrate e uscite delle società",
+      "goal": "Classificare WHO, WHY e WHAT e consolidare in blocco con storico",
+      "today": "Importa e classifica movimenti. La versione in produzione è distinta da quella di prova",
+      "next_step": "Verificare correzione e nuovo consolidamento su un periodo reale",
+      "phase": "Operativo",
+      "source_code": true
     },
     {
       "id": "clover",
@@ -102,7 +108,13 @@
       ],
       "next_action": "Review multi-site jobs, retries, duplicate prevention and data timestamps.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "purpose": "Tenere RF-One allineato ai due ristoranti",
+      "goal": "Importare vendite, turni e personale senza duplicati",
+      "today": "Scarica dati da Clover e collega i dipendenti alle sedi",
+      "next_step": "Controllare il riallineamento dopo lo scarico per chi lavora in due sedi",
+      "phase": "Operativo",
+      "source_code": true
     },
     {
       "id": "compensation",
@@ -133,11 +145,17 @@
       "confidence": "repository_and_audit",
       "optional": [
         "bank"
-      ]
+      ],
+      "purpose": "Calcolare il costo del lavoro",
+      "goal": "Riunire ore, straordinari e costi ADP per sede",
+      "today": "Elabora ore e retribuzioni. L’integrazione completa dei costi ADP resta da verificare",
+      "next_step": "Confrontare una settimana multisede con il cedolino",
+      "phase": "Operativo",
+      "source_code": true
     },
     {
       "id": "core",
-      "name": "RF-One Core / Cognito",
+      "name": "RF-One Core",
       "group": "Architecture",
       "code_status": "designed",
       "staging_status": "unknown",
@@ -149,8 +167,14 @@
       "next_action": "Core conceptual; runtime Cognito still needs an independent operational verification.",
       "confidence": "preliminary_audit",
       "optional": [
-        "myrf"
-      ]
+        "identity"
+      ],
+      "purpose": "Dare un significato comune a obiettivi, decisioni e risultati",
+      "goal": "Collegare le decisioni ai loro effetti nei diversi moduli",
+      "today": "Il modello concettuale è documentato",
+      "next_step": "Verificare quali parti sono già usate dal software",
+      "phase": "Progettato",
+      "source_code": false
     },
     {
       "id": "decision_brief",
@@ -170,7 +194,13 @@
       "stage_service": null,
       "production_service": null,
       "evidence": [],
-      "confidence": "preliminary_audit"
+      "confidence": "preliminary_audit",
+      "purpose": "Rendere visibili le decisioni dei responsabili",
+      "goal": "Seguire ogni problema fino alla verifica del risultato",
+      "today": "Sono presenti il registro decisioni e il riepilogo giornaliero in prova",
+      "next_step": "Seguire una decisione reale fino alla chiusura",
+      "phase": "In collaudo",
+      "source_code": false
     },
     {
       "id": "development_journal",
@@ -187,7 +217,13 @@
       "evidence": [],
       "next_action": "Link verifiable work entries to component evidence; journal phases must not imply deployments.",
       "confidence": "preliminary_audit",
-      "optional": []
+      "optional": [],
+      "purpose": "Ricostruire il lavoro di sviluppo",
+      "goal": "Collegare ogni intervento al modulo e alla versione rilasciata",
+      "today": "Registra le attività di sviluppo",
+      "next_step": "Verificare i collegamenti ai rilasci",
+      "phase": "Operativo",
+      "source_code": false
     },
     {
       "id": "identity",
@@ -210,7 +246,13 @@
       ],
       "next_action": "Review session/role boundaries and environment-specific permission gates.",
       "confidence": "preliminary_audit",
-      "optional": []
+      "optional": [],
+      "purpose": "Proteggere l’accesso alle funzioni aziendali",
+      "goal": "Applicare i permessi per ruolo e ambiente",
+      "today": "Gestisce accessi e autorizzazioni, incluso l’accesso del proprietario al Control Center",
+      "next_step": "Verificare i permessi per ciascun profilo in RF1W",
+      "phase": "Operativo",
+      "source_code": true
     },
     {
       "id": "inventory_forecast",
@@ -235,7 +277,13 @@
       ],
       "next_action": "Define inputs from certified sales, recipes, average consumption.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "purpose": "Prevenire le carenze di ingredienti",
+      "goal": "Stimare i consumi da vendite e ricette certificate",
+      "today": "È definita l’idea di avvisare Acquisti",
+      "next_step": "Definire come misurare il consumo medio",
+      "phase": "Idea",
+      "source_code": false
     },
     {
       "id": "invoice_intake_legacy",
@@ -254,7 +302,13 @@
       "stage_service": null,
       "production_service": null,
       "evidence": [],
-      "confidence": "preliminary_audit"
+      "confidence": "preliminary_audit",
+      "purpose": "Recuperare le fatture nel sistema precedente",
+      "goal": "Conservare documenti e verifiche durante il passaggio ad Acquisti",
+      "today": "Il codice acquisisce e legge documenti. Utilizzo attuale da verificare",
+      "next_step": "Decidere quali archivi trasferire dopo il collaudo",
+      "phase": "In sviluppo",
+      "source_code": false
     },
     {
       "id": "kitchen",
@@ -273,7 +327,13 @@
       "confidence": "preliminary_audit",
       "optional": [
         "purchasing"
-      ]
+      ],
+      "purpose": "Uniformare le preparazioni delle due cucine",
+      "goal": "Fornire ricette certificate per costi e consumi",
+      "today": "Gestisce il ricettario",
+      "next_step": "Controllare quali ricette sono certificate",
+      "phase": "Operativo",
+      "source_code": false
     },
     {
       "id": "kitchen_board",
@@ -307,7 +367,13 @@
       ],
       "next_action": "Test second sends, changed items, missing drinks and long-running board stability.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "purpose": "Mostrare le comande a cucina e bar",
+      "goal": "Seguire portate e modifiche fino al servizio",
+      "today": "Mostra le comande raggruppate per portata e cliente",
+      "next_step": "Ricontrollare modifiche successive e bevande durante un servizio",
+      "phase": "Operativo",
+      "source_code": true
     },
     {
       "id": "kitchen_call",
@@ -330,7 +396,13 @@
       ],
       "next_action": "Verify actual alerts and acknowledgement from tablets/watches.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "purpose": "Avvisare la sala quando i piatti sono pronti",
+      "goal": "Ricevere conferma anche da orologio",
+      "today": "Invia l’avviso e raccoglie la risposta del cameriere",
+      "next_step": "Provare la conferma su tablet e orologio",
+      "phase": "Operativo",
+      "source_code": true
     },
     {
       "id": "knowledge_studio",
@@ -349,7 +421,13 @@
       "stage_service": null,
       "production_service": null,
       "evidence": [],
-      "confidence": "preliminary_audit"
+      "confidence": "preliminary_audit",
+      "purpose": "Organizzare il materiale didattico",
+      "goal": "Trasformare le procedure approvate in contenuti e quiz aggiornabili",
+      "today": "Esiste un prototipo per acquisire e analizzare documenti",
+      "next_step": "Verificare salvataggio e pubblicazione di una procedura",
+      "phase": "In sviluppo",
+      "source_code": false
     },
     {
       "id": "management_course",
@@ -366,7 +444,13 @@
       "evidence": [],
       "next_action": "Confirm whether the separate training app is deployed and usable.",
       "confidence": "preliminary_audit",
-      "optional": []
+      "optional": [],
+      "purpose": "Formare chi dirige il personale",
+      "goal": "Esercitare i manager nella gestione del team",
+      "today": "È presente il codice del corso separato",
+      "next_step": "Provare accesso e completamento come manager",
+      "phase": "In sviluppo",
+      "source_code": false
     },
     {
       "id": "mercury",
@@ -384,7 +468,13 @@
       "evidence": [],
       "next_action": "Test real payment with explicit authorization; sandbox success is not a production payout.",
       "confidence": "preliminary_audit",
-      "optional": []
+      "optional": [],
+      "purpose": "Eseguire pagamenti aziendali",
+      "goal": "Pagare le mance e gestire trasferimenti con Chase",
+      "today": "Test dei pagamenti Tips riusciti solo con denaro simulato",
+      "next_step": "Verificare separatamente il flusso Chase in ambiente di prova",
+      "phase": "In collaudo",
+      "source_code": false
     },
     {
       "id": "myrf",
@@ -432,9 +522,16 @@
         "purchasing",
         "tips",
         "rf_management",
-        "spending"
+        "spending",
+        "mobile"
       ],
-      "expected_staging_image": "rfone-staging-foundation-web:home-acquisti-bank-world-20261226-r6"
+      "expected_staging_image": "rfone-staging-foundation-web:home-acquisti-bank-world-20261226-r6",
+      "purpose": "Mostrare a ciascuno il lavoro da svolgere",
+      "goal": "Personalizzare la home per proprietario, manager e dipendente",
+      "today": "La home è pubblicata. Le nuove viste per ruolo sono in prova",
+      "next_step": "Verificare che ogni riquadro mostri solo dati reali",
+      "phase": "Operativo",
+      "source_code": true
     },
     {
       "id": "organization",
@@ -457,7 +554,13 @@
       ],
       "next_action": "Confirm assigned positions and owners drive MyRF without placeholder records.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "purpose": "Chiarire chi risponde di ogni attività",
+      "goal": "Collegare persone, posizioni e responsabilità a MyRF",
+      "today": "Gestisce incarichi e responsabilità organizzative",
+      "next_step": "Verificare gli incarichi visualizzati per sede",
+      "phase": "Operativo",
+      "source_code": true
     },
     {
       "id": "policies",
@@ -476,7 +579,13 @@
       "stage_service": null,
       "production_service": null,
       "evidence": [],
-      "confidence": "preliminary_audit"
+      "confidence": "preliminary_audit",
+      "purpose": "Rendere coerenti le regole aziendali",
+      "goal": "Associare procedure e principi ai ruoli interessati",
+      "today": "Esistono documenti approvati e procedure per ruolo",
+      "next_step": "Distinguere pubblicazione e presa visione",
+      "phase": "Documentato",
+      "source_code": false
     },
     {
       "id": "pos",
@@ -506,7 +615,13 @@
       ],
       "next_action": "Test WP/MD table workflows and void/receipt reliability.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "purpose": "Prendere le ordinazioni al tavolo",
+      "goal": "Inviare a Clover e alle stampanti le righe corrette",
+      "today": "Esiste un prototipo per i tavoli di Mount Dora. Uso completo da verificare",
+      "next_step": "Provare invio, annullo e ricevuta nelle due sedi",
+      "phase": "Prototipo",
+      "source_code": true
     },
     {
       "id": "preselection",
@@ -534,7 +649,15 @@
       ],
       "next_action": "AI preselection with human review and candidate safeguards developed in Recruitment feature branch; real AI-provider E2E not verified and not published in RF1W.",
       "confidence": "preliminary_audit",
-      "optional": []
+      "optional": [
+        "candidate"
+      ],
+      "purpose": "Preparare il colloquio con il candidato",
+      "goal": "Raccogliere risposte per la valutazione umana",
+      "today": "Il colloquio assistito è stato provato con casi simulati senza rilascio confermato su RF1W",
+      "next_step": "Verificare la revisione del selezionatore",
+      "phase": "In collaudo",
+      "source_code": false
     },
     {
       "id": "projects",
@@ -557,7 +680,13 @@
       ],
       "next_action": "Verify end-to-end project tasks and real MyRF feed.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "purpose": "Coordinare progetti e incarichi",
+      "goal": "Portare attività, scadenze e verifiche nella home personale",
+      "today": "Gestisce progetti e attività assegnate",
+      "next_step": "Seguire un incarico fino al completamento in MyRF",
+      "phase": "Operativo",
+      "source_code": true
     },
     {
       "id": "purchase_orders",
@@ -588,11 +717,17 @@
         "bank",
         "myrf"
       ],
-      "expected_staging_image": "rfone-purchasing-standalone-stage:po-v1-20261226-r1"
+      "expected_staging_image": "rfone-purchasing-standalone-stage:po-v1-20261226-r1",
+      "purpose": "Formalizzare ciò che si ordina",
+      "goal": "Trasmettere gli ordini e seguire le quantità ancora da ricevere",
+      "today": "La prima versione per tablet è in prova",
+      "next_step": "Provare un ordine con un fornitore e verificare l’invio",
+      "phase": "In collaudo",
+      "source_code": true
     },
     {
       "id": "purchased",
-      "name": "Purchased (Shared Domain)",
+      "name": "Purchased · Dati comuni di acquisto",
       "group": "Architecture",
       "code_status": "implemented",
       "staging_status": "unknown",
@@ -608,11 +743,17 @@
       "stage_service": null,
       "production_service": null,
       "evidence": [],
-      "confidence": "preliminary_audit"
+      "confidence": "preliminary_audit",
+      "purpose": "Dare ai moduli una lettura comune degli acquisti effettuati",
+      "goal": "Permettere a più applicazioni di consultare gli stessi dati di acquisto",
+      "today": "Esiste codice per uniformare i dati. Uso nei singoli moduli da verificare",
+      "next_step": "Seguire una riga dalla fattura ai dati condivisi",
+      "phase": "In sviluppo",
+      "source_code": false
     },
     {
       "id": "purchasing",
-      "name": "Purchasing / Suppliers / Invoices",
+      "name": "Purchasing · Acquisti",
       "group": "Operations",
       "code_status": "implemented",
       "staging_status": "staging",
@@ -648,9 +789,18 @@
       "optional": [
         "bank",
         "myrf",
-        "purchased"
+        "purchased",
+        "suppliers",
+        "invoices",
+        "planning"
       ],
-      "expected_staging_image": "rfone-purchasing-standalone-stage:po-v1-20261226-r1"
+      "expected_staging_image": "rfone-purchasing-standalone-stage:po-v1-20261226-r1",
+      "purpose": "Gestire gli acquisti delle due sedi",
+      "goal": "Collegare fornitori, ordini, consegne e controlli delle fatture",
+      "today": "È disponibile un ambiente di prova separato per Acquisti",
+      "next_step": "Collaudare un ordine con consegna parziale e fattura successiva",
+      "phase": "In collaudo",
+      "source_code": true
     },
     {
       "id": "receiving",
@@ -674,9 +824,17 @@
       "next_action": "Confirm signed physical delivery flow and differences against real orders.",
       "confidence": "repository_and_audit",
       "optional": [
-        "bank"
+        "bank",
+        "purchase_orders",
+        "inventory"
       ],
-      "expected_staging_image": "rfone-purchasing-standalone-stage:po-v1-20261226-r1"
+      "expected_staging_image": "rfone-purchasing-standalone-stage:po-v1-20261226-r1",
+      "purpose": "Controllare la merce alla consegna",
+      "goal": "Confrontare col PO, segnalare differenze e caricare solo il ricevuto",
+      "today": "La funzione di ricevimento è in prova. Il flusso completo con firma va verificato",
+      "next_step": "Provare danni, sostituzioni e quantità mancanti su un ordine",
+      "phase": "In collaudo",
+      "source_code": true
     },
     {
       "id": "recruitment",
@@ -703,7 +861,15 @@
       ],
       "next_action": "Review branch feature/selection-recruitment-preselection-20261225: reported synthetic staging tests; link to RF1W UI, live model and source account integrations not verified.",
       "confidence": "preliminary_audit",
-      "optional": []
+      "optional": [
+        "candidate"
+      ],
+      "purpose": "Trovare candidati da più fonti",
+      "goal": "Gestire offerte e confrontare i risultati gratuiti per sede",
+      "today": "Sono riportati test senza interfaccia utente",
+      "next_step": "Provare una campagna distinta per WP e MD",
+      "phase": "In collaudo",
+      "source_code": false
     },
     {
       "id": "registry",
@@ -772,7 +938,13 @@
       ],
       "next_action": "Verify identity reconciliation across WP/MD against live Clover identifiers; review open draft branches.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "purpose": "Mantenere una sola scheda per persona",
+      "goal": "Allineare i ruoli di ogni sede a Clover preservando la storia",
+      "today": "Gestisce persone, ruoli e identificativi Clover",
+      "next_step": "Controllare ruoli rimossi e identificativi condivisi tra sedi",
+      "phase": "Operativo",
+      "source_code": true
     },
     {
       "id": "rf_management",
@@ -798,7 +970,13 @@
       "next_action": "Resume/verify staging service and management role permissions.",
       "confidence": "repository_and_audit",
       "optional": [],
-      "expected_staging_image": "rfone-staging-foundation-web:management-staging-hub-20261223-r3"
+      "expected_staging_image": "rfone-staging-foundation-web:management-staging-hub-20261223-r3",
+      "purpose": "Coordinare le responsabilità dei manager",
+      "goal": "Riunire organizzazione, progetti e decisioni in MyRF",
+      "today": "Il collaudo dipende dalla disponibilità del servizio dedicato",
+      "next_step": "Verificare l’accesso integrato con un profilo manager",
+      "phase": "In collaudo",
+      "source_code": true
     },
     {
       "id": "scheduled",
@@ -823,7 +1001,13 @@
       ],
       "next_action": "Run tests and staging migration; keep execution date distinct from due/completion.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "purpose": "Programmare quando eseguire un incarico",
+      "goal": "Separare data prevista, scadenza e completamento anche per i corsi",
+      "today": "Il codice è presente. Il rilascio in RF1W non risulta dal censimento",
+      "next_step": "Provare la programmazione di un corso e di un task",
+      "phase": "In sviluppo",
+      "source_code": true
     },
     {
       "id": "selection",
@@ -849,7 +1033,13 @@
       "optional": [
         "talent",
         "recruitment"
-      ]
+      ],
+      "purpose": "Scegliere e assumere personale",
+      "goal": "Seguire il candidato dal CV alla formazione e all’assunzione",
+      "today": "Gestisce candidature e valutazione dei CV",
+      "next_step": "Provare il passaggio a Training e la conferma di assunzione",
+      "phase": "Operativo",
+      "source_code": true
     },
     {
       "id": "spending",
@@ -876,7 +1066,13 @@
       "optional": [
         "compensation",
         "kitchen"
-      ]
+      ],
+      "purpose": "Individuare le spese su cui intervenire prima",
+      "goal": "Ordinare le opportunità di risparmio e misurare i risultati",
+      "today": "È proposta una revisione delle spese per impatto",
+      "next_step": "Definire come trasformare una spesa anomala in incarico",
+      "phase": "Idea",
+      "source_code": false
     },
     {
       "id": "talent",
@@ -900,7 +1096,13 @@
         "selection",
         "training"
       ],
-      "expected_staging_image": "rfone-staging-foundation-web:rftp24-preview-068ae3339334"
+      "expected_staging_image": "rfone-staging-foundation-web:rftp24-preview-068ae3339334",
+      "purpose": "Capire come una persona apprende",
+      "goal": "Costruire un profilo dai quiz e arricchirlo con osservazioni di lavoro",
+      "today": "La versione autonoma 2.4 è in prova",
+      "next_step": "Completare un quiz senza Selection e verificare il profilo ottenuto",
+      "phase": "In collaudo",
+      "source_code": false
     },
     {
       "id": "tips",
@@ -925,7 +1127,13 @@
       "next_action": "Verify rule versions, split per location, and real payout vs sandbox-only provider.",
       "confidence": "repository_and_audit",
       "optional": [],
-      "expected_production_image": "rfone-tips:tips-entitlement-sort-ec31bac"
+      "expected_production_image": "rfone-tips:tips-entitlement-sort-ec31bac",
+      "purpose": "Ripartire le mance per ruolo e sede",
+      "goal": "Riconciliare il riparto con gli importi effettivamente pagati",
+      "today": "Calcola le quote secondo le regole della sede",
+      "next_step": "Verificare un turno con un ruolo assente e due addetti nello stesso ruolo",
+      "phase": "Operativo",
+      "source_code": true
     },
     {
       "id": "training",
@@ -966,7 +1174,13 @@
       "confidence": "repository_and_audit",
       "optional": [
         "talent"
-      ]
+      ],
+      "purpose": "Formare e qualificare il personale",
+      "goal": "Collegare corsi, prove pratiche e assunzione",
+      "today": "Gestisce iscrizioni, corsi e inviti",
+      "next_step": "Verificare l’intero percorso con un trainer del management",
+      "phase": "Operativo",
+      "source_code": true
     },
     {
       "id": "voice",
@@ -986,7 +1200,13 @@
       "optional": [
         "pos",
         "selection"
-      ]
+      ],
+      "purpose": "Rispondere alle chiamate perse",
+      "goal": "Raccogliere prenotazioni telefoniche usando i numeri Cricket",
+      "today": "Il progetto è in valutazione",
+      "next_step": "Verificare inoltro e disponibilità dei tavoli con OpenTable",
+      "phase": "Idea",
+      "source_code": false
     },
     {
       "id": "wines",
@@ -1009,7 +1229,1099 @@
       ],
       "next_action": "Verify wine inventory availability and training links.",
       "confidence": "repository_and_audit",
-      "optional": []
+      "optional": [],
+      "purpose": "Gestire la carta dei vini",
+      "goal": "Collegare schede, disponibilità e formazione",
+      "today": "Gestisce il catalogo dei vini",
+      "next_step": "Verificare giacenze e collegamento al corso",
+      "phase": "Operativo",
+      "source_code": true
+    },
+    {
+      "id": "control",
+      "name": "Control Center",
+      "group": "RF-One",
+      "code_status": "implemented",
+      "required": [],
+      "optional": [
+        "development_journal"
+      ],
+      "production_status": "production",
+      "staging_status": "staging",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/blob/main/03%20Software/RF-One%20Web/control_center_routes.py",
+          "label": "control_center_routes.py"
+        }
+      ],
+      "next_action": "Verificare la copertura a ogni rilascio",
+      "confidence": "source",
+      "stage_service": "rfone-staging-world",
+      "production_service": "rfone-web",
+      "purpose": "Seguire lo sviluppo di RF-One",
+      "goal": "Confrontare obiettivi, funzioni e rilasci",
+      "today": "Registro originale in produzione e nuova vista in prova su RF1W",
+      "next_step": "Verificare la copertura a ogni rilascio",
+      "phase": "Operativo",
+      "source_code": true
+    },
+    {
+      "id": "suppliers",
+      "name": "Suppliers",
+      "group": "Restaurant",
+      "code_status": "implemented",
+      "required": [],
+      "optional": [
+        "purchasing",
+        "bank"
+      ],
+      "production_status": "unknown",
+      "staging_status": "staging",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/tree/main/01%20Domains/Business%20Domain/Restaurant/Purchasing",
+          "label": "Purchasing"
+        }
+      ],
+      "next_action": "Verificare un fornitore comune alle due società",
+      "confidence": "source",
+      "stage_service": "rfone-purchasing-standalone-staging",
+      "purpose": "Identificare una volta ogni fornitore",
+      "goal": "Tenere distinti prezzi, condizioni e codici cliente per società",
+      "today": "Catalogo incluso nel progetto Acquisti in prova",
+      "next_step": "Verificare un fornitore comune alle due società",
+      "phase": "In collaudo",
+      "source_code": false
+    },
+    {
+      "id": "invoices",
+      "name": "Invoice Management",
+      "group": "Restaurant",
+      "code_status": "implemented",
+      "required": [],
+      "optional": [
+        "purchasing",
+        "purchase_orders",
+        "receiving",
+        "bank"
+      ],
+      "production_status": "unknown",
+      "staging_status": "staging",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/tree/main/01%20Domains/Business%20Domain/Restaurant/Purchasing",
+          "label": "Purchasing"
+        }
+      ],
+      "next_action": "Confrontare ordine, consegna e fattura con un addebito reale",
+      "confidence": "source",
+      "stage_service": "rfone-purchasing-standalone-staging",
+      "purpose": "Controllare le fatture",
+      "goal": "Verificare calcoli, prezzi e pagamenti senza modificare le giacenze",
+      "today": "La revisione fatture fa parte del collaudo Acquisti",
+      "next_step": "Confrontare ordine, consegna e fattura con un addebito reale",
+      "phase": "In collaudo",
+      "source_code": false
+    },
+    {
+      "id": "planning",
+      "name": "Purchase Planning",
+      "group": "Restaurant",
+      "code_status": "implemented",
+      "required": [],
+      "optional": [
+        "purchase_orders",
+        "inventory_forecast"
+      ],
+      "production_status": "unknown",
+      "staging_status": "staging",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/tree/main/01%20Domains/Business%20Domain/Restaurant/Purchasing",
+          "label": "Purchasing"
+        }
+      ],
+      "next_action": "Passare dalla lista a un ordine",
+      "confidence": "source",
+      "stage_service": "rfone-purchasing-standalone-staging",
+      "purpose": "Preparare la lista degli acquisti",
+      "goal": "Trasformare i fabbisogni in ordini",
+      "today": "Su AWS è presente la versione planning-quick-v2. Flusso da provare",
+      "next_step": "Passare dalla lista a un ordine",
+      "phase": "In collaudo",
+      "source_code": false
+    },
+    {
+      "id": "inventory",
+      "name": "Inventory",
+      "group": "Restaurant",
+      "code_status": "planned",
+      "required": [],
+      "optional": [
+        "receiving",
+        "purchase_orders"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/blob/main/01%20Domains/Business%20Domain/Restaurant/Roadmap.md",
+          "label": "Roadmap.md"
+        }
+      ],
+      "next_action": "Provare il carico parziale senza modifiche dalla fattura",
+      "confidence": "source",
+      "purpose": "Conoscere le giacenze per sede",
+      "goal": "Caricare solo la merce realmente ricevuta",
+      "today": "È definita la sequenza ordine, ricevimento e carico",
+      "next_step": "Provare il carico parziale senza modifiche dalla fattura",
+      "phase": "Documentato",
+      "source_code": false
+    },
+    {
+      "id": "reservations",
+      "name": "Reservations",
+      "group": "RF-One",
+      "code_status": "planned",
+      "required": [],
+      "optional": [
+        "voice",
+        "pos"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "note",
+          "label": "Proposta RF-One Reservation · 15 dicembre 2026"
+        }
+      ],
+      "next_action": "Verificare quali disponibilità si possono modificare",
+      "confidence": "source",
+      "purpose": "Gestire le prenotazioni dirette",
+      "goal": "Coordinare disponibilità interna e OpenTable",
+      "today": "È stata proposta la gestione diretta dei tavoli",
+      "next_step": "Verificare quali disponibilità si possono modificare",
+      "phase": "Idea",
+      "source_code": false
+    },
+    {
+      "id": "food_cost",
+      "name": "Food Cost",
+      "group": "Restaurant",
+      "code_status": "planned",
+      "required": [],
+      "optional": [
+        "kitchen",
+        "inventory"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/blob/main/01%20Domains/Business%20Domain/Restaurant/Roadmap.md",
+          "label": "Roadmap.md"
+        }
+      ],
+      "next_action": "Definire un piatto campione",
+      "confidence": "source",
+      "purpose": "Misurare il costo dei piatti",
+      "goal": "Usare ingredienti e prezzi di acquisto per calcolare il costo porzione",
+      "today": "Proposta da definire",
+      "next_step": "Definire un piatto campione",
+      "phase": "Idea",
+      "source_code": false
+    },
+    {
+      "id": "customers",
+      "name": "Customers",
+      "group": "Restaurant",
+      "code_status": "planned",
+      "required": [],
+      "optional": [
+        "dining"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/blob/main/01%20Domains/Business%20Domain/Restaurant/Roadmap.md",
+          "label": "Roadmap.md"
+        }
+      ],
+      "next_action": "Definire le informazioni necessarie",
+      "confidence": "source",
+      "purpose": "Conoscere le preferenze degli ospiti",
+      "goal": "Collegare le visite alle preferenze del cliente",
+      "today": "Proposta da definire",
+      "next_step": "Definire le informazioni necessarie",
+      "phase": "Idea",
+      "source_code": false
+    },
+    {
+      "id": "operations",
+      "name": "Operations",
+      "group": "Restaurant",
+      "code_status": "planned",
+      "required": [],
+      "optional": [
+        "policies",
+        "myrf"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/blob/main/01%20Domains/Business%20Domain/Restaurant/Roadmap.md",
+          "label": "Roadmap.md"
+        }
+      ],
+      "next_action": "Scegliere una procedura di apertura",
+      "confidence": "source",
+      "purpose": "Controllare apertura e chiusura",
+      "goal": "Assegnare le checklist per turno",
+      "today": "Proposta da definire",
+      "next_step": "Scegliere una procedura di apertura",
+      "phase": "Idea",
+      "source_code": false
+    },
+    {
+      "id": "forecast",
+      "name": "Forecasting",
+      "group": "Restaurant",
+      "code_status": "planned",
+      "required": [],
+      "optional": [
+        "sales",
+        "inventory_forecast"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/blob/main/01%20Domains/Business%20Domain/Restaurant/Roadmap.md",
+          "label": "Roadmap.md"
+        }
+      ],
+      "next_action": "Scegliere periodo e dati di confronto",
+      "confidence": "source",
+      "purpose": "Prevedere la domanda",
+      "goal": "Usare le vendite per pianificare i fabbisogni",
+      "today": "Proposta da definire",
+      "next_step": "Scegliere periodo e dati di confronto",
+      "phase": "Idea",
+      "source_code": false
+    },
+    {
+      "id": "products",
+      "name": "Products",
+      "group": "Restaurant",
+      "code_status": "planned",
+      "required": [],
+      "optional": [
+        "suppliers",
+        "inventory"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/blob/main/01%20Domains/Business%20Domain/Restaurant/Roadmap.md",
+          "label": "Roadmap.md"
+        }
+      ],
+      "next_action": "Verificare confezioni diverse per lo stesso articolo",
+      "confidence": "source",
+      "purpose": "Identificare i prodotti acquistati",
+      "goal": "Collegare referenze dei fornitori e unità di misura",
+      "today": "Proposta da definire",
+      "next_step": "Verificare confezioni diverse per lo stesso articolo",
+      "phase": "Idea",
+      "source_code": false
+    },
+    {
+      "id": "commercial",
+      "name": "Commercial Catalog",
+      "group": "Restaurant",
+      "code_status": "designed",
+      "required": [],
+      "optional": [
+        "sales",
+        "visual"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/tree/main/01%20Domains/Business%20Domain/Restaurant/Commercial%20Catalog",
+          "label": "Commercial Catalog"
+        }
+      ],
+      "next_action": "Verificare il legame con il menu pubblicato",
+      "confidence": "source",
+      "purpose": "Organizzare l’offerta commerciale",
+      "goal": "Gestire prezzi, varianti e disponibilità per canale",
+      "today": "Modello documentato. Uso operativo da verificare",
+      "next_step": "Verificare il legame con il menu pubblicato",
+      "phase": "Progettato",
+      "source_code": false
+    },
+    {
+      "id": "sales",
+      "name": "Sales",
+      "group": "Restaurant",
+      "code_status": "designed",
+      "required": [],
+      "optional": [
+        "clover",
+        "pos"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/tree/main/01%20Domains/Business%20Domain/Restaurant/Sales",
+          "label": "Sales"
+        }
+      ],
+      "next_action": "Confrontare un ordine Clover con il modello",
+      "confidence": "source",
+      "purpose": "Interpretare le vendite",
+      "goal": "Uniformare ordini, righe e pagamenti dei registratori",
+      "today": "Modello documentato. Uso operativo da verificare",
+      "next_step": "Confrontare un ordine Clover con il modello",
+      "phase": "Progettato",
+      "source_code": false
+    },
+    {
+      "id": "server_performance",
+      "name": "Server Performance",
+      "group": "Restaurant",
+      "code_status": "designed",
+      "required": [],
+      "optional": [
+        "performance",
+        "sales"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/tree/main/01%20Domains/Business%20Domain/Restaurant/Server%20Performance",
+          "label": "Server Performance"
+        }
+      ],
+      "next_action": "Validare gli indicatori su un turno",
+      "confidence": "source",
+      "purpose": "Valutare il servizio in sala",
+      "goal": "Considerare carico di lavoro, qualità e opportunità di vendita",
+      "today": "Modello documentato. Uso operativo da verificare",
+      "next_step": "Validare gli indicatori su un turno",
+      "phase": "Progettato",
+      "source_code": false
+    },
+    {
+      "id": "dining",
+      "name": "Dining Intelligence",
+      "group": "Restaurant",
+      "code_status": "designed",
+      "required": [],
+      "optional": [
+        "sales"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/tree/main/01%20Domains/Business%20Domain/Restaurant/Dining%20Intelligence",
+          "label": "Dining Intelligence"
+        }
+      ],
+      "next_action": "Verificare una cena con più ospiti",
+      "confidence": "source",
+      "purpose": "Capire come ordinano i clienti",
+      "goal": "Individuare abbinamenti fra cibo e bevande",
+      "today": "Modello documentato. Uso operativo da verificare",
+      "next_step": "Verificare una cena con più ospiti",
+      "phase": "Progettato",
+      "source_code": false
+    },
+    {
+      "id": "copilot",
+      "name": "Service Copilot",
+      "group": "Restaurant",
+      "code_status": "designed",
+      "required": [],
+      "optional": [
+        "dining",
+        "server_performance"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/tree/main/01%20Domains/Business%20Domain/Restaurant/Service%20Copilot",
+          "label": "Service Copilot"
+        }
+      ],
+      "next_action": "Provare un suggerimento su orologio",
+      "confidence": "source",
+      "purpose": "Aiutare il cameriere durante il servizio",
+      "goal": "Suggerire la prossima azione al momento opportuno",
+      "today": "Modello documentato. Uso operativo da verificare",
+      "next_step": "Provare un suggerimento su orologio",
+      "phase": "Progettato",
+      "source_code": false
+    },
+    {
+      "id": "performance",
+      "name": "Performance",
+      "group": "RF-One",
+      "code_status": "designed",
+      "required": [],
+      "optional": [
+        "organization"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/tree/main/01%20Domains/Shared%20Domains/Performance",
+          "label": "Performance"
+        }
+      ],
+      "next_action": "Scegliere un indicatore verificabile",
+      "confidence": "source",
+      "purpose": "Valutare risultati nel loro contesto",
+      "goal": "Associare indicatori e prove ai risultati",
+      "today": "Modello documentato. Uso operativo da verificare",
+      "next_step": "Scegliere un indicatore verificabile",
+      "phase": "Progettato",
+      "source_code": false
+    },
+    {
+      "id": "productivity",
+      "name": "Continuous Productivity Development",
+      "group": "RF-One",
+      "code_status": "designed",
+      "required": [],
+      "optional": [
+        "performance",
+        "training"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/tree/main/01%20Domains/Shared%20Domains/Continuous%20Productivity%20Development",
+          "label": "Continuous Productivity Development"
+        }
+      ],
+      "next_action": "Confrontare risultati prima e dopo un intervento",
+      "confidence": "source",
+      "purpose": "Migliorare la produttività nel tempo",
+      "goal": "Collegare formazione e miglioramento misurato",
+      "today": "Modello documentato. Uso operativo da verificare",
+      "next_step": "Confrontare risultati prima e dopo un intervento",
+      "phase": "Progettato",
+      "source_code": false
+    },
+    {
+      "id": "tax",
+      "name": "Taxation",
+      "group": "RF-One",
+      "code_status": "designed",
+      "required": [],
+      "optional": [
+        "bank"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/tree/main/01%20Domains/Shared%20Domains/Taxation",
+          "label": "Taxation"
+        }
+      ],
+      "next_action": "Definire un caso per società",
+      "confidence": "source",
+      "purpose": "Organizzare gli obblighi fiscali",
+      "goal": "Collegare scadenze, giurisdizioni e documenti",
+      "today": "Modello documentato. Uso operativo da verificare",
+      "next_step": "Definire un caso per società",
+      "phase": "Progettato",
+      "source_code": false
+    },
+    {
+      "id": "settlement",
+      "name": "Intercompany Funding & Settlement",
+      "group": "RF-One",
+      "code_status": "designed",
+      "required": [],
+      "optional": [
+        "bank"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/tree/main/01%20Domains/Shared%20Domains/Intercompany%20Funding%20%26%20Settlement",
+          "label": "Intercompany Funding & Settlement"
+        }
+      ],
+      "next_action": "Verificare un pagamento per conto di un’altra società",
+      "confidence": "source",
+      "purpose": "Seguire i rapporti finanziari tra società",
+      "goal": "Ricostruire anticipi e saldi reciproci",
+      "today": "Modello documentato. Uso operativo da verificare",
+      "next_step": "Verificare un pagamento per conto di un’altra società",
+      "phase": "Progettato",
+      "source_code": false
+    },
+    {
+      "id": "people",
+      "name": "Personnel Management",
+      "group": "RF-One",
+      "code_status": "designed",
+      "required": [],
+      "optional": [
+        "registry",
+        "compensation"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/tree/main/01%20Domains/Shared%20Domains/Personnel%20Management",
+          "label": "Personnel Management"
+        }
+      ],
+      "next_action": "Verificare un cambio di ruolo",
+      "confidence": "source",
+      "purpose": "Seguire il rapporto di lavoro",
+      "goal": "Riunire incarichi, decisioni e compensi",
+      "today": "Modello documentato. Uso operativo da verificare",
+      "next_step": "Verificare un cambio di ruolo",
+      "phase": "Documentato",
+      "source_code": false
+    },
+    {
+      "id": "admin",
+      "name": "Administration",
+      "group": "RF-One",
+      "code_status": "designed",
+      "required": [],
+      "optional": [
+        "bank",
+        "invoices",
+        "compensation"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/tree/main/01%20Domains/Shared%20Domains/Administration",
+          "label": "Administration"
+        }
+      ],
+      "next_action": "Verificare i confini dei singoli moduli",
+      "confidence": "source",
+      "purpose": "Coordinare l’amministrazione",
+      "goal": "Collegare fatture, banca e costo del personale",
+      "today": "Modello documentato. Uso operativo da verificare",
+      "next_step": "Verificare i confini dei singoli moduli",
+      "phase": "Documentato",
+      "source_code": false
+    },
+    {
+      "id": "knowledge",
+      "name": "Operational Knowledge",
+      "group": "RF-One",
+      "code_status": "designed",
+      "required": [],
+      "optional": [
+        "knowledge_studio",
+        "training"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/tree/main/01%20Domains/Shared%20Domains/Operational%20Knowledge",
+          "label": "Operational Knowledge"
+        }
+      ],
+      "next_action": "Seguire una procedura fino al corso",
+      "confidence": "source",
+      "purpose": "Conservare il sapere operativo",
+      "goal": "Distribuire conoscenze approvate per ruolo",
+      "today": "Modello documentato. Uso operativo da verificare",
+      "next_step": "Seguire una procedura fino al corso",
+      "phase": "Documentato",
+      "source_code": false
+    },
+    {
+      "id": "rules",
+      "name": "AI Rule Authoring",
+      "group": "RF-One",
+      "code_status": "designed",
+      "required": [],
+      "optional": [
+        "tips",
+        "bank"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/blob/main/01%20Domains/Shared%20Domains/AI_GOVERNED_RULE_AUTHORING_001.md",
+          "label": "AI_GOVERNED_RULE_AUTHORING_001.md"
+        }
+      ],
+      "next_action": "Verificare la revisione di una regola Tips",
+      "confidence": "source",
+      "purpose": "Aiutare il management a scrivere regole",
+      "goal": "Tradurre istruzioni in regole verificabili prima dell’attivazione",
+      "today": "Modello documentato. Uso operativo da verificare",
+      "next_step": "Verificare la revisione di una regola Tips",
+      "phase": "Progettato",
+      "source_code": false
+    },
+    {
+      "id": "visual",
+      "name": "Visual Menu",
+      "group": "RF-One",
+      "code_status": "implemented",
+      "required": [],
+      "optional": [
+        "kitchen"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/blob/main/03%20Software/RF-One%20Web/visual_menu_routes.py",
+          "label": "visual_menu_routes.py"
+        }
+      ],
+      "next_action": "Provare la consultazione da tablet",
+      "confidence": "source",
+      "purpose": "Mostrare i piatti con immagini",
+      "goal": "Mantenere il menu visivo allineato alla cucina",
+      "today": "Codice presente. Disponibilità da verificare",
+      "next_step": "Provare la consultazione da tablet",
+      "phase": "In sviluppo",
+      "source_code": true
+    },
+    {
+      "id": "email",
+      "name": "Email",
+      "group": "RF-One",
+      "code_status": "implemented",
+      "required": [],
+      "optional": [
+        "training",
+        "identity"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/blob/main/03%20Software/RF-One%20Web/email_routes.py",
+          "label": "email_routes.py"
+        }
+      ],
+      "next_action": "Verificare un invito in RF1W",
+      "confidence": "source",
+      "purpose": "Inviare comunicazioni di sistema",
+      "goal": "Seguire invio e consegna degli inviti",
+      "today": "Codice presente. Disponibilità da verificare",
+      "next_step": "Verificare un invito in RF1W",
+      "phase": "In sviluppo",
+      "source_code": true
+    },
+    {
+      "id": "directory",
+      "name": "Employee Directory",
+      "group": "RF-One",
+      "code_status": "implemented",
+      "required": [],
+      "optional": [
+        "registry"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/blob/main/03%20Software/RF-One%20Web/employee_directory_routes.py",
+          "label": "employee_directory_routes.py"
+        }
+      ],
+      "next_action": "Controllare i dati visibili per ruolo",
+      "confidence": "source",
+      "purpose": "Trovare i dipendenti",
+      "goal": "Consultare i contatti autorizzati per sede",
+      "today": "Codice presente. Disponibilità da verificare",
+      "next_step": "Controllare i dati visibili per ruolo",
+      "phase": "In sviluppo",
+      "source_code": true
+    },
+    {
+      "id": "monthly",
+      "name": "Monthly Staff Check",
+      "group": "RF-One",
+      "code_status": "implemented",
+      "required": [],
+      "optional": [
+        "registry"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/blob/main/03%20Software/RF-One%20Web/monthly_staff_check_routes.py",
+          "label": "monthly_staff_check_routes.py"
+        }
+      ],
+      "next_action": "Verificare un controllo di fine mese",
+      "confidence": "source",
+      "purpose": "Rivedere mensilmente il personale",
+      "goal": "Segnalare dati da aggiornare",
+      "today": "Codice presente. Disponibilità da verificare",
+      "next_step": "Verificare un controllo di fine mese",
+      "phase": "In sviluppo",
+      "source_code": true
+    },
+    {
+      "id": "profiles",
+      "name": "Role Profiles",
+      "group": "RF-One",
+      "code_status": "implemented",
+      "required": [],
+      "optional": [
+        "organization",
+        "selection"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/blob/main/03%20Software/RF-One%20Web/role_profile_routes.py",
+          "label": "role_profile_routes.py"
+        }
+      ],
+      "next_action": "Verificare un profilo di sala",
+      "confidence": "source",
+      "purpose": "Descrivere i ruoli",
+      "goal": "Collegare requisiti e responsabilità alla selezione",
+      "today": "Codice presente. Disponibilità da verificare",
+      "next_step": "Verificare un profilo di sala",
+      "phase": "In sviluppo",
+      "source_code": true
+    },
+    {
+      "id": "wine_card",
+      "name": "Wine Card",
+      "group": "RF-One",
+      "code_status": "implemented",
+      "required": [],
+      "optional": [
+        "wines"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/blob/main/03%20Software/RF-One%20Web/restaurant_wine_card_routes.py",
+          "label": "restaurant_wine_card_routes.py"
+        }
+      ],
+      "next_action": "Confrontare carta e catalogo",
+      "confidence": "source",
+      "purpose": "Presentare i vini in sala",
+      "goal": "Pubblicare la selezione aggiornata",
+      "today": "Codice presente. Disponibilità da verificare",
+      "next_step": "Confrontare carta e catalogo",
+      "phase": "In sviluppo",
+      "source_code": true
+    },
+    {
+      "id": "hire",
+      "name": "Hire Flow",
+      "group": "RF-One",
+      "code_status": "implemented",
+      "required": [],
+      "optional": [
+        "selection",
+        "training",
+        "registry"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/blob/main/03%20Software/RF-One%20Web/training_hire_flow_routes.py",
+          "label": "training_hire_flow_routes.py"
+        }
+      ],
+      "next_action": "Provare un passaggio da trainee a dipendente",
+      "confidence": "source",
+      "purpose": "Confermare l’assunzione",
+      "goal": "Trasferire il candidato formato in anagrafica senza duplicazioni",
+      "today": "Codice presente. Disponibilità da verificare",
+      "next_step": "Provare un passaggio da trainee a dipendente",
+      "phase": "In sviluppo",
+      "source_code": true
+    },
+    {
+      "id": "duplicate",
+      "name": "Duplicate Watch",
+      "group": "RF-One",
+      "code_status": "implemented",
+      "required": [],
+      "optional": [
+        "registry",
+        "clover"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/blob/main/03%20Software/RF-One%20Web/registry_duplicate_watch_routes.py",
+          "label": "registry_duplicate_watch_routes.py"
+        }
+      ],
+      "next_action": "Controllare due omonimi",
+      "confidence": "source",
+      "purpose": "Individuare schede duplicate",
+      "goal": "Segnalare possibili doppioni fra sedi",
+      "today": "Codice presente. Disponibilità da verificare",
+      "next_step": "Controllare due omonimi",
+      "phase": "In sviluppo",
+      "source_code": true
+    },
+    {
+      "id": "attention",
+      "name": "Attention Management",
+      "group": "RF-One",
+      "code_status": "implemented",
+      "required": [],
+      "optional": [
+        "organization",
+        "myrf"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/blob/main/03%20Software/RF-One%20Data%20Store/rfone_data_store/attention_service.py",
+          "label": "attention_service.py"
+        }
+      ],
+      "next_action": "Verificare il destinatario di un avviso",
+      "confidence": "source",
+      "purpose": "Portare le anomalie al responsabile",
+      "goal": "Dare priorità alle richieste di intervento",
+      "today": "Codice presente. Disponibilità da verificare",
+      "next_step": "Verificare il destinatario di un avviso",
+      "phase": "In sviluppo",
+      "source_code": true
+    },
+    {
+      "id": "signature",
+      "name": "Operational Signature",
+      "group": "RF-One",
+      "code_status": "implemented",
+      "required": [],
+      "optional": [
+        "identity"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/blob/main/03%20Software/RF-One%20Data%20Store/rfone_data_store/operational_signature_service.py",
+          "label": "operational_signature_service.py"
+        }
+      ],
+      "next_action": "Verificare una conferma firmata",
+      "confidence": "source",
+      "purpose": "Identificare chi conferma un’operazione",
+      "goal": "Associare l’azione alla persona autorizzata",
+      "today": "Codice presente. Disponibilità da verificare",
+      "next_step": "Verificare una conferma firmata",
+      "phase": "In sviluppo",
+      "source_code": true
+    },
+    {
+      "id": "cv",
+      "name": "Resume Screening",
+      "group": "RF-One",
+      "code_status": "implemented",
+      "required": [],
+      "optional": [
+        "selection"
+      ],
+      "production_status": "production",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/tree/main/01%20Domains/Shared%20Domains/Selection/ResumeScreening",
+          "label": "ResumeScreening"
+        }
+      ],
+      "next_action": "Verificare la revisione umana per una posizione",
+      "confidence": "source",
+      "production_service": "rfone-selection",
+      "purpose": "Esaminare i curriculum",
+      "goal": "Confrontare i CV con i requisiti del ruolo",
+      "today": "La selezione usa la lettura dei CV",
+      "next_step": "Verificare la revisione umana per una posizione",
+      "phase": "Operativo",
+      "source_code": false
+    },
+    {
+      "id": "mobile",
+      "name": "MyRF Mobile",
+      "group": "RF-One",
+      "code_status": "implemented",
+      "required": [],
+      "optional": [
+        "myrf"
+      ],
+      "production_status": "unknown",
+      "staging_status": "staging",
+      "evidence": [
+        {
+          "kind": "note",
+          "label": "MyRF mobile r4 · AWS RF1W"
+        }
+      ],
+      "next_action": "Provare installazione e accesso dal telefono",
+      "confidence": "source",
+      "stage_service": "rfone-staging-world",
+      "purpose": "Accedere a MyRF da smartphone",
+      "goal": "Usare la home come applicazione mobile",
+      "today": "La versione mobile r4 è stata pubblicata su RF1W",
+      "next_step": "Provare installazione e accesso dal telefono",
+      "phase": "In collaudo",
+      "source_code": false
+    },
+    {
+      "id": "feedback",
+      "name": "Customer Feedback",
+      "group": "RF-One",
+      "code_status": "planned",
+      "required": [],
+      "optional": [
+        "customers"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/blob/main/01%20Domains/Domain%20Architecture.md",
+          "label": "Domain Architecture.md"
+        }
+      ],
+      "next_action": "Definire un canale di raccolta",
+      "confidence": "source",
+      "purpose": "Raccogliere le opinioni dei clienti",
+      "goal": "Collegare segnalazioni e interventi",
+      "today": "Proposta da definire",
+      "next_step": "Definire un canale di raccolta",
+      "phase": "Idea",
+      "source_code": false
+    },
+    {
+      "id": "review",
+      "name": "Review",
+      "group": "RF-One",
+      "code_status": "planned",
+      "required": [],
+      "optional": [
+        "feedback"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "source",
+          "url": "https://github.com/RomesFlavours/RF-One/blob/main/01%20Domains/Domain%20Architecture.md",
+          "label": "Domain Architecture.md"
+        }
+      ],
+      "next_action": "Chiarire il perimetro della proposta",
+      "confidence": "source",
+      "purpose": "Organizzare le revisioni",
+      "goal": "Definire quali risultati sottoporre a riesame",
+      "today": "Proposta da definire",
+      "next_step": "Chiarire il perimetro della proposta",
+      "phase": "Idea",
+      "source_code": false
+    },
+    {
+      "id": "candidate",
+      "name": "Candidate Registry",
+      "group": "RF-One",
+      "code_status": "designed",
+      "required": [],
+      "optional": [
+        "recruitment",
+        "preselection",
+        "selection"
+      ],
+      "production_status": "unknown",
+      "staging_status": "unknown",
+      "evidence": [
+        {
+          "kind": "decision",
+          "label": "Recruitment to Hire · 25 dicembre 2026"
+        }
+      ],
+      "next_action": "Verificare una candidatura da due fonti",
+      "confidence": "source",
+      "purpose": "Raccogliere le candidature in una sola anagrafica",
+      "goal": "Mantenere una sola identità fino all’assunzione",
+      "today": "Il passaggio è documentato nella decisione del 25 dicembre",
+      "next_step": "Verificare una candidatura da due fonti",
+      "phase": "Documentato",
+      "source_code": false
     }
   ]
 }

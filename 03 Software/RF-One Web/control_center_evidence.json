@@ -7,7 +7,7 @@
     "git": "https://github.com/RomesFlavours/RF-One/pulls"
   },
   "aws": {
-    "observed_utc": "2026-12-26T15:52:55.278871+00:00",
+    "observed_utc": "2026-12-26T22:36:51.710466+00:00",
     "region": "us-east-1",
     "app_runner": [
       {
@@ -20,7 +20,7 @@
       {
         "name": "rfone-purchasing-standalone-staging",
         "status": "RUNNING",
-        "image": "rfone-purchasing-standalone-stage:po-v1-20261226-r1",
+        "image": "rfone-purchasing-standalone-stage:planning-quick-v2-20261226-r1",
         "url": "mcyz6c2vdh.us-east-1.awsapprunner.com",
         "updated": "2026-12-26T00:25:11+00:00"
       },
@@ -41,7 +41,7 @@
       {
         "name": "rfone-staging-world",
         "status": "RUNNING",
-        "image": "rfone-staging-foundation-web:home-acquisti-bank-world-20261226-r6",
+        "image": "rfone-staging-foundation-web:myrf-mobile-stage-20261226-r4",
         "url": "ztfr9wqfvq.us-east-1.awsapprunner.com",
         "updated": "2026-12-23T23:27:30+00:00"
       },
@@ -118,7 +118,7 @@
       {
         "name": "rfone-web",
         "status": "RUNNING",
-        "image": "rfone-web:bank-r14-same-origin-20261226-r2",
+        "image": "rfone-web:control-center-owner-production-20261226-r1",
         "url": "vhmsm9mgh8.us-east-1.awsapprunner.com",
         "updated": "2026-09-11T00:23:56+00:00"
       },

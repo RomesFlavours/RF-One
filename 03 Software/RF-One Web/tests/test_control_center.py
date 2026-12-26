@@ -57,3 +57,18 @@ class ControlCenterTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class PortfolioTests(unittest.TestCase):
+    def test_portfolio(self):
+        r=logic.evaluate(logic.catalog_from_file())
+        snap=json.loads((ROOT/'control_center_evidence.json').read_text())
+        logic.portfolio(r,snap)
+        rows={x['id']:x for x in r['components']}
+        self.assertTrue({'candidate','inventory','invoices','purchased','voice','bank','control'}<=rows.keys())
+        for x in rows.values():
+            self.assertTrue(all(x[k] for k in ('today','goal','purpose','phase','next_step')))
+        self.assertNotIn('suppliers',rows['bank']['required'])
+        self.assertIn('purchase_orders',rows['receiving']['optional']+rows['receiving']['required'])
+        logic.portfolio(r,snap,{'rfone-staging-bank':{'status':'PAUSED'}})
+        self.assertEqual(rows['bank']['staging_label'],'Servizio sospeso')
+        self.assertEqual(rows['bank']['production_label'],'Da verificare')
