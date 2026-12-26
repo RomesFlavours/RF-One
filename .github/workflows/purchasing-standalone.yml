@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/purchasing-standalone-flow-v1-20261225
+      - feature/po-first-receiving-inventory-v1-20261226
     paths:
       - "03 Software/PurchasingStandalone/**"
       - ".github/workflows/purchasing-standalone.yml"
@@ -29,6 +30,18 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - name: Validate tablet Purchase Order JavaScript
         run: node --check static/po-tablet.js
+      - name: Assert Inventory and Receiving own no invoice or banking code
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          for name in ("inventory.py","po_receiving.py","po_receiving_routes.py"):
+              text=Path(name).read_text()
+              assert "from rfone_data_store" not in text
+              assert "import bank_routes" not in text
+              assert "db.invoice(" not in text
+              assert "record_purchase_document" not in text
+          print("PO_RECEIVING_INVENTORY_INDEPENDENCE_OK")
+          PY
       - name: Validate PO modules without Bank or MyRF
         run: |
           python - <<'PY'
