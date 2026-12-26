@@ -32,3 +32,16 @@ Publish the existing Control Center inventory/evidence view in the **production 
 
 ## Evidence inventory
 The on-screen dated baseline includes 36 components, 51 required links, 35 optional integrations, 97 GitHub PR snapshots, 17 App Runner service snapshots and approved project decisions. A refresh never upgrades a development phase into production readiness on its own.
+
+
+## Verified AWS release outcome
+- App Runner `rfone-web`: **RUNNING**, operation `421179c767da4129a1dbf8995321cc04`: **SUCCEEDED**.
+- Production release image: `rfone-web:control-center-owner-production-20261226-r1`; prior image retained for rollback.
+- Canonical production host: `https://rfone.romesflavours.com`.
+- HTTP smoke CodeBuild `rfone-web-build:cd911e38-e940-4cc0-9996-d866f91e03cb` **SUCCEEDED**:
+  - `/login` HTTP 200;
+  - `/` HTTP 302 to login;
+  - `/admin/control-center` HTTP 302 to login when unauthenticated;
+  - `/bank`, `/compensation`, `/projects`, `/selection`, and `/tips/` HTTP 302 to appropriate login (no 5xx observed).
+  - Direct App Runner origin intentionally returns 301 to canonical domain; first smoke using a direct-origin 200 expectation was overstrict, corrected in the successful smoke.
+- **Remaining test limitation:** A real Owner login and refresh through the production UI has not been performed in this release session. The Owner/non-Owner logic is covered by 9/9 isolated tests, but user acceptance is separate.
