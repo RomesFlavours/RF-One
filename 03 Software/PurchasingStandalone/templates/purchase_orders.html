@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Purchase Orders{% endblock %}
+{% block content %}
+<div class="page-heading po-heading">
+ <div><div class="eyebrow">02 / ORDERING</div><h1>Purchase Orders</h1>
+ <p>Create orders for the right Supplier and legal buyer. Drafts remain editable; finalized orders are preserved and printable.</p></div>
+ <a class="primary po-touch-link" href="{{ url_for('purchase_order_new') }}">+ New Purchase Order</a>
+</div>
+<section class="po-overview" aria-label="Order filters">
+ <a href="{{ url_for('purchase_orders_list') }}" class="{{ 'chosen' if selected=='ALL' else '' }}">All <strong>{{ n_all }}</strong></a>
+ <a href="{{ url_for('purchase_orders_list',status='DRAFT') }}" class="{{ 'chosen' if selected=='DRAFT' else '' }}">Drafts <strong>{{ n_draft }}</strong></a>
+ <a href="{{ url_for('purchase_orders_list',status='FINALIZED') }}" class="{{ 'chosen' if selected=='FINALIZED' else '' }}">Finalized <strong>{{ n_final }}</strong></a>
+</section>
+<section class="panel po-index-panel">
+ <div class="po-list">
+ {% for o in orders %}
+ <a class="po-index-row" href="{{ url_for('purchase_order_detail',identifier=o.id) }}">
+  <div class="po-index-title"><strong>{{ o.number }}</strong><span class="po-status {{ o.status|lower }}">{{ o.status }}</span></div>
+  <div class="po-index-meta"><strong>{{ suppliers.get(o.supplier_id,'Supplier unavailable') }}</strong><span>{{ companies.get(o.company_id,'Buyer unavailable') }} · {{ o.created_at[:10] }}</span></div>
+  <div class="po-index-summary"><span>{{ o.lines|length }} products</span><strong>USD {{ '%.2f'|format((o.estimated_minor|default(0,true))/100) }}</strong>
+   {% if o.unpriced_count %}<small>{{ o.unpriced_count }} prices pending</small>{% endif %}</div>
+ </a>
+ {% else %}<div class="po-empty"><h2>No Purchase Orders yet</h2><p>Start with a Supplier, legal buyer and product lines.</p><a class="primary" href="{{ url_for('purchase_order_new') }}">Create first order</a></div>{% endfor %}
+ </div>
+</section>
+{% endblock %}
