@@ -63,12 +63,12 @@ def test(path):
         # Existing non-Pay rules may discover WHO, but no WHY outside Pay may
         # be reclassified; most are already linked and should be stable.
         improper_why={tid for tid in updated-pay_ids
-            if initial.get(tid) and initial[tid][3]!=final[tid][3]}
+            if initial.get(tid) and initial[tid][2]!=final[tid][2]}
         assert not improper_why,dict(unexpected=sorted(improper_why)[:20])
-        assert all(initial[tid][3]==final[tid][3] for tid in tip_ids), "Tips reclassified"
+        assert all(initial[tid][2]==final[tid][2] for tid in tip_ids), "Tips reclassified"
         assert all(
             final[tid]==entry for tid,entry in initial.items()
-            if entry[4]=='HUMAN'
+            if entry[3]=='HUMAN'
         ),"HUMAN decision overwritten"
         assert {r[0]:r[1] for r in db.execute(text(
             "SELECT id,parsed_json FROM bank_enrichment_files WHERE kind='adp'"))}==json_before
@@ -86,21 +86,23 @@ def test(path):
         # Original linked PDF is preserved.
         assert current>=original_link_count
 
-        before_unclassified=sum(initial[t][3] is None for t in pay_ids if t in initial)
-        after_unclassified=sum(final[t][3] is None for t in pay_ids if t in final)
-        changed_why={t for t in updated if final[t][3]!=initial[t][3]}
+        before_unclassified=sum(initial[t][2] is None for t in pay_ids if t in initial)
+        after_unclassified=sum(final[t][2] is None for t in pay_ids if t in final)
+        changed_why={t for t in updated if final[t][2]!=initial[t][2]}
         assert after_unclassified <= before_unclassified
-        assert all(final[t][4]=='RULE' and final[t][5]=='NEEDS_HUMAN_REVIEW'
+        assert len(changed_why)>=1, "No Zelle Pay classifications updated"
+        assert 1404 in changed_why, "Fosterr movement #1404 was not reclassified"
+        assert all(final[t][3]=='RULE' and final[t][4]=='NEEDS_HUMAN_REVIEW'
                    for t in changed_why)
         print('BANK_ZELLE_ADP_PLUS7_REAL_DATA_PASS',json.dumps({
             'pay_movement_count':len(pay_ids),
             'pay_missing_before':before_unclassified,
             'pay_missing_after':after_unclassified,
             'changed_why':len(changed_why),
-            'payroll_assignments':sum(final[t][3]==purpose['payroll_why'] for t in pay_ids),
-            'contract_assignments':sum(final[t][3]==purpose['contract_why'] for t in pay_ids),
+            'payroll_assignments':sum(final[t][2]==purpose['payroll_why'] for t in pay_ids),
+            'contract_assignments':sum(final[t][2]==purpose['contract_why'] for t in pay_ids),
             'tips_unchanged':len(tip_ids),
-            'human_protected':sum(v[4]=='HUMAN' for v in initial.values()),
+            'human_protected':sum(v[3]=='HUMAN' for v in initial.values()),
             'non_pay_why_unchanged':not improper_why,
             'adp_documents_unchanged':True,
             'fosterr_1404_why':explanation.transaction_reason_id,
