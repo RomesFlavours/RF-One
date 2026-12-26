@@ -278,6 +278,21 @@ def generate_due(db, now=None):
     return gaps
 
 
+def set_activity_schedule(db, activity, actor, raw_date):
+    """Rescheduling must not accept, close or complete the work."""
+    if directory.resolve_employee_id(db, activity.owner_employee_id) != person_id(db, actor):
+        raise PermissionError("Not your activity.")
+    if activity.status not in OPEN:
+        raise ValueError("Closed activities cannot be rescheduled.")
+    scheduled = parse_date(raw_date, "scheduled date", optional=True)
+    prior = activity.scheduled_date
+    if prior != scheduled:
+        activity.scheduled_date = scheduled
+        _event(db, activity, actor.id, "RESCHEDULED",
+               previous=str(prior) if prior else None,
+               scheduled=str(scheduled) if scheduled else None)
+
+
 def update_activity(db, activity, actor, form):
     if directory.resolve_employee_id(db, activity.owner_employee_id) != person_id(db, actor):
         raise PermissionError("Not your activity.")
