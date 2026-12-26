@@ -27,6 +27,20 @@ jobs:
       - run: pip install -r requirements.txt 'moto[dynamodb,s3]>=5,<6'
       - run: python -m compileall -q .
       - run: python -m unittest discover -s tests -v
+      - name: Validate tablet Purchase Order JavaScript
+        run: node --check static/po-tablet.js
+      - name: Validate PO modules without Bank or MyRF
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          for name in ("purchase_orders.py","purchase_order_routes.py"):
+              s=Path(name).read_text()
+              assert "rfone_data_store" not in s
+              assert "bank_routes" not in s
+              assert "from myrf" not in s
+          print("PO_INDEPENDENCE_OK")
+          PY
+
       - name: Parse every screen
         run: |
           python - <<'PY'
