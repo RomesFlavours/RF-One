@@ -5,6 +5,7 @@ on:
       - feature/purchasing-standalone-flow-v1-20261225
       - feature/po-first-receiving-inventory-v1-20261226
       - feature/purchasing-kitchen-items-po-20261226
+      - feature/purchasing-planning-tablet-v1-20261226
     paths:
       - "03 Software/PurchasingStandalone/**"
       - ".github/workflows/purchasing-standalone.yml"
@@ -33,6 +34,8 @@ jobs:
         run: node --check static/po-tablet.js
       - name: Validate Kitchen Item tablet picker JavaScript
         run: node --check static/po-kitchen-items.js
+      - name: Validate Purchase Planning tablet JavaScript
+        run: node --check static/purchase-planning.js
       - name: Assert Inventory and Receiving own no invoice or banking code
         run: |
           python - <<'PY'
