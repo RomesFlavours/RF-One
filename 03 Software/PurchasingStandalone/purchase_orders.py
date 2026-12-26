@@ -5,6 +5,7 @@ No Bank/MyRF/Registry, no automatic supplier dispatch, no stock predictions.
 """
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
@@ -73,6 +74,8 @@ def order_lines(rows, *, required=False):
             raise ValueError("Product %s needs a positive quantity"%position)
         if qty>100000:
             raise ValueError("Product %s quantity is too large"%position)
+        if raw_price and not re.fullmatch(r"(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]{1,2})?",raw_price):
+            raise ValueError("Invalid unit price on product %s"%position)
         price=cents(raw_price) if raw_price else None
         if raw_price and price is None:
             raise ValueError("Invalid unit price on product %s"%position)
