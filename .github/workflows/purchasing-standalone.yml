@@ -4,6 +4,7 @@ on:
     branches:
       - feature/purchasing-standalone-flow-v1-20261225
       - feature/po-first-receiving-inventory-v1-20261226
+      - feature/purchasing-kitchen-items-po-20261226
     paths:
       - "03 Software/PurchasingStandalone/**"
       - ".github/workflows/purchasing-standalone.yml"
