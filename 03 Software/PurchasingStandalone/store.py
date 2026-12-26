@@ -26,7 +26,7 @@ class Store:
         self.bucket = bucket or os.environ["PURCHASING_BUCKET"]
         self.ddb = ddb or boto3.resource("dynamodb", region_name="us-east-1")
         self.table = self.ddb.Table(self.name)
-        self.client = self.ddb.meta.client
+        self.client = boto3.client("dynamodb", region_name="us-east-1")
         self.s3 = s3 or boto3.client("s3", region_name="us-east-1")
         self._serializer = TypeSerializer()
 
