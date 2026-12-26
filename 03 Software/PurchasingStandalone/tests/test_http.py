@@ -17,6 +17,7 @@ class PurchasingHttpTest(unittest.TestCase):
         self.aws=mock_aws();self.aws.start()
         os.environ.update(AWS_DEFAULT_REGION='us-east-1',AWS_ACCESS_KEY_ID='testing',AWS_SECRET_ACCESS_KEY='testing',
             PURCHASING_TABLE='purchasing-standalone-unit',PURCHASING_BUCKET='rfone-staging-purchasing-unit',
+            PURCHASING_INVENTORY_TABLE='inventory-standalone-unit',
             PURCHASING_LOGIN_CREDENTIALS=json.dumps(LOGIN),PURCHASING_SESSION_SECRET='test-stage-session-key-not-for-use-in-production')
         self.dynamodb=boto3.resource('dynamodb',region_name='us-east-1')
         self.dynamodb.create_table(TableName=os.environ['PURCHASING_TABLE'],
@@ -25,6 +26,13 @@ class PurchasingHttpTest(unittest.TestCase):
                                   {'AttributeName':'gpk','AttributeType':'S'},{'AttributeName':'gsk','AttributeType':'S'}],
             GlobalSecondaryIndexes=[{'IndexName':'by_kind','KeySchema':[{'AttributeName':'gpk','KeyType':'HASH'},{'AttributeName':'gsk','KeyType':'RANGE'}],
                 'Projection':{'ProjectionType':'ALL'}}],BillingMode='PAY_PER_REQUEST')
+        self.dynamodb.create_table(TableName=os.environ['PURCHASING_INVENTORY_TABLE'],
+            KeySchema=[{'AttributeName':'pk','KeyType':'HASH'},{'AttributeName':'sk','KeyType':'RANGE'}],
+            AttributeDefinitions=[{'AttributeName':'pk','AttributeType':'S'},{'AttributeName':'sk','AttributeType':'S'},
+                                  {'AttributeName':'gpk','AttributeType':'S'},{'AttributeName':'gsk','AttributeType':'S'}],
+            GlobalSecondaryIndexes=[{'IndexName':'by_kind','KeySchema':[{'AttributeName':'gpk','KeyType':'HASH'},
+                {'AttributeName':'gsk','KeyType':'RANGE'}],'Projection':{'ProjectionType':'ALL'}}],
+            BillingMode='PAY_PER_REQUEST')
         self.s3=boto3.client('s3',region_name='us-east-1');self.s3.create_bucket(Bucket=os.environ['PURCHASING_BUCKET'])
         self.store=Store(); self.application=init_app(store=self.store,testing=True)
         self.application.config['TESTING']=True
@@ -115,17 +123,10 @@ class PurchasingHttpTest(unittest.TestCase):
         self.assertEqual(recorded['status'],'VERIFIED')
         self.assertIn('source_pack_size',recorded['confirmed']['lines'][0])
         self.assertEqual(self.store.receipt(inv['id']),None)
-        self.post(f'/invoices/{inv["id"]}/receive',received_0='1',damaged_0='0')
+        # Invoices are commercial checks only. Invoice Receiving is removed.
+        rejected=self.post(f'/invoices/{inv["id"]}/receive',received_0='1',damaged_0='0')
+        self.assertEqual(rejected.status_code,410)
         self.assertIsNone(self.store.receipt(inv['id']))
-        result=self.post(f'/invoices/{inv["id"]}/receive',received_0='1',damaged_0='0',note_0='One bottle missing')
-        self.assertEqual(result.status_code,200)
-        self.assertIsNotNone(self.store.receipt(inv['id']), 'Receiving missing: '+result.data.decode()[:1300])
-        self.assertEqual(self.store.receipt(inv['id'])['status'],'WITH_DIFFERENCES')
-        self.assertEqual(self.store.invoice(inv['id'])['receiving_status'],'WITH_DIFFERENCES')
-        self.assertGreaterEqual(len(self.store.events(inv['id'])),3)
-        # A receiving record is signed once; never rewritten by a later POST.
-        self.post(f'/invoices/{inv["id"]}/receive',received_0='2',damaged_0='0')
-        self.assertEqual(self.store.receipt(inv['id'])['lines'][0]['received'],'1')
 
     def test_missing_page_never_verified_and_no_receiving(self):
         supplier,company,location=self.fixtures()
@@ -136,6 +137,6 @@ class PurchasingHttpTest(unittest.TestCase):
         self.post(f'/invoices/{inv["id"]}/confirm',**form)
         self.assertEqual(self.store.invoice(inv['id'])['status'],'PARTIAL')
         response=self.post(f'/invoices/{inv["id"]}/receive',received_0='2',damaged_0='0')
-        self.assertEqual(response.status_code,409)
+        self.assertEqual(response.status_code,410)
 
 if __name__=='__main__':unittest.main()

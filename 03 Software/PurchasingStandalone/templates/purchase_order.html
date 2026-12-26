@@ -122,7 +122,8 @@
  </div>
  {% else %}
  <div class="po-final-actions">
-  <div><strong>Order finalized.</strong> No message was sent automatically to the Supplier.</div>
+  <div><strong>Order finalized.</strong> No message was sent automatically to the Supplier.<br><small>Receiving status: {{ order.get('receiving_status') or 'AWAITING DELIVERY' }}</small></div>
+  <a class="primary po-touch-link" href="{{ url_for('po_receive',identifier=order.id) }}">Receive goods / Delivery history</a>
   <a class="primary po-touch-link" href="{{ url_for('purchase_order_print',identifier=order.id) }}">View / Print PO</a>
  </div>
  {% endif %}
