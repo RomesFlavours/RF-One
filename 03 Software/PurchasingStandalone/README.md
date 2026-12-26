@@ -20,6 +20,16 @@ This is a standalone application. **It does not import MyRF, Bank, Registry, Pur
 - No direct emails are polled without the mailbox's authorized credentials. Saved .eml attachments work now; automatic inbox pickup is a separate opt-in configuration.
 - Domain and HTTP tests live under tests/. Use a disposable moto AWS simulator for the HTTP suite.
 
+## Purchase Orders V1 (tablet-first, locally finalized)
+
+Purchase Orders are a separate feature inside the standalone Purchasing application. Create a **DRAFT** for a verified Supplier, legal buyer and optional delivery location; add, reorder, remove or edit products, quantities, units, prices, item codes and notes. Supplier-company associations and buyer-site consistency are checked using the same independent Purchasing catalog. Save drafts multiple times with optimistic revision checks. On explicit **Finalize**, the PO becomes immutable/read-only, remains printable and records the operator and timestamp in its audit trail.
+
+Prices are optional at the draft and finalized stages. Missing prices are marked **Pending** and do not silently contribute zero-cost line items. Totals are estimates on priced products only, with exact decimal money calculations on the server; printed POs show the outstanding prices. Finalization requires at least one positive-quantity product. **No outbound supplier communication, stock inference or Bank posting occurs in V1.**
+
+The tablet interface uses touch-sized quantity buttons, add/remove/move product cards, a sticky estimated-total and save/finalize footer, and a browser-print-ready Purchase Order layout. The printable supplier version never contains internal notes.
+
+Future release (not implemented here): pre-finalization shortages/warnings using item-sales and recipes plus certified/average consumption; then supplier-specific preferred communication channels and automatic PO dispatch with opt-in authorization and delivery status.
+
 ## Important controls
 
 No Bank WHO/WHY reads, writes or automatic accounting decisions. Bill To is independent from Ship To. Human invoice verification never means physical receipt confirmation. Review and Receiving history is signed and immutable in V1, and additional modifications must be introduced as new signed revisions, not silent overwrites.
