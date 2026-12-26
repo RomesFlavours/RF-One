@@ -94,6 +94,10 @@ def upstream_request(origin, path, *, method="GET", query="", body=b"",
     if path == "/sso/launch" and method == "POST":
         # Internal SSO exchange is never exposed as a public proxy route.
         pass
+    elif (path.startswith("/") and path.split("/", 2)[1] in ALLOWED_ASSET_ROOTS
+            and method in ("GET", "HEAD")):
+        # The adapter itself mapped /bank/_assets to a vetted Bank static path.
+        path = _safe_path("/bank/_assets" + path)
     else:
         path = _safe_path(path)
     if method not in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"):
@@ -179,7 +183,7 @@ def forward_bank(origin, bank_cookie_name):
         return Response("Bank: file troppo grande", status=413)
     try:
         upstream = upstream_request(
-            origin, path, method=request.method,
+            origin, _safe_path(path), method=request.method,
             query=request.query_string.decode("ascii", "ignore"),
             body=request.get_data(cache=False) if request.method not in ("GET", "HEAD") else b"",
             content_type=request.headers.get("Content-Type"),
