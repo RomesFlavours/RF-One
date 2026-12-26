@@ -1,0 +1,49 @@
+name: Purchasing Standalone V1
+on:
+  push:
+    branches:
+      - feature/purchasing-standalone-flow-v1-20261225
+    paths:
+      - "03 Software/PurchasingStandalone/**"
+      - ".github/workflows/purchasing-standalone.yml"
+  pull_request:
+    paths:
+      - "03 Software/PurchasingStandalone/**"
+      - ".github/workflows/purchasing-standalone.yml"
+  workflow_dispatch:
+
+jobs:
+  standalone-flow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: "03 Software/PurchasingStandalone"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt 'moto[dynamodb,s3]>=5,<6'
+      - run: python -m compileall -q .
+      - run: python -m unittest discover -s tests -v
+      - name: Parse every screen
+        run: |
+          python - <<'PY'
+          from jinja2 import Environment
+          from pathlib import Path
+          for f in Path("templates").glob("*.html"):
+              Environment().parse(f.read_text())
+              print("PARSED", f.name)
+          PY
+      - name: Bank and MyRF must not be runtime dependencies
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          for name in ("app.py", "store.py", "domain.py"):
+              s=Path(name).read_text()
+              assert 'import rfone_data_store' not in s
+              assert 'import bank_routes' not in s
+              assert 'from myrf' not in s
+          print("MODULE_INDEPENDENCE_OK")
+          PY
