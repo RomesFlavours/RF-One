@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}{{ order.number or 'New Purchase Order' }}{% endblock %}
+{% block content %}
+{% set frozen=order.status=='FINALIZED' %}
+{% set existing=not is_new %}
+<div class="page-heading po-heading po-editor-heading">
+ <div>
+  <a href="{{ url_for('purchase_orders_list') }}" class="po-back">← All Purchase Orders</a>
+  <div class="eyebrow">PURCHASE ORDER / {{ 'FINALIZED' if frozen else 'DRAFT EDITOR' }}</div>
+  <h1>{{ order.number if existing else 'New Purchase Order' }}</h1>
+  <p>{% if frozen %}Finalized {{ order.finalized_at[:16] }} by {{ order.finalized_by }}. Read-only and printable.
+  {% else %}Select Supplier, legal buyer and delivery site; add products and quantities. Optimized for tablet touch.{% endif %}</p>
+ </div>
+ <span class="po-status {{ order.status|lower }}">{{ order.status }}</span>
+</div>
+{% if error %}<div class="message error" role="alert">{{ error }}</div>{% endif %}
+<form id="po-form" class="po-order-form" method="post" action="{{ url_for('purchase_order_create') if is_new else url_for('purchase_order_save',identifier=order.id) }}">
+ <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+ {% if existing %}<input type="hidden" name="version" value="{{ order.version }}">{% endif %}
+ <fieldset class="po-fieldset" {% if frozen %}disabled{% endif %}>
+  <section class="panel po-panel">
+   <div class="po-section-caption"><span>01</span><h2>Who are we ordering from?</h2></div>
+   <div class="po-header-grid">
+    <label>Supplier <span class="po-required">*</span>
+     <select name="supplier_id" id="po-supplier" required>
+      <option value="">Select a Supplier</option>
+      {% for s in suppliers %}<option value="{{ s.id }}" data-companies="{{ relations.get(s.id,[])|join(',') }}" {% if s.id==order.get('supplier_id','') %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+     </select>
+    </label>
+    <label>Legal buyer <span class="po-required">*</span>
+     <select name="company_id" id="po-company" required>
+      <option value="">Select company</option>
+      {% for c in companies %}<option value="{{ c.id }}" {% if c.id==order.get('company_id','') %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+     </select>
+    </label>
+    <label>Deliver to
+     <select name="location_id" id="po-location">
+      <option value="">Not specified yet</option>
+      {% for loc in locations %}<option value="{{ loc.id }}" data-company="{{ loc.company_id }}" {% if loc.id==order.get('location_id','') %}selected{% endif %}>{{ loc.name }}{% if loc.address %} · {{ loc.address }}{% endif %}</option>{% endfor %}
+     </select>
+    </label>
+    <label>Requested delivery date
+     <input type="date" name="expected_date" value="{{ order.get('expected_date','') }}">
+    </label>
+    <label>Our reference
+     <input name="buyer_reference" maxlength="80" placeholder="Optional reference" value="{{ order.get('buyer_reference','') }}">
+    </label>
+   </div>
+   <p class="po-tip" id="po-association-hint">A Supplier can serve several companies. Delivery location must belong to the chosen company.</p>
+  </section>
+  <section class="panel po-panel po-lines-panel">
+   <div class="po-section-caption"><span>02</span><h2>What do we need?</h2></div>
+   <div class="po-line-heading"><span>Tap + to add products. Prices are optional; missing prices are clearly shown as pending, never assumed zero.</span>
+    {% if not frozen %}<button type="button" id="po-add-top" class="po-add">+ Add product</button>{% endif %}
+   </div>
+   <div id="po-lines" class="po-lines" role="list">
+    {% set rows=order.get('lines',[]) %}
+    {% if not rows and not frozen %}{% set rows=[{'description':'','sku':'','quantity':'','unit':'ea','unit_price':'','notes':''}] %}{% endif %}
+    {% for line in rows %}
+     <article class="po-line" role="listitem">
+      <div class="po-line-top">
+       <strong class="po-line-number">Product {{ loop.index }}</strong>
+       {% if not frozen %}<div class="po-row-actions">
+        <button type="button" class="po-move-up" aria-label="Move product up">↑</button>
+        <button type="button" class="po-move-down" aria-label="Move product down">↓</button>
+        <button type="button" class="po-remove" aria-label="Remove product">Remove</button>
+       </div>{% endif %}
+      </div>
+      <div class="po-line-main">
+       <label class="po-item-name">Product / Description <span class="po-required">*</span>
+        <input name="line_description[]" maxlength="200" placeholder="e.g. Extra Virgin Olive Oil" value="{{ line.get('description','') }}">
+       </label>
+       <label class="po-code">Supplier item code
+        <input name="line_sku[]" maxlength="80" placeholder="Optional" value="{{ line.get('sku','') }}">
+       </label>
+       <label class="po-quantity">Quantity <span class="po-required">*</span>
+        <span class="po-qty-controls">
+         {% if not frozen %}<button type="button" class="po-minus" aria-label="Decrease quantity">−</button>{% endif %}
+         <input name="line_quantity[]" inputmode="decimal" autocomplete="off" placeholder="0" value="{{ line.get('quantity','') }}">
+         {% if not frozen %}<button type="button" class="po-plus" aria-label="Increase quantity">+</button>{% endif %}
+        </span>
+       </label>
+       <label class="po-unit">Unit
+        <input name="line_unit[]" maxlength="24" value="{{ line.get('unit','ea') or 'ea' }}" placeholder="ea / case / lb">
+       </label>
+       <label class="po-price">Unit price (USD)
+        <input name="line_unit_price[]" inputmode="decimal" autocomplete="off" placeholder="If known" value="{{ line.get('unit_price','') }}">
+       </label>
+      </div>
+      <div class="po-line-footer">
+       <label class="po-line-notes">Line notes
+        <input name="line_notes[]" maxlength="240" placeholder="Size, brand, handling instructions…" value="{{ line.get('notes','') }}">
+       </label>
+       <div class="po-line-total" aria-live="polite">Line estimate <strong data-po-line-total>—</strong></div>
+      </div>
+     </article>
+    {% endfor %}
+   </div>
+   {% if not frozen %}<button type="button" id="po-add-bottom" class="po-add po-add-wide">+ Add another product</button>{% endif %}
+  </section>
+  <section class="panel po-panel">
+   <div class="po-section-caption"><span>03</span><h2>Instructions</h2></div>
+   <div class="po-header-grid">
+    <label>Notes for the Supplier
+     <textarea name="supplier_note" maxlength="500" rows="2" placeholder="Delivery instructions, contact person, packaging…">{{ order.get('supplier_note','') }}</textarea>
+    </label>
+    <label>Internal notes (not printed for Supplier)
+     <textarea name="internal_note" maxlength="500" rows="2" placeholder="Internal remarks…">{{ order.get('internal_note','') }}</textarea>
+    </label>
+   </div>
+  </section>
+ </fieldset>
+ {% if not frozen %}
+ <div class="po-sticky-actions">
+  <div class="po-sticky-total"><span>Estimated priced items</span><strong id="po-estimated-total">USD {{ '%.2f'|format((order.estimated_minor|default(0,true))/100) }}</strong>
+   <small id="po-price-warning">{% if order.get('unpriced_count',0) %}{{ order.unpriced_count }} prices pending{% endif %}</small>
+  </div>
+  <div class="po-sticky-buttons">
+   <button class="po-save" type="submit" name="action" value="save">{{ 'Create draft' if is_new else 'Save draft' }}</button>
+   {% if not is_new %}<button class="po-finalize" type="submit" name="action" value="finalize">Finalize PO</button>{% endif %}
+  </div>
+ </div>
+ {% else %}
+ <div class="po-final-actions">
+  <div><strong>Order finalized.</strong> No message was sent automatically to the Supplier.</div>
+  <a class="primary po-touch-link" href="{{ url_for('purchase_order_print',identifier=order.id) }}">View / Print PO</a>
+ </div>
+ {% endif %}
+</form>
+{% if existing %}
+<section class="panel po-history-panel">
+ <div class="po-history-text">
+  <strong>{{ order.number }}</strong>
+  <span>Created {{ order.created_at[:16] }} by {{ order.created_by }} · Edited by {{ order.updated_by }} · Revision {{ order.version }}</span>
+  <span class="po-muted-emphasis">Stock shortage warnings and automatic supplier dispatch belong to a later version, not this order.</span>
+ </div>
+ <a href="{{ url_for('purchase_order_print',identifier=order.id) }}">Printable view</a>
+</section>
+{% endif %}
+<template id="po-line-template">
+ <article class="po-line" role="listitem">
+  <div class="po-line-top"><strong class="po-line-number">Product</strong>
+   <div class="po-row-actions"><button type="button" class="po-move-up" aria-label="Move product up">↑</button><button type="button" class="po-move-down" aria-label="Move product down">↓</button><button type="button" class="po-remove" aria-label="Remove product">Remove</button></div>
+  </div>
+  <div class="po-line-main">
+   <label class="po-item-name">Product / Description <span class="po-required">*</span><input name="line_description[]" maxlength="200" placeholder="Product name"></label>
+   <label class="po-code">Supplier item code<input name="line_sku[]" maxlength="80" placeholder="Optional"></label>
+   <label class="po-quantity">Quantity <span class="po-required">*</span><span class="po-qty-controls"><button type="button" class="po-minus" aria-label="Decrease quantity">−</button><input name="line_quantity[]" inputmode="decimal" autocomplete="off" placeholder="0"><button type="button" class="po-plus" aria-label="Increase quantity">+</button></span></label>
+   <label class="po-unit">Unit<input name="line_unit[]" maxlength="24" value="ea" placeholder="ea / case / lb"></label>
+   <label class="po-price">Unit price (USD)<input name="line_unit_price[]" inputmode="decimal" autocomplete="off" placeholder="If known"></label>
+  </div>
+  <div class="po-line-footer">
+   <label class="po-line-notes">Line notes<input name="line_notes[]" maxlength="240" placeholder="Size, brand, handling…"></label>
+   <div class="po-line-total">Line estimate <strong data-po-line-total>—</strong></div>
+  </div>
+ </article>
+</template>
+<script src="{{ url_for('static',filename='po-tablet.js') }}" defer></script>
+{% endblock %}
