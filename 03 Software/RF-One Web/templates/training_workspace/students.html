@@ -39,6 +39,7 @@
 <form id="student-assignment-form" method="post">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="submission" value="{{ submission }}"><input type="hidden" name="return_q" value="{{ q }}">
 <fieldset><legend>Available content</legend><div class="tw-checklist">{% for pill in pills %}<label class="tw-check"><input type="checkbox" name="pills" value="{{ pill.id }}"><span>{{ pill.title }}</span></label>{% else %}<p>No content available. Complete and activate a course in the catalog.</p>{% endfor %}</div></fieldset>
+<label>Scheduled execution date (optional)<input type="date" name="scheduled_date"></label>
 <p id="student-assignment-summary" aria-live="polite">Select at least one content item to assign.</p>
 <div class="tw-modal-actions"><button type="button" class="secondary" data-close>Cancel</button><button type="submit" id="student-assignment-confirm" disabled>Confirm assignment</button></div>
 </form></dialog>
