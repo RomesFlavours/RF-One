@@ -96,6 +96,34 @@ with SessionFactory() as db:
     check("Project updated at source",task.percent_complete==75 and len(list(db.scalars(select(m.ManagementActivity))))==1)
     check("Project scheduled date is separate from Gantt start",task.scheduled_date.isoformat()==scheduled and task.planned_start_date.isoformat()!=scheduled)
 check("My Schedule includes both sources","My Schedule" in get(lead,"/management/personal") and "Project stock" in get(lead,"/management/personal"))
+# MyRF Training dates are account-scoped, not accessible by name or another employee.
+with SessionFactory() as db:
+    actor=m.ActingIdentity(kind="HUMAN_USER",display_name="Training Lead")
+    db.add(actor); db.flush()
+    trainee=m.TrainingAccount(acting_identity_id=actor.id,username="myrf-scheduled-trainee",
+                             role="student",password_hash="test-only")
+    db.add(trainee); db.flush()
+    db.add(m.RFOneTrainingIdentityLink(rfone_account_id=ids["Lead"][0],training_account_id=trainee.id))
+    pill=m.TrainingPill(slug="myrf-scheduled-course",title="Scheduled Server Course",
+                        learning_objectives="Demo",content_version=1)
+    db.add(pill); db.flush()
+    need=m.TrainingNeed(student_account_id=trainee.id,text="Training sample",origin="other",
+                        created_by_account_id=trainee.id)
+    db.add(need); db.flush()
+    course=m.TrainingAssignment(need_id=need.id,pill_id=pill.id,assigned_by_account_id=trainee.id)
+    db.add(course); db.flush()
+    course_id=course.id
+    db.commit()
+check("Training course visible on linked MyRF account",
+      "Scheduled Server Course" in get(lead,"/management/personal"))
+check("Training course inaccessible from another account",
+      post(remote,f"/management/training-schedule/{course_id}",scheduled_date=scheduled).status_code==404)
+post(lead,f"/management/training-schedule/{course_id}",scheduled_date=scheduled)
+with SessionFactory() as db:
+    saved=db.get(m.TrainingAssignment,course_id)
+    check("Course scheduled independently of actual completion",
+          saved.scheduled_date.isoformat()==scheduled and saved.first_opened_at is None)
+check("Training course appears in My Schedule","Scheduled Server Course" in get(lead,"/management/personal"))
 post(ceo,"/management/control/routine",ownership_id=own_id,title="Stock routine",expected_result="Count stock",verification="Report",interval_days=1,start_date=due)
 get(lead,"/"); get(lead,"/")
 with SessionFactory() as db:
