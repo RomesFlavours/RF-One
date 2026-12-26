@@ -53,12 +53,12 @@
    <div class="po-kitchen-intro">
      <strong>Kitchen Item catalog · Our familiar names</strong>
      {% if kitchen_catalog.available %}
-       <p>{{ kitchen_catalog['items']|length }} Kitchen records available: ingredients/components and dishes. Select a name for any PO line. The supplier's item code stays independent.</p>
+       <p>{{ kitchen_catalog['items']|selectattr('kind','equalto','COMPONENT')|list|length }} Kitchen components/ingredients available to order. Finished menu dishes are excluded; supplier codes remain independent.</p>
        <small>Read-only Kitchen catalog · Updated {{ kitchen_catalog.generated_at[:16] }}</small>
      {% else %}
        <p>Kitchen catalog is not synchronized yet. You can still enter products manually. {{ kitchen_issue or '' }}</p>
      {% endif %}
-     <p class="po-kitchen-caution">Dish selection names a recipe; it does not automatically order ingredients or convert a dish into an inventory product.</p>
+     <p class="po-kitchen-caution">Only Kitchen components/ingredients can be selected for purchasing. Dishes and recipes are used later to calculate ingredient consumption.</p>
    </div>
    <div class="po-line-heading"><span>Tap + to add products. Prices are optional; missing prices are clearly shown as pending, never assumed zero.</span>
     {% if not frozen %}<button type="button" id="po-add-top" class="po-add">+ Add product</button>{% endif %}
@@ -160,14 +160,14 @@
   <div class="po-kitchen-sheet">
     <div class="po-kitchen-sheet-head"><strong>Choose a Kitchen Item</strong><button type="button" id="po-kitchen-close">Close</button></div>
     <label>Search the names we use in Kitchen
-      <input id="po-kitchen-search" type="search" autocomplete="off" placeholder="Ingredient, preparation, or dish name…">
+      <input id="po-kitchen-search" type="search" autocomplete="off" placeholder="Search Kitchen ingredients and components…">
     </label>
     <p class="po-kitchen-hint">Select a known Kitchen name. Supplier code, packaging and price remain separate. No automatic communication is sent.</p>
     <div class="po-kitchen-results" id="po-kitchen-results">
-      {% for item in kitchen_catalog['items'] %}
+      {% for item in kitchen_catalog['items']|selectattr('kind','equalto','COMPONENT') %}
       <button type="button" class="po-kitchen-choice" data-kind="{{ item.kind }}" data-id="{{ item.id }}" data-name="{{ item.name }}" data-code="{{ item.code }}">
         <strong>{{ item.name }}</strong>
-        <small>{{ 'Ingredient / Component' if item.kind=='COMPONENT' else 'Menu Dish / Recipe' }}{% if item.code %} · {{ item.code }}{% endif %} · Kitchen ID {{ item.id }}</small>
+        <small>Ingredient / Component{% if item.code %} · {{ item.code }}{% endif %} · Kitchen ID {{ item.id }}</small>
       </button>
       {% else %}
       <p>No synchronized Kitchen Items. Continue with manual PO entry.</p>
