@@ -321,7 +321,9 @@ def init_app(store=None, testing=False):
         uploaded=[]
         observed=[]
         for line in expected_physical_lines(inv["confirmed"]):
-            i=line["index"]
+            # DynamoDB returns numeric indices as Decimal; receiving indices
+            # are an integer contract, not a financial quantity.
+            i=int(line["index"])
             photo_key=None
             photo=request.files.get(f"damage_photo_{i}")
             if photo and photo.filename:
