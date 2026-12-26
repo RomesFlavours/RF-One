@@ -195,11 +195,18 @@ class PlanningRepository:
         # records and the packaging memory. No double PO if browser resubmits.
         stamp_item={"pk":tokenkey["pk"],"sk":"META","po_id":"__PENDING__",
                     "requested_by":actor,"created_at":stamp}
-        return self.orders.create(header,po_lines,actor,
-            planning_snapshot={"source":"PURCHASE_PLANNING_V1","days":days,
-                               "selected":selected,"created_at":stamp},
-            extra_writes=self._package_actions(supplier_id,selected,actor)+[stamp_item],
-            planning_token=token)
+        try:
+            return self.orders.create(header,po_lines,actor,
+                planning_snapshot={"source":"PURCHASE_PLANNING_V1","days":days,
+                                   "selected":selected,"created_at":stamp},
+                extra_writes=self._package_actions(supplier_id,selected,actor)+[stamp_item],
+                planning_token=token)
+        except ValueError:
+            prior=self.store.table.get_item(Key=tokenkey,ConsistentRead=True).get("Item")
+            if prior and prior.get("po_id"):
+                po=self.orders.get(prior["po_id"])
+                if po:return po
+            raise
 
     def _package_actions(self,supplier_id,rows,actor):
         actions=[]
