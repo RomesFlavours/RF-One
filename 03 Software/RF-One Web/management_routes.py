@@ -157,7 +157,8 @@ def register_management_routes(app, *, require_domain_access, SessionFactory, re
                 flash("Completed courses cannot be rescheduled.", "error")
             else:
                 try:
-                    row.scheduled_date = mg.parse_date(request.form.get("scheduled_date"), "scheduled date", optional=True)
+                    training_service.set_assignment_schedule(db, row,
+                        mg.parse_date(request.form.get("scheduled_date"), "scheduled date", optional=True))
                     db.commit()
                     flash("Training date saved.", "info")
                 except ValueError as exc:
