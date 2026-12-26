@@ -15,7 +15,7 @@
  <div class="po-list">
  {% for o in orders %}
  <a class="po-index-row" href="{{ url_for('purchase_order_detail',identifier=o.id) }}">
-  <div class="po-index-title"><strong>{{ o.number }}</strong><span class="po-status {{ o.status|lower }}">{{ o.status }}</span></div>
+  <div class="po-index-title"><strong>{{ o.number }}</strong><span class="po-status {{ o.status|lower }}">{{ o.status }}</span>{% if o.status=='FINALIZED' %}<span class="rx-chip {{ 'rx-chip-ok' if o.get('receiving_status')=='COMPLETE' else 'rx-chip-alert' if o.get('alert_open') else '' }}">{{ o.get('receiving_status') or 'AWAITING DELIVERY' }}</span>{% endif %}</div>
   <div class="po-index-meta"><strong>{{ suppliers.get(o.supplier_id,'Supplier unavailable') }}</strong><span>{{ companies.get(o.company_id,'Buyer unavailable') }} · {{ o.created_at[:10] }}</span></div>
   <div class="po-index-summary"><span>{{ o.lines|length }} products</span><strong>USD {{ '%.2f'|format((o.estimated_minor|default(0,true))/100) }}</strong>
    {% if o.unpriced_count %}<small>{{ o.unpriced_count }} prices pending</small>{% endif %}</div>
