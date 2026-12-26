@@ -30,7 +30,7 @@ REPLACEMENTS = {
     "app/RF-One Web/control_center_catalog.json": "control_center_catalog.json",
     "app/RF-One Web/control_center_logic.py": "control_center_logic.py",
     "app/RF-One Web/templates/control_center.html": "control_center.html",
-    "app/RF-One Web/tests/test_control_center_mapping.py": "test_control_center_mapping.py",
+    "app/RF-One Web/tests/test_control_center_mapping.py": "tests/test_control_center_mapping.py",
 }
 
 
