@@ -62,7 +62,7 @@ def main():
         check(name in editor.text,"Actual Kitchen COMPONENT label rendered: "+name)
     check('data-kind="DISH"' not in editor.text and
           'data-id="'+str(dish["id"])+'"' not in editor.text,
-          "Menu DISH is excluded from Kitchen purchasing picker"
+          "Menu DISH is excluded from Kitchen purchasing picker")
     check('po-kitchen-modal' in editor.text and 'po-kitchen-choose' in editor.text,
           "Touch-first Kitchen Item chooser rendered")
     for asset in ("/static/po-kitchen-items.js","/static/po-kitchen-items.css"):
