@@ -25,7 +25,7 @@
  </div>
  <section class="qp-list" id="qp-list" aria-label="Prodotti Kitchen"></section>
  <p id="qp-empty" class="qp-empty" hidden>Nessun prodotto corrispondente.</p>
- <p class="qp-footnote">Le quantità salvate sono fabbisogni da consolidare: non generano un PO e non modificano Inventory. Il prezzo mostrato, se disponibile, proviene dall’ultimo PO finalizzato, non da una fattura verificata.</p>
+ <p class="qp-footnote">Le quantità salvate sono fabbisogni da consolidare: non generano un PO e non modificano Inventory. Prezzi, confezioni e unità provengono solo da fatture verificate, dopo abbinamento al componente Kitchen. I PO non sono fonte dei prezzi. <a href="{{ url_for('supplier_product_list') }}">Abbina prodotti dalle fatture</a>.</p>
 </section>
 
 <div class="qp-wheel-backdrop" id="qp-wheel-backdrop" hidden>
