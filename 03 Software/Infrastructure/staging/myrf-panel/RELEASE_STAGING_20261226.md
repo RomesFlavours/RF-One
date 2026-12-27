@@ -37,3 +37,18 @@
 - Container build `rfone-staging-image-build:b263cbf3-c675-4721-9742-5f2dd19082e6`: SUCCEEDED.
 - RF1W r3 image `rfone-staging-foundation-web:myrf-schedule-addon-20261226-r3`, digest `sha256:111a2ccca65199f67663b204e0e6b78ce7be0f66225b525aefff359310503fb2`.
 - Staging update operation `d09d23025ede45b7a064bba1df2f7c1c`. Check App Runner status before considering it live.
+
+
+## Revision r4 — My Schedule integrated in original MyRF home
+
+- RF1W staging version: `rfone-staging-foundation-web:myrf-home-integrated-20261226-r4`
+- Image digest: `sha256:dd622f6a6ead160f7b21ca2cd418afb47402638c0a0a5418be4f4750d713fa31`.
+- App Runner deployment operation: `50f2c2834c6a4ed5ad8943b3bb6da4d3` — **SUCCEEDED**. Service `rfone-staging-world` — **RUNNING**.
+- Verified user-facing MyRF home: `https://ztfr9wqfvq.us-east-1.awsapprunner.com/myrf/staging`.
+- Personal My Schedule stays available at `/myrf/schedule`, with corrected "MyRF Home" and "Released RF-One modules" links back to `/myrf/staging` and its `#rfone-modules` anchor.
+- Removed the redundant top-level schedule card and inserted the link into the existing MyRF heading; an inline schedule panel displays only when real personal assignments exist.
+- Preserved role-specific Owner, Manager and Employee home panels, original `domains_view` authorized/released module list, Owner-only Control Center, Purchasing staging link, Mobile Home and other stage-world overlays.
+- Added a read-only schedule projection to the original MyRF home; it does not change source-module tables or assignments.
+- CodeBuild image build `c9139a0f-b3f4-42c7-828f-dc8a05472903`: **SUCCEEDED**, 6 unit tests passed and integration script Jinja/syntax checks passed.
+- ECS authenticated HTTP smoke task `543b1e2bf448455091e2cc83a12712b1`: **MYRF_R4_UAT_PASS**; Owner/Manager/Employee home and schedule routes HTTP 200 with original released modules and permissions intact; no top redundant schedule card; Owner-only Control Center preserved.
+- Post-deployment live HTTP probe `4b892140-fb85-4e57-a609-4904796a667f`: `/health` 200; `/`, `/myrf/staging` and `/myrf/schedule` 302 unauthenticated as expected; unknown `/myrf/unlisted` 403. No production deployment or merge.
