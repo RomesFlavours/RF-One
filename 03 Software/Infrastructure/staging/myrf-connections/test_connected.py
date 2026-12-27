@@ -10,7 +10,7 @@ class ConnectedModuleTests(TestCase):
     def test_not_authorized_means_not_connected(self):
         from training_integration import check_training_authorization
         person=SimpleNamespace(id=81,is_owner=False)
-        db=SimpleNamespace()
+        db=SimpleNamespace(get_bind=lambda:None)
         with patch.object(registry.mg,"person_id",return_value=81), \
              patch.object(registry.access,"account_may_use_domain_item",return_value=False), \
              patch.object(registry.access,"account_may_enter_domain",return_value=False), \
@@ -24,6 +24,7 @@ class ConnectedModuleTests(TestCase):
     def test_proven_source_and_access_shown_even_if_zero_tasks(self):
         account=SimpleNamespace(id=5,is_owner=False)
         app=SimpleNamespace(view_functions={"management_personal":lambda:None})
+        db=SimpleNamespace(get_bind=lambda:None)
         with patch.object(registry.mg,"person_id",return_value=5), \
              patch.object(registry.access,"account_may_use_domain_item",return_value=True), \
              patch.object(registry.access,"account_may_enter_domain",return_value=False), \
@@ -46,7 +47,7 @@ class ConnectedModuleTests(TestCase):
              patch("training_integration.check_training_authorization",
                    return_value=SimpleNamespace(training_account=None)):
             ins.return_value.has_table.return_value=False
-            result=registry.modules_for_user(None,account,SimpleNamespace(view_functions={}),[])
+            result=registry.modules_for_user(SimpleNamespace(get_bind=lambda:None),account,SimpleNamespace(view_functions={}),[])
         self.assertEqual(result,[])
 
     def test_existing_home_navigation_not_replaced(self):
