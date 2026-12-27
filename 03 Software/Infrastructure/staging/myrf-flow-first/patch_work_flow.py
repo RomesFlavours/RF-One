@@ -13,6 +13,7 @@ ADAPTER = ROOT / "myrf_schedule_panel.py"
 HOME = ROOT / "templates/home.html"
 BRIEF = ROOT / "templates/management_brief.html"
 SCHEDULE_HTML = ROOT / "templates/myrf_schedule.html"
+MANAGEMENT_ROUTES = ROOT / "management_routes.py"
 MARKER = "<!-- MYRF_FLOW_FIRST_V1_20261227 -->"
 
 CANONICAL = '''
@@ -294,23 +295,62 @@ def update_schedule_html(source):
                 1))
 
 
+def update_management_view(source):
+    """Gate project data consistently in MyRF's Management presentation.
+
+    This changes only Management HTTP adapter presentation/authorization,
+    not tasks, business services, Registry or source data.
+    """
+    if "# MYRF_FLOW_PROJECT_GATE_20261227" in source:
+        return source
+    source = exact(
+        source,
+        "project_tasks = mg.personal_projects(db, account) if personal else []",
+        "project_tasks = mg.personal_projects(db, account) if (personal and access.account_may_enter_domain(db, account, 'PROJECTS')) else []",
+        "MyRF Manager Projects permission")
+    source = exact(
+        source,
+        "project_tasks=mg.personal_projects(db, account, closed=True), attention=mg.personal_attention(db, account),",
+        "project_tasks=mg.personal_projects(db, account, closed=True) if access.account_may_enter_domain(db, account, 'PROJECTS') else [], attention=mg.personal_attention(db, account),",
+        "Management personal Projects permission")
+    source = exact(
+        source,
+        "            # The one confirmed assignee may update only the progress field.",
+        "            # MYRF_FLOW_PROJECT_GATE_20261227: confirmed assignee ALSO needs PROJECTS access.\n"
+        "            if not access.account_may_enter_domain(db, account, 'PROJECTS'):\n"
+        "                abort(403)\n"
+        "            # The one confirmed assignee may update only the progress field.",
+        "Management project progress access")
+    source = exact(
+        source,
+        '            return render_template("management_brief.html", brief=mg.daily_brief(db, account, control=control_view),',
+        '            brief = mg.daily_brief(db, account, control=control_view)\n'
+        '            if not access.account_may_enter_domain(db, account, "PROJECTS"):\n'
+        '                brief["projects"] = []\n'
+        '            return render_template("management_brief.html", brief=brief,',
+        "Daily Brief Projects access")
+    ast.parse(source, filename=str(MANAGEMENT_ROUTES))
+    return source
+
+
 def main():
-    missing = [str(f) for f in (ADAPTER, HOME, BRIEF, SCHEDULE_HTML) if not f.is_file()]
+    missing = [str(f) for f in (ADAPTER, HOME, BRIEF, SCHEDULE_HTML, MANAGEMENT_ROUTES) if not f.is_file()]
     if missing:
         raise RuntimeError("Unsupported RF1W image: " + ",".join(missing))
-    old = {p: p.read_text(encoding="utf8") for p in (ADAPTER, HOME, BRIEF, SCHEDULE_HTML)}
+    old = {p: p.read_text(encoding="utf8") for p in (ADAPTER, HOME, BRIEF, SCHEDULE_HTML, MANAGEMENT_ROUTES)}
     new = {
         ADAPTER: update_adapter(old[ADAPTER]),
         HOME: update_home(old[HOME]),
         BRIEF: update_brief(old[BRIEF]),
         SCHEDULE_HTML: update_schedule_html(old[SCHEDULE_HTML]),
+        MANAGEMENT_ROUTES: update_management_view(old[MANAGEMENT_ROUTES]),
     }
     from jinja2 import Environment
     for p in (HOME, BRIEF, SCHEDULE_HTML):
         Environment().parse(new[p])
     for p, body in new.items():
         p.write_text(body, encoding="utf8")
-    print("MYRF_FLOW_FIRST_ADDITIVE_PATCH_OK: source module files untouched")
+    print("MYRF_FLOW_FIRST_ADDITIVE_PATCH_OK: source task models and data untouched")
 
 
 if __name__ == "__main__":
