@@ -210,6 +210,23 @@ def register_myrf_schedule_panel(app, *, session_factory, require_login,
                                  load_current_account, require_csrf):
     bootstrap_staging_table(session_factory)
 
+    @app.context_processor
+    def myrf_schedule_home_preview():
+        """Only the existing role-based MyRF home gets a personal schedule preview.
+
+        Read-only: no extra records are created, and the module catalogue
+        remains exclusively owned by the existing RF-One home.
+        """
+        if request.path != "/myrf/staging":
+            return {}
+        with session_factory() as db:
+            account = load_current_account(db)
+            if account is None:
+                return {"myrf_schedule_items": [], "myrf_schedule_count": 0}
+            items = attach_schedule(db, account, canonical_items(db, account))
+            return {"myrf_schedule_items": items[:4],
+                    "myrf_schedule_count": len(items)}
+
     @app.get("/myrf/schedule")
     @require_login
     def myrf_schedule_home():
