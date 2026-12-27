@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% set help_section = "myrf_home" %}
+{% block page_title %}Operational Inbox · MyRF · RF-One{% endblock %}
+{% block wrap_class %}wrap-wide{% endblock %}
+{% block content %}
+<style>
+.myrf-ops{max-width:1120px;margin:0 auto 2rem}
+.myrf-ops-head{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;align-items:center}
+.myrf-ops-link{display:flex;gap:1rem;flex-wrap:wrap}
+.myrf-ops-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:1rem}
+.myrf-ops-card{border:1px solid var(--border,#d4d9dd);border-radius:12px;padding:1rem}
+.myrf-ops-card h3{font-size:1.05rem;margin:0 0 .4rem}
+.myrf-ops-card p{font-size:.9rem;margin:.4rem 0}
+.myrf-ops-card ul{margin:.65rem 0 0;padding-left:1.25rem}
+.myrf-ops-card li{font-size:.91rem;margin:.3rem 0}
+.myrf-ops-muted{color:var(--text-muted,#687282)}
+.myrf-ops-number{font-size:1.7rem;font-weight:750}
+.myrf-ops-subhead{margin:1.6rem 0 .6rem}
+</style>
+<div class="myrf-ops">
+  <div class="myrf-ops-head">
+    <h1>MyRF · Operational Inbox</h1>
+    <nav class="myrf-ops-link" aria-label="MyRF navigation">
+      <a href="{{ url_for('myrf_staging_view') }}">MyRF Home</a>
+      <a href="{{ url_for('myrf_schedule_home') }}">My Schedule</a>
+      <a href="{{ url_for('myrf_staging_view') }}#rfone-modules">Released modules</a>
+    </nav>
+  </div>
+  <p class="myrf-ops-muted">See real work routed to you, plus authorized review indicators from RF-One source modules. Original modules keep their records, deadlines, decisions and evidence.</p>
+
+  <h2 class="myrf-ops-subhead">My Attention</h2>
+  {% if myrf_routed_alerts %}
+    <div class="myrf-ops-grid">
+      {% for item in myrf_routed_alerts %}
+        <article class="myrf-ops-card">
+          <h3>{{ item.title }}</h3>
+          <p>{{ item.domain }} · {{ item.priority }} · {{ item.status }}</p>
+          {% if item.action %}<p>{{ item.action }}</p>{% endif %}
+          {% if not item.details_available %}
+            <p class="myrf-ops-muted">The responsible manager must resolve source-domain access before the original issue can be viewed.</p>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="myrf-ops-muted">No open Attention Items are currently routed to your confirmed identity.</p>
+  {% endif %}
+
+  {% if myrf_owner_review %}
+    <h2 class="myrf-ops-subhead">Owner · Source review queues</h2>
+    <p class="myrf-ops-muted">These are review indicators, not automatically assigned employee tasks. Multiple indicators can refer to the same underlying case. A separate service may have additional records not synchronized to this RF1W database.</p>
+    <div class="myrf-ops-grid">
+      {% for group in myrf_owner_review.groups %}
+        <article class="myrf-ops-card">
+          <h3>{{ group.title }}</h3>
+          <p class="myrf-ops-number">{{ group.count }}</p>
+          <p>{{ group.description }}</p>
+          {% if group.standalone_source %}
+            <p class="myrf-ops-muted"><strong>Partial source visibility:</strong> figures cover this RF1W database, not the separate application.</p>
+          {% elif not group.connected_to_shared_db %}
+            <p class="myrf-ops-muted">Source tables are unavailable in this environment.</p>
+          {% else %}
+            <p class="myrf-ops-muted">Read-only source check available.</p>
+          {% endif %}
+          <ul>
+          {% for check in group.indicators %}
+            <li>{{ check.label }}: <strong>{{ check.count if check.count is not none else 'Unavailable' }}</strong></li>
+          {% endfor %}
+          </ul>
+          {% if group.link %}
+            <p><a href="{{ group.link }}" {% if group.external %}target="_blank" rel="noopener noreferrer"{% endif %}>Review in original module</a></p>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </div>
+
+    <h2 class="myrf-ops-subhead">Organization · Unassigned attention</h2>
+    {% if myrf_owner_review.unrouted_attention is not none %}
+      <p><strong>{{ myrf_owner_review.unrouted_attention }}</strong> open Attention Items have no confirmed responsible identity.</p>
+    {% else %}
+      <p class="myrf-ops-muted">Attention routing is not available in this environment.</p>
+    {% endif %}
+    <p><a href="/admin/org/attention">Review source ownership and routing in Organization</a></p>
+
+    <h2 class="myrf-ops-subhead">Modules still awaiting an event producer</h2>
+    <div class="myrf-ops-grid">
+      {% for source in myrf_owner_review.disconnected %}
+        <article class="myrf-ops-card">
+          <h3>{{ source.title }}</h3>
+          <p class="myrf-ops-muted">{{ source.description }}</p>
+        </article>
+      {% endfor %}
+    </div>
+    <p class="myrf-ops-muted">{{ myrf_owner_review.source_connection_note }}</p>
+  {% endif %}
+</div>
+{% endblock %}
