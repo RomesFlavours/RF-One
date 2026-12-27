@@ -3,7 +3,7 @@ import sys
 from logging.config import fileConfig
 from pathlib import Path
 
-from sqlalchemy import engine_from_config
+from sqlalchemy import engine_from_config, text
 from sqlalchemy import pool
 
 from alembic import context
@@ -69,6 +69,30 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+def provision_selection_workspace_after_registry(*, ctx, step, heads, run_args):
+    """Reproduce the historical Selection prerequisite on fresh PostgreSQL only.
+
+    The already-applied Enrollment/Hire revisions must stay byte-identical.
+    This callback runs in the same Alembic transaction immediately after the
+    Registry revision, before the first Training FK into Selection. The caller
+    installs it only for an empty PostgreSQL schema. Do not use live ORM DDL:
+    later model changes must never rewrite this historical prerequisite.
+    """
+    if not step.is_upgrade or step.is_stamp or step.up_revision_id != "r9a120261113":
+        return
+
+    path = Path(__file__).with_name("selection_workspace_pg_bootstrap.sql")
+    # The frozen file consists exclusively of CREATE TABLE/INDEX statements
+    # and comments, without quoted semicolons or user-provided values.
+    sql = "\n".join(
+        line for line in path.read_text(encoding="utf-8").splitlines()
+        if not line.lstrip().startswith("--")
+    )
+    for statement in sql.split(";"):
+        if statement.strip():
+            ctx.connection.exec_driver_sql(statement.strip())
+
+
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode.
 
@@ -76,6 +100,12 @@ def run_migrations_online() -> None:
     and associate a connection with the context.
 
     """
+    supplied_connection = config.attributes.get("connection")
+    if supplied_connection is not None:
+        context.configure(connection=supplied_connection, target_metadata=target_metadata)
+        with context.begin_transaction():
+            context.run_migrations()
+        return
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
@@ -83,8 +113,28 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
+        # No existing schema is changed by this bootstrap, including a
+        # deployed database at the same historical Registry revision.
+        # Finish the inspection transaction before Alembic manages its own.
+        fresh_postgresql = False
+        if connection.dialect.name == "postgresql":
+            with connection.begin():
+                fresh_postgresql = not connection.scalar(text("""
+                    SELECT EXISTS (
+                        SELECT 1 FROM pg_catalog.pg_class AS c
+                        JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+                        WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+                          AND n.nspname NOT LIKE 'pg_toast%'
+                          AND n.nspname NOT LIKE 'pg_temp_%'
+                          AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+                    )
+                """))
         context.configure(
-            connection=connection, target_metadata=target_metadata
+            connection=connection, target_metadata=target_metadata,
+            on_version_apply=(
+                [provision_selection_workspace_after_registry]
+                if fresh_postgresql else []
+            ),
         )
 
         with context.begin_transaction():

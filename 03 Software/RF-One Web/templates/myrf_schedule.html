@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% set help_section = 'myrf_home' %}
+{% block page_title %}My Schedule · MyRF · RF-One{% endblock %}
+{% block content %}
+<style>
+  .schedule-shell{max-width:1120px;margin:0 auto;padding-bottom:2rem}
+  .schedule-head{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin:1rem 0}
+  .schedule-head h1{margin:0}
+  .schedule-sub{color:var(--text-muted,#697282);margin:.4rem 0 1.4rem}
+  .schedule-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1rem}
+  .schedule-card{border:1px solid var(--border,#d5d9de);border-radius:12px;padding:1rem;background:var(--surface,#fff)}
+  .schedule-card h2{font-size:1.05rem;margin:.5rem 0}
+  .schedule-tag{display:inline-block;padding:.15rem .55rem;background:var(--surface-alt,#edf0f2);border-radius:100px;font-size:.78rem;font-weight:700}
+  .schedule-meta{font-size:.87rem;opacity:.8;margin:.25rem 0 .8rem}
+  .schedule-input{display:flex;gap:.5rem;align-items:end;flex-wrap:wrap}
+  .schedule-input label{flex:1;min-width:150px;font-size:.85rem}
+  .schedule-input input{display:block;width:100%;min-height:42px;margin-top:.4rem}
+  .schedule-input button{min-height:42px}
+  .schedule-overdue{color:#b45309;font-weight:700}
+  .schedule-unplanned{color:var(--text-muted,#697282)}
+  .schedule-empty{border:1px dashed var(--border,#d5d9de);border-radius:12px;padding:1.4rem}
+</style>
+<div class="schedule-shell">
+  <div class="schedule-head">
+    <h1>My Schedule</h1>
+    <nav aria-label="MyRF navigation" style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
+      <a class="btn-secondary" href="{{ url_for('home') }}">MyRF Home</a>
+      <a href="{{ url_for('home') }}#rfone-modules">Released RF-One modules</a>
+    </nav>
+  </div>
+  <p class="schedule-sub">Choose the execution date. This updates the original assignment’s scheduled date, never its deadline or completion. Open the original task to perform the work.</p>
+  {% with messages = get_flashed_messages(with_categories=True) %}
+    {% for category,message in messages %}
+      <p class="{{ 'error' if category=='error' else 'info' }}" role="status">{{ message }}</p>
+    {% endfor %}
+  {% endwith %}
+  {% if items %}
+    <div class="schedule-grid">
+    {% for item in items %}
+      <article class="schedule-card" id="{{ item.source|lower }}-{{ item.id }}">
+        <span class="schedule-tag">{{ {'PROJECT':'Project','MANAGEMENT':'Management','TRAINING':'Training'}.get(item.source,item.source) }}</span>
+        <h2>{{ item.title }}</h2>
+        <div class="schedule-meta">
+          <span>{{ item.status }}</span>
+          {% if item.due %} · Deadline {{ item.due }}{% endif %}
+          {% if item.late %}<div class="schedule-overdue">Past deadline</div>{% endif %}
+          {% if not item.scheduled_date %}<div class="schedule-unplanned">Not yet scheduled</div>{% endif %}
+        </div>
+        <form method="post" action="{{ url_for('myrf_schedule_save') }}" class="schedule-input">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="source" value="{{ item.source }}">
+          <input type="hidden" name="source_id" value="{{ item.id }}">
+          <label for="schedule-{{ item.source|lower }}-{{ item.id }}">Execution date
+            <input id="schedule-{{ item.source|lower }}-{{ item.id }}" type="date" name="scheduled_date" value="{{ item.scheduled_date or '' }}">
+          </label>
+          <button type="submit">Save</button>
+        </form>
+        {% if item.link %}<p><a href="{{ item.link }}">Open original module</a></p>{% endif %}
+      </article>
+    {% endfor %}
+    </div>
+  {% else %}
+    <div class="schedule-empty">
+      <strong>No personal assignments currently available.</strong>
+      <p>The connected modules have no open task or Training course explicitly assigned to your confirmed Registry identity. This does not mean the team has no work.</p>
+    </div>
+  {% endif %}
+  {% if overview %}
+    <section class="schedule-card" style="margin-top:1.25rem" aria-label="Owner team oversight">
+      <h2>Team overview — Owner</h2>
+      <p>These are team responsibilities, <strong>not your personal appointments</strong>. MyRF does not assign them to you automatically.</p>
+      <div class="schedule-grid">
+        <div>
+          <strong>{{ overview.team_activities }}</strong> open Management activities assigned across the team.
+          <p><a href="{{ url_for('management_control') }}">View Management Control</a></p>
+        </div>
+        {% if overview.unassigned_project_tasks is not none %}
+        <div>
+          <strong>{{ overview.unassigned_project_tasks }}</strong> open Project tasks without a responsible person.
+          <p><a href="{{ url_for('projects_list') }}">Review Project Management</a></p>
+        </div>
+        {% endif %}
+        {% if overview.training_assignments is not none %}<div>
+          <strong>{{ overview.training_assignments }}</strong> Training course assignments.
+        </div>{% endif %}
+      </div>
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

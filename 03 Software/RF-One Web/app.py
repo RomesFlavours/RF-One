@@ -60,12 +60,13 @@ from tips_validation_routes import register_tips_validation_routes  # noqa: E402
 from clover_acquisition_routes import register_clover_acquisition_routes  # noqa: E402
 from restaurant_wines_routes import register_restaurant_wines_routes  # noqa: E402
 from projects_routes import register_projects_routes  # noqa: E402
+from management_routes import register_management_routes, home_dashboard  # noqa: E402
 from dev_journal_routes import register_dev_journal_routes  # noqa: E402
-from control_center_routes import register_control_center_routes  # noqa: E402
 from employee_directory_routes import register_employee_directory_routes  # noqa: E402
 import training_integration  # noqa: E402
 
 app = Flask(__name__)
+app.config["RFONE_MYRF_RELEASE_MODE"] = os.environ.get("RFONE_MYRF_RELEASE_MODE", "released")
 
 # The persistent Flask secret, from Secrets Manager in production
 # (RFONE_FLASK_SECRET_KEY) — never generated randomly here, unlike Tips's
@@ -370,8 +371,12 @@ def home():
             key=lambda d: (d.code in _HOME_WORK_IN_PROGRESS_CODES, d.display_name.casefold()),
         )
 
+        release_only = app.config.get("RFONE_MYRF_RELEASE_MODE") != "operational"
+        if release_only:
+            domains_view = [d for d in domains_view if d.code != "MANAGEMENT"]
+        dashboard = home_dashboard(db, account, release_only=release_only)
         return render_template(
-            "home.html", account=account, domains_view=domains_view,
+            "home.html", account=account, domains_view=domains_view, dashboard=dashboard,
             # Released = operational (see the rules above): the card's colour
             # follows this, never a per-Domain choice in the template.
             work_in_progress_codes=_HOME_WORK_IN_PROGRESS_CODES,
@@ -435,6 +440,8 @@ def _allowed_items(domain_code: str):
             allowed = set(shared_session.allowed_domain_items(
                 db, load_current_account(db), domain_code, [i.code for i in domain.items],
             ))
+            if domain_code == "MANAGEMENT" and not shared_session.account_is_domain_admin(db, load_current_account(db), domain_code):
+                allowed.discard("control")
         cache[domain_code] = [i for i in domain.items if i.code in allowed]
     return cache[domain_code]
 
@@ -594,6 +601,7 @@ register_employee_directory_routes(
 register_projects_routes(
     app, require_domain_access=require_domain_access, SessionFactory=SessionFactory, require_csrf=require_csrf,
 )
+register_management_routes(app, require_domain_access=require_domain_access, SessionFactory=SessionFactory, require_csrf=require_csrf, load_current_account=load_current_account)
 
 
 # ---------------------------------------------------------------------------
@@ -604,12 +612,6 @@ register_projects_routes(
 
 register_dev_journal_routes(
     app, require_domain_access=require_domain_access, SessionFactory=SessionFactory,
-    load_current_account=load_current_account, require_csrf=require_csrf,
-)
-
-# RF-One Control Center — read-only, admin-gated project evidence.
-register_control_center_routes(
-    app, require_login=require_login, SessionFactory=SessionFactory,
     load_current_account=load_current_account, require_csrf=require_csrf,
 )
 
@@ -1300,3 +1302,15 @@ register_role_profile_routes(app, SessionFactory=SessionFactory, require_admin=r
 def pending_training_activation_gate():
     from training_activation_guard import reject_pending_session
     return reject_pending_session(app, SessionFactory, auth)
+
+
+
+# RF-One Control Center: Owner-only, read-only project oversight.
+from control_center_routes import register_control_center_routes
+register_control_center_routes(
+    app, require_login=require_login, SessionFactory=SessionFactory,
+    load_current_account=load_current_account, require_csrf=require_csrf,
+)
+
+from myrf_schedule_panel import register_myrf_schedule_panel
+register_myrf_schedule_panel(app, session_factory=SessionFactory, require_login=require_login, load_current_account=load_current_account, require_csrf=require_csrf)

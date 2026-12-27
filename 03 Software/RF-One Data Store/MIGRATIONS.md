@@ -79,3 +79,32 @@ Otherwise the tree's own registry applies.
   elsewhere cannot tolerate (a drop, a rename, a new NOT NULL column without a
   default) is a breaking release: every consuming service ships compatible code
   first, then the migration is applied.
+
+## Fresh PostgreSQL bootstrap of historical Selection prerequisites
+
+Selection's workspace was originally provisioned separately by its explicit
+release command, before the historical Training enrollment and Hire Flow
+revisions. A blank PostgreSQL database did not have those tables, so
+`t9e120261113` could not create its foreign key to
+`selection_workspace_position_candidates`. Do not edit/re-parent the
+already-applied revisions or stamp past the failure.
+
+The online Alembic environment now reproduces the frozen DDL for the fourteen
+shared Selection workspace/candidate tables immediately after the actual
+Registry migration `r9a120261113`, in the same transaction, **only if the
+PostgreSQL database contains no existing user relations when migration starts**.
+The frozen DDL is `migrations/selection_workspace_pg_bootstrap.sql`.
+It intentionally omits `restaurant_id` and `planned_role_id` on positions;
+the unchanged `h1f120261203` adds those columns with its named foreign keys.
+No data is seeded by this prerequisite. This is not general ORM metadata
+creation, a schema stamp, or a service startup path. It is not invoked during
+a stamp, downgrade, SQLite migration, or upgrade of an existing database.
+The Selection-specific extra tables provisioned by its own release command
+remain outside this shared prerequisite.
+
+The normal explicit authorized `run_migrations_to_head()` remains the
+entry point and the migration head remains unchanged. An independently
+provisioned or interrupted non-empty PostgreSQL database missing the
+Selection prerequisites must be investigated explicitly; do not silently
+repair it through this clean-install bootstrap. Offline SQL generation is
+not a substitute for this online migration path.

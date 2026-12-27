@@ -574,6 +574,16 @@ def update_task(session: Session, project_id: int, task_id: int, data: TaskInput
     return task
 
 
+def update_task_progress(session: Session, project_id: int, task_id: int, percent: int) -> m.ProjectTask:
+    """Single-field update for an authorized assignee's MyRF projection."""
+    if not 0 <= percent <= 100:
+        raise ProjectValidationError("The completion percentage must be between 0 and 100.")
+    task = _task_in(session, project_id, task_id)
+    task.percent_complete = percent
+    session.flush()
+    return task
+
+
 def delete_task(session: Session, project_id: int, task_id: int) -> None:
     task = _task_in(session, project_id, task_id)
     if _children_ids(session, task.id):

@@ -49,8 +49,21 @@ def register_projects_routes(app, *, require_domain_access, SessionFactory, requ
     # ------------------------------------------------------------ projects
 
     def _render_list(db, *, dialog: dict | None = None, status: int = 200):
-        from rfone_data_store.employee_directory import employee_options
-        return render_template("projects_list.html", projects=service.list_projects(db), person_options=employee_options(db), dialog=dialog), status
+        from sqlalchemy import select
+        from rfone_data_store import models as m, employee_directory as directory
+        from rfone_data_store import rfone_web_session as access
+        # Owner authority is independent of historical employee dismissal.
+        owner_ids = set()
+        for owner in db.scalars(select(m.RFOneAccount).where(m.RFOneAccount.is_owner.is_(True), m.RFOneAccount.status == "ACTIVE")):
+            if not access.account_may_enter_domain(db, owner, "PROJECTS"):
+                continue
+            try:
+                pid = directory.context_person_id(db, "RFONE_ACCOUNT", owner.id)
+            except ValueError:
+                continue
+            if pid is not None:
+                owner_ids.add(pid)
+        return render_template("projects_list.html", projects=service.list_projects(db), person_options=directory.employee_options(db, selected_employee_ids=owner_ids), dialog=dialog), status
 
     @app.route("/projects")
     @gate
