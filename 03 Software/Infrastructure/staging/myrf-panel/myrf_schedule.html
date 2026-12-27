@@ -23,7 +23,10 @@
 <div class="schedule-shell">
   <div class="schedule-head">
     <h1>My Schedule</h1>
-    <a class="btn-secondary" href="{{ url_for('home') }}">MyRF Home</a>
+    <nav aria-label="MyRF navigation" style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
+      <a class="btn-secondary" href="{{ url_for('myrf_staging_view') }}">MyRF Home</a>
+      <a href="{{ url_for('myrf_staging_view') }}#rfone-modules">Released RF-One modules</a>
+    </nav>
   </div>
   <p class="schedule-sub">Choose when you intend to do your work. The task, its deadline, and its completion remain in the original RF-One module.</p>
   {% with messages = get_flashed_messages(with_categories=True) %}
