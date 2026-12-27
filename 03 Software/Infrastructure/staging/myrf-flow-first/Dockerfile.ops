@@ -1,0 +1,20 @@
+# Additive MyRF Attention and Owner exception overlays; source modules unchanged.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+ARG BASE_USER
+USER root
+WORKDIR "/app/RF-One Web"
+COPY . /tmp/myrf-flow-ops/
+RUN sha256sum "/app/RF-One Data Store/rfone_data_store/models.py" \
+                  "/app/RF-One Data Store/rfone_data_store/management_service.py" \
+                  "/app/RF-One Data Store/rfone_data_store/attention_service.py" \
+                  "/app/RF-One Data Store/rfone_data_store/training/service.py" \
+                  "/app/RF-One Data Store/rfone_data_store/projects/service.py" > /tmp/myrf-flow-original-domains.sha256 \
+ && cp /tmp/myrf-flow-ops/myrf_operational_bridge.py ./myrf_operational_bridge.py \
+ && python /tmp/myrf-flow-ops/patch_operations.py \
+ && sha256sum -c /tmp/myrf-flow-original-domains.sha256 \
+ && PYTHONPATH="/app/RF-One Web:/app/RF-One Data Store:/tmp/myrf-flow-ops" python -m unittest -v test_operations \
+ && python -m py_compile myrf_schedule_panel.py myrf_operational_bridge.py app.py \
+ && python -c "from jinja2 import Environment; from pathlib import Path; [Environment().parse(Path(p).read_text()) for p in ('templates/home.html','templates/management_brief.html')]" \
+ && echo MYRF_ATTENTION_OWNER_OPS_IMAGE_TEST_PASS
+USER ${BASE_USER}
