@@ -149,11 +149,16 @@ def transform(source):
         "Attention anchor",
     )
     # Release-only users still need a valid "My Work" jump target.
-    source=replace_one(
-        source,
-        '<section aria-label="Personal dashboard" class="myrf-panel">',
+    # The template has one "Personal dashboard" in each exclusive branch.
+    # Mark only the released branch: in the operational branch the Work panel
+    # already owns this anchor and must not duplicate a page ID.
+    released='<section aria-label="Personal dashboard" class="myrf-panel">'
+    if source.count(released)!=2:
+        raise RuntimeError("Unexpected RF1W role dashboard branches")
+    source=source.replace(
+        released,
         '<section aria-label="Personal dashboard" class="myrf-panel" id="myrf-today">',
-        "Released personal dashboard",
+        1,
     )
     source=replace_one(
         source,
