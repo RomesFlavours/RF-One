@@ -5,6 +5,7 @@ Does not update Training, Projects, Registry or Management tables.
 """
 from datetime import UTC, date, datetime
 import os
+from zoneinfo import ZoneInfo
 
 from flask import abort, flash, redirect, render_template, request, url_for
 from sqlalchemy import (Column, Date, DateTime, Integer, MetaData, String, Table,
@@ -13,6 +14,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 SOURCES = ("MANAGEMENT", "PROJECT", "TRAINING")
+LOCAL_ZONE = ZoneInfo("America/New_York")
 SCHEDULE = Table(
     "myrf_personal_schedule", MetaData(),
     Column("account_id", Integer, primary_key=True),
@@ -132,7 +134,7 @@ def attach_schedule(db, account, items):
     ).all()
     scheduled = {(r.source, r.source_id): r.scheduled_date for r in rows}
     result = []
-    today = date.today()
+    today = datetime.now(LOCAL_ZONE).date()
     for item in items:
         item = dict(item)
         item["scheduled_date"] = scheduled.get((item["source"], item["id"]))
@@ -182,7 +184,7 @@ def register_myrf_schedule_panel(app, *, session_factory, require_login,
             if account is None:
                 abort(401)
             items = attach_schedule(db, account, canonical_items(db, account))
-            return render_template("myrf_schedule.html", items=items, today=date.today())
+            return render_template("myrf_schedule.html", items=items, today=datetime.now(LOCAL_ZONE).date())
 
     @app.post("/myrf/schedule")
     @require_login
