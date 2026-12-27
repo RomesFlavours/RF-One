@@ -2,6 +2,7 @@ import json
 from sqlalchemy import text
 from flask import abort,request,render_template,redirect
 from selling_engine import METRICS,defaults,report,configure
+from selling_insights import insights
 from datetime import date,timedelta
 
 def register_selling(app,SessionFactory,require_admin,require_csrf,current_account_id):
@@ -57,13 +58,19 @@ def register_selling(app,SessionFactory,require_admin,require_csrf,current_accou
                     db.rollback()
                     msg=str(ex)
             panels=[]
+            roster=db.execute(text("select distinct lower(company) site,person||' · '||emp person from stage_registry_roles_v1 where role_name='Server' and company in ('WP','MD')")).mappings().all()
+            earlier=start-(end-start)-timedelta(days=1) if (end-start).days<start.toordinal()-1 else start
             for k,name,h in scopes:
                 args=dict(site=k,shift=h,start=start,end=end,scope=k+'-'+h)
                 history=db.execute(text("select id,effective,settings from selling_rules_v1 where scope=:scope order by effective desc,id desc"),args).mappings().all()
                 active=next((x for x in history if x.effective<=start),None)
                 rules=active.settings if active else defaults()
-                rows=[dict(person=r.person,**r.metrics) for r in db.execute(text("select person,metrics from selling_servers_v2 where site=:site and shift=:shift and day between :start and :end"),args).mappings()]
+                args['earlier']=earlier
+                raw=[dict(person=r.person,day=r.day,**r.metrics) for r in db.execute(text("select person,day,metrics from selling_servers_v2 where site=:site and shift=:shift and day between :earlier and :end"),args).mappings()]
+                rows=[r for r in raw if r['day']>=start]
+                previous=[r for r in raw if r['day']<start]
                 total,people=report(rows,rules)
                 span=db.execute(text("select min(day),max(day) from selling_servers_v2 where site=:site"),args).one()
-                panels.append(dict(name=name,shift=h,total=total,people=people,rules=rules,history=history,scope=args['scope'],version=active.id if active else 'preview',revision=max([x.id for x in history],default=0),span=f'Available {span[0]} – {span[1]}',basis='Current Registry Servers only'))
-            return render_template('selling.html',panels=panels,site=site,shift=shift,start=start,end=end,metrics=METRICS,message=msg,source=f'Clover through {latest} · Sync {stamp} ET',stale=stale)
+                reviews=insights(rows,previous,[x.person for x in roster if x.site==k],rules,bool(span[0] and earlier>=span[0] and earlier<start and end<=span[1]))
+                panels.append(dict(reviews=reviews,name=name,shift=h,total=total,people=people,rules=rules,history=history,scope=args['scope'],version=active.id if active else 'preview',revision=max([x.id for x in history],default=0),span=f'Available {span[0]} – {span[1]}',basis='Current Registry Servers only'))
+            return render_template('selling.html',panels=panels,earlier=earlier,previous_end=start-timedelta(days=1) if earlier<start else None,site=site,shift=shift,start=start,end=end,metrics=METRICS,message=msg,source=f'Clover through {latest} · Sync {stamp} ET',stale=stale)
