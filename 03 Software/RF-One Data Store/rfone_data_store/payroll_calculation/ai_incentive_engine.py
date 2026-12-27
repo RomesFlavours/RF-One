@@ -100,9 +100,11 @@ def evidence_for_run(db,entity,loc,run):
     if h.provisional:result['problems'].append('Payroll period is still open.')
     if h.unattributed:result['problems'].append('There are unattributed shifts in this payroll period.')
     a=datetime.combine(first,datetime.min.time(),tzinfo=timezone.utc);b=datetime.combine(last+timedelta(days=1),datetime.min.time(),tzinfo=timezone.utc)
-    q=select(CompanyMembership.employee_id,m.RestaurantRole.name,m.OperationalArea.name,RoleProfileAssignment.valid_from,RoleProfileAssignment.valid_to).join(CompanyContext,CompanyContext.id==CompanyMembership.company_id).join(RoleProfileAssignment,RoleProfileAssignment.membership_id==CompanyMembership.id).join(m.RestaurantRole,m.RestaurantRole.id==RoleProfileAssignment.role_id).join(m.OperationalArea,m.OperationalArea.id==RoleProfileAssignment.area_id).where(CompanyContext.legal_entity_id==entity,CompanyMembership.valid_from<b,or_(CompanyMembership.valid_to.is_(None),CompanyMembership.valid_to>a),RoleProfileAssignment.valid_from<b,or_(RoleProfileAssignment.valid_to.is_(None),RoleProfileAssignment.valid_to>a))
+    q=select(CompanyMembership.employee_id,m.RestaurantRole.name,m.OperationalArea.name,RoleProfileAssignment.valid_from,RoleProfileAssignment.valid_to,CompanyMembership.valid_from,CompanyMembership.valid_to).join(CompanyContext,CompanyContext.id==CompanyMembership.company_id).join(RoleProfileAssignment,RoleProfileAssignment.membership_id==CompanyMembership.id).join(m.RestaurantRole,m.RestaurantRole.id==RoleProfileAssignment.role_id).join(m.OperationalArea,m.OperationalArea.id==RoleProfileAssignment.area_id).where(CompanyContext.legal_entity_id==entity,CompanyMembership.valid_from<b,or_(CompanyMembership.valid_to.is_(None),CompanyMembership.valid_to>a),RoleProfileAssignment.valid_from<b,or_(RoleProfileAssignment.valid_to.is_(None),RoleProfileAssignment.valid_to>a))
     by={}
-    for eid,role,area,rf,rt in db.execute(q):by.setdefault(eid,[]).append((role,area,rf,rt))
+    for eid,role,area,rf,rt,mf,mt in db.execute(q):
+        start=max(rf,mf);end=min(x for x in (rt,mt,datetime.max.replace(tzinfo=timezone.utc)) if x is not None)
+        by.setdefault(eid,[]).append((role,area,start,end))
     for row in h.rows:
         hours=dict(row.hours_by_location).get(loc.name,Decimal(0))
         if hours<=0:continue
@@ -111,12 +113,46 @@ def evidence_for_run(db,entity,loc,run):
             result['problems'].append(f'{row.display_name}: no Registry role for this period.');continue
         groups={ALIASES.get(r.strip().lower()) for r,area,_,_ in roles if (area or '').lower().startswith(('boh','back of')) or r.strip().lower() in ALIASES}
         if not groups:continue
-        if None in groups or len(groups)!=1 or len(roles)!=1:
+        if None in groups or len(groups)!=1:
             result['problems'].append(f'{row.display_name}: kitchen role cannot be attributed uniquely.');continue
-        if row.hours_reasons or row.hourly_wage is None or not any(t.valid_from<=a and (t.valid_to is None or t.valid_to>=b) for t in row.hourly_terms):
-            result['problems'].append(f'{row.display_name}: incomplete kitchen hours or hourly rate.');continue
-        wages=int((hours*row.hourly_wage*100).quantize(Decimal(1),rounding=ROUND_HALF_UP))
-        result['rows'].append({'employee_id':row.employee_id,'name':row.display_name,'role':next(iter(groups)),'hours':str(hours),'wage_cents':wages})
+        group=next(iter(groups))
+        if any(ALIASES.get(r.strip().lower())!=group for r,_,_,_ in roles):
+            result['problems'].append(f'{row.display_name}: kitchen and non-kitchen roles overlap within payroll period.');continue
+        from ..tips.distribution_engine import business_date_window_utc
+        from . import worked_time as wt
+        lower,upper=business_date_window_utc(loc,first,last)
+        punches=[(max(p[0],lower),min(p[1],upper)) for p in row.punches if p[2]==loc.name and p[1] and p[0]<upper and p[1]>lower]
+        # Merge exact duplicate/overlapping punches consistently with Compensation.
+        merged=[]
+        for x,y in sorted(punches):
+            if merged and x<=merged[-1][1]:merged[-1]=(merged[-1][0],max(merged[-1][1],y))
+            else:merged.append((x,y))
+        # Only full coverage of worked intervals is required: a new hire need not
+        # have a rate for dates before their first worked shift.
+        elapsed=sum((y-x).total_seconds() for x,y in merged)
+        if not merged or wt.hours(elapsed)!=hours:
+            result['problems'].append(f'{row.display_name}: worked time does not reconcile to Compensation.');continue
+        if row.hours_reasons:
+            result['problems'].append(f'{row.display_name}: '+ '; '.join(row.hours_reasons));continue
+        def covered(intervals,x,y):
+            cursor=x
+            for a,b in sorted(intervals):
+                if a<=cursor<b:cursor=max(cursor,b)
+                if cursor>=y:return True
+            return False
+        if not all(covered([(rf,rt) for _,_,rf,rt in roles],x,y) for x,y in merged):
+            result['problems'].append(f'{row.display_name}: Registry role not effective for all worked shifts.');continue
+        cost=Decimal(0);valid=True
+        for x,y in merged:
+            cuts=sorted({x,y}|{t.valid_from for t in row.hourly_terms if x<t.valid_from<y}|{t.valid_to for t in row.hourly_terms if t.valid_to and x<t.valid_to<y})
+            for a,b in zip(cuts,cuts[1:]):
+                rates={t.hourly_rate_minor for t in row.hourly_terms if t.valid_from<=a and (t.valid_to is None or t.valid_to>=b)}
+                if len(rates)!=1:valid=False;break
+                cost+=Decimal(str((b-a).total_seconds()))*Decimal(next(iter(rates)))/3600
+        if not valid:
+            result['problems'].append(f'{row.display_name}: missing or conflicting hourly rate during worked shifts.');continue
+        wages=int(cost.quantize(Decimal(1),rounding=ROUND_HALF_UP))
+        result['rows'].append({'employee_id':row.employee_id,'name':row.display_name,'role':group,'hours':str(hours),'wage_cents':wages})
     return result
 
 def kitchen_sales(db,location,first,last):
