@@ -1,0 +1,69 @@
+import json
+from sqlalchemy import text
+from flask import abort,request,render_template,redirect
+from selling_engine import METRICS,defaults,report,configure
+from datetime import date,timedelta
+
+def register_selling(app,SessionFactory,require_admin,require_csrf,current_account_id):
+    @app.context_processor
+    def selling_cards():
+        if request.endpoint!='performance_home':return {}
+        from auth import load_current_account
+        with SessionFactory() as db:
+            account=load_current_account(db)
+            if not account or not account.is_admin:return {}
+            def cards(site,start,end):
+                result=[]
+                for k,name in [('wp','Winter Park'),('md','Mount Dora')]:
+                    if site not in ('all',k):continue
+                    for h in ('Morning','Evening'):
+                        args=dict(site=k,start=start,end=end,shift=h,scope=k+'-'+h)
+                        rules=db.execute(text("select settings from selling_rules_v1 where scope=:scope and effective<=:start order by effective desc,id desc limit 1"),args).scalar() or defaults()
+                        rows=[dict(person=r.person,**r.metrics) for r in db.execute(text("select person,metrics from selling_daily_v1 where site=:site and shift=:shift and day between :start and :end"),args).mappings()]
+                        if rows:
+                            result.append((k,name,h,report(rows,rules)[0],all(not v[1] for v in rules.values())))
+                db.close()
+                return result
+            return dict(selling_cards=cards)
+    @app.route('/performance/selling',methods=['GET','POST'])
+    @require_admin
+    def selling():
+        site=request.args.get('site','all')
+        shift=request.args.get('shift','Both')
+        if site not in ('wp','md','all') or shift not in ('Morning','Evening','Both'):abort(400)
+        msg='Rule version saved.' if request.args.get('saved') else ''
+        with SessionFactory() as db:
+            latest=db.execute(text("select max(day) from selling_daily_v1")).scalar()
+            if not latest:abort(503)
+            try:
+                end=date.fromisoformat(request.args.get('end',latest.isoformat()))
+                start=date.fromisoformat(request.args.get('start',(end-timedelta(days=27)).isoformat()))
+                if start>end:abort(400)
+            except ValueError:abort(400)
+            scopes=[(k,name,h) for k,name in [('wp','Winter Park'),('md','Mount Dora')] if site in (k,'all') for h in ('Morning','Evening') if shift in (h,'Both')]
+            if request.method=='POST':
+                require_csrf()
+                scope=request.form['scope']
+                if scope not in [k+'-'+h for k,_,h in scopes]:abort(400)
+                try:
+                    params=dict(scope=scope,effective=date.fromisoformat(request.form['effective']),settings=json.dumps(configure(request.form)),actor=current_account_id())
+                    db.execute(text("select pg_advisory_xact_lock(hashtext(:scope))"),params)
+                    rev=db.execute(text("select coalesce(max(id),0) from selling_rules_v1 where scope=:scope"),params).scalar()
+                    if str(rev)!=request.form['revision']:raise ValueError("Rule changed. Review the latest version before saving.")
+                    db.execute(text("insert into selling_rules_v1(scope,effective,settings,actor) values(:scope,:effective,cast(:settings as jsonb),:actor)"),params)
+                    db.commit()
+                    return redirect(f'/performance/selling?site={site}&shift={shift}&start={start}&end={end}&saved=1',303)
+                except ValueError as ex:
+                    db.rollback()
+                    msg=str(ex)
+            panels=[]
+            for k,name,h in scopes:
+                args=dict(site=k,shift=h,start=start,end=end,scope=k+'-'+h)
+                history=db.execute(text("select id,effective,settings from selling_rules_v1 where scope=:scope order by effective desc,id desc"),args).mappings().all()
+                active=next((x for x in history if x.effective<=start),None)
+                rules=active.settings if active else defaults()
+                rows=[dict(person=r.person,**r.metrics) for r in db.execute(text("select person,metrics from selling_daily_v1 where site=:site and shift=:shift and day between :start and :end"),args).mappings()]
+                total,people=report(rows,rules)
+                span=db.execute(text("select min(day),max(day) from selling_daily_v1 where site=:site"),args).one()
+                panels.append(dict(name=name,shift=h,total=total,people=people,rules=rules,history=history,scope=args['scope'],version=active.id if active else 'preview',revision=max([x.id for x in history],default=0),span=f'Available {span[0]} – {span[1]}',basis='Orders by Clover owner'))
+            return render_template('selling.html',panels=panels,site=site,shift=shift,start=start,end=end,metrics=METRICS,message=msg,source=f'Clover snapshot through {latest}')
