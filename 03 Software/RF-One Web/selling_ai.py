@@ -17,7 +17,27 @@ Include only requested formats. Set weight in percent and minimum units only whe
 otherwise omit the field. Unspecified fields remain unchanged. Remaining non-price weights scale proportionally.
 If unsupported, ambiguous or requested scopes differ, return {"error":"explanation"}.
 Selected scopes: """+str(scopes)+"\nUser request: "+instruction
-    raw=generate(prompt)
+    prompt+='\nOUTPUT CONTRACT: Output exactly one JSON object. Start with { and end with }. No markdown, commentary or explanation.'
+    try:
+        raw=generate(prompt)
+    except Exception as exc:
+        # A provider can wrap the object in explanatory text. Retry once with
+        # the same staging model and accept only a single isolated JSON block.
+        import os,re
+        if 'unparsable response' not in str(exc) or os.getenv('RFONE_AI_PROVIDER','').upper()!='BEDROCK':
+            raise
+        import boto3
+        from botocore.config import Config
+        client=boto3.client('bedrock-runtime',region_name=os.getenv('AWS_REGION','us-east-1'),
+            config=Config(read_timeout=22,connect_timeout=4,retries={'total_max_attempts':1}))
+        response=client.converse(modelId=os.environ['RFONE_BEDROCK_MODEL_ID'],
+            messages=[dict(role='user',content=[dict(text=prompt)])],
+            inferenceConfig=dict(maxTokens=800,temperature=0))
+        if response.get('stopReason')!='end_turn':raise
+        answer=''.join(x.get('text','') for x in response['output']['message']['content']).strip()
+        blocks=re.findall(r'```(?:json)?\s*(\{.*?\})\s*```',answer,re.S)
+        try:raw=json.loads(blocks[0] if len(blocks)==1 else answer)
+        except ValueError:raise ValueError('AI could not produce a valid rule. Please rephrase.')
     try:
         obj=raw
         if not isinstance(obj,dict) or not obj or set(obj)-{'bottle','glass'}:raise ValueError
