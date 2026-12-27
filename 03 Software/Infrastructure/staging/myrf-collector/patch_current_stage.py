@@ -17,6 +17,10 @@ APP_REGISTER = '''
 from myrf_operational_collector import register_operational_collector
 register_operational_collector(app, session_factory=SessionFactory,
     require_login=require_login, load_current_account=load_current_account)
+from myrf_source_followup import register_source_followup
+register_source_followup(app, session_factory=SessionFactory,
+    require_login=require_login, load_current_account=load_current_account,
+    require_csrf=require_csrf)
 '''
 
 HOME_SECTION = '''<!-- MYRF_COLLECTOR_20261227 -->
@@ -73,11 +77,13 @@ def patch_app(text):
 
 def patch_guard(text):
     flag='SAFE_EXACT.add("/myrf/operations")'
-    if flag in text:
+    if flag in text and 'SAFE_EXACT.add("/myrf/operations/assign")' in text:
         return text
     if "def allowed_path(path, method)" not in text or "SAFE_EXACT" not in text:
         raise RuntimeError("Unexpected stage access guard")
-    return text + "\n# MyRF read-only Operations Inbox; original module access still applies.\n" + flag + "\n"
+    return (text + "\n# MyRF Operations Inbox, and explicit Owner-only follow-up form.\n"
+            + flag + "\n"
+            + 'SAFE_EXACT.add("/myrf/operations/assign")' + "\n")
 
 
 def patch_home(text):
