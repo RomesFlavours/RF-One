@@ -57,7 +57,31 @@
     {% endfor %}
     </div>
   {% else %}
-    <div class="schedule-empty">No assigned activities or courses available from the connected modules. MyRF does not invent tasks.</div>
+    <div class="schedule-empty">
+      <strong>No personal assignments currently available.</strong>
+      <p>The connected modules have no open task or Training course explicitly assigned to your confirmed Registry identity. This does not mean the team has no work.</p>
+    </div>
+  {% endif %}
+  {% if overview %}
+    <section class="schedule-card" style="margin-top:1.25rem" aria-label="Owner team oversight">
+      <h2>Team overview — Owner</h2>
+      <p>These are team responsibilities, <strong>not your personal appointments</strong>. MyRF does not assign them to you automatically.</p>
+      <div class="schedule-grid">
+        <div>
+          <strong>{{ overview.team_activities }}</strong> open Management activities assigned across the team.
+          <p><a href="{{ url_for('management_control') }}">View Management Control</a></p>
+        </div>
+        {% if overview.unassigned_project_tasks is not none %}
+        <div>
+          <strong>{{ overview.unassigned_project_tasks }}</strong> open Project tasks without a responsible person.
+          <p><a href="{{ url_for('projects_list') }}">Review Project Management</a></p>
+        </div>
+        {% endif %}
+        <div>
+          <strong>{{ overview.training_assignments }}</strong> Training course assignments in this staging database.
+        </div>
+      </div>
+    </section>
   {% endif %}
 </div>
 {% endblock %}
