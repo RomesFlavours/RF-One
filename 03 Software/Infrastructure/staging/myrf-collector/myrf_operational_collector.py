@@ -212,4 +212,7 @@ def register_operational_collector(app, *, session_factory, require_login, load_
             if account is None:
                 abort(401)
             data = snapshot(db, account)
-            return render_template("myrf_operations.html", **data)
+            from myrf_source_followup import source_cases
+            return render_template("myrf_operations.html", **data,
+                myrf_source_cases=source_cases(db, account),
+                myrf_default_due=(datetime.now(ZONE).date() + timedelta(days=3)).isoformat())
