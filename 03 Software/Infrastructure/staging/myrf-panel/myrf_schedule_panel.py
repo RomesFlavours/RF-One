@@ -127,6 +127,40 @@ def canonical_items(db, account):
     return items
 
 
+def oversight_counts(db, account):
+    """Owner oversight read-only totals, never mixed with the personal calendar.
+
+    Uses the same Management Control authorization as the canonical module;
+    Managers/Employees do not get other people's assignments.
+    """
+    from sqlalchemy import func
+    from rfone_data_store import models as m, rfone_web_session as access
+
+    if not getattr(account, "is_owner", False):
+        return None
+    # Management Control requires both admin authority and the control item.
+    if not (access.account_is_domain_admin(db, account, "MANAGEMENT")
+            and access.account_may_use_domain_item(db, account, "MANAGEMENT", "control")):
+        return None
+
+    values = {"team_activities": 0, "unassigned_project_tasks": None,
+              "training_assignments": 0}
+    if inspect(db.get_bind()).has_table("management_activities"):
+        values["team_activities"] = db.execute(text(
+            "SELECT COUNT(*) FROM management_activities "
+            "WHERE status IN ('ASSIGNED','IN_PROGRESS','WAITING','BLOCKED')"
+        )).scalar_one()
+
+    if access.account_may_enter_domain(db, account, "PROJECTS"):
+        values["unassigned_project_tasks"] = db.scalar(
+            select(func.count()).select_from(m.ProjectTask).where(
+                m.ProjectTask.percent_complete < 100,
+                m.ProjectTask.responsible_id.is_(None)))
+    values["training_assignments"] = db.scalar(
+        select(func.count()).select_from(m.TrainingAssignment))
+    return values
+
+
 def attach_schedule(db, account, items):
     rows = db.execute(
         select(SCHEDULE.c.source, SCHEDULE.c.source_id, SCHEDULE.c.scheduled_date)
@@ -184,7 +218,9 @@ def register_myrf_schedule_panel(app, *, session_factory, require_login,
             if account is None:
                 abort(401)
             items = attach_schedule(db, account, canonical_items(db, account))
-            return render_template("myrf_schedule.html", items=items, today=datetime.now(LOCAL_ZONE).date())
+            return render_template("myrf_schedule.html",
+                items=items, overview=oversight_counts(db, account),
+                today=datetime.now(LOCAL_ZONE).date())
 
     @app.post("/myrf/schedule")
     @require_login
