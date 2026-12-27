@@ -8,6 +8,7 @@ from pathlib import Path
 ROOT = Path("/app/RF-One Web")
 APP = ROOT / "app.py"
 HOME = ROOT / "templates" / "home.html"
+GUARD = ROOT / "staging_guard.py"
 REGISTER = """
 # Independent MyRF scheduling view for RF1W staging (no edits to source modules).
 from myrf_schedule_panel import register_myrf_schedule_panel
@@ -47,7 +48,7 @@ def patch_home(source):
 
 
 def main():
-    if not APP.is_file() or not HOME.is_file():
+    if not APP.is_file() or not HOME.is_file() or not GUARD.is_file():
         raise RuntimeError("Unknown RF1W staging image layout")
     original_app = APP.read_text(encoding="utf8")
     original_home = HOME.read_text(encoding="utf8")
@@ -56,9 +57,20 @@ def main():
     compile(updated_app, str(APP), "exec")
     from jinja2 import Environment
     Environment().parse(updated_home)
+    # Only this exact endpoint; all other staging fail-closed paths remain unchanged.
+    old_guard = GUARD.read_text(encoding="utf8")
+    allowance = 'SAFE_EXACT.add("/myrf/schedule")'
+    if allowance in old_guard:
+        new_guard = old_guard
+    else:
+        if "def allowed_path(path, method):" not in old_guard or "SAFE_EXACT" not in old_guard:
+            raise RuntimeError("Unknown staging allowlist; refusing broad permission change")
+        new_guard = old_guard + "\n# Private, authenticated MyRF schedule endpoint only.\n" + allowance + "\n"
+    compile(new_guard, str(GUARD), "exec")
     APP.write_text(updated_app, encoding="utf8")
     HOME.write_text(updated_home, encoding="utf8")
-    print("MYRF_SCHEDULE_STAGING_OVERLAY_OK")
+    GUARD.write_text(new_guard, encoding="utf8")
+    print("MYRF_SCHEDULE_STAGING_OVERLAY_OK: exact path allowlisted only")
 
 
 if __name__ == "__main__":
