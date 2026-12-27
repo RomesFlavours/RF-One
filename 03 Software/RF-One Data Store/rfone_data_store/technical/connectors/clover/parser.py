@@ -11,17 +11,15 @@ from __future__ import annotations
 import re
 from typing import Any
 
-# TASK_CLOVER_003 confirmed exactly these two non-empty binName shapes across
-# the full 23,342-line-item history, with zero malformed/unexpected values.
-# Anything else is left unparsed (guest_number = NULL) rather than guessed.
-_GUEST_LABEL_PATTERN = re.compile(r"^Guest (\d+)(?: \(From Table #\d+\))?$")
+# Dining transfers may name a table by number (#12) or code (PT11, In16).
+# This identifies a seat on an item, never the party size.
+_GUEST_LABEL_PATTERN = re.compile(r"^Guest (\d+)(?: \(From Table (?:#\d+|[A-Za-z]+\d+)\))?$")
 
 
 def parse_guest_number(guest_label_raw: str | None) -> int | None:
     """Parse `OrderItem.guest_number` from Clover's `binName` free text.
 
-    Only the two confirmed patterns ("Guest N" and "Guest N (From Table #X)")
-    are ever parsed. A blank/missing/unrecognized label yields `None` — never
+    A blank/missing/unrecognized label yields `None` — never
     defaulted to Guest 1 (task §25)."""
     if not guest_label_raw:
         return None
