@@ -19,7 +19,7 @@ def register_selling(app,SessionFactory,require_admin,require_csrf,current_accou
                     for h in ('Morning','Evening'):
                         args=dict(site=k,start=start,end=end,shift=h,scope=k+'-'+h)
                         rules=db.execute(text("select settings from selling_rules_v1 where scope=:scope and effective<=:start order by effective desc,id desc limit 1"),args).scalar() or defaults()
-                        rows=[dict(person=r.person,**r.metrics) for r in db.execute(text("select person,metrics from selling_daily_v1 where site=:site and shift=:shift and day between :start and :end"),args).mappings()]
+                        rows=[dict(person=r.person,**r.metrics) for r in db.execute(text("select person,metrics from selling_servers_v2 where site=:site and shift=:shift and day between :start and :end"),args).mappings()]
                         if rows:
                             result.append((k,name,h,report(rows,rules)[0],all(not v[1] for v in rules.values())))
                 db.close()
@@ -33,7 +33,7 @@ def register_selling(app,SessionFactory,require_admin,require_csrf,current_accou
         if site not in ('wp','md','all') or shift not in ('Morning','Evening','Both'):abort(400)
         msg='Rule version saved.' if request.args.get('saved') else ''
         with SessionFactory() as db:
-            latest=db.execute(text("select max(day) from selling_daily_v1")).scalar()
+            latest,stamp,stale=db.execute(text("""select max(day),to_char(max(refreshed) at time zone 'America/New_York','YYYY-MM-DD HH24:MI'),max(refreshed)<now()-interval '9 hours' from selling_clover_v2""")).one()
             if not latest:abort(503)
             try:
                 end=date.fromisoformat(request.args.get('end',latest.isoformat()))
@@ -62,8 +62,8 @@ def register_selling(app,SessionFactory,require_admin,require_csrf,current_accou
                 history=db.execute(text("select id,effective,settings from selling_rules_v1 where scope=:scope order by effective desc,id desc"),args).mappings().all()
                 active=next((x for x in history if x.effective<=start),None)
                 rules=active.settings if active else defaults()
-                rows=[dict(person=r.person,**r.metrics) for r in db.execute(text("select person,metrics from selling_daily_v1 where site=:site and shift=:shift and day between :start and :end"),args).mappings()]
+                rows=[dict(person=r.person,**r.metrics) for r in db.execute(text("select person,metrics from selling_servers_v2 where site=:site and shift=:shift and day between :start and :end"),args).mappings()]
                 total,people=report(rows,rules)
-                span=db.execute(text("select min(day),max(day) from selling_daily_v1 where site=:site"),args).one()
-                panels.append(dict(name=name,shift=h,total=total,people=people,rules=rules,history=history,scope=args['scope'],version=active.id if active else 'preview',revision=max([x.id for x in history],default=0),span=f'Available {span[0]} – {span[1]}',basis='Orders by Clover owner'))
-            return render_template('selling.html',panels=panels,site=site,shift=shift,start=start,end=end,metrics=METRICS,message=msg,source=f'Clover snapshot through {latest}')
+                span=db.execute(text("select min(day),max(day) from selling_servers_v2 where site=:site"),args).one()
+                panels.append(dict(name=name,shift=h,total=total,people=people,rules=rules,history=history,scope=args['scope'],version=active.id if active else 'preview',revision=max([x.id for x in history],default=0),span=f'Available {span[0]} – {span[1]}',basis='Current Registry Servers only'))
+            return render_template('selling.html',panels=panels,site=site,shift=shift,start=start,end=end,metrics=METRICS,message=msg,source=f'Clover through {latest} · Sync {stamp} ET',stale=stale)
