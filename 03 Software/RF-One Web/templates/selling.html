@@ -32,8 +32,8 @@
 <label>Through<input type="date" name="end" value="{{end}}" required></label>
 <label>Service<select name="shift">{% for v in ['Both','Morning','Evening'] %}<option {{'selected' if shift==v}}>{{v}}</option>{% endfor %}</select></label>
 <button>Apply</button><a href="/performance/selling">Reset</a></form>
-<p>{{source}} · Eastern time · Evening starts at 4:30 pm.</p>
-<p class="note">Preview only. The index uses available weights and requires the configured minimum sample. A missing metric has no score. No payroll or employment actions. Sales = successful payments less tax, locked positive orders only, excluding refunded orders. All order types and Clover owners included. Guest KPIs use only # Guest lines and require at least 50% order coverage. Category rates use orders with mapped items. No cost history for margin.</p>
+{% if stale %}<p class="note">Refresh delayed. Showing the last successful import.</p>{% endif %}<p>{{source}} · Eastern time · Evening starts at 4:30 pm.</p>
+<p class="note">Preview only. The index uses available weights and requires the configured minimum sample. A missing metric has no score. No payroll or employment actions. Sales = successful payments less tax, locked positive orders only, excluding refunded orders. All order types. Only current Registry Servers with a confirmed Clover link at this location, including when reviewing earlier dates. Guest KPIs use only # Guest lines and require at least 50% order coverage. Category rates use orders with mapped items. No cost history for margin.</p>
 {% for panel in panels %}
 <article>
 <h2>{{panel.name}} · {{panel.shift}}</h2>
@@ -47,8 +47,11 @@
 <div><div class="num">{{fmt(total.sales,'$')}}</div>Sales</div>
 <div><div class="num">{{total.coverage}}%</div>Weight covered</div>
 </div>
-<small>Declared guests on {{total.declared|int}} orders · Categorized {{total.classified|int}} · {{panel.span}} · Rule {{panel.version}} · {{panel.basis}}</small>
-{% for person,out in [('Location',total)]+panel.people %}
+<small>Guest count recorded on {{total.declared|int}} / {{total.orders|int}} orders {% if total.orders %}({{ '%.1f'|format(100*total.declared/total.orders) }}%){% endif %} · Categorized {{total.classified|int}} · {{panel.span}} · Rule {{panel.version}} · {{panel.basis}}</small>
+<details><summary>Guest count audit</summary>
+<p>One valid # Guest line · {{total.declared|int}} orders. Multiple lines · {{total.multiple|int}}. No declaration but numbered seats · {{total.numbered|int}}.</p>
+<p>Seat counts differ from the declared count on {{total.mismatch|int}} of {{total.checks|int}} comparable orders. Seats are not substituted for covers.</p>
+</details>{% for person,out in [('Location',total)]+panel.people %}
 <details {{'open' if loop.first}}><summary>{{person}} · {{out.orders|int}} orders ({{out.declared|int}} with guest count) · {{fmt(out.sales,'$')}} · Selling {{fmt(out.score)}} · {{out.coverage}}% covered</summary>
 <div class="scroll"><table><thead><tr><th>KPI</th><th>Actual</th><th>Target</th><th>Sample</th><th>Weight</th><th>Index</th></tr></thead>
 <tbody>{% for d in out.detail %}<tr><td>{{d.label}}</td><td>{{fmt(d.value,d.unit)}}</td><td>{{fmt(d.target,d.unit)}} {{'auto' if d.auto}}</td><td>{{d.n|int}}</td><td>{{d.weight}}%</td><td>{{d.reason or fmt(d.score)}}</td></tr>{% endfor %}</tbody></table></div></details>
