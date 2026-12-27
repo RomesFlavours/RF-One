@@ -50,8 +50,13 @@ def canonical_items(db, account):
     project_access = access.account_may_enter_domain(db, account, "PROJECTS")
     personal_access = access.account_may_use_domain_item(db, account, "MANAGEMENT", "personal")
     if person is not None and (project_access or personal_access):
-        for task, project, due in mg.personal_projects(db, account):
+        assigned = list(mg.personal_projects(db, account))
+        own_titles = {t.id:t.title for t, _, _ in assigned}
+        parents = {t.parent_task_id for t, _, _ in assigned}
+        for task, project, due in assigned:
             items.append(dict(source="PROJECT", id=task.id, title=task.title, due=due,
+                              project=project.name, parent=own_titles.get(task.parent_task_id),
+                              group=task.id in parents, baseline=task.planned_start_date,
                               status=str(task.percent_complete) + "% completed",
                               link=("/projects/" + str(project.id)) if project_access else ("/management/personal#project-" + str(task.id))))
 
@@ -159,7 +164,11 @@ def summarize_work(items, *, day=None):
             i.get("scheduled_date") or i.get("due") or date.max,
             i["title"].casefold(),
         ))
+    future = sorted((i for i in items if (i['source'],i['id']) not in urgent
+                     and i.get('scheduled_date') and i['scheduled_date'] > day),
+                    key=lambda i:(i['scheduled_date'],i['source'],i['id']))
     return {
+        "myrf_future": future,
         "myrf_work_total": len(items),
         "myrf_scheduled_today": planned_today,
         "myrf_schedule_late": scheduled_late,
@@ -197,6 +206,26 @@ def persist_choice(db, account_id, source, source_id, value):
     db.flush()
 
 
+def project_audit(db,account):
+    from rfone_data_store import rfone_web_session as access
+    if not (account.is_owner and access.account_is_domain_admin(db,account,'MANAGEMENT')
+            and access.account_may_use_domain_item(db,account,'MANAGEMENT','control')
+            and access.account_may_enter_domain(db,account,'PROJECTS')):
+        return []
+    return db.execute(text("""
+        SELECT p.name,p.id, count(*) AS total,
+        count(*) FILTER (WHERE t.scheduled_date IS NULL) AS missing,
+        count(*) FILTER (WHERE EXISTS (SELECT 1 FROM project_task c WHERE c.parent_task_id=t.id)) AS parents,
+        count(*) FILTER (WHERE t.percent_complete=0) AS untouched,
+        min(t.planned_start_date) AS first_start,
+        max(t.planned_start_date+t.planned_duration_days-1) AS last_end
+        FROM project_task t JOIN project_chapter ch ON ch.id=t.chapter_id
+        JOIN project p ON p.id=ch.project_id
+        WHERE t.percent_complete<100
+        GROUP BY p.id,p.name ORDER BY p.name
+    """)).mappings().all()
+
+
 def register_myrf_schedule_panel(app, *, session_factory, require_login,
                                  load_current_account, require_csrf):
 
@@ -219,9 +248,12 @@ def register_myrf_schedule_panel(app, *, session_factory, require_login,
             if account is None:
                 return {"myrf_schedule_items": [], "myrf_schedule_count": 0,
                         **summarize_work([])}
+            from myrf_connected_sources import modules_for_user
             items = attach_schedule(db, account, canonical_items(db, account))
             return {"myrf_schedule_items": items[:4],
+                    "myrf_project_audit":project_audit(db,account) if request.path=='/myrf/staging' else [],
                     "myrf_schedule_count": len(items),
+                    "myrf_connected_modules": modules_for_user(db, account, app, items),
                     **summarize_work(items)}
 
     @app.get("/myrf/schedule")
@@ -233,7 +265,14 @@ def register_myrf_schedule_panel(app, *, session_factory, require_login,
             if account is None:
                 abort(401)
             items = attach_schedule(db, account, canonical_items(db, account))
-            return render_template("myrf_schedule.html",
+            buckets = summarize_work(items)
+            views = {'overdue':'myrf_deadline_late','today':'myrf_deadline_today',
+                     'planned':'myrf_scheduled_today','unscheduled':'myrf_needs_schedule',
+                     'agenda':'myrf_agenda_actions','upcoming':'myrf_future'}
+            view=request.args.get('view','')
+            if view and view not in views: abort(400)
+            if view: items=buckets[views[view]]
+            return render_template("myrf_schedule.html", view=view,
                 items=items, overview=oversight_counts(db, account),
                 today=datetime.now(LOCAL_ZONE).date())
 
