@@ -21,7 +21,7 @@ class FollowUpContract(TestCase):
         source=Path("/app/RF-One Web/myrf_source_followup.py").read_text()
         self.assertIn("mg.create_activity(db,actor,form)",source)
         self.assertIn("with_for_update()",source)
-        self.assertIn("m.ManagementActivity.reference == reference",source)
+        self.assertIn("m.ManagementActivity.reference==reference",source)
         self.assertIn("assignees(db,domain)",source)
         self.assertNotIn("row.status =",source)
         self.assertNotIn("source.status =",source)
