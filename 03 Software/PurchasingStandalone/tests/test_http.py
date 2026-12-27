@@ -66,7 +66,7 @@ class PurchasingHttpTest(unittest.TestCase):
         extraction={'header':header,'complete':complete,'issues':[] if complete else ['Second page missing'],
           'fields':[{'key':'supplier_name','text':'Cheney Brothers','page':1,'bbox':[10,10,400,50],'readability':'CLEAR',
                      'snippet_key':f'purchasing-results/private/{invoice_id}/snippets/field-000.jpg'}],
-          'lines':[{'description':'Olive Oil','quantity':'2','unit':'bottles','unit_price':'12.50','amount':'25.00',
+          'lines':[{'description':'Olive Oil','item_code':'OO-3','pack_size':'12x1L','quantity':'2','unit':'bottles','unit_price':'12.50','amount':'25.00',
                     'kind':'PRODUCT','page':1,'bbox':[5,60,800,110],'readability':'CLEAR',
                     'snippet_key':f'purchasing-results/private/{invoice_id}/snippets/line-001.jpg'},
                    {'description':'Fuel','quantity':None,'unit':None,'unit_price':None,'amount':'2.00','kind':'SURCHARGE',
@@ -84,7 +84,7 @@ class PurchasingHttpTest(unittest.TestCase):
         form.update({f'check_{k}':'yes' for k in HEADER_NAMES})
         for i,line in enumerate(extraction['lines']):
             form[f'check_line_{i}']='yes'
-            form.update({f'line_{k}_{i}':line.get(k) or '' for k in ('description','quantity','unit','unit_price','amount')})
+            form.update({f'line_{k}_{i}':line.get(k) or '' for k in ('description','quantity','unit','unit_price','amount','item_code','pack_size')})
         form.update(supplier_id=supplier['id'],company_id=company['id'],location_id=location['id'])
         return form
 
@@ -122,6 +122,11 @@ class PurchasingHttpTest(unittest.TestCase):
         recorded=self.store.invoice(inv['id'])
         self.assertEqual(recorded['status'],'VERIFIED')
         self.assertIn('source_pack_size',recorded['confirmed']['lines'][0])
+        self.assertEqual(recorded['confirmed']['lines'][0]['source_item_code'],'OO-3')
+        self.assertEqual(recorded['confirmed']['lines'][0]['source_pack_size'],'12x1L')
+        from supplier_invoice_catalog import SupplierInvoiceCatalog
+        self.assertEqual(len(SupplierInvoiceCatalog(self.store).unmatched()),1)
+        self.assertEqual(SupplierInvoiceCatalog(self.store).unmatched()[0]['last_price'],'12.50')
         self.assertEqual(self.store.receipt(inv['id']),None)
         # Invoices are commercial checks only. Invoice Receiving is removed.
         rejected=self.post(f'/invoices/{inv["id"]}/receive',received_0='1',damaged_0='0')
