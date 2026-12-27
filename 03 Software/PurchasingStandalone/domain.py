@@ -136,8 +136,8 @@ def validate_review(extraction, header, lines, *, supplier_id, company_id, locat
         price = str(line.get("unit_price") or "").strip() or None
         if price is not None and cents(price) is None:
             raise ValueError(f"Line {i+1}: invalid unit price")
-        item_code = str(line.get("item_code") or origin[i].get("item_code") or "").strip()[:100]
-        pack_size = str(line.get("pack_size") or origin[i].get("pack_size") or "").strip()[:150]
+        item_code = str(line.get("item_code",origin[i].get("item_code")) or "").strip()[:100]
+        pack_size = str(line.get("pack_size",origin[i].get("pack_size")) or "").strip()[:150]
         kind = (origin[i].get("kind") or "PRODUCT").upper()
         if kind not in ALLOWED_KINDS: kind = "PRODUCT"
         validated.append({"index": i, "description": description, "quantity": q,
