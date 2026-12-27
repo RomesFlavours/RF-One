@@ -38,8 +38,48 @@
 <label>Service<select name="shift">{% for v in ['Both','Morning','Evening'] %}<option {{'selected' if shift==v}}>{{v}}</option>{% endfor %}</select></label>
 <button>Apply</button><a href="/performance/selling">Reset</a></form>
 {% if stale %}<p class="note">Refresh delayed. Showing the last successful import.</p>{% endif %}<p>{{source}} · Eastern time · Evening starts at 4:30 pm.</p>
-<p class="note">Preview only. The index uses available weights and requires the configured minimum sample. A missing metric has no score. No payroll or employment actions. Sales = successful payments less tax, locked positive orders only, excluding refunded orders. All order types. Only current Registry Servers with a confirmed Clover link at this location, including when reviewing earlier dates. Guest KPIs use only # Guest lines and require at least 50% order coverage. Category rates use orders with mapped items. No cost history for margin.</p>
-<details><summary>How to read the comparisons</summary>
+{% macro idx(n) %}{% if n is not none %}{{'%.1f'|format(n)}}{% else %}—{% endif %}{% endmacro %}
+{% macro tone(n) %}{{'high' if n is not none and n>=105 else 'low' if n is not none and n<=95 else ''}}{% endmacro %}
+<style>
+.sell{max-width:1500px}
+.sell .sheet{overflow:auto;max-height:78vh;border:1px solid #cfdfd7;border-radius:10px}
+.sell .sheet table{border-spacing:0;border-collapse:separate;min-width:100%;width:max-content}
+.sell .sheet th,.sell .sheet td{min-width:100px;padding:9px 12px;border:0;border-bottom:1px solid #e1eae6;background:white;text-align:right;vertical-align:middle}
+.sell .sheet tr>:first-child{position:sticky;left:0;text-align:left;background:#f3f7f4;z-index:1;min-width:172px}
+.sell .sheet tr>:nth-child(2){background:#e4eeea;font-weight:700}
+.sell .sheet thead th{position:sticky;top:0;z-index:3;color:white;background:#183f38!important;font-size:14px}
+.sell .sheet thead th:first-child{z-index:4}
+.sell .sheet .overall>*{background:#d9e9e2;font-weight:700;font-size:19px}
+.sell .sheet .service>*{background:#ebf0ed;font-weight:700}
+.sell .sheet .high{background:#daf3e5;color:#075736}
+.sell .sheet .low{background:#ffe6d9;color:#8b3217}
+.sell .sheet small{font-size:12px;display:block;color:inherit;font-weight:400;opacity:.85}
+.sell .sheet tr:hover td{box-shadow:inset 0 0 0 1px #84b6a8}
+.sell .sheet td b{font-size:15px}
+@media(max-width:600px){ .sell .sheet tr>:first-child{min-width:113px;max-width:113px;white-space:normal}.sell .sheet td,.sell .sheet th{padding:7px}}
+</style>
+{% for m in matrices %}
+<article class="matrix"><div class="top"><h2>{{m.name}}</h2><small>{{m.n.values()|sum}} orders · {{m.used.values()|sum}} scored · {{m.score|length}} / {{m.people|length}} Servers scored</small></div>
+<div class="sheet" role="region" tabindex="0" aria-label="{{m.name}} Selling">
+<table><thead><tr><th scope="col">KPI</th><th scope="col">Weighted<br>average</th>
+{% for p in m.people %}{% set full=p.split(' · ')[0] %}<th scope="col" title="{{p}}">{{full.split()[0]}}<small>{{full.split()[1:]|join(' ')}}</small></th>{% endfor %}</tr></thead>
+<tbody><tr class="overall"><th>Superindex</th><td>{{'100' if m.score else '—'}}</td>{% for p in m.people %}<td class="{{tone(m.score.get(p))}}">{{idx(m.score.get(p))}}</td>{% endfor %}</tr>
+<tr><th>Orders scored / total</th><td>{{m.used.values()|sum}} / {{m.n.values()|sum}}</td>{% for p in m.people %}<td>{{m.used[p]}} / {{m.n[p]}}</td>{% endfor %}</tr>
+{% for s in m.services %}
+<tr class="service"><th>{{s.shift}} · Index<small>{{s.coverage}}% KPI weight available</small></th><td>{{'100' if s.scores else '—'}}</td>{% for p in m.people %}<td>{{idx(s.scores.get(p))}}<small>{{s.counts.get(p,0)}} orders</small></td>{% endfor %}</tr>
+{% for r in s.metrics %}
+<tr><th scope="row">{{r.label}}<small>Weight {{'%.1f'|format(100*r.weight/s.coverage)}}%</small></th><td>{{fmt(r.mean,r.unit)}}<small>100</small></td>
+{% for p in m.people %}<td class="{{tone(r.index.get(p))}}"><b>{{fmt(r.actual.get(p),r.unit)}}</b><small>{{idx(r.index.get(p))}}</small></td>{% endfor %}</tr>
+{% else %}<tr><th>Insufficient data</th><td colspan="{{m.people|length+1}}">No common KPI for two or more eligible Servers</td></tr>{% endfor %}
+{% endfor %}</tbody></table></div>
+</article>
+{% endfor %}
+<details><summary>Superindex · How the weighted average works</summary>
+<p>Each cell shows the actual KPI and its index below. The weighted average includes all eligible Servers in the same location and service. A KPI index of 110 means 10% above the shared average. Green starts at 105 and orange at 95 or less. A dash means insufficient data.</p>
+<p>Eligibility requires 20 orders over at least three dates per service. Only active KPIs meeting the sample minimum for every eligible Server count. Guest counts and category mapping require at least 50% coverage. The comparison uses the sum of sales or items divided by total declared guests, or category orders divided by classified orders.</p>
+<p>Each service combines the relative KPI indices using the displayed weights, then resets the order-weighted mean to 100. The superindex weights the service scores by the Server’s eligible orders. Do not compare locations directly. The separate target scores below use the configured targets and caps.</p></details>
+<details><summary>Diagnostics, targets and KPI settings</summary><p class="note">Preview only. The index uses available weights and requires the configured minimum sample. A missing metric has no score. No payroll or employment actions. Sales = successful payments less tax, locked positive orders only, excluding refunded orders. All order types. Only current Registry Servers with a confirmed Clover link at this location, including when reviewing earlier dates. Guest KPIs use only # Guest lines and require at least 50% order coverage. Category rates use orders with mapped items. No cost history for margin.</p>
+<details><summary>Secondary comparison · peers excluding this Server</summary>
 <p>Each check requires 20 orders on at least three service dates for the Server and the peer group, plus the configured minimum sample. Guest and category checks require at least 50% coverage on both sides. Category rates use classified orders. Highlights start at 5 percentage points (pp) for category rates and 10% relative for other measures. A dash means no qualifying gap or unavailable data.</p>
 <p>Previous period: {{earlier}} – {{previous_end or '—'}}. Prior values require sufficient data. Differences describe sales patterns. Section, party size and order type can change the results. Category opportunities overlap and are not guaranteed extra sales.</p></details>
 {% for panel in panels %}
@@ -59,7 +99,7 @@
 <details><summary>Guest count audit</summary>
 <p>One valid # Guest line · {{total.declared|int}} orders. Multiple lines · {{total.multiple|int}}. No declaration but numbered seats · {{total.numbered|int}}.</p>
 <p>Seat counts differ from the declared count on {{total.mismatch|int}} of {{total.checks|int}} comparable orders. Seats are not substituted for covers.</p>
-</details><h3>Server comparisons</h3>
+</details><h3>Peer observations · excluding self</h3>
 <small>Other Servers at this location and service, excluding the individual. All order types. The configured Selling index below uses its own targets.</small>
 {% if panel.total.orders %}
 {% for person in panel.reviews %}
@@ -106,4 +146,4 @@
 {% for item in panel.history %}<details><summary>Version {{item.id}} · {{item.effective}}</summary>
 {% for k,v in item.settings.items() %}<div>{{metrics[k][0]}} · weight {{v[0]}}% · target {{v[1] or 'auto'}} · min {{v[2]}} · cap {{v[3]}}</div>{% endfor %}</details>{% endfor %}
 </details></article>{% endfor %}
-</main>{% endblock %}
+</details></main>{% endblock %}
