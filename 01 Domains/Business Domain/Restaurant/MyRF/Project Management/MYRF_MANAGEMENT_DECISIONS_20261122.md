@@ -33,3 +33,7 @@ Il primo rilascio desiderato comprende: progetto, incarico/accettazione, feed di
 
 ## 7. Punti ancora da verificare
 Modello fisico delle responsabilità, ruoli e permessi, criteri di valutazione RFCore, integrazione del registro persone, email/brief, costi AI e confini di accesso. **Non inferire implementazione dalla presente specifica.**
+
+## 8. Native execution dates and MyRF publication — Product Owner decision, 2026-12-27
+
+Every assigned commitment, including a Training course, has three independent temporal facts where applicable: scheduled execution date, deadline, and actual completion date. MyRF presents and updates the scheduled execution date in the original authorized source; it does not duplicate commitments or change deadlines or completion automatically. The role-based Home and Daily Brief share the same source-backed personal work feed. Display only released functions; proposals, test identities and invented or unapproved dates must never be silently treated as operational commitments.

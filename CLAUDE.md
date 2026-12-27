@@ -376,6 +376,8 @@ task.** Full text and implementation pointers:
    with focus on the button used — never at the top of the list, also
    after a reload (`rf-one-row-return.js`, rows marked `data-rr-key`).
 
+6. Every interface is self-explanatory: show purpose, next actions, consequences and real status in context. Ordinary navigation must not require reading a manual. Show only panels backed by released, authorized source functions.
+
 Every future UI refinement reuses these rules.
 
 ---

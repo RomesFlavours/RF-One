@@ -69,6 +69,10 @@ Implementation: `static/js/rf-one-row-return.js` (RF-One Web), one implementatio
 - The record travels in `sessionStorage` (this tab only). It is used once, by the next load of the same page within a minute of leaving it.
 - The Bank menu macro (`_bank_macros.html` → `module_nav`) loads the script on every Bank page.
 
+## 6. The interface must explain itself
+
+Product Owner standing rule (2026-12-27). A person must understand the purpose of a page, what requires action, what to do next, and what happened after an action without first studying a manual. Use plain role-appropriate labels and meaningful empty states; explain the consequence of an action before the person needs to guess. Keep help available in context, not required for ordinary navigation. Show a panel only when its source is implemented and released in that environment; a real empty result is not simulated data. Reuse the original module's authorized action instead of creating a new parallel workflow. Apply this rule to every new interface and every refinement.
+
 ---
 
 ## Local days (companion rule, UI_OFFICIAL_ENTRY_AND_LOCAL_DAYS_001)
