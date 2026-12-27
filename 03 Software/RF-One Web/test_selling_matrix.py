@@ -13,5 +13,8 @@ assert m['score']['A']==m['score']['B']
 assert not shift_matrix([],['A'],r,'Morning')['scores']
 x=sample('A',10,5)+sample('B',10,4)
 x[0]['declared']=x[1]['declared']=0
-assert shift_matrix(x,[],r,'Morning')['coverage']==45
+assert shift_matrix(x,[],r,'Morning')['coverage']==0
 print('MATRIX OK')
+mixed=with_covers(dict(guests=3,declared=1,guest_sales=90,guest_items=6,seats=2,estimated=1,seat_sales=30,seat_items=3))
+assert mixed['guests']==5 and mixed['declared']==2 and mixed['guest_sales']==120 and mixed['guest_items']==9
+assert with_covers(dict(numbered=1))==dict(numbered=1)
