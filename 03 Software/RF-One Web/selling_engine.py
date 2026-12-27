@@ -48,13 +48,14 @@ def evaluate(rows, reference, rules):
         base=reference.get(den,0)
         benchmark=target or (reference.get(num,0)*factor/base if base>=minimum else None)
         actual=data[num]*factor/data[den] if data[den] else None
-        reason=('Off' if not w else 'No data' if actual is None else 'Small sample' if data[den]<minimum else 'No target' if not benchmark else '')
+        thin=den=='guests' and data['declared']<data['orders']*.5
+        reason=('Off' if not w else 'Low guest coverage' if thin else 'No data' if actual is None else 'Small sample' if data[den]<minimum else 'No target' if not benchmark else '')
         score=None if reason else min(cap,100*actual/benchmark)
         if score is not None:
             points+=score*w
             weight+=w
         detail.append(dict(label=label,value=actual,target=benchmark,n=data[den],unit=unit,weight=w,score=score,reason=reason,auto=not target))
-    return dict(score=points/weight if weight else None,coverage=weight,detail=detail,orders=data['orders'],sales=data['sales'])
+    return dict(score=points/weight if weight else None,coverage=weight,detail=detail,orders=data['orders'],declared=data['declared'],classified=data['classified'],sales=data['sales'])
 
 def report(rows,rules):
     reference=combine(rows)
