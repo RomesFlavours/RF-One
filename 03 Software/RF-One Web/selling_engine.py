@@ -11,7 +11,9 @@ METRICS = {
  'dessert':('Dessert · orders','dessert','classified',10,'%'),
  'margin':('Margin / guest','margin','cost_guests',10,'$'),
  'order':('Sales / order','sales','orders',0,'$'),
- 'price':('Sales / item','sales','items',0,'$')
+ 'price':('Sales / item','sales','items',0,'$'),
+ 'bottle':('Avg bottle price','bottle_value','bottle_units',0,'$'),
+ 'glass':('Avg glass price','glass_value','glass_units',0,'$'),
 }
 
 def configure(form):
@@ -28,7 +30,7 @@ def configure(form):
     return rules
 
 def defaults():
-    return {k:[v[3],0,20,150] for k,v in METRICS.items()}
+    return {k:[v[3],0,5 if k in ("glass","bottle") else 20,150] for k,v in METRICS.items()}
 
 def combine(rows):
     sums=defaultdict(float)
