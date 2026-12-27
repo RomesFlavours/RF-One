@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block page_title %}Performance Control · RF-One{% endblock %}
+{% block wrap_class %}wrap-wide{% endblock %}
+{% block head_extra %}
+<style>
+.pc{max-width:1140px;margin:2rem auto;color:#183733}
+.pc h1{font:normal clamp(2rem,5vw,3rem) Georgia,serif;margin:16px 0 24px}
+.pc a{color:#236458}
+.pc form{display:flex;flex-wrap:wrap;align-items:end;gap:16px;padding:22px;background:#fff;border:1px solid #d8e2dc;border-radius:14px}
+.pc label{flex:1 1 170px;margin:0;font-size:14px;font-weight:600;min-width:0}
+.pc input,.pc select,.pc button{box-sizing:border-box;width:100%;min-width:0;height:44px;margin:7px 0 0;padding:0 12px;font:inherit;border:1px solid #afc4bd;border-radius:7px;background:white;color:#183733}
+.pc button{width:auto;background:#16554a;color:white;padding:0 24px;cursor:pointer}
+.pc form a{line-height:44px}
+.pc section{margin-top:24px;text-align:center;padding:64px 16px;background:#f4f7f4;border-radius:14px}
+.pc h2{font-size:21px;margin:14px 0 8px}
+.pc p{margin:0;color:#50665e}
+.pc [role=alert]{color:#972828;margin-top:18px}
+</style>
+{% endblock %}
+{% block content %}
+<main class="pc">
+<a href="{{ url_for('home') }}">← MyRF</a>
+<h1>Performance Control</h1>
+<form method="get">
+<label>Location<select name="site">{% for key,name in sites.items() %}<option value="{{ key }}" {% if site==key %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+<label>From<input required type="date" name="start" value="{{ start }}"></label>
+<label>To<input required type="date" name="end" value="{{ end }}"></label>
+<button type="submit">Apply</button><a href="{{ url_for('performance_home') }}">Reset</a>
+</form>
+{% if error %}<p role="alert">{{ error }}</p>{% else %}
+<section>
+<p>{{ sites[site] }} · {{ start.strftime('%b %d, %Y') }} – {{ end.strftime('%b %d, %Y') }}</p>
+<h2>No controls published yet</h2>
+<p>Performance gauges will appear here as each control goes live.</p>
+</section>
+{% endif %}
+</main>
+{% endblock %}
