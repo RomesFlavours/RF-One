@@ -8,7 +8,7 @@ for bad in [dict(glass=dict(weight=-1)),dict(sql={}),dict(glass=dict(minimum=0))
     try: apply_spec(defaults(),draft('test',[],lambda p:bad))
     except ValueError:continue
     assert False
-rows=[dict(day=i,person=p,orders=10,bottle_units=q,bottle_value=q*price) for i in range(3) for p,q,price in [('A',1,60),('B',3,80)]]
+rows=[dict(day=i,person=p,orders=10,declared=10,guests=20,bottle_units=q,bottle_value=q*price) for i in range(3) for p,q,price in [('A',1,60),('B',3,80)]]
 s=shift_matrix(rows,['C'],rules,'Morning')
 b,g=s['metrics'][-2:]
 assert b['mean']==75 and b['index']['A']==80 and 'C' not in b['actual']
