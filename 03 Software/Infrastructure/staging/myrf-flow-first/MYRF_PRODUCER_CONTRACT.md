@@ -47,14 +47,20 @@ claimed operational in MyRF's agenda solely because their URL exists.
   routes through Organization/Attention then Management, not a hidden
   MyRF-created duty.
 
-## Scheduling
-Scheduled execution is different from the source deadline and completion.
-In staging MyRF stores a personal execution-date override in its own private
-schedule table; native source dates are displayed only when no override
-exists. Blank date is a deliberate unschedule and never changes the original
-task. MyRF does not write directly to Project, Training or Management task
-tables. A future native-domain API can own the update contract, after a
-separate review and tests.
+## Scheduling — current staging r3
+Scheduled execution is distinct from the deadline and actual completion.
+The currently deployed RF1W staging r3 made `scheduled_date` a native field
+in Management, Project and Training assignments. MyRF presents the date
+directly from that single source record and, after checking confirmed
+ownership and module authorization, updates **only that typed model field**.
+No parallel MyRF schedule catalog is created and no dynamic SQL updates
+are allowed by this adapter. The existing module still owns task completion,
+verification, history and deadlines. A dedicated domain service update
+contract remains a future hardening step, not a prerequisite to this
+functional stage flow.
+
+A source that cannot report a valid, authorized assignment **must not**
+appear as a personal task; navigation links remain independent.
 
 ## Daily Brief
 Uses the identical authorized personal task feed as My Schedule and the
