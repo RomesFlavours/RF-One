@@ -16,7 +16,7 @@
 <h1>Compensation Terms</h1>
 <a href="{{ url_for('compensation_wages',focus=employee.id if employee else none,site=(entity.id|string ~ '-' ~ site_id|string) if site_id else none,run_id=run.id if run else none) }}">Hourly wages by location</a>
 {% if run %}<p><a href="{{ url_for('compensation_run_detail',run_id=run.id) }}#hours-{{ employee.id if employee else '' }}">← Run #{{ run.id }}</a> · {{ run.period_start.date() }} – {{ run.period_end.date() }}</p>{% endif %}
-<form class="card terms-grid" method="get" action="{{ url_for('compensation_terms') }}">
+<form class="card terms-grid" method="get" action="{{ url_for('compensation_terms_legacy') }}">
   {% if run %}<input type="hidden" name="run_id" value="{{ run.id }}">{% endif %}
   <label>Payroll location
     <select name="site" data-payroll-site required autocomplete="off">
@@ -30,7 +30,7 @@
 </form>
 <div data-payroll-results>
 {% if site_id %}
-<form class="card terms-grid" method="get" action="{{ url_for('compensation_terms') }}">
+<form class="card terms-grid" method="get" action="{{ url_for('compensation_terms_legacy') }}">
   {% if run %}<input type="hidden" name="run_id" value="{{ run.id }}">{% endif %}
   {% if request.args.get('from_wages') == '1' %}<input type="hidden" name="from_wages" value="1">{% endif %}
   <input type="hidden" name="entity_id" value="{{ entity.id }}">

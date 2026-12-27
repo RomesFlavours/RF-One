@@ -55,13 +55,13 @@
 <ul>{% for problem in issues %}<li>{{ problem }}</li>{% endfor %}</ul></details>
 {% endif %}
 {% if salaried_rows %}<p class="info">{{ salaried_rows|length }} salaried employees require separate processing. Their salaries are excluded from this hourly snapshot.</p>{% endif %}
-<p>Calculate pending uses regular shift hours, a single full-period rate, FINAL Tips and recognized incentives. Existing results stay unchanged. Review multiple rates and changes manually.</p>
+<p>Calculate payroll &amp; incentives applies the approved incentive rules for the payroll period, regular shift hours, hourly rates and FINAL Tips. Existing wage allocations remain unchanged.</p>
 {% endif %}
 <div class="btn-row">
   {% if editable %}
     <form method="post" action="{{ url_for('compensation_calculate_pending', run_id=run.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button type="submit" {% if not pending_count %}disabled{% endif %}>Calculate pending ({{ pending_count }})</button>
+      <button type="submit" {% if not pending_count %}disabled{% endif %}>Calculate payroll &amp; incentives ({{ pending_count }})</button>
     </form>
     <a class="btn btn-secondary" href="{{ url_for('compensation_terms',run_id=run.id,entity_id=run.legal_entity_id) }}">Compensation Terms</a>
     <a class="btn" href="{{ url_for('compensation_wages', run_id=run.id) }}">Hourly wages by location</a>
@@ -155,7 +155,7 @@
                 {% if p.hourly_wage is not none %}${{ p.hourly_wage }}/hr
                 {% elif p.hourly_rates %}{% for rate in p.hourly_rates %}${{ rate }}/hr{{ ', ' if not loop.last }}{% endfor %}
                 {% else %}MISSING{% endif %}
-                {% if editable %}<br><a href="{{ url_for('compensation_terms',employee_id=p.employee_id,entity_id=run.legal_entity_id,run_id=run.id) }}">{{ 'Review' if p.hourly_terms else 'Add term' }}</a>{% endif %}
+                {% if editable %}<br><a href="{{ url_for('compensation_terms_legacy',employee_id=p.employee_id,entity_id=run.legal_entity_id,run_id=run.id) }}">{{ 'Review' if p.hourly_terms else 'Add term' }}</a>{% endif %}
               </td>
               <td>{{ ('$' ~ p.bonus) if p.bonus is not none else '—' }}</td>
               <td>{{ ('$' ~ p.tips) if p.tips is not none else 'NOT AVAILABLE' }}</td>
@@ -386,7 +386,7 @@
               <tr>
                 <td>{{ row.display_name or ('Employee ' ~ row.employee_id) }}</td>
                 <td>{{ term.function_label }}
-                  {% if editable %}<a href="{{ url_for('compensation_terms', employee_id=row.employee_id, entity_id=run.legal_entity_id, run_id=run.id) }}">Review terms</a>{% endif %}
+                  {% if editable %}<a href="{{ url_for('compensation_terms_legacy',employee_id=row.employee_id, entity_id=run.legal_entity_id, run_id=run.id) }}">Review terms</a>{% endif %}
                 </td>
                 <td>${{ '%.2f'|format(term.salaried_period_amount_minor / 100) }} <span class="badge warn">TO COMPLETE OUTSIDE RF-ONE</span></td>
                 <td>{{ (row.informational_hours ~ ' h') if row.informational_hours is not none else 'no Shift in the period' }}</td>

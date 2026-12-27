@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block page_title %}Payroll · Compensation · RF-One{% endblock %}
+{% block content %}
+<style>
+.ac table{width:100%;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums;border-collapse:collapse}.ac td,.ac th{padding:9px;text-align:right;border-bottom:1px solid #ddd}.ac tr>*:first-child{text-align:left}.ac tr>*:last-child,.ac tfoot{background:#eff2e5;font-weight:bold}.ac summary{cursor:pointer;font-size:19px;font-weight:bold;padding:12px 0}.ac details,.ac form{margin:14px 0}.ac form{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.ac select,.ac input{display:block;max-width:245px;padding:7px}.ac .scroll{overflow:auto;max-height:65vh}.ac thead{position:sticky;top:0;background:#fafaf6}.ac .metrics{display:flex;gap:24px;flex-wrap:wrap}.ac .metrics b{display:block;font-size:24px}
+</style>
+<div class="ac">
+<a href="/compensation">← Compensation</a>
+<h1>Payroll</h1>
+<div class="btn-row" aria-label="Compensation">
+  <a class="btn btn-secondary" href="{{ url_for('compensation_terms') }}">Compensation Terms</a>
+  <a class="btn btn-secondary" href="{{ url_for('compensation_run_new') }}">New preparation run</a>
+  <a class="btn btn-secondary" href="{{ url_for('compensation_period_summary') }}">Period Summary</a>
+  <a class="btn" href="/compensation/adp" aria-current="page">Payroll</a>
+</div>
+<h2>Costo aziendale · ADP</h2>
+<p>Importi in USD per data di paga. Il costo include il lordo e gli oneri aziendali dichiarati da ADP. Le trattenute sono già comprese nel lordo.</p>
+<div class="card">
+<h2>Importa il payroll ADP</h2><p>Scarica il Payroll Summary originale da ADP a ogni payroll. Compensation conserva il file; Bank consulta i dati in sola lettura.</p>
+<form method="post" enctype="multipart/form-data" class="card"><input type="hidden" name="csrf_token" value="{{csrf_token()}}"><label>ADP Payroll Summary · Excel<input type="file" name="report" accept=".xlsx" required></label><button class="btn">Importa report</button></form>
+<form method="post"><input type="hidden" name="csrf_token" value="{{csrf_token()}}"><input type="hidden" name="action" value="publish"><button class="btn">Aggiorna disponibilità in Bank</button></form>
+<details open><summary>Archivio report ADP · {{ archive|length }}</summary><div class="scroll"><table><thead><tr><th>File originale</th><th>Società</th><th>Dal</th><th>Al</th><th>Righe</th></tr></thead><tbody>{% for a in archive %}<tr><td>{{ a.filename or 'Originale da recuperare' }}</td><td>{{ a.company }}</td><td>{{ a.first_day }}</td><td>{{ a.last_day }}</td><td>{{ a.line_count }}</td></tr>{% endfor %}</tbody></table></div></details></div>
+{% set labels={'company':'Società pagante','site':'Sede','area':'Reparto','name':'Dipendente / beneficiario'} %}
+<form class="card" method="get">
+{% for k,opts in options.items() %}<label>{{labels[k]}}<select name="{{k}}"><option value="">Tutti</option>{% for v in opts %}<option {% if request.args.get(k)==v %}selected{% endif %}>{{v}}</option>{% endfor %}</select></label>{% endfor %}
+{% for k,t in [('start','Dal'),('end','Al')] %}<label>{{t}}<input type="date" name="{{k}}" value="{{request.args.get(k,'')}}"></label>{% endfor %}<button class="btn">Applica</button><a href="/compensation/adp">Azzera</a></form>
+<div class="card metrics"><div>Righe<b>{{rows|length}}</b></div><div>Lordo<b>{{total[1]}}</b></div><div>Netto<b>{{total[4]}}</b></div><div>Oneri azienda<b>{{total[5]}}</b></div><div>Costo ADP<b>{{total[6]}}</b></div></div>
+<p>{{pending}} righe con sede o reparto da verificare · {{external}} righe esterne incluse nei totali ADP. Sede e reparto derivano da Registry. «Da confermare» indica un unico valore noto fuori dal periodo di paga, separato dai dati storici verificati. Le altre proposte usano il ruolo osservato oppure una sola sede nei turni dei 14 giorni precedenti la paga. Non sono ripartizioni confermate. Gli storni sono inclusi con il loro segno.</p>
+{% macro headers() %}{% for h in ['Ore','Lordo','Trattenute fiscali','Altre deduzioni','Netto','Oneri azienda','Costo ADP'] %}<th>{{h}}</th>{% endfor %}{% endmacro %}
+{% macro cells(xs) %}{% for x in xs %}<td>{{x}}</td>{% endfor %}{% endmacro %}
+{% for k in ['name','company','site','area'] %}
+<details class="card" open><summary>{{labels[k]}} · {{groups[k]|length}}</summary><div class="scroll"><table>
+<thead><tr><th>{{labels[k]}}</th><th>Righe</th>{{headers()}}</tr></thead>
+<tbody>{% for label,n,vals in groups[k] %}<tr><td><a href="?{{dict(request.args, **{k:label})|urlencode}}">{{label}}</a></td><td>{{n}}</td>{{cells(vals)}}</tr>{% endfor %}</tbody>
+<tfoot><tr><td>Totale</td><td>{{rows|length}}</td>{{cells(total)}}</tr></tfoot></table></div></details>
+{% endfor %}
+<details class="card" open><summary>Dettaglio delle paghe</summary><div class="scroll"><table>
+<thead><tr><th>Data</th><th>Beneficiario</th><th>Società</th><th>Sede</th><th>Reparto</th><th>Riga ADP</th>{{headers()}}</tr></thead>
+<tbody>{% for r in rows %}<tr><td>{{r.check_date}} {{'STORNO' if r.is_void}}</td><td>{{r.name}}</td><td>{{r.company}}</td><td>{{r.site}}</td><td>{{r.area}} {{"· manuale" if r.manual}}</td><td>{{r.ref}} · {{r.source_row}}</td><td>{{r.hours}}</td>{% for f in fields %}<td>{{money(r[f])}}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details>
+<details class="card"><summary>Assegna sede e reparto per periodo</summary>
+<p>La modifica vale solo per Compensation e per le date di paga selezionate. Scegli Registry per ripristinare le assegnazioni automatiche.</p>
+<form method="post"><input type="hidden" name="csrf_token" value="{{csrf_token()}}"><input type="hidden" name="action" value="allocate">
+{% for k in ['company','name'] %}<label>{{labels[k]}}<select name="{{k}}" required><option value="">Seleziona</option>{% for v in options[k] %}<option>{{v}}</option>{% endfor %}</select></label>{% endfor %}
+<label>Dal<input type="date" required name="start"></label><label>Al<input type="date" required name="end"></label>
+<label>Sede<input required name="site" list="sites" maxlength="90"></label><datalist id="sites"><option>Winter Park</option><option>Mount Dora</option>{% for v in options.site if " · " not in v %}<option>{{v}}</option>{% endfor %}</datalist>
+<label>Reparto<select name="area" required><option value="">Seleziona</option>{% for a in ['FOH','BOH','Management','Esterni','Registry'] %}<option>{{a}}</option>{% endfor %}</select></label><button class="btn">Salva assegnazione</button></form></details>
+
+</div>
+{% endblock %}

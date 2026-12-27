@@ -35,7 +35,7 @@
 <thead><tr><th>Employee</th><th>Registry role</th><th>Rate (USD)</th><th>Effective from</th><th>Action</th></tr></thead>
 <tbody>
 {% for person in people %}
-  {% set history = url_for('compensation_terms',employee_id=person.id,entity_id=entity_id,location_id=location.id,from_wages=1,run_id=run.id if run else none) %}
+  {% set history = url_for('compensation_terms_legacy',employee_id=person.id,entity_id=entity_id,location_id=location.id,from_wages=1,run_id=run.id if run else none) %}
   {% set entries = rates.get(person.id,[]) %}
   {% set roles = functions.get(person.id, []) %}
 
