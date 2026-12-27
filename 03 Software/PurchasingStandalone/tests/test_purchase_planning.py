@@ -121,7 +121,7 @@ class QuickPlanningTests(unittest.TestCase):
                "kitchen_id":"105","sku":"MZ-442","quantity":"2","unit":"case",
                "unit_price":"19.99"}]
         hdr={"supplier_id":self.supplier["id"],"company_id":self.company["id"],
-             "location_id":self.location["id"]}
+             "location_id":self.site["id"]}
         order=self.orders.create(hdr,rows,"stage-owner")
         self.orders.save(order["id"],hdr,rows,"stage-owner",expected_version=1,finalize=True)
         self.assertIsNone(self.quick.index()[0]["price"])
@@ -129,7 +129,7 @@ class QuickPlanningTests(unittest.TestCase):
         invoice,_=self.store.create_invoice(
             [("inv.pdf",b"%PDF-1.4\\nSigned fixture")],"stage-owner","SCANNER")
         confirmed={"supplier_id":self.supplier["id"],"company_id":self.company["id"],
-          "location_id":self.location["id"],
+          "location_id":self.site["id"],
           "header":{"invoice_number":"TEST-MZ-1","invoice_date":"2026-12-20","total":"128.00"},
           "lines":[{"index":0,"description":"MOZZ FDL 4x2.5 KG",
                     "source_item_code":"MZ-442","source_pack_size":"10 kg",
