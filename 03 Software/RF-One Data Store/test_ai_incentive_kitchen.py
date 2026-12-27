@@ -11,3 +11,8 @@ for invalid in [{'status':'CLARIFY','reason':'missing'}, {'status':'OK','spec':d
     except ValueError:pass
     else:raise AssertionError('invalid draft accepted')
 print('KITCHEN_ENGINE_TESTS_PASS')
+p=calculate(INITIAL,dict(e,review_items=['open shift'],excluded=[{'name':'Unassigned'}]))
+assert p['provisional'] and p['pool_cents']==50000 and len(p['rows'])==3 and len(p['excluded'])==1
+assert sum(row['bonus_cents'] for row in p['rows'])+p['unallocated_cents']==p['pool_cents']
+assert validate({'kind':'KITCHEN_REMAINDER','sales_percent':'16%','role_shares':{k:v+'%' for k,v in INITIAL['role_shares'].items()}})['sales_percent']=='16'
+print('KITCHEN_PROVISIONAL_AND_PERCENT_TESTS_PASS')

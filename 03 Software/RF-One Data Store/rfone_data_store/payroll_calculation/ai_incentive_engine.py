@@ -74,6 +74,7 @@ def calculate(spec,evidence):
         net=evidence.get('net_cents')
         return {'problems':evidence['problems'],'source':evidence.get('source'),'net_cents':net,'budget_cents':common.pool_amount(net,Decimal(spec['sales_percent'])) if net is not None else None,'known_wage_cents':sum(r['wage_cents'] for r in evidence.get('rows',[])),'known_rows':evidence.get('rows',[]),'warnings':evidence.get('warnings',[])}
     net=evidence['net_cents']; rows=evidence['rows']
+    review=list(evidence.get('review_items',[])); excluded=list(evidence.get('excluded',[]))
     if any(r['role'] not in ROLES or Decimal(r['hours'])<=0 or r['wage_cents']<0 for r in rows):
         raise ValueError('Invalid source evidence.')
     wages=sum(r['wage_cents'] for r in rows)
@@ -88,17 +89,17 @@ def calculate(spec,evidence):
         shares=common.allocate(amount,{str(j+1):r['hours'] for j,r in enumerate(group)})
         details.extend(dict(r,bonus_cents=shares[j+1],role_label=ROLES[key]) for j,r in enumerate(group))
     assert sum(r['bonus_cents'] for r in details)+unused==pool
-    return {'source':evidence.get('source'),'net_cents':net,'budget_cents':budget,'wage_cents':wages,'pool_cents':pool,'unallocated_cents':unused,'rows':details,'problems':[],'warnings':evidence.get('warnings',[])}
+    return {'source':evidence.get('source'),'net_cents':net,'budget_cents':budget,'wage_cents':wages,'pool_cents':pool,'unallocated_cents':unused,'rows':details,'problems':[],'warnings':evidence.get('warnings',[]),'review_items':review,'excluded':excluded,'provisional':bool(review or excluded)}
 
 def evidence_for_run(db,entity,loc,run):
     first,last=run_business_dates(run)
-    result={'source':'RF-One Clover settled net sales / Registry / Compensation hours and terms','rows':[],'problems':[]}
+    result={'source':'RF-One Clover settled net sales / Registry / Compensation hours and terms','rows':[],'problems':[],'review_items':[],'excluded':[]}
     try:result.update(kitchen_sales(db,loc,first,last))
     except ValueError as e:result['problems'].append(str(e))
     h=build_run_hours(db,run)
     result['problems'].extend(h.problems)
     if h.provisional:result['problems'].append('Payroll period is still open.')
-    if h.unattributed:result['problems'].append('There are unattributed shifts in this payroll period.')
+    if h.unattributed:result['review_items'].append('There are unattributed shifts in this payroll period.')
     a=datetime.combine(first,datetime.min.time(),tzinfo=timezone.utc);b=datetime.combine(last+timedelta(days=1),datetime.min.time(),tzinfo=timezone.utc)
     q=select(CompanyMembership.employee_id,m.RestaurantRole.name,m.OperationalArea.name,RoleProfileAssignment.valid_from,RoleProfileAssignment.valid_to,CompanyMembership.valid_from,CompanyMembership.valid_to).join(CompanyContext,CompanyContext.id==CompanyMembership.company_id).join(RoleProfileAssignment,RoleProfileAssignment.membership_id==CompanyMembership.id).join(m.RestaurantRole,m.RestaurantRole.id==RoleProfileAssignment.role_id).join(m.OperationalArea,m.OperationalArea.id==RoleProfileAssignment.area_id).where(CompanyContext.legal_entity_id==entity,CompanyMembership.valid_from<b,or_(CompanyMembership.valid_to.is_(None),CompanyMembership.valid_to>a),RoleProfileAssignment.valid_from<b,or_(RoleProfileAssignment.valid_to.is_(None),RoleProfileAssignment.valid_to>a))
     by={}
@@ -107,17 +108,26 @@ def evidence_for_run(db,entity,loc,run):
         by.setdefault(eid,[]).append((role,area,start,end))
     for row in h.rows:
         hours=dict(row.hours_by_location).get(loc.name,Decimal(0))
-        if hours<=0:continue
         roles=by.get(row.employee_id,[])
+        if hours<=0 and not row.hours_issues:continue
         if not roles:
-            result['problems'].append(f'{row.display_name}: no Registry role for this period.');continue
+            if hours>0:
+                msg=f'{row.display_name}: no Registry role or eligible kitchen assignment for this period.'
+                result['review_items'].append(msg)
+                result['excluded'].append({'employee_id':row.employee_id,'name':row.display_name,'hours':str(hours),'reason':'Missing Registry assignment; kitchen eligibility and wages unknown'})
+            continue
         groups={ALIASES.get(r.strip().lower()) for r,area,_,_ in roles if (area or '').lower().startswith(('boh','back of')) or r.strip().lower() in ALIASES}
         if not groups:continue
         if None in groups or len(groups)!=1:
-            result['problems'].append(f'{row.display_name}: kitchen role cannot be attributed uniquely.');continue
+            result['review_items'].append(f'{row.display_name}: kitchen role cannot be attributed uniquely.');result['excluded'].append({'employee_id':row.employee_id,'name':row.display_name,'hours':str(hours),'reason':'Ambiguous kitchen role'});continue
         group=next(iter(groups))
         if any(ALIASES.get(r.strip().lower())!=group for r,_,_,_ in roles):
-            result['problems'].append(f'{row.display_name}: kitchen and non-kitchen roles overlap within payroll period.');continue
+            result['review_items'].append(f'{row.display_name}: kitchen and non-kitchen roles overlap within payroll period.');result['excluded'].append({'employee_id':row.employee_id,'name':row.display_name,'hours':str(hours),'reason':'Mixed kitchen and non-kitchen roles'});continue
+        notes=[]
+        if hours<=0:
+            result['review_items'].append(f'{row.display_name}: no complete worked shifts; hours cannot be determined.')
+            result['excluded'].append({'employee_id':row.employee_id,'name':row.display_name,'hours':str(hours),'reason':'No confirmed hours'})
+            continue
         from ..tips.distribution_engine import business_date_window_utc
         from . import worked_time as wt
         lower,upper=business_date_window_utc(loc,first,last)
@@ -131,9 +141,12 @@ def evidence_for_run(db,entity,loc,run):
         # have a rate for dates before their first worked shift.
         elapsed=sum((y-x).total_seconds() for x,y in merged)
         if not merged or wt.hours(elapsed)!=hours:
-            result['problems'].append(f'{row.display_name}: worked time does not reconcile to Compensation.');continue
+            result['review_items'].append(f'{row.display_name}: worked time does not reconcile to Compensation.');result['excluded'].append({'employee_id':row.employee_id,'name':row.display_name,'hours':str(hours),'reason':'Worked time does not reconcile'});continue
         if row.hours_reasons:
-            result['problems'].append(f'{row.display_name}: '+ '; '.join(row.hours_reasons));continue
+            notes.extend(row.hours_reasons)
+        if any((y-x).total_seconds()>86400 for x,y in merged):
+            notes.append('A recorded closed shift exceeds 24 hours; verify the punches.')
+
         def covered(intervals,x,y):
             cursor=x
             for a,b in sorted(intervals):
@@ -141,7 +154,7 @@ def evidence_for_run(db,entity,loc,run):
                 if cursor>=y:return True
             return False
         if not all(covered([(rf,rt) for _,_,rf,rt in roles],x,y) for x,y in merged):
-            result['problems'].append(f'{row.display_name}: Registry role not effective for all worked shifts.');continue
+            notes.append('Unique Registry kitchen role exists, but its effective dates do not cover all worked shifts; provisional classification only.')
         cost=Decimal(0);valid=True
         for x,y in merged:
             cuts=sorted({x,y}|{t.valid_from for t in row.hourly_terms if x<t.valid_from<y}|{t.valid_to for t in row.hourly_terms if t.valid_to and x<t.valid_to<y})
@@ -150,9 +163,10 @@ def evidence_for_run(db,entity,loc,run):
                 if len(rates)!=1:valid=False;break
                 cost+=Decimal(str((b-a).total_seconds()))*Decimal(next(iter(rates)))/3600
         if not valid:
-            result['problems'].append(f'{row.display_name}: missing or conflicting hourly rate during worked shifts.');continue
+            result['review_items'].append(f'{row.display_name}: missing or conflicting hourly rate during worked shifts.');result['excluded'].append({'employee_id':row.employee_id,'name':row.display_name,'hours':str(hours),'reason':'Missing or conflicting pay rate'});continue
         wages=int(cost.quantize(Decimal(1),rounding=ROUND_HALF_UP))
-        result['rows'].append({'employee_id':row.employee_id,'name':row.display_name,'role':group,'hours':str(hours),'wage_cents':wages})
+        result['review_items'].extend(f'{row.display_name}: {note}' for note in notes)
+        result['rows'].append({'employee_id':row.employee_id,'name':row.display_name,'role':group,'hours':str(hours),'wage_cents':wages,'notes':notes})
     return result
 
 def kitchen_sales(db,location,first,last):
