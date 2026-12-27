@@ -10,6 +10,18 @@ def shift_matrix(rows,roster,rules,shift):
     metrics=[]
     for key,(title,num,den,default,unit) in METRICS.items():
         weight,_,minimum,_=rules[key]
+        if key in ('glass','bottle'):
+            units={p:d[den] for p,d in totals.items()}
+            actual={p:d[num]/d[den] for p,d in totals.items() if d[den]}
+            eligible=[p for p in qualified if units[p]>=minimum]
+            scored=len(eligible)>=2 and len(eligible)==len(qualified) and weight>0
+            pool=qualified if scored else list(actual)
+            volume=sum(units[p] for p in pool)
+            mean=sum(totals[p][num] for p in pool)/volume if volume else None
+            indices={p:100*actual[p]/mean for p in eligible} if mean and len(eligible)>=2 else {}
+            metrics.append(dict(group='Wine · average selling price',label=title,unit=unit,weight=weight if scored else 0,
+                actual=actual,index=indices,mean=mean,units=units,volume=volume,minimum=minimum))
+            continue
         if weight<=0: continue
         values={}
         for p in names:
@@ -24,15 +36,15 @@ def shift_matrix(rows,roster,rules,shift):
         mean=sum(totals[p][num] for p in qualified)/denom*(100 if unit=='%' else 1) if usable else None
         if not mean:continue
         indices={p:100*v/mean for p,v in values.items()}
-        metrics.append(dict(label=title.split(' ·')[0],unit=unit,weight=weight,mean=mean,actual=values,index=indices))
+        metrics.append(dict(group={"margin":"Profitability","items":"Volume"}.get(key,"Order penetration" if unit=="%" else "Sales"),label=title.split(' ·')[0],unit=unit,weight=weight,mean=mean,actual=values,index=indices))
     coverage=sum(m['weight'] for m in metrics)
     scores={}
     if coverage:
-        raw={p:sum(m['index'][p]*m['weight'] for m in metrics)/coverage for p in qualified}
+        raw={p:sum(m['index'][p]*m['weight'] for m in metrics if m["weight"])/coverage for p in qualified}
         # Rebase so the order-weighted mean is exactly 100 even with mixed denominators.
         base=sum(raw[p]*counts[p] for p in qualified)/sum(counts[p] for p in qualified)
         scores={p:100*v/base for p,v in raw.items()}
-    return dict(shift=shift,counts=counts,metrics=metrics,coverage=coverage,scores=scores)
+    return dict(unresolved=int(sum(d["wine_unresolved"] for d in totals.values())),shift=shift,counts=counts,metrics=metrics,coverage=coverage,scores=scores)
 
 def site_matrix(name,services):
     names=sorted(set().union(*(s['counts'] for s in services)))
