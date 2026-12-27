@@ -4,7 +4,7 @@
   "files": {
     "RF-One Data Store/rfone_data_store/models.py": "e03219904e89ec4c2213723bfd5d68915e2b14a94182f1972e26df5d8bbf3f0c",
     "RF-One Data Store/rfone_data_store/employee_directory.py": "ea6614f35401a69d456fa4cd7e12dea00ce5de77f410de0b3fec1854ea4bf922",
-    "RF-One Data Store/rfone_data_store/technical/connectors/clover/acquisition.py": "76c40afd98eef38b424f71eb08452661b38c1618c914b96fffee1cf97d324786",
+    "RF-One Data Store/rfone_data_store/technical/connectors/clover/acquisition.py": "0b61b706e7c827a7c28fc8b80a55f6875cda462876e31cc181d10d6da08cb98e",
     "RF-One Data Store/rfone_data_store/technical/connectors/clover/correction_sync.py": "7acb6bbb6d2432fdc9d8b927914d9290d33ac264a7fd8f4fc608c5b6a4de0d03",
     "RF-One Data Store/rfone_data_store/technical/connectors/clover/mapping.py": "cad7dd0aaddc59f0b1898058ad6553756cbf1eee65fe3249c64d600c31d291d7",
     "RF-One Data Store/rfone_data_store/technical/connectors/clover/ingest.py": "c037c6740ccf2bf7a35b7f5d1197250989b869da423a10856ed5775044b97e8c",
