@@ -15531,6 +15531,7 @@ class ManagementRoutine(Base):
     ownership_id: Mapped[int] = mapped_column(ForeignKey("process_ownerships.id"), nullable=False)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     expected_result: Mapped[str] = mapped_column(Text, nullable=False)
+    verification_required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text('true'))
     verification: Mapped[str] = mapped_column(Text, nullable=False)
     reference: Mapped[str | None] = mapped_column(Text, nullable=True)
     interval_days: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -15541,6 +15542,16 @@ class ManagementRoutine(Base):
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_by_account_id: Mapped[int] = mapped_column(ForeignKey("rfone_accounts.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ManagementRoutineGap(Base):
+    """A missed occurrence, kept separately from assigned work until explicitly resolved."""
+    __tablename__ = "management_routine_gaps"
+    routine_id: Mapped[int] = mapped_column(ForeignKey("management_routines.id"), primary_key=True)
+    due_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolved_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("rfone_accounts.id"), nullable=True)
 
 
 class ManagementActivity(Base):
@@ -15557,6 +15568,7 @@ class ManagementActivity(Base):
     routine_id: Mapped[int | None] = mapped_column(ForeignKey("management_routines.id"), nullable=True)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     expected_result: Mapped[str] = mapped_column(Text, nullable=False)
+    verification_required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text('true'))
     verification: Mapped[str] = mapped_column(Text, nullable=False)
     reference: Mapped[str | None] = mapped_column(Text, nullable=True)
     priority: Mapped[str] = mapped_column(String(16), nullable=False, default="NORMAL")

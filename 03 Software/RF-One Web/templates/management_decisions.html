@@ -7,7 +7,7 @@
 {{ breadcrumb([('RF-One',url_for('home')), ('RF Management',domain_entry('MANAGEMENT')), ('Decision Log',none)]) }}
 <h1>Decision Log{% if control_view %} — Management Control{% endif %}</h1>
 <p class="myrf-page-intro">{{ "Review decisions across the company and record their outcomes." if control_view else "Keep track of your decisions, why you made them and when to check whether they worked." }}</p>
-<p><a href="{{ url_for('management_control' if control_view else 'management_personal') }}">Back to {{ 'Management Control' if control_view else 'My Activities' }}</a> · <a href="{{ url_for('management_brief',control_view=control_view) }}">Daily Brief</a></p>
+<p><a href="{{ url_for('management_control' if control_view else 'management_personal') }}">Back to {{ 'Team Control' if control_view else 'My Work' }}</a> · <a href="{{ url_for('management_brief',control_view=control_view) }}">Daily Brief</a></p>
 <section class="myrf-panel">
 <h2>Record a decision</h2>
 <p>Describe the decision, the result you expect and the date you will check it. Recording a decision does not approve or execute external actions.</p>

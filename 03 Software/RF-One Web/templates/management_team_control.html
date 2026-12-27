@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block page_title %}Team Control · RF Management{% endblock %}
+{% block wrap_class %}wrap-wide{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static',filename='css/rf-management.css') }}">{% endblock %}
+{% block content %}
+<h1>RF Management — Team Control</h1>
+<p>{{ 'Company-wide work' if global_team else 'Work assigned to your authorized reporting team' }}</p>
+<nav class="myrf-tabs"><a href="{{ url_for('home') }}">MyRF</a><a aria-current="page" href="{{ url_for('management_control' if global_team else 'management_team') }}">Team Control</a>{% if global_team %}<a href="{{ url_for('management_recurring') }}">Recurring Activities</a>{% endif %}<a href="{{ url_for('management_decisions',control_view=global_team) }}">Decision Log</a></nav>
+<div class="myrf-stats"><div><small>Open activities</small><strong>{{ queue.open_count }}</strong></div><div><small>Overdue</small><strong>{{ queue.overdue_count }}</strong></div><div><small>Blocked</small><strong>{{ queue.blocked_count }}</strong></div><div><small>Results to verify</small><strong>{{ queue.review_count }}</strong></div></div>
+{% set prefix='/management/control' if global_team else '/management/team' %}
+<section class="myrf-panel"><details><summary><strong>Assign new activity</strong></summary>
+<form method="post" action="{{ prefix }}/assign" class="myrf-form">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label>Responsible person<select name="owner_employee_id" required><option value="">Select</option>{% for pid,name in owners.items() %}<option value="{{ pid }}">{{ name }}</option>{% endfor %}</select></label>
+<label>Activity title<input name="title" maxlength="200" required></label><label>Expected result<textarea name="expected_result" required></textarea></label>
+<label>How will the result be checked?<textarea name="verification" required></textarea></label>
+<label>Independent verification<select name="verification_required"><option value="0">Not required</option><option value="1">Required</option></select></label>
+<label>Deadline<input name="due_date" type="date" required></label><label>Checkpoint (optional)<input name="checkpoint_date" type="date"></label>
+<label>Next action<input name="next_action" required></label><label>Priority<select name="priority"><option>NORMAL</option><option>HIGH</option><option>LOW</option></select></label>
+<label>Decision or procedure reference<input name="reference"></label><button>Assign activity</button></form></details></section>
+<section class="myrf-panel"><h2>Team activities</h2>
+<label>Filter by responsible person<select id="person-filter"><option value="">All people</option>{% for pid,name in owners.items() %}<option value="{{ pid }}">{{ name }}</option>{% endfor %}</select></label>
+<label>Filter by status<select id="status-filter"><option value="">All statuses</option>{% for key,label in [('ASSIGNED','Assigned'),('IN_PROGRESS','In progress'),('WAITING','Waiting'),('BLOCKED','Blocked'),('OVERDUE','Overdue'),('VERIFY','To verify'),('DONE','Completed'),('CANCELLED','Cancelled')] %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+{% for a in activities %}
+<article class="myrf-work team-row" id="activity-{{ a.id }}" data-owner="{{ a.owner_employee_id }}" data-status="{{ a.status }}" data-overdue="{{ '1' if a.status in ('ASSIGNED','IN_PROGRESS','WAITING','BLOCKED') and a.due_date<today else '0' }}" data-review="{{ '1' if a.status=='DONE' and a.verification_required and not a.verified_at else '0' }}">
+<div class="myrf-headrow"><div><h3>{{ a.title }}</h3><small>{{ owner_names[a.owner_employee_id] }} · Deadline {{ a.due_date }}{% if a.scheduled_date %} · Execution {{ a.scheduled_date }}{% endif %}</small></div><span class="myrf-pill">{{ 'To verify' if a.id in verifiable_ids else a.status|replace('_',' ')|title }}</span></div>
+{% if queue.flags.get(a.id) %}<p class="myrf-alert">{{ queue.flags[a.id]|join(' · ') }}</p>{% endif %}
+<p><strong>Result:</strong> {{ a.expected_result }} · <strong>Next:</strong> {{ a.next_action }}</p>
+{% if a.evidence %}<p><strong>Evidence:</strong> {{ a.evidence }}</p>{% endif %}
+{% if a.reference %}<p>Reference: {{ a.reference }}</p>{% endif %}
+{% if a.status in ('ASSIGNED','IN_PROGRESS','WAITING','BLOCKED') %}
+<details><summary>Reassign or cancel</summary><form method="post" class="myrf-form" action="{{ prefix }}/action/{{ a.id }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>New owner (for reassignment)<select name="owner_employee_id"><option value="">Choose</option>{% for pid,name in owners.items() %}{% if pid!=a.owner_employee_id %}<option value="{{ pid }}">{{ name }}</option>{% endif %}{% endfor %}</select></label><label>Reason<input name="reason" required></label><button name="action" value="reassign">Reassign</button><button name="action" value="cancel">Cancel activity</button></form></details>
+{% elif a.id in verifiable_ids %}<form method="post" action="{{ prefix }}/verify/{{ a.id }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button>Approve result</button></form><form method="post" class="myrf-form" action="{{ prefix }}/action/{{ a.id }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Correction required<input name="reason" required></label><button name="action" value="reject">Return for correction</button></form>{% endif %}
+<details><summary>History ({{ histories[a.id]|length }})</summary>{% for event in histories[a.id] %}<p>{{ audit_names.get(event.actor_account_id,"System") }} · {{ event.action }} · {{ event.created_at|local_dt('America/New_York') }}{% if event.detail.reason %} · {{ event.detail.reason }}{% endif %}</p>{% endfor %}</details>
+</article>{% else %}<p>No activities in this scope.</p>{% endfor %}
+</section>
+{% if projects %}<section class="myrf-panel"><h2>Project tasks</h2>{% for task,project,owner,due in projects %}<div class="myrf-task"><span>{{ task.title }}<small>{{ project.name }} · {{ owner }} · {{ due }}</small></span><span>{{ task.percent_complete }}%</span></div>{% endfor %}</section>{% endif %}
+<script defer src="{{ url_for('static',filename='js/management-team-filter.js') }}"></script>
+{% endblock %}

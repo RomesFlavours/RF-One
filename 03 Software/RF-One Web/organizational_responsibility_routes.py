@@ -616,7 +616,17 @@ def register_organizational_responsibility_routes(
             item = db.get(m.AttentionItem, item_id)
             if item is None:
                 abort(404)
-            att_svc.route_attention(db, item=item)
+            if item.source_domain == "MANAGEMENT" and item.source_reference and item.source_reference.startswith("management-activity:"):
+                from rfone_data_store import management_service as mg
+                try:
+                    activity = db.scalar(select(m.ManagementActivity).where(m.ManagementActivity.id == int(item.source_reference.split(":")[-1])).with_for_update())
+                except ValueError:
+                    abort(409)
+                if activity is None or activity.status != "BLOCKED" or item.status not in ("OPEN","ACKNOWLEDGED"):
+                    abort(409)
+                mg.route_block(db, activity)
+            else:
+                att_svc.route_attention(db, item=item)
             db.commit()
             flash("Routing re-evaluated.", "info")
         return redirect(url_for("admin_org_attention_detail", item_id=item_id))
@@ -627,9 +637,14 @@ def register_organizational_responsibility_routes(
         require_csrf()
         with SessionFactory() as db:
             item = db.get(m.AttentionItem, item_id)
-            actor = db.get(m.ActingIdentity, request.form.get("by_acting_identity_id", type=int))
+            from rfone_data_store import management_service as mg
+            account = load_current_account(db)
+            identities = mg.own_identities(db, account) if account else []
+            actor = (identities[0] if len(identities)==1 else None) if item and item.source_domain=="MANAGEMENT" else db.get(m.ActingIdentity, request.form.get("by_acting_identity_id", type=int))
             if item is None or actor is None:
                 abort(404)
+            if item.source_domain=="MANAGEMENT" and item.resolved_recipient_acting_identity_id != actor.id:
+                abort(403)
             try:
                 att_svc.acknowledge_attention(db, item=item, by=actor)
                 db.commit()
@@ -645,10 +660,17 @@ def register_organizational_responsibility_routes(
         require_csrf()
         with SessionFactory() as db:
             item = db.get(m.AttentionItem, item_id)
-            actor = db.get(m.ActingIdentity, request.form.get("by_acting_identity_id", type=int))
+            from rfone_data_store import management_service as mg
+            account = load_current_account(db)
+            identities = mg.own_identities(db, account) if account else []
+            actor = (identities[0] if len(identities)==1 else None) if item and item.source_domain=="MANAGEMENT" else db.get(m.ActingIdentity, request.form.get("by_acting_identity_id", type=int))
             if item is None or actor is None:
                 abort(404)
+            if item.source_domain=="MANAGEMENT" and item.resolved_recipient_acting_identity_id != actor.id:
+                abort(403)
             try:
+                if item.source_domain == "MANAGEMENT":
+                    raise att_svc.AttentionError("Resolve the underlying activity in RF Management; acknowledging an alert does not resolve a block.")
                 att_svc.resolve_attention(db, item=item, by=actor)
                 db.commit()
                 flash("Resolved.", "info")

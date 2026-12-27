@@ -171,7 +171,7 @@ def upcoming_work(activities, project_tasks, limit=10):
 def control_queue(activities, project_tasks, day):
     """Actionable summaries are views of existing records; never create Attention."""
     open_rows = [row for row in activities if row.status in OPEN]
-    review_rows = [row for row in activities if row.status == "DONE" and row.verified_at is None]
+    review_rows = [row for row in activities if row.status == "DONE" and row.verification_required and row.verified_at is None]
     flags = {row.id: activity_flags(row, day) for row in open_rows}
     exceptions = [row for row in open_rows if flags[row.id]]
     exceptions.sort(key=lambda row: (row.status != "BLOCKED", row.due_date, row.id))
@@ -216,8 +216,8 @@ def create_activity(db, actor, form):
         pid = int(form.get("owner_employee_id", ""))
     except ValueError:
         raise ValueError("Select a responsible person.") from None
-    if pid not in participants(db):
-        raise ValueError("Select a person with confirmed Registry identity and Personal access.")
+    if pid not in manageable_people(db, actor):
+        raise ValueError("Select a person in your authorized team.")
     due = parse_date(form.get("due_date"), "due date")
     checkpoint = parse_date(form.get("checkpoint_date"), "checkpoint", optional=True)
     if checkpoint and checkpoint > due:
@@ -227,7 +227,7 @@ def create_activity(db, actor, form):
         raise ValueError("Invalid priority.")
     activity = m.ManagementActivity(owner_employee_id=pid, title=required(form.get("title"), "Title", 200),
         expected_result=required(form.get("expected_result"), "Expected result"),
-        verification=required(form.get("verification"), "Verification criterion"), reference=optional_reference(form), priority=priority,
+        verification_required=verification_choice(form), verification=required(form.get("verification"), "Verification criterion"), reference=optional_reference(form), priority=priority,
         due_date=due, checkpoint_date=checkpoint, next_action=required(form.get("next_action"), "Next action"),
         status="ASSIGNED", created_by_account_id=actor.id)
     db.add(activity)
@@ -237,6 +237,8 @@ def create_activity(db, actor, form):
 
 
 def create_routine(db, actor, form):
+    if not global_control(db, actor):
+        raise PermissionError("Global routine control required.")
     try:
         ownership = db.get(m.ProcessOwnership, int(form.get("ownership_id", "")))
         interval = int(form.get("interval_days", ""))
@@ -249,7 +251,7 @@ def create_routine(db, actor, form):
         raise ValueError("Start date cannot be before today.")
     routine = m.ManagementRoutine(ownership_id=ownership.id,
         title=required(form.get("title"), "Title", 200), expected_result=required(form.get("expected_result"), "Expected result"),
-        verification=required(form.get("verification"), "Verification criterion"),
+        verification_required=verification_choice(form), verification=required(form.get("verification"), "Verification criterion"),
         reference=optional_reference(form), interval_days=interval, start_date=start, next_due_date=start, active=True, created_by_account_id=actor.id)
     db.add(routine)
     db.flush()
@@ -296,6 +298,11 @@ def generate_due(db, now=None):
             due = rule.next_due_date
             if due > day:
                 break
+            existing = db.scalar(select(m.ManagementActivity.id).where(m.ManagementActivity.routine_id == rule.id,
+                                                                      m.ManagementActivity.due_date == due))
+            if existing:
+                rule.next_due_date = due + timedelta(days=rule.interval_days)
+                continue
             as_of = now if due == day else datetime.combine(due, time.max, ZONE).astimezone(UTC)
             identity, reason = strict_routine_identity(db, ownership.position, as_of)
             try:
@@ -303,15 +310,23 @@ def generate_due(db, now=None):
             except ValueError:
                 pid = None
             if not pid or pid not in eligible:
-                gaps.append((rule.title, f"{reason or 'No confirmed eligible occupant'} for {due}"))
-                break
+                message = reason or "No confirmed eligible occupant"
+                gap = db.get(m.ManagementRoutineGap, (rule.id, due))
+                if gap is None:
+                    db.add(m.ManagementRoutineGap(routine_id=rule.id, due_date=due, reason=message))
+                    db.flush()
+                gaps.append((rule.title, f"{message} for {due}"))
+                if due == day:
+                    break
+                rule.next_due_date = due + timedelta(days=rule.interval_days)
+                continue
             existing = db.scalar(select(m.ManagementActivity.id).where(m.ManagementActivity.routine_id == rule.id,
                                                                       m.ManagementActivity.due_date == due))
             if not existing:
                 try:
                     with db.begin_nested():
                         row = m.ManagementActivity(owner_employee_id=pid, routine_id=rule.id, title=rule.title,
-                            expected_result=rule.expected_result, verification=rule.verification, reference=rule.reference,
+                            expected_result=rule.expected_result, verification=rule.verification, verification_required=rule.verification_required, reference=rule.reference,
                             priority="NORMAL", due_date=due, next_action=rule.expected_result, status="ASSIGNED")
                         db.add(row)
                         db.flush()
@@ -323,6 +338,9 @@ def generate_due(db, now=None):
                     if not db.scalar(select(m.ManagementActivity.id).where(m.ManagementActivity.routine_id == rule.id,
                                                                          m.ManagementActivity.due_date == due)):
                         raise
+            gap = db.get(m.ManagementRoutineGap, (rule.id, due))
+            if gap is not None and gap.resolved_at is None:
+                gap.resolved_at = now
             rule.next_due_date = due + timedelta(days=rule.interval_days)
         else:
             if rule.next_due_date <= day:
@@ -366,24 +384,9 @@ def update_activity(db, activity, actor, form):
     activity.followup_date = followup if target in ("WAITING", "BLOCKED") else None
     activity.evidence = evidence or None
     if target == "BLOCKED":
-        # Shared Attention is the single routing authority. The control
-        # process must be configured in the existing Organization module.
-        ref = f"management-activity:{activity.id}"
-        item = db.scalar(select(m.AttentionItem).where(m.AttentionItem.source_domain == "MANAGEMENT",
-            m.AttentionItem.source_reference == ref, m.AttentionItem.status.in_(("OPEN","ACKNOWLEDGED"))))
-        if item is None:
-            item = attention_service.create_attention(db, source_domain="MANAGEMENT",
-                source_process_name="Management Control", source_reference=ref,
-                reason=f"Blocked activity: {activity.title}", priority="HIGH",
-                proposed_action="Review blocked commitment in Management Control.")
-        attention_service.route_attention(db, item=item)
+        route_block(db, activity)
     elif prior == "BLOCKED":
-        identities = own_identities(db, actor)
-        if len(identities) == 1:
-            for item in db.scalars(select(m.AttentionItem).where(m.AttentionItem.source_domain == "MANAGEMENT",
-                m.AttentionItem.source_reference == f"management-activity:{activity.id}",
-                m.AttentionItem.status.in_(("OPEN","ACKNOWLEDGED")))):
-                attention_service.resolve_attention(db, item=item, by=identities[0])
+        close_block(db, activity, actor)
     _event(db, activity, actor.id, target, previous=prior, before=before,
            authority="Confirmed owner", acting_identity_ids=[a.id for a in own_identities(db, actor)], next_action=next_action,
            followup=str(followup) if followup else None, evidence=evidence,
@@ -391,8 +394,9 @@ def update_activity(db, activity, actor, form):
 
 
 def verify_activity(db, activity, actor):
-    if activity.status != "DONE" or activity.verified_at:
+    if activity.status != "DONE" or not activity.verification_required or activity.verified_at:
         raise ValueError("Only unverified completed activities may be verified.")
+    assert_manageable(db, actor, activity)
     if person_id(db, actor) is None:
         raise ValueError("Verification requires a confirmed Registry identity.")
     if person_id(db, actor) == directory.resolve_employee_id(db, activity.owner_employee_id):
@@ -609,5 +613,146 @@ def daily_brief(db, account, *, control=False, day=None):
     return dict(day=day, focus=focus, projects=due_tasks, decisions=due_decisions,
                 attention=personal_attention(db, account), open_count=len(open_rows),
                 completed=[r for r in rows if r.status == "DONE" and local_date(r.completed_at) == day],
-                reviews=[r for r in rows if r.status == "DONE" and r.verified_at is None] if control else [],
+                reviews=[r for r in rows if r.status == "DONE" and r.verification_required and r.verified_at is None] if control else [],
                 owner_names={r.owner_employee_id: person_name(db, r.owner_employee_id) for r in rows} if control else {})
+
+
+def global_control(db, account):
+    return (access.account_may_use_domain_item(db, account, "MANAGEMENT", "control")
+            and access.account_is_domain_admin(db, account, "MANAGEMENT"))
+
+
+def manageable_people(db, account):
+    if global_control(db, account):
+        return participants(db)
+    ids = reporting_team_person_ids(db, account)
+    return {pid: name for pid, name in participants(db).items() if pid in ids}
+
+
+def assert_manageable(db, actor, activity):
+    if global_control(db, actor):
+        return
+    if directory.resolve_employee_id(db, activity.owner_employee_id) not in reporting_team_person_ids(db, actor):
+        raise PermissionError("This activity is outside your team.")
+
+
+def block_items(db, activity):
+    return list(db.scalars(select(m.AttentionItem).where(
+        m.AttentionItem.source_domain == "MANAGEMENT",
+        m.AttentionItem.source_reference == f"management-activity:{activity.id}",
+        m.AttentionItem.status.in_(("OPEN", "ACKNOWLEDGED")))))
+
+
+def close_block(db, activity, actor):
+    identities = own_identities(db, actor)
+    if len(identities) != 1 and block_items(db, activity):
+        raise ValueError("A confirmed identity is required to clear the block.")
+    for item in block_items(db, activity):
+        attention_service.cancel_attention(db, item=item, by=identities[0])
+
+
+def route_block(db, activity):
+    items = block_items(db, activity)
+    item = items[0] if items else attention_service.create_attention(
+        db, source_domain="MANAGEMENT", source_process_name="Management Control",
+        source_reference=f"management-activity:{activity.id}", reason=f"Blocked activity: {activity.title}",
+        priority="HIGH", proposed_action="Review blocked commitment in Team Control.")
+    recipient = None
+    owner_pid = directory.resolve_employee_id(db, activity.owner_employee_id)
+    accounts = list(db.scalars(select(m.RFOneAccount).where(m.RFOneAccount.status == "ACTIVE").order_by(m.RFOneAccount.id)))
+    for account in sorted(accounts, key=lambda a: (a.id != activity.created_by_account_id, global_control(db, a), a.id)):
+        pid = person_id(db, account)
+        if pid is None or pid == owner_pid:
+            continue
+        if not global_control(db, account) and owner_pid not in reporting_team_person_ids(db, account):
+            continue
+        identities = own_identities(db, account)
+        if len(identities) == 1:
+            recipient = identities[0]
+            break
+    if recipient:
+        item.resolved_recipient_acting_identity_id = recipient.id
+        item.resolved_process_owner_position_id = None
+        item.resolution_path = "Management assignment / authorized reporting hierarchy"
+        item.routing_unresolved_reason = None
+        attention_service._append_routing_history(db, item=item, owner_position_id=None,
+            resolved_recipient_acting_identity_id=recipient.id, resolution_path=item.resolution_path, unresolved_reason=None)
+    else:
+        item.resolved_recipient_acting_identity_id = None
+        item.resolution_path = None
+        item.resolved_process_owner_position_id = None
+        item.routing_unresolved_reason = "No authorized assigner, manager or Owner with confirmed identity"
+        attention_service._append_routing_history(db, item=item, owner_position_id=None,
+            resolved_recipient_acting_identity_id=None, resolution_path=None, unresolved_reason=item.routing_unresolved_reason)
+    return bool(recipient)
+
+
+def manage_activity(db, activity, actor, form):
+    assert_manageable(db, actor, activity)
+    reason = required(form.get("reason"), "Reason")
+    action = form.get("action")
+    before = dict(status=activity.status, owner=activity.owner_employee_id,
+                  evidence=activity.evidence, completed_at=str(activity.completed_at), verified_at=str(activity.verified_at))
+    if action == "cancel":
+        if activity.status not in OPEN:
+            raise ValueError("Only open work can be cancelled.")
+        close_block(db, activity, actor)
+        activity.status = "CANCELLED"
+        activity.followup_date = None
+    elif action == "reassign":
+        if activity.status not in OPEN:
+            raise ValueError("Only open work can be reassigned.")
+        try:
+            pid = int(form.get("owner_employee_id", ""))
+        except ValueError:
+            raise ValueError("Choose a new owner.") from None
+        if pid not in manageable_people(db, actor) or pid == activity.owner_employee_id:
+            raise ValueError("Choose a different authorized team member.")
+        close_block(db, activity, actor)
+        activity.owner_employee_id = pid
+        activity.status = "ASSIGNED"
+        activity.accepted_at = activity.blocked_at = activity.followup_date = activity.scheduled_date = None
+        activity.evidence = None
+    elif action == "reject":
+        if activity.status != "DONE" or not activity.verification_required or activity.verified_at:
+            raise ValueError("Only results awaiting verification can be returned.")
+        if person_id(db, actor) in (None, directory.resolve_employee_id(db, activity.owner_employee_id)):
+            raise ValueError("Independent reviewer required.")
+        activity.status = "IN_PROGRESS"
+        activity.completed_at = activity.verified_at = activity.verified_by_account_id = None
+        activity.next_action = reason
+        activity.evidence = None
+    else:
+        raise ValueError("Invalid action.")
+    _event(db, activity, actor.id, action.upper(), before=before, reason=reason,
+           owner=activity.owner_employee_id, status=activity.status)
+
+
+def resolve_routine_gap(db, actor, gap, form):
+    if not global_control(db, actor):
+        raise PermissionError("Global routine control required.")
+    if gap.resolved_at:
+        raise ValueError("Occurrence already resolved.")
+    rule = db.get(m.ManagementRoutine, gap.routine_id)
+    reason = required(form.get("reason"), "Reason")
+    pid = int(form.get("owner_employee_id", ""))
+    if pid not in manageable_people(db, actor):
+        raise ValueError("Select an authorized recipient.")
+    if db.scalar(select(m.ManagementActivity.id).where(m.ManagementActivity.routine_id == rule.id,
+            m.ManagementActivity.due_date == gap.due_date)):
+        raise ValueError("Occurrence already exists.")
+    row = m.ManagementActivity(owner_employee_id=pid, routine_id=rule.id, title=rule.title,
+        expected_result=rule.expected_result, verification=rule.verification,
+        verification_required=rule.verification_required, reference=rule.reference, priority="NORMAL",
+        due_date=gap.due_date, next_action=rule.expected_result, status="ASSIGNED",
+        created_by_account_id=actor.id)
+    db.add(row); db.flush()
+    _event(db, row, actor.id, "GAP_ASSIGNED", reason=reason, owner=pid, due=str(gap.due_date))
+    gap.resolved_at = datetime.now(UTC)
+    gap.resolved_by_account_id = actor.id
+
+def verification_choice(form):
+    value = form.get("verification_required", "1")
+    if value not in ("0","1"):
+        raise ValueError("Invalid verification option.")
+    return value == "1"

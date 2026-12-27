@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block page_title %}Recurring Activities · RF Management{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static',filename='css/rf-management.css') }}">{% endblock %}
+{% block content %}<h1>RF Management — Recurring Activities</h1><nav class="myrf-tabs"><a href="{{ url_for('management_control') }}">Team Control</a><a aria-current="page" href="{{ url_for('management_recurring') }}">Recurring Activities</a><a href="{{ url_for('management_decisions',control_view=True) }}">Decision Log</a></nav>
+<section class="myrf-panel"><h2>Unassigned occurrences</h2>
+{% for gap,rule in gaps %}<article class="myrf-work"><h3>{{ rule.title }} — {{ gap.due_date }}</h3><p>{{ gap.reason }}</p>
+<form method="post" class="myrf-form" action="{{ url_for('management_gap',rule_id=rule.id,due=gap.due_date) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Responsible person<select name="owner_employee_id" required>{% for pid,name in owners.items() %}<option value="{{ pid }}">{{ name }}</option>{% endfor %}</select></label><label>Reason<input name="reason" required></label><button>Assign missed occurrence</button></form></article>{% else %}<p>No unresolved occurrences.</p>{% endfor %}</section>
+  <section class="myrf-panel" id="recurring-activities"><h2>Recurring activities</h2>
+    {% if ownerships %}<p class="myrf-muted">Automatically creates assignments for the configured process owner on the selected schedule.</p>
+    <form class="myrf-form" method="post" action="{{ url_for('management_routine') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Process and responsible position<select name="ownership_id" required><option value="">Choose process</option>{% for o in ownerships %}<option value="{{ o.id }}">{{ o.position.name }} · {{ o.domain }} / {{ o.process_name }}{% if o.phase %} / {{ o.phase }}{% endif %}</option>{% endfor %}</select></label>
+      <label>Routine title<input name="title" required maxlength="200"></label>
+      <label>What must be achieved?<textarea name="expected_result" required></textarea></label>
+      <label>Reference to decision or procedure (optional)<input name="reference" maxlength="4000"></label>
+      <label>Independent verification<select name="verification_required"><option value="0">Not required</option><option value="1">Required</option></select></label><label>How will you verify the result?<textarea name="verification" required></textarea></label>
+      <label>Frequency<select name="interval_days"><option value="1">Daily</option><option value="7">Weekly</option></select></label>
+      <label>Start date<input type="date" name="start_date" min="{{ today }}" value="{{ today }}" required></label>
+      <button>Create recurring activity</button>
+    </form>{% else %}<p class="myrf-muted">No active process owners configured. Set a process owner in Organization first.</p>{% endif %}
+    {% for r in routines %}<article id="routine-{{ r.id }}" data-rr-key="routine-{{ r.id }}" class="myrf-work"><div class="myrf-headrow"><div><strong>{{ r.title }}</strong><p>{{ 'Daily' if r.interval_days==1 else 'Weekly' }} · Next {{ r.next_due_date }} · {{ 'Active' if r.active else 'Paused' }}{% if r.paused_at %} by {{ audit_names.get(r.paused_by_account_id, 'Unknown') }} at {{ r.paused_at|local_dt('America/New_York', with_zone=True) }}{% endif %}</p></div>{% if r.active %}<form method="post" action="{{ url_for('management_routine_pause',rule_id=r.id) }}" data-myrf-confirm="Pause future occurrences? Existing assignments will remain."><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn-secondary">Pause future repeats</button></form>{% endif %}</div></article>{% endfor %}
+  </section>
+{% endblock %}

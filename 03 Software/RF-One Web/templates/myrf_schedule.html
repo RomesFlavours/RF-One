@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% set help_section = 'myrf_home' %}
-{% block page_title %}My Schedule · MyRF · RF-One{% endblock %}
+{% block page_title %}My Work · MyRF · RF-One{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static',filename='css/rf-management.css') }}">{% endblock %}
 {% block content %}
 <style>
   .schedule-shell{max-width:1120px;margin:0 auto;padding-bottom:2rem}
@@ -22,18 +23,23 @@
 </style>
 <div class="schedule-shell">
   <div class="schedule-head">
-    <h1>My Schedule</h1>
+    <h1>My Work</h1>
     <nav aria-label="MyRF navigation" style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
       <a class="btn-secondary" href="{{ url_for('home') }}">MyRF Home</a>
       <a href="{{ url_for('home') }}#rfone-modules">Released RF-One modules</a>
     </nav>
   </div>
-  <p class="schedule-sub">Choose the execution date. This updates the original assignment’s scheduled date, never its deadline or completion. Open the original task to perform the work.</p>
+  <p class="schedule-sub">Plan when to work, update progress and report results. The execution date, deadline and actual completion are separate.</p>
   {% with messages = get_flashed_messages(with_categories=True) %}
     {% for category,message in messages %}
       <p class="{{ 'error' if category=='error' else 'info' }}" role="status">{{ message }}</p>
     {% endfor %}
   {% endwith %}
+  <nav class="myrf-tabs" aria-label="Filter work">
+    {% for key,label in [('all','All open'),('today','Today'),('overdue','Overdue'),('unscheduled','Unscheduled'),('completed','Completed / cancelled')] %}
+      <a href="{{ url_for('myrf_schedule_home',view=key) }}" {% if view==key %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
   {% if items %}
     <div class="schedule-grid">
     {% for item in items %}
@@ -44,9 +50,9 @@
           <span>{{ item.status }}</span>
           {% if item.due %} · Deadline {{ item.due }}{% endif %}
           {% if item.late %}<div class="schedule-overdue">Past deadline</div>{% endif %}
-          {% if not item.scheduled_date %}<div class="schedule-unplanned">Not yet scheduled</div>{% endif %}
+          {% if not item.scheduled_date and not item.actionable_link %}<div class="schedule-unplanned">Not yet scheduled</div>{% endif %}
         </div>
-        <form method="post" action="{{ url_for('myrf_schedule_save') }}" class="schedule-input">
+        {% if not item.closed %}{% if not item.actionable_link %}<form method="post" action="{{ url_for('myrf_schedule_save') }}" class="schedule-input">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="source" value="{{ item.source }}">
           <input type="hidden" name="source_id" value="{{ item.id }}">
@@ -55,7 +61,33 @@
           </label>
           <button type="submit">Save</button>
         </form>
-        {% if item.link %}<p><a href="{{ item.link }}">Open original module</a></p>{% endif %}
+        {% endif %}{% if item.source=="MANAGEMENT" %}
+          {% set a=item.activity %}
+          <p><strong>Expected result:</strong> {{ a.expected_result }}</p>
+          <p><strong>Evidence / verification:</strong> {{ a.verification }}</p>
+          {% if a.evidence %}<p><strong>Last evidence:</strong> {{ a.evidence }}</p>{% endif %}
+          <details><summary>Update progress or complete</summary>
+            <form method="post" class="myrf-form" action="{{ url_for('management_activity_update',activity_id=a.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <label>Status<select name="status">{% for key,label in [('IN_PROGRESS','In progress'),('WAITING','Waiting'),('BLOCKED','Blocked'),('DONE','Complete')] %}<option value="{{ key }}" {% if a.status==key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+              <label>Next action<input name="next_action" value="{{ a.next_action }}"></label>
+              <label>Follow-up date (required for waiting / blocked)<input type="date" name="followup_date" value="{{ a.followup_date or '' }}"></label>
+              <label>Reason or result evidence<textarea name="evidence">{{ a.evidence or '' }}</textarea></label>
+              <button>Save progress</button>
+            </form>
+          </details>
+        {% elif item.source=="PROJECT" and personal %}
+          <details><summary>Update project progress</summary><form method="post" class="myrf-form" action="{{ url_for('management_project_progress',task_id=item.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label>Progress %<input type="number" name="percent" min="0" max="100" value="{{ item.project_task.percent_complete }}" required></label>
+            <label>Reason / evidence<input name="reason" required></label><button>Save progress</button>
+          </form></details>
+        {% endif %}
+        {% if item.link and not (item.source=="PROJECT" and not item.link.startswith('/projects/')) %}<p><a href="{{ item.link }}">{{ "Open review" if item.actionable_link else "Open original module" }}</a></p>{% endif %}
+        {% else %}
+          {% if item.completed %}<p>Completed {{ item.completed|local_dt('America/New_York') }}</p>{% endif %}
+          {% if item.source=="MANAGEMENT" and item.activity.status=="DONE" %}<p>{{ 'Verified' if item.activity.verified_at else ('Awaiting verification' if item.activity.verification_required else 'Complete — no additional verification required') }}</p>{% endif %}
+        {% endif %}
       </article>
     {% endfor %}
     </div>
@@ -65,26 +97,6 @@
       <p>The connected modules have no open task or Training course explicitly assigned to your confirmed Registry identity. This does not mean the team has no work.</p>
     </div>
   {% endif %}
-  {% if overview %}
-    <section class="schedule-card" style="margin-top:1.25rem" aria-label="Owner team oversight">
-      <h2>Team overview — Owner</h2>
-      <p>These are team responsibilities, <strong>not your personal appointments</strong>. MyRF does not assign them to you automatically.</p>
-      <div class="schedule-grid">
-        <div>
-          <strong>{{ overview.team_activities }}</strong> open Management activities assigned across the team.
-          <p><a href="{{ url_for('management_control') }}">View Management Control</a></p>
-        </div>
-        {% if overview.unassigned_project_tasks is not none %}
-        <div>
-          <strong>{{ overview.unassigned_project_tasks }}</strong> open Project tasks without a responsible person.
-          <p><a href="{{ url_for('projects_list') }}">Review Project Management</a></p>
-        </div>
-        {% endif %}
-        {% if overview.training_assignments is not none %}<div>
-          <strong>{{ overview.training_assignments }}</strong> Training course assignments.
-        </div>{% endif %}
-      </div>
-    </section>
-  {% endif %}
+
 </div>
 {% endblock %}
