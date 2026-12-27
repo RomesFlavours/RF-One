@@ -222,6 +222,8 @@ def register_compensation_routes(
     # -----------------------------------------------------------------
 
     app.add_template_filter(_site_code, "compensation_site")
+    from ai_incentive_routes import register_ai_incentives
+    register_ai_incentives(app, gate=gate, SessionFactory=SessionFactory, current_account=_current_account, require_csrf=require_csrf)
     from management_bonus_routes import register_management_bonus
     register_management_bonus(app, gate=gate, SessionFactory=SessionFactory, current_account=_current_account, require_csrf=require_csrf)
 

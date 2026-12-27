@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_nav_macros.html" import breadcrumb %}
+{% block page_title %}AI Incentive Rules · RF-One{% endblock %}
+{% block wrap_class %}wrap-wide{% endblock %}
+{% block content %}
+{{ breadcrumb([('RF-One',url_for('home')),('Compensation',url_for('compensation_home')),('AI Rules',None)]) }}
+<div class="btn-row"><a class="btn btn-secondary" href="{{url_for('incentive_rules')}}">Incentive Rules</a><a class="btn btn-secondary" href="{{url_for('incentive_pools')}}">Incentive Pools</a><a class="btn" href="{{url_for('compensation_ai_rules')}}">AI Rules</a></div>
+<section class="card"><h1>AI Incentive Rules</h1>
+<form method="get"><label>Location <select name="location_id" onchange="this.form.submit()">{% for e,l in sites %}<option value="{{l.id}}" {% if l.id==site %}selected{% endif %}>{{l.name}}</option>{% endfor %}</select></label><button class="btn btn-secondary">Show</button></form>
+<table class="table-compact"><thead><tr><th>Rule</th><th>Effective from</th><th>Sales budget</th><th>Role distribution</th></tr></thead><tbody>{% for v in versions %}<tr><td>Kitchen bonus</td><td>{{v.valid_from}}</td><td>{{v.spec.sales_percent}}%</td><td>{% for key,label in roles.items() %}{{label}} {{v.spec.role_shares[key]}}%{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>{% else %}<tr><td colspan="4">No approved rules.</td></tr>{% endfor %}</tbody></table></section>
+<section class="card"><h2>Create rule with AI</h2><p>Write the business rule in your own words. AI interprets the rule; you approve the structured result before it becomes effective.</p>
+{% if error %}<p class="error" role="alert">{{error}}</p>{% endif %}
+<form method="post"><input type="hidden" name="csrf_token" value="{{csrf_token()}}"><input type="hidden" name="location_id" value="{{site}}"><input type="hidden" name="action" value="draft"><label for="instruction">Rule instruction</label><textarea id="instruction" name="instruction" rows="5" style="width:100%;max-width:none" required>{{instruction}}</textarea><button class="btn">Interpret with AI</button></form>
+{% if draft %}<h3>Review draft</h3><p>{{draft.sales_percent}}% of net sales less hourly kitchen wages, minimum zero. Allocate by actual hours within each role; unstaffed shares are retained.</p><ul>{% for key,label in roles.items() %}<li>{{label}}: {{draft.role_shares[key]}}%</li>{% endfor %}</ul><form method="post"><input type="hidden" name="csrf_token" value="{{csrf_token()}}"><input type="hidden" name="location_id" value="{{site}}"><input type="hidden" name="action" value="save"><label>Effective from <input type="date" name="first" value="{{today}}" required></label><button class="btn">Approve and save</button></form>{% endif %}
+</section>
+<section class="card"><h2>Calculate kitchen bonus — {{location.name}}</h2>
+<form method="get"><input type="hidden" name="location_id" value="{{site}}"><label>Payroll period <select name="period">{% for p in periods %}<option value="{{p|join(':')}}" {% if p|join(':')==period %}selected{% endif %}>{{p|join(' — ')}}</option>{% else %}<option value="">No real payroll periods available</option>{% endfor %}</select></label><button class="btn">Calculate</button></form>
+{% if result %}{% if result.problems %}<h3>Review required — calculation unavailable</h3><ul>{% for p in result.problems %}<li>{{p}}</li>{% endfor %}</ul>{% else %}
+{% macro money(c) %}${{'%.2f'|format(c/100)}}{% endmacro %}
+<table class="table-compact"><tbody><tr><th>Net sales</th><td>{{money(result.net_cents)}}</td></tr><tr><th>{{rule.spec.sales_percent}}% kitchen budget</th><td>{{money(result.budget_cents)}}</td></tr><tr><th>Hourly kitchen wages</th><td>{{money(result.wage_cents)}}</td></tr><tr><th>Bonus pool</th><td><strong>{{money(result.pool_cents)}}</strong></td></tr><tr><th>Unallocated (no hours in role)</th><td>{{money(result.unallocated_cents)}}</td></tr></tbody></table>
+<div class="table-scroll"><table class="table-compact"><thead><tr><th>Employee</th><th>Registry role group</th><th>Hours</th><th>Hourly wages</th><th>Bonus</th></tr></thead><tbody>{% for r in result.rows %}<tr><td>{{r.name}}</td><td>{{r.role_label}}</td><td>{{r.hours}}</td><td>{{money(r.wage_cents)}}</td><td>{{money(r.bonus_cents)}}</td></tr>{% endfor %}</tbody></table></div>{% endif %}<p class="muted">{{result.source or ''}} · Preview only. No payroll entries created.</p>{% endif %}
+</section>
+{% endblock %}

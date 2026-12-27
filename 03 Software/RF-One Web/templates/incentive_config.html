@@ -22,6 +22,7 @@
 @media(max-width:620px){.ic-fields{grid-template-columns:1fr}.ic-modal{padding:1rem}}
 </style>
 <div class="btn-row">
+<a class="btn btn-secondary" href="{{ url_for('compensation_ai_rules') }}">AI Rules</a>
 <a class="btn {{ 'btn-secondary' if mode!='pools' else '' }}" href="{{ url_for('incentive_pools') }}">Incentive Pools</a>
 <a class="btn {{ 'btn-secondary' if mode!='rules' else '' }}" href="{{ url_for('incentive_rules') }}">Incentive Rules</a>
 <a class="btn btn-secondary" href="{{ url_for('management_bonus') }}">Calculate Incentives</a>
