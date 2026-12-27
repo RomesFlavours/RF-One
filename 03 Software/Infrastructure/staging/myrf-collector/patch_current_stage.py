@@ -68,8 +68,15 @@ def exactly(text, old, replacement, label):
 
 
 def patch_app(text):
-    if "register_operational_collector(app," in text:
+    if "register_source_followup(app," in text:
         return text
+    if "register_operational_collector(app," in text:
+        return text + "\n" + '''
+from myrf_source_followup import register_source_followup
+register_source_followup(app, session_factory=SessionFactory,
+    require_login=require_login, load_current_account=load_current_account,
+    require_csrf=require_csrf)
+'''
     if "register_myrf_schedule_panel(app," not in text:
         raise RuntimeError("Missing the current MyRF schedule registration")
     return text + "\n" + APP_REGISTER
