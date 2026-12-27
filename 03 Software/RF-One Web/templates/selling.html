@@ -1,0 +1,73 @@
+{% extends 'base.html' %}
+{% block page_title %}Selling · Performance Control{% endblock %}
+{% block wrap_class %}wrap-wide{% endblock %}
+{% macro fmt(n,u='') %}{{ '—' if n is none else ('$' if u=='$' else '') ~ '{:,.2f}'.format(n) ~ ('%' if u=='%' else '') }}{% endmacro %}
+{% block content %}
+<style>
+.sell{max-width:1240px;margin:auto;color:#163c37;font:15px/1.5 system-ui}
+.sell h1{font:38px Georgia;margin:12px 0}
+.sell form,.sell article,.sell details{border:1px solid #d2e1da;border-radius:13px;background:white;padding:16px;margin:12px 0}
+.sell summary{cursor:pointer;font-weight:650}
+.sell .filters,.sell .top{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+.sell label{flex:1;min-width:132px}
+.sell input,.sell select{width:100%;box-sizing:border-box;min-width:86px;padding:8px;border:1px solid #b7ccc3;border-radius:6px;color:inherit;background:white}
+.sell button{border:0;background:#145547;color:white;border-radius:8px;cursor:pointer;padding:12px 18px}
+.sell .scroll{overflow:auto}
+.sell table{white-space:nowrap;width:100%;font:14px/1.5 system-ui;font-variant-numeric:tabular-nums}
+.sell th,.sell td{padding:9px;text-align:right}
+.sell tr>*:first-child{text-align:left}
+.sell .note{padding:12px;background:#fff1d5;color:#774717;border-radius:8px}
+.sell a{color:#146252}
+.sell .num{font:bold 26px Georgia}
+.sell small{color:#49635b}
+</style>
+<main class="sell">
+<a href="/performance?site={{site}}&start={{start}}&end={{end}}">← Performance Control</a>
+<h1>Selling</h1>
+<p>Clover · Winter Park & Mount Dora · Staging simulation</p>
+{% if message %}<p class="note" role="status">{{message}}</p>{% endif %}
+<form class="filters">
+<label>Location<select name="site">{% for k,v in [('all','Both locations'),('wp','Winter Park'),('md','Mount Dora')] %}<option value="{{k}}" {{'selected' if site==k}}>{{v}}</option>{% endfor %}</select></label>
+<label>From<input type="date" name="start" value="{{start}}" required></label>
+<label>Through<input type="date" name="end" value="{{end}}" required></label>
+<label>Service<select name="shift">{% for v in ['Both','Morning','Evening'] %}<option {{'selected' if shift==v}}>{{v}}</option>{% endfor %}</select></label>
+<button>Apply</button><a href="/performance/selling">Reset</a></form>
+<p>{{source}} · Eastern time · Evening starts at 4:30 pm.</p>
+<p class="note">Preview only. The index uses available weights and requires the configured minimum sample. A missing metric has no score. No payroll or employment actions. Sales = successful payments less tax, locked positive orders only, excluding refunded orders. All order types and Clover owners included. Guest KPIs use only # Guest lines and require at least 50% order coverage. Category rates use orders with mapped items. No cost history for margin.</p>
+{% for panel in panels %}
+<article>
+<h2>{{panel.name}} · {{panel.shift}}</h2>
+{% set total=panel.total %}
+<div class="top">
+<svg width="158" height="100" viewBox="0 0 160 100" role="img" aria-label="Selling index {{fmt(total.score)}}">
+<path d="M12 80 A68 68 0 0 1 148 80" stroke="#e1ebe7" stroke-width="12" fill="none"/>
+{% if total.score is not none %}<path d="M12 80 A68 68 0 0 1 148 80" stroke="#167565" stroke-width="12" pathLength="200" stroke-dasharray="{{total.score}} 200" fill="none"/>{% endif %}
+<text x="80" y="73" text-anchor="middle" font-size="24">{{fmt(total.score)}}</text><text x="80" y="96" text-anchor="middle">Selling · 100 target</text></svg>
+<div><div class="num">{{total.orders|int}}</div>Orders</div>
+<div><div class="num">{{fmt(total.sales,'$')}}</div>Sales</div>
+<div><div class="num">{{total.coverage}}%</div>Weight covered</div>
+</div>
+<small>Declared guests on {{total.declared|int}} orders · Categorized {{total.classified|int}} · {{panel.span}} · Rule {{panel.version}} · {{panel.basis}}</small>
+{% for person,out in [('Location',total)]+panel.people %}
+<details {{'open' if loop.first}}><summary>{{person}} · {{out.orders|int}} orders ({{out.declared|int}} with guest count) · {{fmt(out.sales,'$')}} · Selling {{fmt(out.score)}} · {{out.coverage}}% covered</summary>
+<div class="scroll"><table><thead><tr><th>KPI</th><th>Actual</th><th>Target</th><th>Sample</th><th>Weight</th><th>Index</th></tr></thead>
+<tbody>{% for d in out.detail %}<tr><td>{{d.label}}</td><td>{{fmt(d.value,d.unit)}}</td><td>{{fmt(d.target,d.unit)}} {{'auto' if d.auto}}</td><td>{{d.n|int}}</td><td>{{d.weight}}%</td><td>{{d.reason or fmt(d.score)}}</td></tr>{% endfor %}</tbody></table></div></details>
+{% endfor %}
+<details><summary>Configure KPI rules · {{panel.name}} · {{panel.shift}}</summary>
+<form method="post">
+<input type="hidden" name="csrf_token" value="{{csrf_token()}}">
+<input type="hidden" name="scope" value="{{panel.scope}}">
+<input type="hidden" name="revision" value="{{panel.revision}}">
+<p>Zero weight disables a KPI. Zero target uses the selected location and service average over this period, including the server. With all targets on auto the location index is 100 by construction. Set business targets to measure the location independently.</p>
+<div class="scroll"><table><tr><th>KPI</th><th>Weight %</th><th>Target</th><th>Min. sample</th><th>Max. index</th></tr>
+{% for key,metric in metrics.items() %}<tr><td>{{metric[0]}} {{metric[-1]}}</td>
+{% for field in ['weight','target','minimum','cap'] %}<td><input aria-label="{{metric[0]}} {{field}}" type="number" step="{{1 if field=='minimum' else 'any'}}" min="0" name="{{key}}_{{field}}" value="{{panel.rules[key][loop.index0]}}" required></td>{% endfor %}</tr>{% endfor %}
+</table></div>
+<label>Effective from<input type="date" name="effective" value="{{start}}" required></label>
+<p>One version per evaluation, selected at the start of the period. Saving creates a version for this location and service only.</p>
+<button>Save version</button>
+</form>
+{% for item in panel.history %}<details><summary>Version {{item.id}} · {{item.effective}}</summary>
+{% for k,v in item.settings.items() %}<div>{{metrics[k][0]}} · weight {{v[0]}}% · target {{v[1] or 'auto'}} · min {{v[2]}} · cap {{v[3]}}</div>{% endfor %}</details>{% endfor %}
+</details></article>{% endfor %}
+</main>{% endblock %}
