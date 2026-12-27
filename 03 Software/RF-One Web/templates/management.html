@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% from "_nav_macros.html" import breadcrumb %}
+{% block page_title %}RF Management · RF-One{% endblock %}
+{% block wrap_class %}wrap-wide{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='css/rf-management.css') }}?v=self-explain-1">{% endblock %}
+{% block content %}
+{{ breadcrumb([('RF-One', url_for('home')), ('RF Management', domain_entry('MANAGEMENT')), ({"personal":"My Activities","directory":"Who Does What","team":"Team Overview","control":"Management Control"}[tab], None)]) }}
+<h1>{{ {"personal":"My Activities","directory":"Who Does What","team":"Team Overview","control":"Management Control"}[tab] }}</h1>
+<nav aria-label="RF Management" class="myrf-tabs">{% for code,label,href in domain_nav('MANAGEMENT') %}<a href="{{ href }}" {% if tab==code %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+{% if tab in ('personal','control') %}
+<p><a href="{{ url_for('management_brief', control_view=(tab=='control')) }}">Daily Brief</a> · <a href="{{ url_for('management_decisions', control_view=(tab=='control')) }}">Decision Log</a></p>
+{% endif %}
+{% if tab == 'personal' %}
+  <p class="myrf-page-intro">Update work assigned to you. Open an activity to report progress, a delay or a completed result.</p>
+  <nav class="myrf-jumps" aria-label="My work sections"><a href="#my-assignments">Assignments and routines</a><a href="#my-project-tasks">Project tasks</a><a href="#my-completed">Completed work</a></nav>
+  {% if not identity_ok %}<p class="info">Your account needs a confirmed Registry person link. Ask your administrator.</p>{% endif %}
+  <section class="myrf-panel"><h2>Requires my attention</h2>
+  {% with items=attention %}{% include '_management_attention.html' %}{% endwith %}
+  </section>
+  <section class="myrf-panel"><h2>My responsibilities</h2>
+  {% for role in roles %}<article class="myrf-section"><h3>{{ role.name }}</h3><p>{{ role.description or 'No description configured.' }}</p>
+  {% if role.scopes %}<p><strong>Scope:</strong> {{ role.scopes|join(' · ') }}</p>{% endif %}
+  {% if role.processes %}<ul>{% for process in role.processes %}<li>{{ process }}</li>{% endfor %}</ul>{% endif %}
+  {% if role.backups %}<p>Backup: {{ role.backups|join(', ') }}</p>{% endif %}
+  {% if role.coverage %}<p>Temporary coverage: {{ role.coverage }}</p>{% endif %}
+  </article>{% else %}<p class="myrf-muted">No positions assigned yet. Ask your manager if you believe a responsibility is missing.</p>{% endfor %}
+  </section>
+  <section class="myrf-panel" id="my-assignments"><h2>Assignments and routines</h2>
+  {% for a in activities if a.status not in ('DONE','CANCELLED') %}
+  <article class="myrf-work" id="activity-{{ a.id }}" data-rr-key="management-{{ a.id }}">
+    <div class="myrf-headrow"><div><h3>{{ a.title }}</h3><small>{{ 'Routine' if a.routine_id else 'Assignment' }} · Due {{ a.due_date }} · {{ a.priority|title }} priority</small></div><span class="myrf-pill {{ 'danger' if a.status=='BLOCKED' or a.due_date<today }}">{{ a.status|replace('_',' ')|title }}</span></div>
+    <p><strong>Result:</strong> {{ a.expected_result }}</p><p><strong>Verification:</strong> {{ a.verification }}</p>{% if a.reference %}<p>Reference: {{ a.reference }}</p>{% endif %}
+    {% if a.checkpoint_date %}<p>Checkpoint: {{ a.checkpoint_date }}</p>{% endif %}
+    <form method="post" action="{{ url_for('management_activity_update',activity_id=a.id) }}" class="myrf-form" data-myrf-activity-form>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Status<select name="status"><option value="IN_PROGRESS" {% if a.status in ('ASSIGNED','IN_PROGRESS') %}selected{% endif %}>Start / continue work</option><option value="WAITING" {% if a.status=='WAITING' %}selected{% endif %}>Waiting for something</option><option value="BLOCKED" {% if a.status=='BLOCKED' %}selected{% endif %}>Blocked — need help</option><option value="DONE">Completed — report the result</option></select></label>
+    <p class="myrf-form-hint" data-myrf-status-hint aria-live="polite"></p>
+    <label>What will you do next?<input name="next_action" value="{{ a.next_action }}" maxlength="4000"></label>
+    <label data-myrf-followup>When will you check again? (required if waiting/blocked)<input type="date" name="followup_date" value="{{ a.followup_date or '' }}"></label>
+    <label data-myrf-evidence>Result, reason or evidence<textarea name="evidence" maxlength="4000" rows="2">{{ a.evidence or '' }}</textarea></label>
+    <button type="submit">Save activity update</button>
+    </form>
+  </article>
+  {% else %}<p class="myrf-muted">No open assignments. New work assigned to you will appear here.</p>{% endfor %}
+  </section>
+  <section class="myrf-panel" id="my-project-tasks"><h2>Project tasks</h2>
+  {% for task,project,due in project_tasks %}<article class="myrf-work" id="project-{{ task.id }}" data-rr-key="project-{{ task.id }}">
+    <h3>{{ task.title }}</h3><small>{{ project.name }} · Due {{ due }}</small>{% if task.description %}<p>{{ task.description }}</p>{% endif %}
+    <form class="myrf-inline" method="post" action="{{ url_for('management_project_progress',task_id=task.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Progress (%)<input type="number" name="percent" min="0" max="100" required value="{{ task.percent_complete }}"></label><label>What changed?<input name="reason" maxlength="4000" required></label><button>Save progress</button>
+    </form>
+  </article>{% else %}<p class="myrf-muted">No open linked project tasks.</p>{% endfor %}
+  </section>
+  <section class="myrf-panel" id="my-completed"><h2>Completed assignments</h2>
+    {% for a in activities if a.status in ('DONE','CANCELLED') %}<article class="myrf-work" id="activity-{{ a.id }}" data-rr-key="management-{{ a.id }}"><strong>{{ a.title }}</strong><p>{{ a.evidence or 'No evidence' }}</p><small>{{ 'Verified' if a.verified_at else a.status|title ~ ' · not independently verified' }}</small></article>{% else %}<p class="myrf-muted">No completed assignments.</p>{% endfor %}
+  </section>
+{% elif tab == 'directory' %}
+  <p class="myrf-page-intro">Find who is responsible for each organizational role and process.</p>
+  <section class="myrf-panel"><div class="myrf-directory">
+    {% for role in roles %}<article class="myrf-work"><h3>{{ role.name }}</h3><p><strong>{{ role.occupant }}</strong></p>{% if role.processes %}<ul>{% for process in role.processes %}<li>{{ process }}</li>{% endfor %}</ul>{% endif %}{% if role.scopes %}<small>{{ role.scopes|join(' · ') }}</small>{% endif %}{% if role.coverage %}<p>Temporary coverage: {{ role.coverage }}</p>{% endif %}</article>{% else %}<p>No active positions configured.</p>{% endfor %}
+  </div></section>
+{% elif tab == 'team' %}
+  <section class="myrf-panel"><h2>{{ 'Team summary' if global_team else 'My team' }}</h2>
+  {% if not global_team %}<p class="myrf-muted">{% if team and team[0].registry_id is defined %}All Registry employees · Both locations · {{ team|length }} people. Inactive employees are listed last.{% else %}Only people in your confirmed reporting hierarchy are listed.{% endif %} Counts include each person’s open work across locations.</p>{% endif %}
+  {% if not global_team and not team %}<p class="myrf-muted">No confirmed active team members in your reporting hierarchy. Ask your administrator to check reporting positions in Organization.</p>{% else %}{% include '_management_team.html' %}{% endif %}</section>
+{% elif tab == 'control' %}
+  <p class="myrf-page-intro">Company-wide view. Assign work, follow deadlines and independently check completed results.</p>
+  <nav class="myrf-jumps" aria-label="Management actions"><a href="#management-queue">Review urgent work</a><a href="#assign-activity">Assign an activity</a><a href="#recurring-activities">Set up recurring work</a><a href="#results-to-verify">Check completed results</a></nav>
+  <section class="myrf-panel" id="management-queue"><h2>Work requiring attention</h2>
+    <div class="myrf-stats myrf-control-stats" aria-label="Management indicators">
+      <div><small>Open activities</small><strong>{{ queue.open_count }}</strong></div>
+      <div><small>Overdue activities</small><strong>{{ queue.overdue_count }}</strong></div>
+      <div><small>Blocked</small><strong>{{ queue.blocked_count }}</strong></div>
+      <div><small>Follow-ups due</small><strong>{{ queue.followup_count }}</strong></div>
+      <div><small>Overdue project tasks</small><strong>{{ queue.overdue_project_count }}</strong></div>
+      <div><small>Results to verify</small><strong>{{ queue.review_count }}</strong></div>
+    </div>
+    <p class="myrf-muted">Counts can overlap. Checkpoint indicators show the scheduled date only.</p>
+    <div class="myrf-section"><h3>Activity exceptions and deadlines</h3>
+      {% for a in queue.exceptions %}
+      <a class="myrf-task" href="#activity-{{ a.id }}"><span><strong>{{ a.title }}</strong><small>{{ owner_names[a.owner_employee_id]|short_name }} · Due {{ a.due_date }}</small><small>{{ queue.flags[a.id]|join(' · ') }}</small></span><span class="myrf-pill {{ 'danger' if a.status=='BLOCKED' or a.due_date<today }}">{{ a.status|replace('_',' ')|title }}</span></a>
+      {% else %}<p class="myrf-muted">No open activity exceptions or deadlines.</p>{% endfor %}
+    </div>
+    <div class="myrf-section"><h3>Overdue project tasks</h3>
+      {% for task,project,owner,due in queue.overdue_projects %}
+      <a class="myrf-task" href="#control-project-{{ task.id }}"><span><strong>{{ task.title }}</strong><small>{{ project.name }} · {{ owner|short_name }} · Due {{ due }}</small></span><span class="myrf-pill danger">{{ task.percent_complete }}%</span></a>
+      {% else %}<p class="myrf-muted">No overdue project tasks.</p>{% endfor %}
+    </div>
+    <div class="myrf-section" id="results-to-verify"><h3>Completed results awaiting verification</h3>
+      {% for a in queue.review_rows %}<a class="myrf-task" href="#activity-{{ a.id }}"><span><strong>{{ a.title }}</strong><small>{{ owner_names[a.owner_employee_id]|short_name }}</small></span><span class="myrf-pill">{{ 'Review result' if a.id in verifiable_ids else 'Independent review needed' }}</span></a>
+      {% else %}<p class="myrf-muted">No completed results awaiting verification.</p>{% endfor %}
+    </div>
+    {% if gaps %}<div class="myrf-section"><h3>Routine configuration gaps</h3>{% for title,reason in gaps %}<p class="error">{{ title }} — {{ reason }}</p>{% endfor %}</div>{% endif %}
+  </section>
+  <section class="myrf-panel"><h2>Management overview</h2>{% include '_management_team.html' %}</section>
+  <section class="myrf-panel"><h2>Project task overview</h2>
+  {% for task,project,owner,due in control_projects %}<article class="myrf-work" id="control-project-{{ task.id }}"><div class="myrf-headrow"><div><strong>{{ task.title }}</strong><p>{{ project.name }} · {{ owner|short_name }} · Due {{ due }}</p></div><span class="myrf-pill">{{ task.percent_complete }}%</span></div></article>{% else %}<p>No project tasks configured.</p>{% endfor %}</section>
+  <section class="myrf-panel" id="assign-activity"><h2>Assign an activity</h2>
+    {% if owners %}<p class="myrf-muted">The assignment will appear in the responsible person’s My Activities.</p>
+    <form class="myrf-form" method="post" action="{{ url_for('management_assign') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Who is responsible?<select name="owner_employee_id" required><option value="">Choose person</option>{% for pid,name in owners.items() %}<option value="{{ pid }}">{{ name }}</option>{% endfor %}</select></label>
+      <label>Activity title<input name="title" required maxlength="200"></label>
+      <label>What must be achieved?<textarea name="expected_result" required maxlength="4000"></textarea></label>
+      <label>Reference to decision or procedure (optional)<input name="reference" maxlength="4000"></label>
+      <label>How will you verify the result?<textarea name="verification" required maxlength="4000"></textarea></label>
+      <label>Priority<select name="priority"><option value="NORMAL">Normal</option><option value="HIGH">High</option><option value="LOW">Low</option></select></label>
+      <label>Due date<input type="date" name="due_date" required></label>
+      <label>Checkpoint date (optional)<input type="date" name="checkpoint_date"></label>
+      <p class="myrf-form-hint" data-myrf-status-hint aria-live="polite"></p>
+    <label>What will you do next?<input name="next_action" required maxlength="4000"></label>
+      <button>Assign activity</button>
+    </form>{% else %}<p class="myrf-muted">No eligible recipients. Ask your administrator to enable My Activities for the responsible people.</p>{% endif %}
+  </section>
+  <section class="myrf-panel" id="recurring-activities"><h2>Recurring activities</h2>
+    {% if ownerships %}<p class="myrf-muted">Automatically creates assignments for the configured process owner on the selected schedule.</p>
+    <form class="myrf-form" method="post" action="{{ url_for('management_routine') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Process and responsible position<select name="ownership_id" required><option value="">Choose process</option>{% for o in ownerships %}<option value="{{ o.id }}">{{ o.position.name }} · {{ o.domain }} / {{ o.process_name }}{% if o.phase %} / {{ o.phase }}{% endif %}</option>{% endfor %}</select></label>
+      <label>Routine title<input name="title" required maxlength="200"></label>
+      <label>What must be achieved?<textarea name="expected_result" required></textarea></label>
+      <label>Reference to decision or procedure (optional)<input name="reference" maxlength="4000"></label>
+      <label>How will you verify the result?<textarea name="verification" required></textarea></label>
+      <label>Frequency<select name="interval_days"><option value="1">Daily</option><option value="7">Weekly</option></select></label>
+      <label>Start date<input type="date" name="start_date" min="{{ today }}" value="{{ today }}" required></label>
+      <button>Create recurring activity</button>
+    </form>{% else %}<p class="myrf-muted">No active process owners configured. Set a process owner in Organization first.</p>{% endif %}
+    {% for r in routines %}<article id="routine-{{ r.id }}" data-rr-key="routine-{{ r.id }}" class="myrf-work"><div class="myrf-headrow"><div><strong>{{ r.title }}</strong><p>{{ 'Daily' if r.interval_days==1 else 'Weekly' }} · Next {{ r.next_due_date }} · {{ 'Active' if r.active else 'Paused' }}{% if r.paused_at %} by {{ audit_names.get(r.paused_by_account_id, 'Unknown') }} at {{ r.paused_at|local_dt('America/New_York', with_zone=True) }}{% endif %}</p></div>{% if r.active %}<form method="post" action="{{ url_for('management_routine_pause',rule_id=r.id) }}" data-myrf-confirm="Pause future occurrences? Existing assignments will remain."><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn-secondary">Pause future repeats</button></form>{% endif %}</div></article>{% endfor %}
+  </section>
+  <section class="myrf-panel"><h2>Activities and results</h2>
+  {% for a in activities %}<article class="myrf-work" id="activity-{{ a.id }}" data-rr-key="management-{{ a.id }}"><div class="myrf-headrow"><div><h3>{{ a.title }}</h3><small>{{ owner_names[a.owner_employee_id]|short_name }} · Due {{ a.due_date }} · {{ a.priority }}</small></div><span class="myrf-pill">{{ a.status|replace('_',' ')|title }}</span></div>
+    {% if queue.flags.get(a.id) %}<p class="myrf-alert">{{ queue.flags[a.id]|join(' · ') }}</p>{% endif %}
+    {% if a.checkpoint_date %}<p>Checkpoint: {{ a.checkpoint_date }}</p>{% endif %}
+    <p><strong>Expected:</strong> {{ a.expected_result }}</p><p><strong>Verification:</strong> {{ a.verification }}</p>{% if a.reference %}<p>Reference: {{ a.reference }}</p>{% endif %}<p><strong>Next:</strong> {{ a.next_action }}</p>
+    {% if a.followup_date %}<p>Follow-up: {{ a.followup_date }}</p>{% endif %}
+    {% if a.evidence %}<p><strong>Evidence:</strong> {{ a.evidence }}</p>{% endif %}
+    {% if a.verified_at %}<p>Independently verified.</p>{% elif a.status=='DONE' and a.id in verifiable_ids %}<form method="post" action="{{ url_for('management_verify',activity_id=a.id) }}" data-myrf-confirm="Confirm that the result meets the verification criterion?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button>Verify result</button></form>{% elif a.status=='DONE' %}<p class="myrf-muted">{{ "Another authorized person must verify this result." if viewer_person_id else "Link your identity in Registry before verifying results." }}</p>{% endif %}
+    <details><summary>Change history ({{ histories[a.id]|length }})</summary>{% for event in histories[a.id] %}<p>{{ event.created_at|local_dt('America/New_York', with_zone=True) }} · {{ audit_names.get(event.actor_account_id, "System") }} · {{ event.action }} · {{ event.detail }}</p>{% endfor %}</details>
+  </article>{% else %}<p class="myrf-muted">No activities yet.</p>{% endfor %}
+  </section>
+{% endif %}
+<script defer src="{{ url_for('static',filename='js/rf-one-row-return.js') }}?v=1"></script>
+<script defer src="{{ url_for('static',filename='js/myrf-management.js') }}?v=1"></script>
+{% endblock %}

@@ -1,0 +1,5 @@
+{% set team_rows = dashboard.team if dashboard is defined else team %}
+<div class="myrf-table-wrap"><table class="myrf-table">
+<thead><tr><th>Person</th><th>Activities</th><th>Project tasks</th><th>Overdue activities</th><th>Overdue project tasks</th><th>Blocked</th><th>Follow-ups due</th></tr></thead>
+<tbody>{% for row in team_rows %}{% if row.registry_id is defined %}<tr data-registry-id="{{ row.registry_id }}"><td>{{ row.name }}</td>{% else %}<tr><td>{{ row.name|short_name }}</td>{% endif %}<td>{{ row.open }}</td><td>{{ row.projects }}</td><td>{{ row.late }}</td><td>{{ row.late_projects }}</td><td>{{ row.blocked }}</td><td>{{ row.followups }}</td></tr>{% else %}<tr><td colspan="7">No participants configured.</td></tr>{% endfor %}</tbody>
+</table></div>

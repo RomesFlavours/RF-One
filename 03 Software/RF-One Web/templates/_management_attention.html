@@ -1,0 +1,4 @@
+{% for item in items %}
+<div class="myrf-task"><span><strong>{{ item.reason }}</strong><small>{{ item.source_domain }}{% if item.proposed_action %} · {{ item.proposed_action }}{% endif %}</small>
+{% if control and item.source_domain == 'MANAGEMENT' %}<a href="{{ url_for('management_control') }}#management-queue">Review in Management Control</a>{% endif %}</span><span class="myrf-pill {{ 'danger' if item.priority in ('CRITICAL','HIGH') }}">{{ item.priority }}</span></div>
+{% else %}<p class="myrf-muted">Nothing needs your attention right now.</p>{% endfor %}

@@ -10586,6 +10586,7 @@ class TrainingAssignment(Base):
     pill page — never inferred from time spent on the page."""
 
     __tablename__ = "training_assignments"
+    scheduled_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     __table_args__ = (
         UniqueConstraint("need_id", "pill_id", name="uq_training_assignment_need_pill"),
     )
@@ -15169,6 +15170,7 @@ class ProjectTask(Base):
     Percentage and actual days are entered by hand; nothing is derived."""
 
     __tablename__ = "project_task"
+    scheduled_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     __table_args__ = (
         CheckConstraint("length(trim(title)) > 0", name="ck_project_task_title_not_blank"),
         CheckConstraint("percent_complete BETWEEN 0 AND 100", name="ck_project_task_percent_range"),
@@ -15519,3 +15521,96 @@ class TrainingRetiredPill(Base):
     __tablename__ = "training_retired_pills"
     pill_id: Mapped[int] = mapped_column(ForeignKey("training_pills.id"), primary_key=True)
     retired_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class ManagementRoutine(Base):
+    """Recurring work owned by an existing ProcessOwnership, not a new role."""
+    __tablename__ = "management_routines"
+    __table_args__ = (CheckConstraint("interval_days IN (1, 7)", name="ck_mgmt_routine_interval"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ownership_id: Mapped[int] = mapped_column(ForeignKey("process_ownerships.id"), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    expected_result: Mapped[str] = mapped_column(Text, nullable=False)
+    verification: Mapped[str] = mapped_column(Text, nullable=False)
+    reference: Mapped[str | None] = mapped_column(Text, nullable=True)
+    interval_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    next_due_date: Mapped[date] = mapped_column(Date, nullable=False)
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    paused_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("rfone_accounts.id"), nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_by_account_id: Mapped[int] = mapped_column(ForeignKey("rfone_accounts.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ManagementActivity(Base):
+    """Standalone commitment or one routine occurrence. ProjectTask is not copied."""
+    __tablename__ = "management_activities"
+    scheduled_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    __table_args__ = (
+        UniqueConstraint("routine_id", "due_date", name="uq_mgmt_routine_occurrence"),
+        CheckConstraint("status IN ('ASSIGNED','IN_PROGRESS','WAITING','BLOCKED','DONE','CANCELLED')", name="ck_mgmt_status"),
+        CheckConstraint("priority IN ('HIGH','NORMAL','LOW')", name="ck_mgmt_priority"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), nullable=False, index=True)
+    routine_id: Mapped[int | None] = mapped_column(ForeignKey("management_routines.id"), nullable=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    expected_result: Mapped[str] = mapped_column(Text, nullable=False)
+    verification: Mapped[str] = mapped_column(Text, nullable=False)
+    reference: Mapped[str | None] = mapped_column(Text, nullable=True)
+    priority: Mapped[str] = mapped_column(String(16), nullable=False, default="NORMAL")
+    due_date: Mapped[date] = mapped_column(Date, nullable=False)
+    checkpoint_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="ASSIGNED")
+    next_action: Mapped[str] = mapped_column(Text, nullable=False)
+    followup_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    evidence: Mapped[str | None] = mapped_column(Text, nullable=True)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    blocked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    verified_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("rfone_accounts.id"), nullable=True)
+    created_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("rfone_accounts.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ManagementActivityEvent(Base):
+    """Append-only work history; account is the existing authenticated actor."""
+    __tablename__ = "management_activity_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    activity_id: Mapped[int] = mapped_column(ForeignKey("management_activities.id"), nullable=False, index=True)
+    actor_account_id: Mapped[int | None] = mapped_column(ForeignKey("rfone_accounts.id"), nullable=True)
+    action: Mapped[str] = mapped_column(String(32), nullable=False)
+    detail: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ManagementDecision(Base):
+    """A recorded human decision; does not authorize or execute domain actions."""
+    __tablename__ = "management_decisions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    author_employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), nullable=False, index=True)
+    author_account_id: Mapped[int] = mapped_column(ForeignKey("rfone_accounts.id"), nullable=False)
+    author_identity_id: Mapped[int] = mapped_column(ForeignKey("acting_identities.id"), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    rationale: Mapped[str] = mapped_column(Text, nullable=False)
+    expected_result: Mapped[str] = mapped_column(Text, nullable=False)
+    reference: Mapped[str | None] = mapped_column(Text)
+    decision_date: Mapped[date] = mapped_column(Date, nullable=False)
+    review_date: Mapped[date] = mapped_column(Date, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    __table_args__ = (CheckConstraint("review_date >= decision_date", name="ck_mgmt_decision_review_date"),)
+
+
+class ManagementDecisionReview(Base):
+    """Append-only observations: subsequent reviews never rewrite prior evidence."""
+    __tablename__ = "management_decision_reviews"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    decision_id: Mapped[int] = mapped_column(ForeignKey("management_decisions.id"), nullable=False, index=True)
+    reviewer_account_id: Mapped[int] = mapped_column(ForeignKey("rfone_accounts.id"), nullable=False)
+    reviewer_identity_id: Mapped[int] = mapped_column(ForeignKey("acting_identities.id"), nullable=False)
+    actual_result: Mapped[str] = mapped_column(Text, nullable=False)
+    assessment: Mapped[str] = mapped_column(Text, nullable=False)
+    next_review_date: Mapped[date | None] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

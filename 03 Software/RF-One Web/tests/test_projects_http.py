@@ -33,12 +33,30 @@ os.close(_TEST_DB_FD)
 os.remove(_TEST_DB_PATH)
 os.environ["RFONE_DATABASE_URL"] = f"sqlite:///{_TEST_DB_PATH.replace(os.sep, '/')}"
 os.environ["RFONE_WEB_TEST_SECRET_KEY"] = "projects-http-secret"
+# Opt-in only for a disposable, locally hosted PostgreSQL database.
+# Never accept a production URL, and keep SQLite as the normal default.
+_lab_pg = os.environ.get("RFONE_MANAGEMENT_TEST_POSTGRES_URL")
+if _lab_pg:
+    from sqlalchemy.engine import make_url
+    _parsed = make_url(_lab_pg)
+    if (_parsed.get_backend_name() != "postgresql" or _parsed.host != "127.0.0.1"
+            or not (_parsed.database or "").startswith("rfmg_test_") or not _parsed.port):
+        raise RuntimeError("Management PostgreSQL tests require localhost and rfmg_test_* database.")
+    os.environ["RFONE_DATABASE_URL"] = _lab_pg
+
 
 _DATA_STORE_DIR = os.path.normpath(os.path.join(APP_DIR, "..", "RF-One Data Store"))
 if _DATA_STORE_DIR not in sys.path:
     sys.path.insert(0, _DATA_STORE_DIR)
 
 from rfone_data_store.database import run_migrations_to_head  # noqa: E402
+if _lab_pg:
+    from rfone_data_store import database
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+    _cfg = Config(str(database._MODULE_DIR / "alembic.ini"))
+    _cfg.set_main_option("script_location", str(database._MODULE_DIR / "migrations"))
+    os.environ[database.MIGRATION_TARGET_ENV] = ScriptDirectory.from_config(_cfg).get_current_head()
 run_migrations_to_head(os.environ["RFONE_DATABASE_URL"])
 
 import app as web_app  # noqa: E402
@@ -92,7 +110,7 @@ def main() -> int:
           outsider.get("/projects").status_code == 403 and outsider.get("/projects/1").status_code == 403
           and outsider.get("/projects/1/gantt").status_code == 403
           and outsider.post("/projects", data={"name": "X", "csrf_token": token}).status_code == 403)
-    check("2. without PROJECTS: no Home card", "Project Management" not in outsider.get("/").data.decode())
+    check("2. without PROJECTS: no Home card", 'href="/projects"' not in outsider.get("/").data.decode())
 
     with SessionFactory() as s:
         account_service.set_domain_access(s, account_id=planner_id, domain_code="PROJECTS", enabled=True, role_code=None)
