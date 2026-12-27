@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block page_title %}FOH Performance · Winter Park{% endblock %}
+{% block wrap_class %}wrap-wide{% endblock %}
+{% block content %}
+<style>
+#foh{color:#173d37;font:15px system-ui;margin:24px auto;max-width:1280px}
+#foh a{color:#17594b}#foh h1{font:36px Georgia;margin:16px 0 5px}
+#foh summary{cursor:pointer;font-weight:600}#foh details{background:#fff2d9;color:#694516;padding:16px;margin:20px 0;border-radius:10px}
+#foh button{background:white;color:#16554a;border:1px solid #b2cbc5;padding:9px 15px;border-radius:20px;margin:0 5px 10px 0;cursor:pointer}
+#foh button[aria-pressed=true]{background:#16554a;color:white}
+#foh .grid{overflow:auto;max-height:69vh;border:1px solid #ceded9;border-radius:10px}
+#foh table{border-spacing:0;border-collapse:separate;font:14px system-ui;font-variant-numeric:tabular-nums;width:100%;white-space:nowrap}
+#foh td,#foh th{text-align:right;padding:10px 13px;border:0;border-bottom:1px solid #e3ebe8;background:white}
+#foh tr>*:first-child{text-align:left;position:sticky;left:0;z-index:1}
+#foh tr>*:nth-child(2){background:#e6f1ee;font-weight:700}
+#foh thead th{position:sticky;top:0;z-index:2;color:white;background:#173d37!important}
+#foh thead th:first-child{z-index:3}
+#foh .split>*{color:#56706b;font-size:13px;background:#f7faf9}
+#foh .split th{padding-left:26px;font-weight:400}
+#foh .score>*{background:#dce9e4;font-weight:bold}
+#foh .flag>*{background:#fff2d9}
+#foh tr:hover td{background:#f6edcd}
+@media(max-width:600px){#foh tr>*:first-child{white-space:normal;min-width:108px;max-width:130px}}
+</style>
+<main id="foh">
+<a href="/performance?site=wp&start=2026-12-07&end=2026-12-20">← Performance Control</a>
+<h1>FOH Performance</h1>
+Winter Park · Dec 7–20, 2026 · Dine In · Excel snapshot / FOH-Perf
+<details><summary>Review required · Guest counts and totals affect the scores</summary>
+<p>DBOrd mixes counts such as 2 and 2,000. The worksheet reports 770,718 guests for 624 orders. Scores are shown exactly as saved for comparison only.</p>
+<p>All six columns add up to 283.03 hours and 4,190 items. The totals exclude Giulia P (22.75 hours and 218 items). Gross per hour across all six is $248.30, compared with $270.00 in Excel.</p>
+<p>The worksheet uses a 4:30 pm split. Its strict time filters omit orders exactly at the cutoff. The Dine In label comes from the worksheet. The order count formula does not filter by order type.</p>
+</details>
+<div id="modes">{% for key,label in [('all','Full sheet'),('summary','Summary'),('Morning','Morning'),('Evening','Evening')] %}<button type="button" data-mode="{{key}}" aria-pressed="{{'true' if key=='all' else 'false'}}">{{label}}</button>{% endfor %}</div>
+<div class="grid" tabindex="0">
+<table><thead><tr><th>Metric</th>{% for name in rows['3'] %}<th scope="col">{{name}}</th>{% endfor %}</tr></thead>
+<tbody>
+{% for key,line in rows.items() if key!='3' %}
+{% set n=key|int %}{% set split=line[0] in ['Morning','Evening'] %}
+<tr data-split="{{line[0] if split else ''}}" class="{{'split' if split else 'score' if n in [8,10,27] else ''}} {{'flag' if n in [5,64,70,73] else ''}}">
+<th scope="row">{{line[0].strip().replace('Everage','Average')}}</th>
+{% for v in line[1:] %}
+<td>{% if v==none %}—{% elif n in [41,42,43] %}{{'%.1f'|format(v*1440)}} min{% elif 48<=n<=50 or (57<=n<=62 and not loop.first) %}{{'%.2f'|format(v*100)}}%{% elif 67<=n<=75 %}{{'{:,.0f}'.format(v)}}{% else %}{{'{:,.2f}'.format(v)}}{% endif %}</td>
+{% endfor %}</tr>
+{% endfor %}
+</tbody></table></div>
+</main>
+<script>
+const box=document.getElementById('foh');
+box.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+ const mode=b.dataset.mode;
+ box.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+ box.querySelectorAll('tr[data-split]').forEach(row=>row.hidden=!!row.dataset.split && mode!=='all' && mode!==row.dataset.split);
+ box.querySelector('.grid').scrollTop=0;
+});
+</script>
+{% endblock %}
