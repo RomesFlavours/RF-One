@@ -673,7 +673,7 @@ def route_block(db, activity):
     if recipient:
         item.resolved_recipient_acting_identity_id = recipient.id
         item.resolved_process_owner_position_id = None
-        item.resolution_path = "Management assignment / authorized reporting hierarchy"
+        item.resolution_path = "MGMT_ASSIGNER_OR_TEAM"
         item.routing_unresolved_reason = None
         attention_service._append_routing_history(db, item=item, owner_position_id=None,
             resolved_recipient_acting_identity_id=recipient.id, resolution_path=item.resolution_path, unresolved_reason=None)
