@@ -87,7 +87,50 @@ def source_cases(db, account, *, per_check=5):
     return result
 
 
-def register_source_followup(app, *, session_factory, load_current_account, require_login, require_csrf):
+def create_followup(db, actor, *, domain, check_index, row_id, assigned, due_date, priority):
+    """Create one Management commitment for an actual unresolved source case.
+
+    The source row lock serializes two clicks; a second click discovers the
+    existing Management reference. Caller is responsible for committing.
+    """
+    if not getattr(actor,"is_owner",False) or not can_control(db,actor):
+        abort(403)
+    resolved=_case_selector(domain,check_index)
+    if resolved is None or row_id <= 0 or not _domain_allowed(db,actor,domain):
+        abort(404)
+    source,label,model,predicate=resolved
+    if assigned not in {x["id"] for x in assignees(db,domain)}:
+        abort(403)
+    original=db.scalar(select(model).where(
+        model.id == row_id,predicate).with_for_update())
+    if original is None:
+        return None,False
+    reference=source_reference(domain,model.__tablename__,row_id)
+    previous=db.scalar(select(m.ManagementActivity).where(
+        m.ManagementActivity.reference==reference).limit(1))
+    if previous is not None:
+        return previous,False
+    form={
+        "owner_employee_id":str(assigned),
+        "title":f"[{source['title']}] {label} #{row_id}"[:200],
+        "expected_result":(
+            "Review the original source case, resolve the discrepancy "
+            "or document a justified decision in the source module."),
+        "verification":(
+            "An authorized manager checks the original source record's status "
+            "and the evidence that the problem was resolved."),
+        "reference":reference,
+        "due_date":due_date,
+        "checkpoint_date":"",
+        "priority":priority,
+        "next_action":"Open the original source and investigate the referenced case.",
+    }
+    activity=mg.create_activity(db,actor,form)
+    return activity,True
+
+
+def register_source_followup(app, *, session_factory, load_current_account,
+                             require_login, require_csrf):
     @app.post("/myrf/operations/assign")
     @require_login
     def myrf_create_source_followup():
@@ -103,50 +146,22 @@ def register_source_followup(app, *, session_factory, load_current_account, requ
                 assigned=int(request.form.get("owner_employee_id",""))
             except (TypeError,ValueError):
                 abort(400)
-            if row_id < 1:
-                abort(400)
-            resolved=_case_selector(domain,check_index)
-            if resolved is None or not _domain_allowed(db,actor,domain):
-                abort(404)
-            source,label,model,predicate=resolved
-            if assigned not in {x["id"] for x in assignees(db,domain)}:
-                abort(403)
-
-            # Lock the source row to serialize two concurrent requests for
-            # the same event; then check source status and existing reference.
-            original = db.scalar(select(model).where(
-                model.id == row_id, predicate).with_for_update())
-            if original is None:
-                flash("The original case no longer needs this review.", "info")
-                return redirect(url_for("myrf_operations_home"))
-            reference=source_reference(domain,model.__tablename__,row_id)
-            previous=db.scalar(select(m.ManagementActivity).where(
-                m.ManagementActivity.reference == reference).limit(1))
-            if previous is not None:
-                flash("A Management assignment already tracks this source case.", "info")
-                return redirect(url_for("myrf_operations_home"))
-
-            form={
-                "owner_employee_id":str(assigned),
-                "title":f"[{source['title']}] {label} #{row_id}"[:200],
-                "expected_result":(
-                    "Review the original source case, resolve the discrepancy "
-                    "or document a justified decision in the source module."),
-                "verification":(
-                    "An authorized manager checks the source record's updated "
-                    "status and the recorded evidence of resolution."),
-                "reference":reference,
-                "due_date":request.form.get("due_date",""),
-                "checkpoint_date":"",
-                "priority":request.form.get("priority","NORMAL"),
-                "next_action":"Open the source module and investigate the referenced case.",
-            }
             try:
-                activity=mg.create_activity(db,actor,form)
-                db.commit()
+                activity,created=create_followup(
+                    db,actor,domain=domain,check_index=check_index,row_id=row_id,
+                    assigned=assigned,due_date=request.form.get("due_date",""),
+                    priority=request.form.get("priority","NORMAL"))
+                if created:
+                    db.commit()
+                else:
+                    db.rollback()
+                if activity is None:
+                    flash("The original case no longer requires this review.","info")
+                elif not created:
+                    flash("A Management task already tracks the original case.","info")
+                else:
+                    flash(f"Management task #{activity.id} assigned; original source unchanged.","info")
             except ValueError as exc:
                 db.rollback()
-                flash(str(exc), "error")
-                return redirect(url_for("myrf_operations_home"))
-            flash(f"Management task #{activity.id} assigned; source record unchanged.","info")
+                flash(str(exc),"error")
         return redirect(url_for("myrf_operations_home"))
