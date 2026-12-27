@@ -18,7 +18,16 @@ def withtz(d):return d.replace(tzinfo=UTC) if d.tzinfo is None else d
 class Fixture:
     def __init__(self):
         self.engine=create_configured_engine('sqlite:///:memory:')
-        m.Base.metadata.create_all(self.engine)
+        # Only the connector tables and their actual FK dependencies: the
+        # integrated staging image may contain unrelated optional domains.
+        tables=set()
+        def include(table):
+            if table in tables:return
+            tables.add(table)
+            for fk in table.foreign_keys:include(fk.column.table)
+        for cls in (m.SourceSystem,m.Merchant,m.Location,m.Employee,m.Shift,m.IngestionRun,m.SourceRecord):
+            include(cls.__table__)
+        m.Base.metadata.create_all(self.engine,tables=list(tables))
         self.db=create_session_factory(self.engine)()
         s=m.SourceSystem(code='CLOVER',name='Clover')
         self.db.add(s);self.db.flush();self.source=s.id
