@@ -2,70 +2,88 @@
 {% set help_section = 'myrf_home' %}
 {% set help_title = 'How RF-One works' %}
 {% macro ui(value) %}{{ value }}{% endmacro %}
-{% macro nav_attr(href) %}href="{{ href }}"{% endmacro %}
+{% macro nav_attr(href) %}{% if config.get('RFONE_STAGING_RELEASE_READONLY') and not preview_link_allowed(href) %}aria-disabled="true" title="Unavailable in this staging preview"{% else %}href="{{ href }}"{% endif %}{% endmacro %}
 {% block page_title %}MyRF - {{ dashboard.profile }}{% endblock %}
 {% block wrap_class %}wrap-wide{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='css/rf-management.css') }}?v=20261227">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/css/rf-management.css?v=self-explain-1">
+<script defer src="/static/mob/mob.js?v=21"></script>
+<style>{% include 'myrf2.css' %}</style>{% endblock %}
 {% block content %}
-<div class="home-logout">
-  <form method="post" action="{{ url_for('logout') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button type="submit" class="link-button">Log out</button>
-  </form>
-</div>
-
-{% if account.is_owner %}
-<div class="home-stack" aria-label="Owner project oversight">
-  <a class="domain-card domain-card-released" href="{{ url_for('control_center_home') }}">
-    <div class="domain-name">RF-One Control Center</div>
-    <div class="domain-description">Project status, dependencies, GitHub and AWS evidence.</div>
-  </a>
-</div>
-{% endif %}
-
-<header class="myrf-heading">
-  <div class="myrf-identity"><h1>MyRF - {{ dashboard.profile }}</h1><p>Welcome, {{ account.display_name }}</p></div>
-  <div class="myrf-heading-actions">
-    {% if not dashboard.release_only %}<a class="myrf-action" href="{{ url_for('myrf_schedule_home') }}">My Schedule</a>{% endif %}
-
-    {% include '_how_works.html' %}
-    <span>{{ dashboard.today.strftime('%A, %B %d, %Y') }}</span>
-  </div>
-</header>
+<main id="rf2">
+<div class="bar"><a href="{{url_for('home')}}" class="word">Rome’s Flavours <b>RF-ONE</b></a>
+<span class="env">STAGING</span>
+<form method="post" action="{{url_for('logout')}}"><input type="hidden" name="csrf_token" value="{{csrf_token()}}"><button>Log out</button></form></div>
+<header class="heading"><div><p class="eyebrow">{{dashboard.today.strftime('%A, %B %d, %Y')}}</p><h1>MyRF <span>{{dashboard.profile}}</span></h1><div class="who">{{account.display_name}}</div></div>
+<nav><a href="#modules">Applications</a><a class="solid" href="{{url_for('myrf_schedule_home')}}">My schedule ↗</a></nav></header>
 {% if not dashboard.release_only %}
-<!-- MYRF_FLOW_FIRST_V1_20261227 -->
-<section class="myrf-panel" aria-label="MyRF today's execution plan">
-  <div class="myrf-section">
-    <div class="myrf-headrow">
-      <h2>My Work · Today</h2>
-      <a href="{{ url_for('myrf_schedule_home') }}">Open full My Schedule</a>
-    </div>
-    <div class="myrf-stats">
-      <div><small>Scheduled today</small><strong>{{ myrf_scheduled_today|length }}</strong></div>
-      <div><small>Past deadline</small><strong>{{ myrf_deadline_late|length }}</strong></div>
-      <div><small>Due today</small><strong>{{ myrf_deadline_today|length }}</strong></div>
-      <div><small>Needs scheduling</small><strong>{{ myrf_needs_schedule|length }}</strong></div>
-    </div>
-    {% for item in myrf_agenda_actions[:5] %}
-    <a class="myrf-task" href="{{ url_for('myrf_schedule_home') }}#{{ item.source|lower }}-{{ item.id }}">
-      <span>
-        <strong>{{ item.title }}</strong>
-        <small>{{ item.source|title }}
-          {% if item.scheduled_date %} · Execution {{ item.scheduled_date }}{% endif %}
-          {% if item.due %} · Deadline {{ item.due }}{% endif %}
-        </small>
-      </span>
-      <span class="myrf-pill">{{ item.status }}</span>
-    </a>
-    {% else %}
-    <p class="myrf-muted">No personal work due or scheduled today. Future assignments remain in My Schedule.</p>
-    {% endfor %}
-  </div>
+{% set teamview=dashboard.control or dashboard.team_access %}
+{% if teamview and dashboard.team %}
+<section class="band"><div class="lead"><small>{{'Company overview' if dashboard.control else 'My team'}}</small>
+<a href="#people">{{dashboard.team|length}} people ↓</a></div>
+{% for attr,label in [('open','Open activities'),('projects','Project tasks'),('late','Overdue activities'),('late_projects','Overdue tasks'),('blocked','Blocked')] %}
+<div><strong>{{dashboard.team|map(attribute=attr)|select('number')|sum}}</strong><small>{{label}}</small></div>{% endfor %}
 </section>
-
 {% endif %}
-
-{% if dashboard.release_only %}
+<div class="layout"><div>
+<section class="card"><div class="row"><h2>My work</h2><a href="{{url_for('myrf_schedule_home')}}">Full schedule →</a></div>
+<div class="metrics">
+{% for group,label in [(myrf_deadline_late,'Overdue'),(myrf_deadline_today,'Due today'),(myrf_scheduled_today,'Scheduled today'),(myrf_needs_schedule,'To schedule')] %}
+<a href="{{url_for('myrf_schedule_home')}}" class="{{'urgent' if loop.first and group}}"><strong>{{group|length}}</strong><small>{{label}}</small></a>
+{% endfor %}</div>
+{% for item in myrf_agenda_actions[:5] %}
+<a class="task" href="{{url_for('myrf_schedule_home')}}#{{item.source|lower}}-{{item.id}}"><div><b>{{item.title}}</b>
+<small>{{item.source|title}} · Planned {{item.scheduled_date or '—'}} · Due {{item.due or '—'}}</small></div><span>{{item.status}}</span></a>
+{% else %}<p class="quiet">No items on today’s agenda.</p>{% endfor %}
+{% if myrf_agenda_actions|length>5 %}<a href="{{url_for('myrf_schedule_home')}}">View all {{myrf_agenda_actions|length}} items →</a>{% endif %}
+{% if dashboard.personal and not dashboard.identity_ok %}<p>Ask your administrator to link your Registry profile to receive assignments.</p>{% endif %}
+{% if dashboard.upcoming and dashboard.personal %}<details><summary>Upcoming activities and projects</summary>
+    {% for work in dashboard.upcoming %}
+      <a class="myrf-task" {{ nav_attr(url_for('management_personal') ~ '#' ~ work.kind ~ '-' ~ work.id) }}><span><strong>{{ work.title }}</strong><small>{{ work.context }} · Due {{ work.due }}{% if work.due < dashboard.today %} · Overdue{% elif work.due == dashboard.today %} · Due today{% endif %}</small></span><span class="myrf-pill {{ 'danger' if work.blocked or work.due < dashboard.today }}">{{ work.status }}</span></a>
+{% endfor %}</details>{% endif %}
+</section>
+<section class="card"><div class="row"><h2>Inbox</h2><a href="{{url_for('myrf_operations_home')}}">Open inbox →</a></div>
+<p>{{myrf_routed_alert_count or 0}} open alerts assigned to you</p>
+{% if dashboard.attention %}{% with items=dashboard.attention,control=dashboard.control %}{% include '_management_attention.html' %}{% endwith %}{% endif %}
+{% if myrf_owner_review %}<p class="quiet">Company review · {{myrf_owner_review.local_indicators}} indicators · {{myrf_owner_review.unrouted_attention}} unassigned alerts</p>{% endif %}
+</section>
+{% if interview_tasks %}
+<div class="home-stack" aria-label="Requested interviews">
+  {% for interview in interview_tasks %}
+  <a class="domain-card domain-card-released" {{ nav_attr(url_for('interview_session', session_id=interview.id)) }}>
+    <div class="domain-name">{{ 'Resume interview · TEST' if interview.status == 'In progress' else 'Interview requested · TEST' }}</div>
+    <div class="domain-description">{{ interview.purpose|truncate(160) }}</div>
+    <div>Requested by {{ interview.requester|short_name }}</div>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+</div><aside>
+<section class="card"><h2>Quick actions</h2>
+{% if dashboard.control %}<a class="link" href="{{url_for('management_control')}}">Management Control ↗</a>
+<a class="link" href="{{url_for('management_brief',control_view=True)}}">Company brief ↗</a>
+<a class="link" href="{{url_for('management_decisions',control_view=True)}}">Company decisions ↗</a>
+{% elif dashboard.team_access %}<a class="link" href="{{url_for('management_team')}}">Team activities ↗</a>{% endif %}
+{% if dashboard.personal %}
+<a class="link" href="{{url_for('management_brief',control_view=False)}}">Daily brief ↗</a>
+<a class="link" href="{{url_for('management_personal')}}">My activities ↗</a>
+<a class="link" href="{{url_for('management_decisions',control_view=False)}}">My decision log ↗</a>
+{% endif %}
+{% if account.is_admin %}<a class="link" href="{{url_for('performance_home')}}">Performance Control ↗</a>{% endif %}
+<a class="link" href="{{url_for('profile')}}">My profile ↗</a>
+</section>
+{% if myrf_connected_modules %}
+<section class="card"><h2>Connected modules</h2><small>Open items feeding MyRF</small>
+{% for module in myrf_connected_modules %}<a class="link" {{nav_attr(module.url)}}><span>{{module.name|replace('Progetti assegnati','Assigned projects')|replace('Tips · Segnalazioni','Tips alerts')}}</span><b>{{module.task_count}}</b></a>{% endfor %}
+</section>{% endif %}
+{% if dashboard.roles %}<section class="card"><h2>My responsibilities</h2>
+{% for role in dashboard.roles %}<p><b>{{role.name}}</b></p>{% if role.description %}<p class="quiet">{{role.description}}</p>{% endif %}{% endfor %}</section>{% endif %}
+</aside></div>
+{% if teamview and dashboard.team %}
+<details id="people" class="card"><summary>{{'Company' if dashboard.control else 'Team'}} workload · {{dashboard.team|length}} people</summary>
+<label>Find a person <input type="search" id="findperson" autocomplete="off"></label>
+{% include '_management_team.html' with context %}</details>
+{% endif %}
+{% else %}
 {% if dashboard.roles or dashboard.project_access or dashboard.attention_ready %}
 <section aria-label="Personal dashboard" class="myrf-panel">
   {% if dashboard.project_access %}
@@ -96,81 +114,30 @@
   {% endif %}
 </section>
 {% endif %}
-{% else %}
-<section aria-label="Personal dashboard" class="myrf-panel">
-  {% if dashboard.personal or dashboard.control or dashboard.team_access %}
-  <nav class="myrf-action-grid" aria-label="Start here">
-    {% if dashboard.personal %}
-    <a class="myrf-action" {{ nav_attr(url_for('management_brief', control_view=False)) }}><strong>Daily Brief</strong><span>See what needs doing today.</span></a>
-    <a class="myrf-action" {{ nav_attr(url_for('management_personal')) }}><strong>My Activities</strong><span>Update work, report a problem or complete an assignment.</span></a>
-    <a class="myrf-action" {{ nav_attr(url_for('management_decisions', control_view=False)) }}><strong>My Decision Log</strong><span>Record decisions and check their results.</span></a>
-    {% endif %}
-    {% if dashboard.control %}
-    <a class="myrf-action" {{ nav_attr(url_for('management_control')) }}><strong>Management Control</strong><span>Assign work, resolve problems and verify results.</span></a>
-    {% elif dashboard.team_access %}
-    <a class="myrf-action" {{ nav_attr(url_for('management_team')) }}><strong>My team</strong><span>See progress and deadlines across your team.</span></a>
-    {% endif %}
-  </nav>
-  {% endif %}
-  {% if dashboard.personal %}
-  <div class="myrf-stats">
-    <div><small>Open activities and project tasks</small><strong>{{ dashboard.open_count }}</strong></div>
-    <div><small>Past due</small><strong{% if dashboard.overdue %} class="myrf-alert"{% endif %}>{{ dashboard.overdue }}</strong></div>
-    <div><small>Blocked activities</small><strong{% if dashboard.blocked %} class="myrf-alert"{% endif %}>{{ dashboard.blocked }}</strong></div>
-    <div><small>Items needing your attention</small><strong>{{ dashboard.attention|length }}</strong></div>
-  </div>
-  {% endif %}
-  {% if dashboard.roles %}
-  <div class="myrf-section"><h2>My responsibilities</h2>
-    <ul class="myrf-list">{% for role in dashboard.roles %}<li><strong>{{ role.name }}</strong>{% if role.description %}<p>{{ role.description }}</p>{% endif %}</li>{% endfor %}</ul>
-  </div>
-  {% endif %}
-  {% if dashboard.personal %}
-  <div class="myrf-section"><h2>My upcoming work</h2>
-    {% if not dashboard.identity_ok %}<p class="myrf-muted">Your account is not linked to a person in Registry. Ask your administrator to make the connection before you can receive assignments.</p>{% endif %}
-    {% for work in dashboard.upcoming %}
-      <a class="myrf-task" {{ nav_attr(url_for('management_personal') ~ '#' ~ work.kind ~ '-' ~ work.id) }}><span><strong>{{ work.title }}</strong><small>{{ work.context }} · Due {{ work.due }}{% if work.due < dashboard.today %} · Overdue{% elif work.due == dashboard.today %} · Due today{% endif %}</small></span><span class="myrf-pill {{ 'danger' if work.blocked or work.due < dashboard.today }}">{{ work.status }}</span></a>
-    {% else %}<p class="myrf-muted">No open activities or project tasks assigned to you.</p>{% endfor %}
-    {% if dashboard.open_count %}<p><a {{ nav_attr(url_for('management_personal')) }}>View all my activities and project tasks ({{ dashboard.open_count }} open)</a></p>{% endif %}
-  </div>
-  {% endif %}
-  {% if dashboard.personal %}<div class="myrf-section"><h2>Requires my attention</h2>
-   {% with items=dashboard.attention, control=dashboard.control %}{% include '_management_attention.html' %}{% endwith %}
-  </div>{% endif %}
-  {% if dashboard.control %}<div class="myrf-section"><h2>Management overview</h2>
-    <nav class="myrf-action-grid" aria-label="Management actions">
-      <a class="myrf-action" {{ nav_attr(url_for('management_brief', control_view=True)) }}><strong>Management Daily Brief</strong><span>See company-wide priorities and results to check.</span></a>
-      <a class="myrf-action" {{ nav_attr(url_for('management_decisions', control_view=True)) }}><strong>Decision Log — all decisions</strong><span>Review decisions across the company.</span></a>
-    </nav>
-    {% include '_management_team.html' with context %}
-  </div>{% elif dashboard.team_access %}<div class="myrf-section"><h2>My team</h2>
-    <p class="myrf-muted">{% if dashboard.team and dashboard.team[0].registry_id is defined %}All Registry employees · Both locations · {{ dashboard.team|length }} people. Inactive employees are listed last.{% else %}This view includes your confirmed reporting team only.{% endif %}</p>
-    {% if dashboard.team %}{% include '_management_team.html' with context %}{% else %}<p class="myrf-muted">No confirmed active team members in your reporting hierarchy. Ask your administrator to check your reporting positions in Organization.</p>{% endif %}
-  </div>{% endif %}
-</section>
 {% endif %}
-
-{% if interview_tasks %}
-<div class="home-stack" aria-label="Requested interviews">
-  {% for interview in interview_tasks %}
-  <a class="domain-card domain-card-released" href="{{ url_for('interview_session', session_id=interview.id) }}">
-    <div class="domain-name">{{ 'Resume interview · TEST' if interview.status == 'In progress' else 'Interview requested · TEST' }}</div>
-    <div class="domain-description">{{ interview.purpose|truncate(160) }}</div>
-    <div>Requested by {{ interview.requester|short_name }}</div>
-  </a>
-  {% endfor %}
-</div>
-{% endif %}
-
-<h2 class="myrf-menu-title" id="rfone-modules">RF-One modules</h2>
+<details id="modules" class="card"><summary>RF-One applications & settings</summary>
+<p class="quiet">Available with your permissions. Only connected modules feed your agenda.</p>
+{% if account.is_admin %}
+{% if account.is_owner %}<a class="link" href="{{url_for('control_center_home')}}">Control Center ↗</a>{% endif %}
+<a class="link" href="https://mcyz6c2vdh.us-east-1.awsapprunner.com/" target="_blank" rel="noopener noreferrer">Purchasing · Separate staging app ↗</a>{% endif %}
+{% if config.get('RFONE_STAGING_RELEASE_READONLY') %}<p class="myrf-muted">Your released modules are listed below. Links that are unavailable in this isolated, read-only staging preview are disabled.</p>{% endif %}
+{% set management_entry = domain_entry('MANAGEMENT') if domains_view|selectattr('code','equalto','MANAGEMENT')|list else none %}
 {% if domains_view %}
   <div class="home-stack">
     {% for domain in domains_view %}
       {#- The Domain's first item the account may use (ACCOUNT_ITEM_ACCESS_001). #}
       {% set entry = domain_entry(domain.code) %}
       {% set released = entry and domain.code not in work_in_progress_codes %}
-      {% if entry and released %}
-        <a class="domain-card {{ 'domain-card-released' if released else 'domain-card-unreleased' }}" href="{{ entry }}">
+      {% if management_entry and domain.code in ('PROJECTS','ORGANIZATION') %}
+        {# Existing routes are grouped in Management, not repeated here. #}
+      {% elif domain.code == 'MANAGEMENT' and management_entry %}
+        <div class="domain-card home-block"><div class="domain-name">RF Management</div>
+        {% set management_descriptions = {"personal":"Update your assignments and project tasks.","directory":"Find the person responsible for a role or process.","team":"See work and deadlines for the team you can access.","control":"Assign activities, review problems and verify results."} %}
+        {% for code, label, href in domain_nav('MANAGEMENT') %}<a class="home-row" {{ nav_attr(href) }}><strong>{{ label }}</strong> &mdash; {{ management_descriptions.get(code,'') }}</a>{% endfor %}
+        {% for d in domains_view if d.code in ('PROJECTS','ORGANIZATION') %}{% if domain_entry(d.code) %}<a class="home-row" {{ nav_attr(domain_entry(d.code)) }}><strong>{{ d.display_name }}</strong></a>{% endif %}{% endfor %}
+        </div>
+      {% elif entry and released %}
+        <a class="domain-card {{ 'domain-card-released' if released else 'domain-card-unreleased' }}" {{ nav_attr(entry) }}>
           <div class="domain-name">{{ domain.display_name }}</div>
           <div class="domain-description">{{ domain.description }}</div>
         </a>
@@ -186,18 +153,18 @@
     <div class="domain-card home-block">
       <div class="domain-name">Administration</div>
       {% if account.is_admin %}
-      <a class="home-row" href="{{ url_for('email_control') }}"><strong>Email Control</strong> &mdash; Monitor the shared email service.</a>
+      <a class="home-row" {{ nav_attr(url_for('email_control')) }}><strong>Email Control</strong> &mdash; Monitor the shared email service.</a>
       {% endif %}
       {% if can_manage_profiles %}
-      <a class="home-row" href="{{ url_for('role_profiles_home',tab='people') }}"><strong>Registry <span role="img" aria-label="Funzionante" title="Funzionante">👍</span></strong> &mdash; People, roles, companies and system authorizations.</a>
+      <a class="home-row" {{ nav_attr(url_for('role_profiles_home',tab='people')) }}><strong>Registry <span role="img" aria-label="Funzionante" title="Funzionante">👍</span></strong> &mdash; People, roles, companies and system authorizations.</a>
       {% elif employees_available %}
-      <a class="home-row" href="{{ url_for('employee_directory_home') }}"><strong>Registry</strong> &mdash; People directory.</a>
+      <a class="home-row" {{ nav_attr(url_for('employee_directory_home')) }}><strong>Registry</strong> &mdash; People directory.</a>
       {% endif %}
       {% if bank_available %}
-      <a class="home-row" href="{{ domain_entry('BANK') }}"><strong>Bank</strong> &mdash; Import and reconcile bank transactions.</a>
+      <a class="home-row" {{ nav_attr(domain_entry('BANK')) }}><strong>Bank</strong> &mdash; Import and reconcile bank transactions.</a>
       {% endif %}
       {% if clover_acquisition_available %}
-      <a class="home-row" href="{{ url_for('clover_acquisition_home') }}"><strong>Clover Acquisition</strong> &mdash; Sync Now and Historical Backfill from Clover.</a>
+      <a class="home-row" {{ nav_attr(url_for('clover_acquisition_home')) }}><strong>Clover Acquisition</strong> &mdash; Sync Now and Historical Backfill from Clover.</a>
       {% endif %}
     </div>
   {% endif %}
@@ -205,22 +172,35 @@
   <div class="domain-card home-block">
     <div class="domain-name">Settings</div>
     {% if account.is_admin %}
-      <a class="home-row" href="{{ url_for('admin_clover_download') }}">{% if clover_download_ui_it %}<strong>Scarico Clover</strong> &mdash; L'orario giornaliero dello scarico dei dati Clover di tutte le sedi.{% else %}<strong>Clover download</strong> &mdash; The daily time Clover data is downloaded for every site.{% endif %}</a>
-      <a class="home-row" href="{{ url_for('admin_legal_entities') }}"><strong>Legal Entities</strong> &mdash; Manage legal entities.</a>
+      <a class="home-row" {{ nav_attr(url_for('admin_clover_download')) }}>{% if clover_download_ui_it %}<strong>Scarico Clover</strong> &mdash; L'orario giornaliero dello scarico dei dati Clover di tutte le sedi.{% else %}<strong>Clover download</strong> &mdash; The daily time Clover data is downloaded for every site.{% endif %}</a>
+      <a class="home-row" {{ nav_attr(url_for('admin_legal_entities')) }}><strong>Legal Entities</strong> &mdash; Manage legal entities.</a>
     {% endif %}
     {#- Organization is no longer here: it is a Domain card above, granted
         account by account (ACCOUNT_ITEM_ACCESS_001). #}
-    <a class="home-row" href="{{ url_for('profile') }}"><strong>Profile</strong> &mdash; Manage your personal account information.</a>
+    <a class="home-row" {{ nav_attr(url_for('profile')) }}><strong>Profile</strong> &mdash; Manage your personal account information.</a>
     {% if account.is_admin %}
-      <a class="home-row" href="{{ url_for('admin_workweek') }}"><strong>Workweek</strong> &mdash; The day each Restaurant's Workweek starts.</a>
+      <a class="home-row" {{ nav_attr(url_for('admin_workweek')) }}><strong>Workweek</strong> &mdash; The day each Restaurant's Workweek starts.</a>
     {% endif %}
   </div>
 
   {% if dev_journal_available %}
     <div class="domain-card home-block">
       <div class="domain-name">Services</div>
-      <a class="home-row" href="{{ url_for('dev_journal_list') }}"><strong>Development Journal</strong> &mdash; Document every phase of a piece of work, from study to the AWS release.</a>
+      <a class="home-row" {{ nav_attr(url_for('dev_journal_list')) }}><strong>Development Journal</strong> &mdash; Document every phase of a piece of work, from study to the AWS release.</a>
     </div>
   {% endif %}
 </div>
+</details>
+<details class="card" id="devices" {{'open' if request.args.get('enroll')}}><summary>Mobile, notifications & help</summary>
+{% include 'mobile_home.html' %}
+{% include '_how_works.html' %}</details>
+</main>
+<script>
+(function(){
+function reveal(){const el=document.getElementById(location.hash.slice(1));if(el&&el.tagName==='DETAILS')el.open=true}
+window.addEventListener('hashchange',reveal);reveal();
+document.querySelectorAll('#rf2 a[href^="#"]').forEach(a=>a.addEventListener('click',()=>{const d=document.getElementById(a.hash.slice(1));if(d)d.open=true}));
+const f=document.getElementById('findperson');if(f)f.oninput=()=>document.querySelectorAll('#people tbody tr').forEach(r=>r.hidden=!r.cells[0].textContent.toLowerCase().includes(f.value.trim().toLowerCase()));
+})();
+</script>
 {% endblock %}
