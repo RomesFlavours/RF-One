@@ -222,6 +222,12 @@ def register_compensation_routes(
     # -----------------------------------------------------------------
 
     app.add_template_filter(_site_code, "compensation_site")
+    from adp_cost import install as install_adp
+    install_adp(app)
+    from rfone_data_store.payroll_calculation import terms_ai
+    from terms_ai_routes import register
+    register(app,gate=gate,SessionFactory=SessionFactory,current_account=_current_account,require_csrf=require_csrf,roster=_wage_roster)
+
 
     def _wage_response():
         return request.headers.get("Accept") == "application/json"
@@ -308,9 +314,28 @@ def register_compensation_routes(
                                    people=people, rates=rates, functions=functions, entity_id=entity_id, run=run,
                                    location=location, entity=db.get(m.LegalEntity, entity_id) if entity_id else None)
 
-    @app.route("/compensation/terms", methods=["GET", "POST"])
+    @app.route("/compensation/terms")
     @gate
     def compensation_terms():
+        run_id=request.args.get("run_id",type=int)
+        with SessionFactory() as db:
+            run=db.get(m.CompensationPreparationRun,run_id) if run_id else None
+            if run_id and not run:abort(404)
+            entity=request.args.get("entity_id",type=int) or (run.legal_entity_id if run else None)
+            sites=_sites(db,entity)
+            location_id=request.args.get("location_id",type=int)
+            match=next(((eid,loc.id) for eid,loc in sites if loc.id==location_id),None)
+            if match is None and len(sites)==1:match=(sites[0][0],sites[0][1].id)
+            site=request.args.get("site") or (f"{match[0]}-{match[1]}" if match else None)
+            if request.args.get("employee_id"):
+                # Compatibility: bookmarks, Registry and previous payroll links
+                # must open the employee editor rather than the wage roster.
+                return redirect(url_for("compensation_terms_legacy", **request.args.to_dict(flat=True)))
+            return render_template("compensation_terms_landing.html",run_id=run_id,site=site,location_id=match[1] if match else None)
+
+    @app.route("/compensation/terms/legacy", methods=["GET", "POST"])
+    @gate
+    def compensation_terms_legacy():
         if request.method == "POST":
             require_csrf()
         with SessionFactory() as db:
@@ -331,14 +356,14 @@ def register_compensation_routes(
                               if selected == f"{eid}-{loc.id}"), None)
                 if not match:
                     abort(404)
-                return redirect(url_for("compensation_terms", entity_id=match[0],
+                return redirect(url_for("compensation_terms_legacy", entity_id=match[0],
                                         location_id=match[1], run_id=run_id))
             if run and run.legal_entity_id != entity_id:
                 abort(404)
             if employee_id and employee_directory.resolve_employee_id(db, employee_id) != employee_id:
                 if request.method == "POST":
                     abort(409)
-                return redirect(url_for("compensation_terms", entity_id=entity_id, run_id=run_id,
+                return redirect(url_for("compensation_terms_legacy", entity_id=entity_id, run_id=run_id,
                                         location_id=site_id,
                                         employee_id=employee_directory.resolve_employee_id(db, employee_id)))
             site_ids = [loc.id for eid, loc in sites if eid == entity_id]
@@ -396,7 +421,7 @@ def register_compensation_routes(
                         destination = url_for("compensation_wages", site=f"{entity_id}-{site_id}",
                                               run_id=run_id, focus=employee_id)
                     else:
-                        destination = url_for("compensation_terms", employee_id=employee_id,
+                        destination = url_for("compensation_terms_legacy", employee_id=employee_id,
                                               entity_id=entity_id, location_id=site_id, run_id=run_id)
                     return {"next": destination} if _wage_response() else redirect(destination)
                 except (ValueError, IntegrityError) as exc:
@@ -600,9 +625,10 @@ def register_compensation_routes(
             if not run:
                 abort(404)
             try:
+                incentive_count = terms_ai.sync(db, run)
                 count = preparation.calculate_pending(db, run)
                 db.commit()
-                flash(f"Calculated {count} new employees. Existing calculations preserved.", "info")
+                flash(f"Calculated {count} new employees and applied {incentive_count} rule contributions. Existing wage allocations preserved.", "info")
             except ValueError as exc:
                 db.rollback()
                 flash(str(exc), "error")
@@ -618,6 +644,7 @@ def register_compensation_routes(
                 abort(404)
 
             try:
+                terms_ai.sync(db, run)
                 hours_source = compensation_period_service.build_run_hours(db, run)
                 person = next((r for r in hours_source.rows if r.employee_id == employee_id), None)
                 if not person or person.hours_reasons or person.regular_hours is None or person.tips is None:
@@ -708,6 +735,8 @@ def register_compensation_routes(
                 contribution = db.get(m.IncentiveContribution, contribution_id)
                 if not run or not contribution or contribution.calculation_run_id != run_id:
                     abort(404)
+                if contribution.created_by == terms_ai.ACTOR:
+                    abort(409)
                 incentives_service.delete_incentive_contribution(db, contribution_id=contribution_id)
                 run.status = "OPEN"
                 db.commit()
@@ -754,6 +783,7 @@ def register_compensation_routes(
                 return redirect(url_for("compensation_run_detail", run_id=run_id))
 
             try:
+                terms_ai.verify(db, run)
                 preparation.verify(db, run)
             except ValueError as exc:
                 flash(str(exc), "error")
@@ -774,6 +804,7 @@ def register_compensation_routes(
                 run = preparation.locked_run(db, run_id)
                 if not run:
                     abort(404)
+                terms_ai.verify(db, run)
                 snapshot = approval_service.approve_compensation_preparation(
                     db, calculation_run_id=run_id, approved_by=_actor_label(account),
                     verify_shift_inputs=True,

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% from "_nav_macros.html" import breadcrumb %}
+{% block page_title %}Compensation Terms · RF-One{% endblock %}
+{% block content %}
+{{breadcrumb([('RF-One',url_for('home')),('Compensation',url_for('compensation_home')),('Compensation Terms',None)])}}
+<h1>Compensation Terms</h1>
+<div class="card"><h2>Hourly Pay</h2><p>Manage hourly rates by location, employee and effective date.</p><a class="btn" href="{{url_for('compensation_wages',run_id=run_id,site=site)}}">Hourly Pay</a></div>
+<div class="card"><h2>Incentive Rules</h2><p>Create and approve rules with AI. Rules are automatically evaluated during payroll preparation.</p><a class="btn" href="{{url_for('compensation_incentive_terms',location_id=location_id)}}">Incentive Rules</a></div>
+{% endblock %}
