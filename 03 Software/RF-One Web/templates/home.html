@@ -24,22 +24,37 @@
 <div><strong>{{dashboard.team|map(attribute=attr)|select('number')|sum}}</strong><small>{{label}}</small></div>{% endfor %}
 </section>
 {% endif %}
+{% if myrf_project_audit %}
+<details class="card"><summary>Open projects · dates and task structure</summary>
+<p>Project totals include parent tasks and subtasks. A planned start does not set the execution date.</p>
+{% for p in myrf_project_audit %}
+<a class="task" href="{{url_for('projects_plan',project_id=p.id)}}"><div><b>{{p.name}}</b>
+<small>Plan: {{p.first_start}} – {{p.last_end}} · {{p.missing}} without execution dates · {{p.untouched}} at 0%</small></div>
+<span>{{p.total}} open · {{p.parents}} parent tasks</span></a>
+{% endfor %}</details>
+{% endif %}
 <div class="layout"><div>
 <section class="card"><div class="row"><h2>My work</h2><a href="{{url_for('myrf_schedule_home')}}">Full schedule →</a></div>
 <div class="metrics">
 {% for group,label in [(myrf_deadline_late,'Overdue'),(myrf_deadline_today,'Due today'),(myrf_scheduled_today,'Scheduled today'),(myrf_needs_schedule,'To schedule')] %}
-<a href="{{url_for('myrf_schedule_home')}}" class="{{'urgent' if loop.first and group}}"><strong>{{group|length}}</strong><small>{{label}}</small></a>
+<a href="{{url_for('myrf_schedule_home',view=['overdue','today','planned','unscheduled'][loop.index0])}}" class="{{'urgent'  if loop.first and group}}"><strong>{{group|length}}</strong><small>{{label}}</small></a>
 {% endfor %}</div>
+<small>Counts overlap. Each assignment appears once in the agenda.</small>
+{% if myrf_needs_schedule %}<p><a href="{{url_for('myrf_schedule_home',view='unscheduled')}}">Set execution dates for {{myrf_needs_schedule|length}} assignments →</a></p>{% endif %}
 {% for item in myrf_agenda_actions[:5] %}
-<a class="task" href="{{url_for('myrf_schedule_home')}}#{{item.source|lower}}-{{item.id}}"><div><b>{{item.title}}</b>
+<a class="task" href="{{url_for('myrf_schedule_home')}}#{{item.source|lower}}-{{item.id}}"><div><b>{% if item.parent %}{{item.parent}} / {% endif %}{{item.title}}</b>{% if item.project %}<small>{{item.project}} · #{{item.id}}{% if item.group %} · Parent task{% endif %}</small>{% endif %}
 <small>{{item.source|title}} · Planned {{item.scheduled_date or '—'}} · Due {{item.due or '—'}}</small></div><span>{{item.status}}</span></a>
-{% else %}<p class="quiet">No items on today’s agenda.</p>{% endfor %}
-{% if myrf_agenda_actions|length>5 %}<a href="{{url_for('myrf_schedule_home')}}">View all {{myrf_agenda_actions|length}} items →</a>{% endif %}
+{% else %}<p class="quiet">No overdue or scheduled work for today.</p>{% endfor %}
+{% if myrf_agenda_actions|length>5 %}<a href="{{url_for('myrf_schedule_home',view='agenda')}}">View all {{myrf_agenda_actions|length}} items →</a>{% endif %}
 {% if dashboard.personal and not dashboard.identity_ok %}<p>Ask your administrator to link your Registry profile to receive assignments.</p>{% endif %}
-{% if dashboard.upcoming and dashboard.personal %}<details><summary>Upcoming activities and projects</summary>
-    {% for work in dashboard.upcoming %}
-      <a class="myrf-task" {{ nav_attr(url_for('management_personal') ~ '#' ~ work.kind ~ '-' ~ work.id) }}><span><strong>{{ work.title }}</strong><small>{{ work.context }} · Due {{ work.due }}{% if work.due < dashboard.today %} · Overdue{% elif work.due == dashboard.today %} · Due today{% endif %}</small></span><span class="myrf-pill {{ 'danger' if work.blocked or work.due < dashboard.today }}">{{ work.status }}</span></a>
-{% endfor %}</details>{% endif %}
+{% if myrf_future %}
+<h2 style="margin-top:22px">Coming up · {{myrf_future|length}}</h2>
+{% for item in myrf_future[:5] %}
+<a class="task" href="{{url_for('myrf_schedule_home')}}#{{item.source|lower}}-{{item.id}}">
+<div><b>{{item.title}}</b><small>{{item.source|title}} · Planned {{item.scheduled_date}}{% if item.due %} · Due {{item.due}}{% endif %}</small></div><span>{{item.status}}</span></a>
+{% endfor %}
+{% if myrf_future|length>5 %}<a href="{{url_for('myrf_schedule_home',view='upcoming')}}">View upcoming work →</a>{% endif %}
+{% endif %}
 </section>
 <section class="card"><div class="row"><h2>Inbox</h2><a href="{{url_for('myrf_operations_home')}}">Open inbox →</a></div>
 <p>{{myrf_routed_alert_count or 0}} open alerts assigned to you</p>
