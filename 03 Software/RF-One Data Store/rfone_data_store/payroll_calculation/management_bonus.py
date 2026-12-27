@@ -39,13 +39,15 @@ def sites(db):
         .order_by(m.Location.name)).unique().all()
 
 def managers(db, entity_id, as_of):
-    # Registry role and effective company membership, never Clover roles.
+    # A manager can participate in any site fund by explicitly assigning a weight.
+    # This never creates a company membership or changes the employing legal entity.
+    # Identity and effective Management roles come only from Registry, never Clover.
     at = datetime.combine(as_of, datetime.min.time(), tzinfo=timezone.utc)
     ids = select(CompanyMembership.employee_id).join(CompanyContext, CompanyContext.id == CompanyMembership.company_id
         ).join(RoleProfileAssignment, RoleProfileAssignment.membership_id == CompanyMembership.id
         ).join(m.OperationalArea, m.OperationalArea.id == RoleProfileAssignment.area_id
         ).join(m.RestaurantRole, m.RestaurantRole.id == RoleProfileAssignment.role_id
-        ).where(CompanyContext.legal_entity_id == entity_id,
+        ).where(CompanyContext.active.is_(True),
                 CompanyMembership.valid_from <= at, or_(CompanyMembership.valid_to.is_(None), CompanyMembership.valid_to > at),
                 RoleProfileAssignment.valid_from <= at, or_(RoleProfileAssignment.valid_to.is_(None), RoleProfileAssignment.valid_to > at),
                 or_(func.lower(m.OperationalArea.name) == 'management',
@@ -64,7 +66,7 @@ def save_rule(db, *, location_id, entity_id, effective, percentage, weights, act
     normalized = {}
     for key, value in weights.items():
         if str(key) not in allowed:
-            raise ValueError('Participants must be assigned to Management in Registry for the selected company and effective date.')
+            raise ValueError('Participants must have an effective Management role in Registry on this date.')
         if value is None or str(value).strip() == '':
             continue
         weight = decimal(value, maximum=100000, label='Participation weight')

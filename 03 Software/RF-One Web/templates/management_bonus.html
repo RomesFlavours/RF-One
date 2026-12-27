@@ -23,7 +23,7 @@
 {% if run %}<input type="hidden" name="run_id" value="{{run.id}}">{% endif %}
 <label>Net sales allocated to the bonus (%) <input type="number" name="percentage" min="0" max="100" step="0.0001" required value="{{rule.percentage if rule else ''}}"></label>
 <h3>Manager weights</h3>
-<p class="muted">Positive weights split the fund proportionally. Leave blank or set zero to exclude a manager. Manager identities come from Registry.</p>
+<p class="muted">Positive weights split the fund proportionally. Leave blank or set zero to exclude a manager. Manager identities come from Registry. Weights are independent for each location and do not change company assignments.</p>
 <div class="table-scroll"><table><thead><tr><th>Manager</th><th>Weight</th></tr></thead><tbody>
 {% for p in managers %}<tr><td>{{p.display_name}}</td><td><input aria-label="{{p.display_name}} weight" type="number" name="weight_{{p.id}}" min="0" max="100000" step="0.0001" value="{{rule.weights.get(p.id|string,'') if rule else ''}}"></td></tr>{% else %}<tr><td colspan="2">No eligible Registry managers at this date.</td></tr>{% endfor %}
 </tbody></table></div>
