@@ -10,6 +10,7 @@ RUN cp /tmp/myrf-schedule-addon/myrf_schedule_panel.py ./myrf_schedule_panel.py 
  && cp /tmp/myrf-schedule-addon/myrf_schedule.html ./templates/myrf_schedule.html \
  && PYTHONPATH="/app/RF-One Web:/app/RF-One Data Store:/tmp/myrf-schedule-addon" python -m unittest -v test_myrf_schedule_panel \
  && python /tmp/myrf-schedule-addon/staging_overlay.py \
- && python -m py_compile myrf_schedule_panel.py app.py \
+ && python -m py_compile myrf_schedule_panel.py app.py staging_guard.py \
+ && python -c "from staging_guard import allowed_path; assert allowed_path('/myrf/schedule', 'GET') and allowed_path('/myrf/schedule', 'POST') and not allowed_path('/myrf/nonexistent', 'GET')" \
  && python -c "from jinja2 import Environment; from pathlib import Path; Environment().parse(Path('templates/myrf_schedule.html').read_text())"
 USER ${BASE_USER}
