@@ -1,7 +1,7 @@
 from selling_engine import *
 r=defaults()
 assert sum(x[0] for x in r.values())==100
-data=[dict(person='A',guest_sales=1000,guest_items=30,guests=20,orders=20,sales=1000,classified=20,wine=10,starter=5,dessert=4),dict(person='B',guest_sales=3000,guest_items=90,guests=40,orders=40,sales=3000,classified=40,wine=10,starter=10,dessert=4)]
+data=[dict(person='A',guest_sales=1000,guest_items=30,declared=20,guests=20,orders=20,sales=1000,classified=20,wine=10,starter=5,dessert=4),dict(person='B',guest_sales=3000,guest_items=90,declared=40,guests=40,orders=40,sales=3000,classified=40,wine=10,starter=10,dessert=4)]
 t,people=report(data,r)
 assert t['coverage']==90 and abs(t['score']-100)<.001
 assert people[0][1]['detail'][0]['score']==75
