@@ -143,7 +143,8 @@ function vendorCard(row,number){
  html+=refCell('Descrizione fornitore',row.vendor_description);
  html+=refCell('Confezione da fattura',row.pack_size);
  html+=refCell('Unità da fattura',row.stock_unit);
- html+=refCell('Ultimo prezzo verificato',row.last_price!==null&&row.last_price!==undefined?'
+ html+=refCell('Ultimo prezzo verificato', row.last_price != null ? String.fromCharCode(36)+row.last_price+' (fattura verificata)' : null);
+ html+=refCell('Fattura di riferimento',row.price_invoice_number);
  html+=refCell('Data ultimo prezzo verificato',row.last_price_date?.slice(0,10));
  html+=refCell('Giorni consegna',row.delivery_days);
  html+=refCell('Orario consegna',row.delivery_hours);
