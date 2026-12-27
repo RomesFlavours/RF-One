@@ -108,36 +108,52 @@ class QuickPlanningTests(unittest.TestCase):
         self.assertIsNone(r.json["preferred"])
         self.assertEqual(r.json["alternatives"],[])
 
-    def test_info_real_supplier_packaging_price_delivery_and_alternatives(self):
-        # The historical packaging record comes from a prior verified operator
-        # session. Price is from a FINALIZED supplier PO only, not a paid invoice.
+    def test_info_uses_signed_invoice_not_PO_quote(self):
+        from supplier_invoice_catalog import SupplierInvoiceCatalog
+        import uuid
+        # Finalized PO price must NOT enter Planner, even if packaging was saved.
         self.store.table.put_item(Item={
             "pk":"PACKAGING#"+self.supplier["id"],"sk":"ITEM#COMPONENT#105",
             "kind":"COMPONENT","kitchen_id":"105","kitchen_name":"Mozzarella Fior di Latte",
             "unit":"kg","units_per_pack":"10","pack_unit":"case",
             "sku":"MZ-442","updated_at":"2026-12-25T11:20:00Z"})
         rows=[{"description":"Mozzarella Fior di Latte","kitchen_kind":"COMPONENT",
-              "kitchen_id":"105","sku":"MZ-442","quantity":"2","unit":"case",
-              "unit_price":"64.00"}]
+               "kitchen_id":"105","sku":"MZ-442","quantity":"2","unit":"case",
+               "unit_price":"19.99"}]
         hdr={"supplier_id":self.supplier["id"],"company_id":self.company["id"],
-             "location_id":self.site["id"]}
-        draft=self.orders.create(hdr,rows,"stage-owner")
-        self.orders.save(draft["id"],hdr,rows,"stage-owner",expected_version=1,finalize=True)
+             "location_id":self.location["id"]}
+        order=self.orders.create(hdr,rows,"stage-owner")
+        self.orders.save(order["id"],hdr,rows,"stage-owner",expected_version=1,finalize=True)
+        self.assertIsNone(self.quick.index()[0]["price"])
+        # Invoice becomes authoritative only after operator-signed verification.
+        invoice,_=self.store.create_invoice(
+            [("inv.pdf",b"%PDF-1.4\\nSigned fixture")],"stage-owner","SCANNER")
+        confirmed={"supplier_id":self.supplier["id"],"company_id":self.company["id"],
+          "location_id":self.location["id"],
+          "header":{"invoice_number":"TEST-MZ-1","invoice_date":"2026-12-20","total":"128.00"},
+          "lines":[{"index":0,"description":"MOZZ FDL 4x2.5 KG",
+                    "source_item_code":"MZ-442","source_pack_size":"10 kg",
+                    "quantity":"2","unit":"case","unit_price":"64.00",
+                    "amount":"128.00","kind":"PRODUCT"}]}
+        signed=self.store.verify(invoice["id"],"VERIFIED",confirmed,"stage-owner")
+        catalog=SupplierInvoiceCatalog(self.store)
+        catalog.ingest_verified(signed)
+        ref=catalog.unmatched()[0]
+        catalog.match(self.supplier["id"],ref["uid"],105,"stage-owner")
         self.f.post("/suppliers/"+self.supplier["id"]+"/delivery",
                     delivery_days="Tuesday and Friday",delivery_hours="08:00–11:00")
         r=self.client.get("/purchase-planning/item/COMPONENT/105/info")
         self.assertEqual(r.status_code,200)
         item=r.json["preferred"]
         self.assertEqual(item["supplier"],"Cheney Brothers")
-        self.assertEqual(item["units_per_pack"],"10")
-        self.assertEqual(item["stock_unit"],"kg")
+        self.assertEqual(item["pack_size"],"10 kg")
+        self.assertEqual(item["stock_unit"],"case")
         self.assertEqual(item["last_price"],"64.00")
-        self.assertEqual(item["price_source"],"FINALIZED_PO")
+        self.assertEqual(item["price_source"],"VERIFIED_INVOICE")
+        self.assertEqual(item["last_price_date"],"2026-12-20")
         self.assertEqual(item["delivery_days"],"Tuesday and Friday")
         self.assertEqual(item["delivery_hours"],"08:00–11:00")
-        self.assertIn("FINALIZED PO",r.json["price_note"])
-        self.assertIn("MZ-442",self.client.get("/purchase-planning").get_data(as_text=True)
-            ) if False else None
+        self.assertIn("VERIFIED invoice",r.json["price_note"])
 
     def test_menu_dish_cannot_be_saved_as_product_or_opened_in_info(self):
         # Cannoli is a finished dish, not a purchasable Kitchen COMPONENT.
