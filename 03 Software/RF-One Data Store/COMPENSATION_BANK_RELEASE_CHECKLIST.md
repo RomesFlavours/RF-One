@@ -1,11 +1,9 @@
-# Compensation / Bank payroll release candidate
+# Compensation / Bank payroll release
 
-Draft, not approved for deployment. This candidate ports Compensation terms, payroll navigation, and ADP archive ownership from staging. The Bank projection consumer is included, but the separate production Bank image integration remains to be verified.
+Production DB is already at mg3_20261227. The three previously released RF Management migrations are included byte-for-byte from the management release branch to preserve the existing migration chain; no management schema is re-applied on that database.
 
-Before merging or deploying:
-- Confirm live migration head and apply the additive migration on an isolated test database first.
-- Configure separate RFONE_ADP_PROJECTION_BUCKET and RFONE_ADP_PROJECTION_KEY for production and staging, with narrowly scoped permissions (Compensation write, Bank read only).
-- Migrate only historical original ADP payroll reports within the AWS environment; do not copy or overwrite the Bank or Compensation database. Verify counts, digest and amounts.
-- Verify the production Bank route and disable its ADP import/management only after verifying the migrated history and read-only projection. Preserve unrelated bank behavior and transactions.
-- Test authorized user flows for WP/MD and production image compatibility. Independent staging and production data must remain isolated.
-- Deploy only after the complete source and data migration have passed verification.
+The additive Compensation migration follows mg3. Build the Web overlay on the current production Web image; use the exact-context Bank source patch against the current separate Bank image. The deployment files in RF-One Web/deploy/compensation_bank are the build inputs; prepare a source archive with web, store, migrations and bank directories from the changed files and the two Dockerfiles, migration task and incentive test.
+
+The one-time task operates only inside AWS. It reads only ADP evidence from the private Bank snapshot on ephemeral task disk, validates original digest and totals, inserts originals into Compensation, then publishes an aggregate projection. No Bank records are modified or exported. Separate environment-specific S3 configuration grants Compensation write and Bank read only.
+
+Before merge and deploy, validate source reports, single migration head, production image compatibility, test on an isolated staging DB, reconcile migrated totals, verify authenticated WP/MD payroll and Bank read-only flow. Keep staging and production data separate.

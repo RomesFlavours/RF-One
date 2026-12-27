@@ -1,0 +1,90 @@
+--- a/bank_movements.py
++++ b/bank_movements.py
+@@ -12,6 +12,7 @@
+ import auth
+ import bank_consolidation
+ import bank_why_ai
++import bank_compensation_adp
+ from db import SessionFactory
+ from rfone_data_store import models as m
+ from rfone_data_store.bank_reconciliation import (recognition, reconciliation_status as status,
+@@ -127,6 +128,8 @@
+     legal_names = dict(db.execute(text("select l.id,coalesce((select min(r.name) from reporting_entities r where r.legal_entity_id=l.id and r.status='ACTIVE'),l.legal_name) from legal_entities l")).all())
+     currencies={i.currency for i in accounts.values() if i.currency}
+     fallback=(next(iter(currencies))+'*') if len(currencies)==1 else None
++    adp_data=bank_compensation_adp.fetch() if any('ADP' in (t.description_original or '').upper() for t in txns) else None
++    payer_companies=dict(db.execute(text("select id,legal_name from legal_entities")).all())
+     rows = []
+     for t in txns:
+         i, e = accounts[t.payment_instrument_id], explanations.get(t.explanation_id)
+@@ -159,6 +162,11 @@
+                  'Da verificare' if stale else 'Da identificare' if not who else
+                  'Manca WHY' if not why else 'Manca società' if not cid else
+                  'Manca WHAT' if required_what and not e.accounting_classification_id else 'Classificato')
++        if t.accounting_status=='CANONICAL' and t.duplicate_status!='CONFIRMED_DUPLICATE':
++            hint=bank_compensation_adp.reconcile_hint(adp_data,payer_companies.get(i.legal_entity_id),t.description_original,t.posting_date,t.amount_minor,i.currency or (next(iter(currencies)) if len(currencies)==1 else None))
++            if hint:
++                details[t.id].append(hint)
++                sources[t.id].append('adp')
+         rows.append(dict(id=t.id,date=str(t.posting_date or t.transaction_date or ''),account=i.display_name,
+             aggregate=t.id in aggregated,accountId=i.id, currency=i.currency or fallback, description=t.description_original or '',amount=t.amount_minor,
+             memo=t.source_memo,extra='\n'.join(details[t.id]) or None,enrichers=sources[t.id],batchId=t.import_batch_id,reference=t.reference or t.external_transaction_id,
+--- a/bank_enrichment_routes.py
++++ b/bank_enrichment_routes.py
+@@ -23,6 +23,7 @@
+ 
+ 
+ def parse(kind, name, content):
++    if kind=='adp': raise ValueError('Carica ADP esclusivamente in Compensation.')
+     ext = Path(name).suffix.lower()
+     if ext not in SOURCES[kind][1].split(','):
+         raise ValueError("Formato previsto: " + SOURCES[kind][1])
+@@ -75,6 +76,8 @@
+ 
+ 
+ def save(db, account, items):
++    if any(row['kind']=='adp' for row,_,_ in items):
++        raise ValueError('Compensation è il proprietario dei report ADP.')
+     db.execute(text("""CREATE TABLE IF NOT EXISTS bank_enrichment_files (
+         id INTEGER PRIMARY KEY, kind TEXT NOT NULL, filename TEXT NOT NULL,
+         digest TEXT NOT NULL UNIQUE, summary TEXT NOT NULL, created_at TEXT NOT NULL,
+@@ -119,6 +122,9 @@
+                 flash("Carica al massimo 50 MB per volta.", "error")
+                 return home()
+             require_csrf()
++            if request.files.getlist('adp'):
++                flash('Carica ADP esclusivamente in Compensation.', 'error')
++                return home()
+         with SessionFactory() as db:
+             account = current_account(db).id
+             saved = history(db)
+--- a/templates/bank_enrichments.html
++++ b/templates/bank_enrichments.html
+@@ -1,4 +1,5 @@
+ <div data-enrichment-fragment>
++<p>I report ADP sono gestiti esclusivamente in <a href="/compensation/adp">Compensation</a>. Bank consulta in sola lettura gli importi per riconciliare gli addebiti.</p>
+ {% if fragment %}
+   {% for category,message in get_flashed_messages(with_categories=True) %}
+     <div role="status" class="{{ 'error' if category == 'error' else 'info' }}">{{ message }}</div>
+--- a/templates/bank_movements.html
++++ b/templates/bank_movements.html
+@@ -160,7 +160,7 @@
+ <input type="search" id="search" aria-label="Ricerca libera" placeholder="Cerca descrizione, memo, riferimento o ID…">
+ <select id="account" aria-label="Conto"></select>
+ <select id="company" aria-label="Società"></select>
+-<select id="enricher" aria-label="Arricchitore"><option value="">Tutti gli arricchitori</option><option value="any">Con arricchitore</option><option value="none">Senza arricchitore</option><option value="zelle">Zelle</option><option value="paypal">PayPal</option><option value="amazon">Amazon</option></select>
++<select id="enricher" aria-label="Arricchitore"><option value="">Tutti gli arricchitori</option><option value="any">Con arricchitore</option><option value="none">Senza arricchitore</option><option value="adp">ADP · Compensation</option><option value="zelle">Zelle</option><option value="paypal">PayPal</option><option value="amazon">Amazon</option></select>
+ <select id="direction" aria-label="Segno"><option value="">Entrate e uscite</option><option value="in">Entrate</option><option value="out">Uscite</option></select>
+ <button id="more" aria-expanded="false">Altri filtri</button>
+ <button id="reset">Azzera filtri</button>
+--- a/static/js/bank-movements.js
++++ b/static/js/bank-movements.js
+@@ -14,7 +14,7 @@
+  ['amount','Importo',114],['who','WHO',142],['why','WHY',152],['company','Competenza · Pagante',196],
+  ['state','Stato',121],['what','WHAT',145],['memo','Memo',175],['id','ID',70]
+ ];
+-const sourceNames={adp:'ADP',paypal:'PayPal',amazon:'Amazon',zelle:'Zelle'};
++const sourceNames={adp:'ADP · Compensation',paypal:'PayPal',amazon:'Amazon',zelle:'Zelle'};
+ const filters=['search','enricher','direction','from','until','min','max',...Object.keys(labels)];
+ const tabs = {'Tutti':()=>true,'Con spiegazione':r=>r.assigned,
+  'Da identificare':r=>!r.whoId&&!r.locked,'Senza WHY':r=>!r.whyId&&!r.locked,
