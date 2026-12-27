@@ -67,6 +67,39 @@
             <li>{{ check.label }}: <strong>{{ check.count if check.count is not none else 'Unavailable' }}</strong></li>
           {% endfor %}
           </ul>
+          {% set case_data = myrf_source_cases.get(group.code) if myrf_source_cases else none %}
+          {% if case_data and case_data["items"] %}
+            <h4>Open source cases</h4>
+            {% for case in case_data["items"] %}
+              <div style="border-top:1px solid var(--border,#d4d9dd);padding:.75rem 0">
+                <p><strong>{{ case.label }}</strong> · Source ID {{ case.id }}</p>
+                {% if case.existing_activity_id %}
+                  <p class="myrf-ops-muted">Already tracked as Management task #{{ case.existing_activity_id }}.</p>
+                {% elif case_data.assignees %}
+                  <form method="post" action="{{ url_for('myrf_create_source_followup') }}" style="display:grid;gap:.55rem">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="domain" value="{{ case.domain }}">
+                    <input type="hidden" name="kind" value="{{ case.kind }}">
+                    <input type="hidden" name="source_id" value="{{ case.id }}">
+                    <label>Responsible person
+                      <select name="owner_employee_id" required>
+                        {% for person in case_data.assignees %}
+                          <option value="{{ person.id }}">{{ person.name }}</option>
+                        {% endfor %}
+                      </select>
+                    </label>
+                    <label>Due date <input type="date" name="due_date" value="{{ myrf_default_due }}" required></label>
+                    <label>Priority
+                      <select name="priority"><option value="NORMAL">Normal</option><option value="HIGH">High</option><option value="LOW">Low</option></select>
+                    </label>
+                    <button type="submit">Assign source review in Management</button>
+                  </form>
+                {% else %}
+                  <p class="myrf-ops-muted">No confirmed, active Management participant has permission to work in this source domain. Review Registry access first.</p>
+                {% endif %}
+              </div>
+            {% endfor %}
+          {% endif %}
           {% if group.link %}
             <p><a href="{{ group.link }}" {% if group.external %}target="_blank" rel="noopener noreferrer"{% endif %}>Review in original module</a></p>
           {% endif %}
