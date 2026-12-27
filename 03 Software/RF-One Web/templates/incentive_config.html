@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "_nav_macros.html" import breadcrumb %}
+{% block page_title %}{{ 'Incentive Pools' if mode=='pools' else 'Incentive Rules' }} · RF-One{% endblock %}
+{% block wrap_class %}wrap-wide{% endblock %}
+{% block content %}
+{{ breadcrumb([('RF-One',url_for('home')),('Compensation',url_for('compensation_home')),('Incentives',None)]) }}
+<style>
+.ic-head{display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap}
+.ic-filter{display:flex;gap:.6rem;align-items:end;flex-wrap:wrap;margin:.8rem 0}
+.ic-filter label{display:flex;flex-direction:column;font-size:.85rem}
+.ic-table th{white-space:nowrap;background:#eef0e4;text-align:left}
+.ic-table td{vertical-align:middle}
+.ic-modal-bg{position:fixed;inset:0;z-index:80;background:#20241877;display:flex;justify-content:center;align-items:center;padding:1rem}
+.ic-modal{width:min(680px,100%);max-height:92vh;overflow:auto;background:#fff;border-radius:8px;padding:1.2rem 1.5rem;box-shadow:0 8px 30px #0003}
+.ic-fields{display:grid;grid-template-columns:1fr 1fr;gap:.85rem}
+.ic-fields label{display:flex;flex-direction:column;gap:.25rem;font-weight:600;font-size:.88rem}
+.ic-fields input,.ic-fields select{width:100%;max-width:none;box-sizing:border-box;margin:0}
+.ic-fields .full{grid-column:1/-1}
+.ic-actions{display:flex;gap:.6rem;justify-content:flex-end;margin-top:1rem}
+.ic-modal .ic-check{display:flex;align-items:center;gap:.4rem;margin-top:.8rem}
+.ic-modal .ic-check input{width:auto}
+@media(max-width:620px){.ic-fields{grid-template-columns:1fr}.ic-modal{padding:1rem}}
+</style>
+<div class="btn-row">
+<a class="btn {{ 'btn-secondary' if mode!='pools' else '' }}" href="{{ url_for('incentive_pools') }}">Incentive Pools</a>
+<a class="btn {{ 'btn-secondary' if mode!='rules' else '' }}" href="{{ url_for('incentive_rules') }}">Incentive Rules</a>
+<a class="btn btn-secondary" href="{{ url_for('management_bonus') }}">Calculate Incentives</a>
+</div>
+<section class="card">
+<div class="ic-head"><h1>{{ 'Incentive Pools' if mode=='pools' else 'Incentive Rules' }}</h1><a class="btn" href="{{url_for(endpoint,new=1,**filters)}}">+ {{ 'New pool' if mode=='pools' else 'New rule' }}</a></div>
+<form method="get" class="ic-filter" action="{{url_for(endpoint)}}">
+<label>Search<input name="q" type="search" value="{{filters.q}}" placeholder="Name, location{% if mode=='rules' %}, manager{% endif %}"></label>
+<label>Location<select name="site"><option value="">All locations</option>{% for entity,site in sites %}<option value="{{site.id}}" {% if filters.site==site.id %}selected{% endif %}>{{site.name}}</option>{% endfor %}</select></label>
+<label>Status<select name="status"><option value="">All</option>{% for s in ['Active','Scheduled','Expired','Disabled','Pool inactive'] %}{% if s!='Pool inactive' or mode=='rules' %}<option {% if filters.status==s %}selected{% endif %}>{{s}}</option>{% endif %}{% endfor %}</select></label>
+<button type="submit" class="btn">Search</button><a class="btn btn-secondary" href="{{url_for(endpoint)}}">Clear</a>
+</form>
+<p class="muted">{{rows|length}} of {{total}} {{mode}}</p>
+<div class="table-scroll"><table class="table-compact ic-table">
+<thead><tr><th>{{'Pool' if mode=='pools' else 'Rule'}}</th>{% if mode=='rules' %}<th>Manager</th>{% endif %}<th>Location</th>{% if mode=='rules' %}<th>Type</th><th>Pool</th>{% endif %}<th>{{'Net sales %' if mode=='pools' else 'Value'}}</th><th>Effective from</th><th>Until</th><th>Status</th><th>Actions</th></tr></thead>
+<tbody>{% for r,st in rows %}<tr id="row-{{r.id}}">
+<td><strong>{{r.title}}</strong></td>{% if mode=='rules' %}<td>{{people.get(r.employee_id,'Registry record #'~r.employee_id)}}</td>{% endif %}
+<td>{{site_names.get(r.location_id,r.location_id)}}</td>
+{% if mode=='rules' %}<td>{{types.get(r.kind,r.kind)}}</td><td>{{pool_names.get(r.pool_id,'—')}}</td>{% endif %}
+<td>{% if mode=='pools' %}{{r.percentage}}%{% else %}{% if r.kind=='FIXED' %}${% endif %}{{r.value}}{% if r.kind=='NET_SALES_PERCENT' %}%{% endif %}{% endif %}</td>
+<td>{{r.valid_from}}</td><td>{{r.valid_to or '—'}}</td><td><span class="badge {{'ok' if st=='Active' else 'warn'}}">{{st}}</span></td><td><a class="btn btn-secondary" href="{{url_for(endpoint,row_id=r.id,**filters)}}">Edit</a></td>
+</tr>{% else %}<tr><td colspan="{{7 if mode=='pools' else 10}}">No {{mode}} found.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% if editing %}
+<div class="ic-modal-bg"><section class="ic-modal" role="dialog" aria-modal="true" aria-labelledby="ic-title">
+<h2 id="ic-title">{{'Edit' if row else 'New'}} {{'incentive pool' if mode=='pools' else 'incentive rule'}}</h2>
+{% if error %}<p class="error" role="alert">{{error}}</p>{% endif %}
+<form method="post" action="{{url_for(endpoint)}}">
+<input type="hidden" name="csrf_token" value="{{csrf_token()}}">
+{% if row %}<input type="hidden" name="row_id" value="{{row.id}}">{% endif %}
+<input type="hidden" name="q" value="{{filters.q}}"><input type="hidden" name="site" value="{{filters.site or ''}}"><input type="hidden" name="status" value="{{filters.status}}">
+<div class="ic-fields">
+<label class="full">Name<input name="name" maxlength="180" required value="{{form.get('name','')}}"></label>
+<label>Location<select name="location_id" required>{% for entity,site in sites %}{% if not row or site.id==row.location_id %}<option value="{{site.id}}" {% if form.get('location_id')|string==site.id|string %}selected{% endif %}>{{site.name}}</option>{% endif %}{% endfor %}</select></label>
+{% if mode=='rules' %}
+<label>Manager<select name="employee_id" required><option value="">Select manager</option>{% for id,name in people.items() %}<option value="{{id}}" {% if form.get('employee_id')|string==id|string %}selected{% endif %}>{{name}}</option>{% endfor %}</select></label>
+<label>Calculation type<select name="kind" required>{% for k,label in types.items() %}<option value="{{k}}" {% if form.get('kind')==k %}selected{% endif %}>{{label}}</option>{% endfor %}</select></label>
+<label>Pool (for pool participation)<select name="pool_id"><option value="">None</option>{% for p in pools %}<option value="{{p.id}}" {% if form.get('pool_id')|string==p.id|string %}selected{% endif %}>{{p.title}} · {{site_names.get(p.location_id)}} · {{p.valid_from}}</option>{% endfor %}</select></label>
+{% endif %}
+<label>{{'Net sales allocated (%)' if mode=='pools' else 'Value (weight, %, or USD)'}}<input name="value" type="number" min="0" {% if mode=='pools' %}max="100"{% endif %} step="0.0001" required value="{{form.get('value','')}}"></label>
+<label>Effective from<input name="first" type="date" required value="{{form.get('first','')}}"></label>
+<label>Effective until (optional)<input name="last" type="date" value="{{form.get('last','')}}"></label>
+</div>
+<label class="ic-check"><input type="checkbox" name="enabled" value="1" {% if form.get('enabled')=='1' %}checked{% endif %}> Enabled</label>
+{% if mode=='rules' %}<p class="muted">Pool weight is relative to the other managers in the same pool. Direct percentage and fixed amount are separate incentives. KPI rules are not available yet.</p>{% endif %}
+<div class="ic-actions"><a class="btn btn-secondary" href="{{url_for(endpoint,**filters)}}">Cancel</a><button class="btn" type="submit">Save</button></div>
+</form></section></div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_nav_macros.html" import breadcrumb %}
+{% block page_title %}Calculate Incentives · RF-One{% endblock %}
+{% block content %}
+{{breadcrumb([('RF-One',url_for('home')),('Compensation',url_for('compensation_home')),('Calculate Incentives',None)])}}
+<div class="btn-row"><a class="btn btn-secondary" href="{{url_for('incentive_pools')}}">Incentive Pools</a><a class="btn btn-secondary" href="{{url_for('incentive_rules')}}">Incentive Rules</a></div>
+<h1>Calculate Incentives</h1>
+<div class="card"><form method="get" action="{{url_for('management_bonus')}}">
+<label>Location<select name="location_id">{% for e,s in sites %}<option value="{{s.id}}" {% if s.id==location.id %}selected{% endif %}>{{s.name}}</option>{% endfor %}</select></label><button class="btn" type="submit">Open</button></form></div>
+<div class="card"><form method="get" action="{{url_for('management_bonus')}}"><input type="hidden" name="location_id" value="{{location.id}}">
+<label>Payroll period<select name="run_id" required><option value="">Select period</option>{% for r in runs %}<option value="{{r.id}}" {% if run and run.id==r.id %}selected{% endif %}>{{r.period_start.date()}} — {{r.period_end.date()}} · #{{r.id}}</option>{% endfor %}</select></label><button type="submit" class="btn">Calculate</button></form>
+{% if not runs %}<p class="muted">No Compensation runs for this company in this environment.</p>{% endif %}
+{% if error %}<p class="error" role="alert">{{error}}</p>{% endif %}
+{% if result %}<h2>Net sales ${{'{:,.2f}'.format(result.net_cents/100)}}</h2>
+<table><thead><tr><th>Pool</th><th>Percentage</th><th>Fund</th></tr></thead><tbody>{% for f in result.funds %}<tr><td>{{f.name}}</td><td>{{f.percentage}}%</td><td>${{'{:,.2f}'.format(f.cents/100)}}</td></tr>{% endfor %}</tbody></table>
+<table><thead><tr><th>Manager</th><th>Rule</th><th>Pool</th><th>Incentive</th></tr></thead><tbody>{% for r in result.rows %}<tr><td>{{r.name}}</td><td>{{r.rule}}</td><td>{{r.pool or '—'}}</td><td>${{'{:,.2f}'.format(r.cents/100)}}</td></tr>{% endfor %}</tbody></table>
+<p><strong>Total ${{'{:,.2f}'.format(result.total/100)}}</strong></p><p class="muted">Read-only preview; no payroll or payable incentive is created.</p>{% endif %}</div>
+{% endblock %}
