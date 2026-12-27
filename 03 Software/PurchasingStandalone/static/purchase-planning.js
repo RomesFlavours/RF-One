@@ -34,8 +34,8 @@ function priceRef(row){
 }
 function packRef(row){
  const p=row.packaging;
- if(!p||!p.units_per_pack)return '—';
- return p.units_per_pack+' '+(p.stock_unit||'unità')+' / '+(p.package_unit||'pacchetto');
+ if(!p||!p.pack_size)return '—';
+ return p.pack_size+(p.stock_unit?' · '+p.stock_unit:'');
 }
 function build(item){
  const identifier=key(item),value=item.saved?.quantity||null,version=item.saved?.version||0;
@@ -140,9 +140,12 @@ function vendorCard(row,number){
  if(number>0)html+='<small>Fornitore alternativo</small>';else html+='<small>Ultimo fornitore registrato</small>';
  html+='</div>';
  html+=refCell('Codice fornitore',row.sku);
- html+=refCell('Confezione',row.units_per_pack?(row.units_per_pack+' '+(row.stock_unit||'unità')+' / '+(row.package_unit||'pack')):null);
- html+=refCell('Ultimo prezzo registrato',row.last_price?'$'+row.last_price+' (PO finalizzato)':'—');
- html+=refCell('Data ultimo prezzo',row.last_price_date?.slice(0,10));
+ html+=refCell('Descrizione fornitore',row.vendor_description);
+ html+=refCell('Confezione da fattura',row.pack_size);
+ html+=refCell('Unità da fattura',row.stock_unit);
+ html+=refCell('Ultimo prezzo verificato', row.last_price != null ? String.fromCharCode(36)+row.last_price+' (fattura verificata)' : null);
+ html+=refCell('Fattura di riferimento',row.price_invoice_number);
+ html+=refCell('Data ultimo prezzo verificato',row.last_price_date?.slice(0,10));
  html+=refCell('Giorni consegna',row.delivery_days);
  html+=refCell('Orario consegna',row.delivery_hours);
  if(row.notes)html+=refCell('Note fornitore',row.notes);

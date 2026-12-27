@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block title %}Verified Supplier Price History{% endblock %}
+{% block content %}
+<div class="page-heading"><a href="{{ url_for('supplier_product_list') }}">← Supplier Products</a><h1>{{ product.vendor_description }}</h1>
+<p>{{ supplier.name if supplier else 'Supplier' }} · SKU {{ product.vendor_code or 'Not recorded' }}{% if product.get('kitchen_name') %} · Kitchen: {{ product.kitchen_name }}{% endif %}</p></div>
+<section class="panel"><h2>Invoices verified by an operator</h2>
+<p>These entries are immutable commercial evidence from signed VERIFIED invoices. Older prices and pack details remain available; draft PO prices never enter this history.</p>
+<div class="table-scroll"><table><thead><tr><th>Date</th><th>Invoice</th><th>Vendor description</th><th>Code</th><th>Pack</th><th>Unit</th><th>Qty</th><th>Price / unit</th><th>Line amount</th></tr></thead>
+<tbody>{% for row in history %}<tr>
+<td>{{ row.invoice_date }}</td>
+<td><a href="{{ url_for('review',identifier=row.invoice_id) }}">{{ row.invoice_number or row.invoice_id }}</a></td>
+<td>{{ row.vendor_description }}</td><td>{{ row.vendor_code or '—' }}</td><td>{{ row.invoice_pack_size or '—' }}</td><td>{{ row.invoice_unit or '—' }}</td>
+<td>{{ row.invoice_quantity or '—' }}</td>
+<td>{% if row.invoice_unit_price is not none %}${{ row.invoice_unit_price }}{% else %}—{% endif %}</td>
+<td>{{ row.invoice_line_amount or '—' }}</td></tr>
+{% else %}<tr><td colspan="9">No signed invoice history indexed.</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block title %}Supplier Products · Verified Invoices{% endblock %}
+{% block content %}
+<div class="page-heading"><div class="eyebrow">ACQUISTI / COMMERCIAL PRODUCTS</div><h1>Supplier Products</h1><p>Only verified invoice lines can establish vendor code, package, unit and latest price. Link a supplier item to a Kitchen COMPONENT once, then the Planner can use its commercial information.</p></div>
+<section class="panel"><h2>Verified invoice evidence</h2><p>{{ indexed_invoices }} / {{ eligible_invoices }} VERIFIED invoices indexed · {{ unmatched|length }} unmatched vendor products · {{ linked|length }} Kitchen matches.</p><form action="{{ url_for('supplier_products_sync') }}" method="post"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button type="submit" class="primary">Index previously verified invoices</button></form><p class="muted">No Inventory movement or Purchase Order is generated. Incomplete or unverified invoices cannot update commercial prices.</p></section>
+<section class="panel"><h2>To match with Kitchen · {{ unmatched|length }}</h2>
+<div class="supplier-products-list">
+{% for product in unmatched %}
+<article class="supplier-product-row"><div class="supplier-product-head"><strong>{{ product.vendor_description }}</strong><span>{{ suppliers.get(product.supplier_id,'Supplier') }}</span></div>
+<div class="supplier-product-metadata">
+<span>Vendor SKU<strong>{{ product.vendor_code or 'Not recorded' }}</strong></span>
+<span>Verified pack<strong>{{ product.get('last_pack_size') or 'Not recorded' }}</strong></span>
+<span>Invoice unit<strong>{{ product.get('last_unit') or 'Not recorded' }}</strong></span>
+<span>Last verified price<strong>{% if product.get('last_price') is not none %}${{ product.last_price }}{% else %}Not recorded{% endif %}</strong></span>
+<span>Invoice date<strong>{{ product.get('last_price_invoice_date') or product.get('latest_invoice_date') or '—' }}</strong></span>
+</div>
+<form class="supplier-match-form" method="post" action="{{ url_for('supplier_product_match',supplier_id=product.supplier_id,uid=product.uid) }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
+<label>Kitchen ingredient/component<select name="kitchen_id" required {% if not ingredients %}disabled{% endif %}><option value="">Choose COMPONENT</option>{% for c in ingredients %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></label>
+<button type="submit" {% if not ingredients %}disabled{% endif %}>Approve match</button>
+<a href="{{ url_for('supplier_product_history',supplier_id=product.supplier_id,uid=product.uid) }}">Invoice history</a></form></article>
+{% else %}<p>All indexed vendor items are linked. New verified invoice products appear here.</p>{% endfor %}</div></section>
+<section class="panel"><h2>Confirmed Kitchen matches · {{ linked|length }}</h2>
+<div class="supplier-products-list">
+{% for p in linked %}
+<details class="supplier-product-row"><summary><strong>{{ p.kitchen_name }}</strong> ← {{ suppliers.get(p.supplier_id,'Supplier') }} · {{ p.vendor_description }}{% if p.get('last_price') is not none %} · ${{ p.last_price }}{% endif %}</summary>
+<p>Supplier SKU: {{ p.vendor_code or '—' }} · Pack: {{ p.get('last_pack_size') or '—' }} · Unit: {{ p.get('last_unit') or '—' }}</p>
+<p>Price evidence: verified invoice {{ p.get('last_price_invoice_number') or '—' }}, date {{ p.get('last_price_invoice_date') or '—' }}</p>
+<form action="{{ url_for('supplier_product_match',supplier_id=p.supplier_id,uid=p.uid) }}" method="post">
+<input type="hidden" name="csrf" value="{{ csrf_token() }}">
+<label>Change Kitchen mapping<select name="kitchen_id" required>{% for c in ingredients %}<option value="{{ c.id }}" {% if c.id==p.kitchen_id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
+<label>Reason for mapping change<input name="reason" maxlength="300" placeholder="Required if changing an existing match"></label>
+<button type="submit">Apply approved correction</button></form>
+<a href="{{ url_for('supplier_product_history',supplier_id=p.supplier_id,uid=p.uid) }}">Complete verified invoice history</a></details>
+{% else %}<p>No confirmed Kitchen association yet.</p>{% endfor %}</div></section>
+{% endblock %}

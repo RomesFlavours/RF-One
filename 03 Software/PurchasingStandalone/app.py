@@ -311,7 +311,8 @@ def init_app(store=None, testing=False):
                 flash(f"Visually check invoice line {i+1}","error")
                 return redirect(url_for("review",identifier=identifier))
         header={k:request.form.get(f"header_{k}","") for k in HEADER_NAMES}
-        lines=[{k:request.form.get(f"line_{k}_{i}","") for k in ("description","quantity","unit","unit_price","amount")}
+        lines=[{k:request.form.get(f"line_{k}_{i}","") for k in
+                   ("description","quantity","unit","unit_price","amount","item_code","pack_size")}
                for i in range(len(original_lines))]
         try:
             state,reviewed=validate_review(extract,header,lines,
@@ -319,8 +320,17 @@ def init_app(store=None, testing=False):
                 location_id=request.form.get("location_id"),
                 incomplete_note=request.form.get("incomplete_note", ""),
                 exception_note=request.form.get("exception_note", ""))
-            db.verify(identifier,state,reviewed,session["actor"])
-            flash(f"Reading signed: {state}. Receiving/payment remain separate", "success")
+            signed_invoice=db.verify(identifier,state,reviewed,session["actor"])
+            if state=="VERIFIED":
+                from supplier_invoice_catalog import SupplierInvoiceCatalog
+                try:
+                    projected=SupplierInvoiceCatalog(db).ingest_verified(signed_invoice)
+                    flash(f"Verified invoice: {projected['indexed_products']} commercial product lines indexed. Match new products to Kitchen COMPONENTS in Supplier Products.", "success")
+                except Exception:
+                    app.logger.exception("Signed invoice %s: Supplier Products projection pending",identifier)
+                    flash("Invoice VERIFIED; commercial product indexing needs a retry under Supplier Products. No Inventory impact.", "error")
+            else:
+                flash(f"Reading signed: {state}; incomplete/exception invoices do not update product prices.", "success")
         except ValueError as e:flash(str(e),"error")
         return redirect(url_for("review",identifier=identifier))
 
@@ -338,6 +348,8 @@ def init_app(store=None, testing=False):
     register_receiving_routes(app, db, secure, check_csrf, testing=testing)
     from purchase_planning_routes import register_planning_routes
     register_planning_routes(app, db, secure, check_csrf)
+    from supplier_products_routes import register_supplier_product_routes
+    register_supplier_product_routes(app, db, secure, check_csrf)
     return app
 
 app = init_app() if os.environ.get("PURCHASING_TABLE") and os.environ.get("PURCHASING_BUCKET") else None

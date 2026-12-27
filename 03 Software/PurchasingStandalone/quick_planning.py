@@ -116,104 +116,66 @@ class QuickPlanningRepository:
         ])
         return {"quantity":q,"version":version+1,"updated_at":when,"updated_by":actor}
 
-    def _supplier_products(self):
-        """Previously recorded supplier packages by exact Kitchen ID.
-
-        All supplier records are from Purchasing. No fuzzy Kitchen/vendor
-        matching, no claim of equivalents without a recorded exact ID.
-        """
-        rows=[]
-        for supplier in self.store.suppliers():
-            supplier_id=supplier["id"]
-            query={"KeyConditionExpression":Key("pk").eq("PACKAGING#"+supplier_id)
-                   &Key("sk").begins_with("ITEM#"),
-                   "ConsistentRead":True}
-            response=self.table.query(**query)
-            while True:
-                for r in response.get("Items",[]):
-                    try: key=item_key(r.get("kind"),r.get("kitchen_id"))
-                    except ValueError:continue
-                    rows.append({"key":key,"supplier_id":supplier_id,
-                                 "supplier":supplier,
-                                 "sku":r.get("sku") or "",
-                                 "unit":r.get("unit") or "",
-                                 "pack_unit":r.get("pack_unit") or "",
-                                 "units_per_pack":r.get("units_per_pack") or "",
-                                 "last_pack_at":r.get("updated_at") or "",
-                                 "last_price":None,"last_price_date":None,
-                                 "price_source":None,"po_number":None})
-                    if len(rows)>MAX_REFERENCES:
-                        raise RuntimeError("Supplier reference count exceeds V1 limit")
-                if not response.get("LastEvaluatedKey"):break
-                response=self.table.query(**{**query,"ExclusiveStartKey":response["LastEvaluatedKey"]})
-        return rows
-
     def references(self):
-        """Latest recorded packaging and FINALIZED PO price, grouped by Kitchen ID.
+        """Latest commercial facts ONLY from VERIFIED supplier invoices.
 
-        DRAFT prices are NOT treated as actual last recorded costs.
-        PO unit_price is a quoted/ordered amount, NOT a verified invoice price.
+        The Kitchen COMPONENT catalog determines which lines exist in the
+        Planner. Unmatched invoice products are not silently assigned to
+        components, and previously recorded PO quotes are never prices here.
         """
+        from supplier_invoice_catalog import SupplierInvoiceCatalog
         suppliers={s["id"]:s for s in self.store.suppliers()}
-        products={(r["key"],r["supplier_id"]):r for r in self._supplier_products()}
-        # Exact Kitchen IDs from finalized orders can supply reference price
-        # even if no packaging record has been created yet.
-        for po in self.store._list("PO",500):
-            if po.get("status")!="FINALIZED":continue
-            supplier_id=po.get("supplier_id")
-            supplier=suppliers.get(supplier_id)
-            if not supplier:continue
-            stamp=po.get("finalized_at") or po.get("created_at") or ""
-            for line in po.get("lines",[]):
-                if not line.get("kitchen_kind") or not line.get("kitchen_id"):
-                    continue
-                try:key=item_key(line["kitchen_kind"],line["kitchen_id"])
-                except ValueError:continue
-                ref_key=(key,supplier_id)
-                record=products.get(ref_key)
-                if not record:
-                    record={"key":key,"supplier_id":supplier_id,"supplier":supplier,
-                            "sku":line.get("sku") or "",
-                            "unit":"","pack_unit":line.get("unit") or "",
-                            "units_per_pack":"",
-                            "last_pack_at":"",
-                            "last_price":None,"last_price_date":None,
-                            "price_source":None,"po_number":None}
-                    products[ref_key]=record
-                price=money_string(line.get("unit_price") and
-                                    (Decimal(str(line["unit_price"]))*100))
-                if price is not None and (not record["last_price_date"] or
-                                          stamp>record["last_price_date"]):
-                    record["last_price"]=price
-                    record["last_price_date"]=stamp
-                    record["price_source"]="FINALIZED_PO"
-                    record["po_number"]=po.get("number") or ""
-                    if not record.get("sku"):
-                        record["sku"]=line.get("sku") or ""
         grouped={}
-        for row in products.values():
-            grouped.setdefault(row["key"],[]).append(row)
-        for group in grouped.values():
-            group.sort(key=lambda x:(max(x.get("last_price_date") or "",
-                                         x.get("last_pack_at") or ""),x["supplier_id"]),reverse=True)
+        for profile in SupplierInvoiceCatalog(self.store).matched():
+            if profile.get("kitchen_kind")!="COMPONENT" or not profile.get("kitchen_id"):
+                continue
+            supplier=suppliers.get(profile.get("supplier_id"))
+            if not supplier:continue
+            code="COMPONENT:"+str(profile["kitchen_id"])
+            row={
+                "key":code,"supplier_id":profile["supplier_id"],"supplier":supplier,
+                "sku":profile.get("vendor_code") or "",
+                "vendor_description":profile.get("vendor_description") or "",
+                "last_pack_size":profile.get("last_pack_size") or "",
+                "last_pack_invoice_date":profile.get("last_pack_invoice_date") or "",
+                "last_unit":profile.get("last_unit") or "",
+                "last_unit_invoice_date":profile.get("last_unit_invoice_date") or "",
+                "last_price":profile.get("last_price"),
+                "last_price_date":profile.get("last_price_invoice_date") or "",
+                "last_price_invoice_number":profile.get("last_price_invoice_number") or "",
+                "last_price_invoice_id":profile.get("last_price_invoice_id") or "",
+                "last_invoice_date":profile.get("latest_invoice_date") or "",
+                "last_invoice_id":profile.get("latest_invoice_id") or "",
+                "price_source":"VERIFIED_INVOICE" if profile.get("last_price") is not None else None,
+                "uid":profile.get("uid") or "",
+            }
+            grouped.setdefault(code,[]).append(row)
+        for rows in grouped.values():
+            rows.sort(key=lambda x:(x["last_invoice_date"],x["supplier_id"],x["uid"]),reverse=True)
         return grouped
 
     def _display_ref(self,row):
         supplier=row["supplier"]
-        return {"supplier_id":row["supplier_id"],
-                "supplier":supplier["name"],
-                "sku":row.get("sku") or None,
-                "units_per_pack":row.get("units_per_pack") or None,
-                "stock_unit":row.get("unit") or None,
-                "package_unit":row.get("pack_unit") or None,
-                "last_price":row.get("last_price"),
-                "price_source":row.get("price_source"),
-                "last_price_date":row.get("last_price_date"),
-                "po_number":row.get("po_number"),
-                "last_pack_at":row.get("last_pack_at"),
-                "delivery_days":supplier.get("delivery_days") or None,
-                "delivery_hours":supplier.get("delivery_hours") or None,
-                "notes":supplier.get("notes") or None}
+        return {
+            "supplier_id":row["supplier_id"],"supplier":supplier["name"],
+            "vendor_description":row.get("vendor_description") or None,
+            "sku":row.get("sku") or None,
+            "pack_size":row.get("last_pack_size") or None,
+            "units_per_pack":None,
+            "stock_unit":row.get("last_unit") or None,
+            "package_unit":None,
+            "last_price":row.get("last_price"),
+            "price_source":row.get("price_source"),
+            "last_price_date":row.get("last_price_date") or None,
+            "price_invoice_number":row.get("last_price_invoice_number") or None,
+            "price_invoice_id":row.get("last_price_invoice_id") or None,
+            "last_invoice_date":row.get("last_invoice_date") or None,
+            "pack_invoice_date":row.get("last_pack_invoice_date") or None,
+            "unit_invoice_date":row.get("last_unit_invoice_date") or None,
+            "delivery_days":supplier.get("delivery_days") or None,
+            "delivery_hours":supplier.get("delivery_hours") or None,
+            "notes":supplier.get("notes") or None,
+        }
 
     def index(self):
         catalog=read_catalog(self.store)
@@ -243,8 +205,8 @@ class QuickPlanningRepository:
         refs=self.references().get(item_key(kind,identifier),[])
         return {"item":item,"preferred":self._display_ref(refs[0]) if refs else None,
                 "alternatives":[self._display_ref(r) for r in refs[1:]],
-                "selection_basis":"Most recently recorded supplier package or finalized PO (not automatically preferred)",
-                "price_note":"Last FINALIZED PO unit price, not a verified invoiced cost",
+                "selection_basis":"Most recently invoiced linked supplier product (not an automatic purchasing preference)",
+                "price_note":"Last human-VERIFIED invoice line unit price, with exact invoice date/source; never PO quoted price.",
                 "saved":self.get(kind,identifier) and
                          {"quantity":self.get(kind,identifier)["quantity"],
                           "updated_at":self.get(kind,identifier)["updated_at"],

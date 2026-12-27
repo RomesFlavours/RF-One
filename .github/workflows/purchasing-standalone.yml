@@ -8,6 +8,7 @@ on:
       - feature/purchasing-planning-tablet-v1-20261226
       - feature/purchasing-planning-quick-list-v2-20261226
       - fix/purchasing-only-kitchen-components-20261226
+      - feature/purchasing-invoice-products-planner-v1-20261226
     paths:
       - "03 Software/PurchasingStandalone/**"
       - ".github/workflows/purchasing-standalone.yml"

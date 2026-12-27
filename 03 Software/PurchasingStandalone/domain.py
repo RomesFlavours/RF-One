@@ -133,14 +133,19 @@ def validate_review(extraction, header, lines, *, supplier_id, company_id, locat
         if q is not None and quantity(q) is None: raise ValueError(f"Line {i+1}: invalid quantity")
         amount = str(line.get("amount") or "").strip() or None
         if amount is not None and cents(amount) is None: raise ValueError(f"Line {i+1}: invalid amount")
+        price = str(line.get("unit_price") or "").strip() or None
+        if price is not None and cents(price) is None:
+            raise ValueError(f"Line {i+1}: invalid unit price")
+        item_code = str(line.get("item_code",origin[i].get("item_code")) or "").strip()[:100]
+        pack_size = str(line.get("pack_size",origin[i].get("pack_size")) or "").strip()[:150]
         kind = (origin[i].get("kind") or "PRODUCT").upper()
         if kind not in ALLOWED_KINDS: kind = "PRODUCT"
         validated.append({"index": i, "description": description, "quantity": q,
                           "unit": str(line.get("unit") or "").strip() or None,
-                          "unit_price": str(line.get("unit_price") or "").strip() or None,
+                          "unit_price": price,
                           "amount": amount, "kind": kind, "source_page": origin[i].get("page"),
-                          "source_item_code": origin[i].get("item_code"),
-                          "source_pack_size": origin[i].get("pack_size")})
+                          "source_item_code": item_code or None,
+                          "source_pack_size": pack_size or None})
     reviewed = {"header": header, "lines": validated, "supplier_id": supplier_id,
                 "company_id": company_id, "location_id": location_id or None}
     check = arithmetic(reviewed)

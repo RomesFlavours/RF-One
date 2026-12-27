@@ -132,3 +132,20 @@ and must not be invented.
 The correction also removes a duplicate hidden Kitchen ID field in the
 pre-rendered existing-PO form row. 51 independent Python/HTTP tests passed.
 Staging image: planning-components-only-20261226-r1. No production changes.
+
+
+## Verified Invoice Supplier Products -> Kitchen COMPONENT -> Planner (2026-12-26)
+
+**The Planner's entire list remains Kitchen COMPONENT, including ingredients never purchased.**
+Invoices are only commercial enrichment, not a product-list source and not a source of Inventory stock movement.
+
+- Original PDF/photos stay in private S3. OpenAI source reading remains separate.
+- Operator visually checks every invoice field/line and can correct vendor item code and packaging text explicitly before signing. Only a complete, arithmetically sound VERIFIED invoice contributes commercial facts. PARTIAL, EXCEPTION and ACQUIRED invoices cannot update Supplier Products.
+- Upon VERIFIED signing, each PRODUCT line is projected idempotently into a supplier-specific product key: Supplier ID + exact vendor SKU, or Supplier ID + exact normalized description + unit if SKU absent. No fuzzy name matching. Audit history preserves the original invoice ID, date, number, line index, code, description, unit, pack, quantity, price and amount.
+- The latest non-empty verified price, packaging, and commercial unit are separately tracked according to the invoice date and exact source. Later older invoices do not overwrite newer facts. Each updated SKU retains its complete immutable invoice history.
+- New Supplier Products screen lists unmatched verified commercial products. A human explicitly confirms matching each commercial item to an existing **Kitchen COMPONENT ID** (never a DISH). Mapping correction requires a reason. Future invoices with the same supplier SKU inherit this approved mapping.
+- Purchase Planning lists ALL Kitchen COMPONENTS, even with zero purchases. It reads matching supplier details only from the linked VERIFIED invoice profiles. It no longer queries old supplier packaging saved with POs or quoted prices from FINALIZED POs. New/unmapped components display blank prices and packaging.
+- The Info panel shows the most recently invoiced linked vendor product and verified invoice price/date, recorded pack and unit, known alternative vendors and supplier delivery hours/days. No Bank, PO Receiving or Inventory changes.
+- Projection is retry-safe and auditable. If a signed invoice projection fails, the signed commercial invoice remains valid; the Supplier Products screen exposes an explicit button to reconcile prior VERIFIED invoices, without double indexing.
+
+Staging only; no merge or production deploy. Visual acceptance is required before advancing the connector to automatic supplier ordering.
