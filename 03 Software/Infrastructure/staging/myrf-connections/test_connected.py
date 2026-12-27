@@ -18,7 +18,8 @@ class ConnectedModuleTests(TestCase):
              patch("training_integration.check_training_authorization",
                    return_value=SimpleNamespace(training_account=None)):
             ins.return_value.has_table.return_value=True
-            result=registry.modules_for_user(db,person,SimpleNamespace(view_functions={}),[])
+            result=registry.modules_for_user(db,person,
+                SimpleNamespace(view_functions={},url_map=SimpleNamespace(iter_rules=lambda:[])),[])
         self.assertEqual(result,[])
 
     def test_proven_source_and_access_shown_even_if_zero_tasks(self):
