@@ -55,7 +55,7 @@ def evaluate(rows, reference, rules):
             points+=score*w
             weight+=w
         detail.append(dict(label=label,value=actual,target=benchmark,n=data[den],unit=unit,weight=w,score=score,reason=reason,auto=not target))
-    return dict(score=points/weight if weight else None,coverage=weight,detail=detail,orders=data['orders'],declared=data['declared'],classified=data['classified'],sales=data['sales'])
+    return dict(score=points/weight if weight else None,coverage=weight,detail=detail,orders=data['orders'],declared=data['declared'],multiple=data['multiple'],numbered=data['numbered'],mismatch=data['seat_mismatch'],checks=data['seat_checks'],classified=data['classified'],sales=data['sales'])
 
 def report(rows,rules):
     reference=combine(rows)
