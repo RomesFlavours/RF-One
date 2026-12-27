@@ -1,5 +1,5 @@
 import json
-from selling_matrix import site_matrix,shift_matrix
+from selling_matrix import site_matrix,shift_matrix,with_covers
 from sqlalchemy import text
 from flask import abort,request,render_template,redirect
 from selling_engine import METRICS,defaults,report,configure
@@ -21,7 +21,7 @@ def register_selling(app,SessionFactory,require_admin,require_csrf,current_accou
                     for h in ('Morning','Evening'):
                         args=dict(site=k,start=start,end=end,shift=h,scope=k+'-'+h)
                         rules=db.execute(text("select settings from selling_rules_v1 where scope=:scope and effective<=:start order by effective desc,id desc limit 1"),args).scalar() or defaults()
-                        rows=[dict(person=r.person,**r.metrics) for r in db.execute(text("select person,metrics from selling_servers_v2 where site=:site and shift=:shift and day between :start and :end"),args).mappings()]
+                        rows=[dict(person=r.person,**with_covers(r.metrics)) for r in db.execute(text("select person,metrics from selling_servers_v2 where site=:site and shift=:shift and day between :start and :end"),args).mappings()]
                         if rows:
                             result.append((k,name,h,report(rows,defaults()|rules)[0],all(not v[1] for v in rules.values())))
                 db.close()
@@ -108,7 +108,7 @@ def register_selling(app,SessionFactory,require_admin,require_csrf,current_accou
                 active=next((x for x in history if x.effective<=start),None)
                 rules=defaults()|(active.settings if active else {})
                 args['earlier']=earlier
-                raw=[dict(person=r.person,day=r.day,**r.metrics) for r in db.execute(text("select person,day,metrics from selling_servers_v2 where site=:site and shift=:shift and day between :earlier and :end"),args).mappings()]
+                raw=[dict(person=r.person,day=r.day,**with_covers(r.metrics)) for r in db.execute(text("select person,day,metrics from selling_servers_v2 where site=:site and shift=:shift and day between :earlier and :end"),args).mappings()]
                 rows=[r for r in raw if r['day']>=start]
                 previous=[r for r in raw if r['day']<start]
                 tables.setdefault(name,[]).append(shift_matrix(rows,[x.person for x in roster if x.site==k],preview.get(args['scope'],rules),h))
