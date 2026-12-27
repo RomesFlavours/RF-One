@@ -24,22 +24,25 @@
   <div class="schedule-head">
     <h1>My Schedule</h1>
     <nav aria-label="MyRF navigation" style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
-      <a class="btn-secondary" href="{{ url_for('home') }}">MyRF Home</a>
-      <a href="{{ url_for('home') }}#rfone-modules">Released RF-One modules</a>
+      <a class="btn-secondary" href="{{ url_for('myrf_staging_view') }}">MyRF Home</a>
+      <a href="{{ url_for('myrf_staging_view') }}#modules">Applications</a>
     </nav>
   </div>
-  <p class="schedule-sub">Choose the execution date. This updates the original assignment’s scheduled date, never its deadline or completion. Open the original task to perform the work.</p>
+  <!-- MYRF_FLOW_FIRST_V1_20261227 -->
+  <p class="schedule-sub">Choose the execution date. This updates the original assignment's scheduled date but never its deadline or completion. The task, its deadline, and its completion remain in the original RF-One module.</p>
   {% with messages = get_flashed_messages(with_categories=True) %}
     {% for category,message in messages %}
       <p class="{{ 'error' if category=='error' else 'info' }}" role="status">{{ message }}</p>
     {% endfor %}
   {% endwith %}
+  {% if view %}<p><strong>{{ {'overdue':'Overdue','today':'Due today','planned':'Scheduled today','unscheduled':'To schedule','agenda':'Agenda','upcoming':'Coming up'}[view] }} · {{items|length}}</strong> · <a href="{{url_for('myrf_schedule_home')}}">Show all assignments</a></p>{% endif %}
   {% if items %}
     <div class="schedule-grid">
     {% for item in items %}
       <article class="schedule-card" id="{{ item.source|lower }}-{{ item.id }}">
         <span class="schedule-tag">{{ {'PROJECT':'Project','MANAGEMENT':'Management','TRAINING':'Training'}.get(item.source,item.source) }}</span>
-        <h2>{{ item.title }}</h2>
+        <h2>{% if item.parent %}{{item.parent}} / {% endif %}{{ item.title }}</h2>
+        {% if item.project %}<p>{{item.project}} · #{{item.id}}{% if item.group %} · Parent task{% endif %}<br>Project start {{item.baseline}}</p>{% endif %}
         <div class="schedule-meta">
           <span>{{ item.status }}</span>
           {% if item.due %} · Deadline {{ item.due }}{% endif %}
@@ -61,8 +64,8 @@
     </div>
   {% else %}
     <div class="schedule-empty">
-      <strong>No personal assignments currently available.</strong>
-      <p>The connected modules have no open task or Training course explicitly assigned to your confirmed Registry identity. This does not mean the team has no work.</p>
+      <strong>{{'No assignments match this filter.' if view else 'No personal assignments currently available.'}}</strong>
+      {% if not view %}<p>The connected modules have no open task or Training course explicitly assigned to your confirmed Registry identity. This does not mean the team has no work.</p>{% endif %}
     </div>
   {% endif %}
   {% if overview %}
