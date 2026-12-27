@@ -711,22 +711,41 @@ def _fetch_and_ingest_shifts(
     write) that this endpoint does NOT support a server-side time-range
     filter or `orderBy` on `inTime` (both return HTTP 400) — unlike
     Payments/Refunds. The full collection is therefore paginated in full and
-    filtered client-side to Shifts whose clock-in falls within the requested
-    period before upserting, so a run does not repeatedly rewrite a growing
-    history of unrelated older Shifts."""
+    filtered client-side to the requested clock-in period plus previously
+    open local shifts that Clover now reports as closed. A prior open shift
+    can close days later; restricting by clock-in would lose that clock-out.
+    Unrelated historical records are not rewritten."""
+    location_id = session.scalar(select(m.Location.id).where(
+        m.Location.source_system_id == source_system_id,
+        m.Location.source_location_id == client.merchant_id,
+    ))
+    if location_id is None:
+        raise CloverAcquisitionError("No canonical location for Clover shifts.")
+    open_ids = set(session.scalars(select(m.Shift.source_shift_id).where(
+        m.Shift.source_system_id == source_system_id,
+        m.Shift.location_id == location_id,
+        m.Shift.source_shift_id.is_not(None),
+        func.coalesce(m.Shift.override_out_time, m.Shift.clock_out).is_(None),
+    )))
     result = paginate(client, f"/v3/merchants/{client.merchant_id}/shifts")
 
-    touched = 0
+    first_ms = int(period_start.astimezone(UTC).timestamp() * 1000)
+    last_ms = int(period_end.astimezone(UTC).timestamp() * 1000)
+    touched = reconciled = 0
     for raw in require_complete(result, "Shifts"):
         clock_in = raw.get("inTime")
-        if clock_in is None or not (
-            int(period_start.astimezone(UTC).timestamp() * 1000)
-            <= clock_in
-            <= int(period_end.astimezone(UTC).timestamp() * 1000)
-        ):
+        in_window = clock_in is not None and first_ms <= clock_in <= last_ms
+        if not in_window and raw.get("id") not in open_ids:
             continue
 
         values = mapping.map_shift(raw)
+        if not in_window:
+            # Never invent a closure or overwrite an old shift from incomplete
+            # evidence; honor Clover's official override interval.
+            official_in = values["override_in_time"] or values["clock_in"]
+            official_out = values["override_out_time"] or values["clock_out"]
+            if values["clock_in"] is None or official_in is None or official_out is None or official_out <= official_in:
+                continue
         source_id = values.pop("source_shift_id")
         employee_source_id = values.pop("employee_source_id")
         override_in_source_id = values.pop("override_in_employee_source_id")
@@ -737,8 +756,6 @@ def _fetch_and_ingest_shifts(
             entity_type="shift", source_id=source_id, retrieved_at=retrieved_at, raw=raw,
         )
 
-        location_id = session.scalar(select(m.Location.id).where(
-            m.Location.source_system_id == source_system_id, m.Location.source_location_id == client.merchant_id))
         for key in ("employee", "overrideInEmployee", "overrideOutEmployee"):
             _resolve_historical_employee(client, session, raw.get(key), location_id=location_id,
                 source_system_id=source_system_id, employee_by_source_id=employee_by_source_id,
@@ -769,8 +786,13 @@ def _fetch_and_ingest_shifts(
             },
         )
         touched += 1
+        if not in_window:
+            reconciled += 1
 
     session.flush()
+    if reconciled:
+        LOG.info("Clover location %s: reconciled %s previously open shifts outside acquisition window.",
+                 location_id, reconciled)
     return touched
 
 
