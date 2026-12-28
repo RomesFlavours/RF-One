@@ -1,12 +1,13 @@
 {
   "purpose": "Alembic revision currently applied to the shared AWS database. Every service build must contain it (check_migration_chain.py). Update it in the same commit that records a migration applied on AWS. See MIGRATIONS.md.",
   "database": "rfone-dev / rfone (RDS, us-east-1, account 418674484214)",
-  "revision": "mg3_20261227",
-  "previous_revision": "r3b120261216",
-  "verified_utc": "2026-12-27",
-  "applied_by": "RF Management / MyRF canonical release, 2026-12-27",
+  "revision": "mg5_20261228",
+  "previous_revision": "c0adp20261227",
+  "verified_utc": "2026-12-28",
+  "applied_by": "RF Management / MyRF simplified operational release",
   "evidence": {
-    "migration_image": "rfone-web:myrf-management-live-20261227-r3",
-    "verification": "Production atomic migration passed and staging reconciled to the same head. Native scheduled_date on Management, Project, Training. Prior data preserved. No historical revision edited."
+    "migration_image": "rfone-web:management-followups-20261228-r1",
+    "snapshot": "rfone-dev-pre-management-followups-20261228",
+    "verification": "Production transactional upgrade c0adp20261227 -> mg4_20261227 -> mg5_20261228 committed; existing work and Organization row counts preserved. Schema constraints and defaults verified. Staging already at mg5."
   }
 }

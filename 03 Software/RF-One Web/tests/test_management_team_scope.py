@@ -54,7 +54,7 @@ h=get(lead,"/management/team")
 check("Manager Team Overview contains only explicit team", "ScopedIndirect" in h and "Remote" in h and "ScopedForeign" not in h and "ScopedAmbiguous" not in h)
 # Names are present in the table, not just arbitrary menu content.
 h=get(lead,"/")
-check("Manager homepage displays scoped team","My team" in h and "ScopedIndirect" in h and "ScopedForeign" not in h)
+check("Manager homepage links to scoped Team Control without duplicating roster", "Team Control" in h and "ScopedIndirect" not in h and "ScopedForeign" not in h)
 h=get(ceo,"/management/team")
 check("Control account still sees company-wide summary","ScopedForeign" in h)
 check("Employee team route still denied",remote.get("/management/team").status_code==403)
@@ -64,7 +64,7 @@ with SessionFactory() as db:
     # Root overlap revokes access to its entire branch even in an existing session.
     db.add(m.PositionAssignment(position_id=scope_root,acting_identity_id=foreign[2],valid_from=now-timedelta(minutes=1)))
     db.commit()
-check("Ambiguous root fails closed on next request","No confirmed active team members" in get(c,"/management/team"))
+check("Ambiguous root fails closed on next request","ScopedIndirect" not in get(c,"/management/team"))
 check("Existing session no longer exposes former descendants","ScopedIndirect" not in get(c,"/"))
 with SessionFactory() as db:
     # A cycle in the Organization cannot become a grant, even when the
@@ -73,7 +73,7 @@ with SessionFactory() as db:
     conflict.valid_to=datetime.now(UTC)
     db.get(m.Position,scope_root).parent_position_id=direct
     db.commit()
-check("Cyclic hierarchy fails closed","No confirmed active team members" in get(c,"/management/team"))
+check("Cyclic hierarchy fails closed","ScopedIndirect" not in get(c,"/management/team"))
 with SessionFactory() as db:
     db.get(m.Position,scope_root).parent_position_id=None
     db.commit()
@@ -83,10 +83,10 @@ with SessionFactory() as db:
     account_service.set_domain_access(db,account_id=a.id,domain_code="MANAGEMENT",enabled=True,role_code=None,scope="SELECTED",item_codes=["personal","directory"])
     db.commit()
 check("Permission revoked in existing session cannot open team",c.get("/management/team").status_code==403)
-check("Revoked team is absent from homepage","My team" not in get(c,"/").split("RF-One modules")[0])
+check("Revoked team is absent from homepage","Team Control" not in get(c,"/").split("RF-One modules")[0])
 # The actual scoped no-root user remains a manager menu recipient, but no data.
 n=web_app.app.test_client()
 r=n.post("/login",data={"username":"scopednoroot","password":PASSWORD,"csrf_token":csrf_of(n.get("/login").data)})
 check("Unassigned manager logs in",r.status_code==302)
-check("Unassigned manager empty view","No confirmed active team members" in get(n,"/management/team") and "ScopedForeign" not in get(n,"/management/team"))
+check("Unassigned manager empty view","No activities in this scope" in get(n,"/management/team") and "ScopedForeign" not in get(n,"/management/team"))
 print("TEAM_SCOPE_PASS",flush=True)

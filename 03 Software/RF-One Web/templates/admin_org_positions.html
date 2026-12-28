@@ -12,6 +12,16 @@
   {% if may_use_item('ORGANIZATION', 'attention') %}<a class="btn" href="{{ url_for('admin_org_attention') }}">Attention Items</a>{% endif %}
 </div>
 
+{% if registry_proposals %}
+<div class="card"><h2>Registry changes to review</h2><p>Registry roles and Organization responsibilities are independent. Confirm whether a change requires a new position. Existing assignments are never removed automatically.</p>
+{% for proposal in registry_proposals %}<details><summary>{{ proposal.name }} — Review role change</summary>
+<p><strong>Current Registry roles:</strong> {{ proposal.roles|join(', ') or 'None' }}</p>
+<p><strong>Current Organization positions:</strong> {{ proposal.positions|join(', ') or 'None' }}</p>
+<form method="post" action="{{ url_for('admin_org_registry_review',employee_id=proposal.employee_id) }}" class="field-row">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="source_event_id" value="{{ proposal.source_event_id }}">
+<label>Assign a vacant position (optional)<select name="position_id"><option value="">No new position — reviewed / changed separately</option>{% for row in rows if row.position.is_active and not row.occupant %}<option value="{{ row.position.id }}">{{ row.position.name }}</option>{% endfor %}</select></label>
+<label>Review reason<input name="reason" required></label><button type="submit">Confirm review</button></form></details>{% endfor %}
+</div>{% endif %}
 <div class="card">
   {% if rows %}
     <div class="table-scroll">

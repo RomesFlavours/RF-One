@@ -96,11 +96,13 @@ def account_for_session(
         return None
     # A stale ACTIVE account must not keep access after its canonical person
     # is dismissed. Owner access remains the explicitly approved exception.
-    if not account.is_owner:
-        from . import employee_directory as directory
+    from . import employee_directory as directory
+    try:
         person_id = directory.context_person_id(db_session, "RFONE_ACCOUNT", account.id)
-        if person_id is not None and not directory.employee_is_active(db_session.get(m.Employee, person_id), []):
-            return None
+    except ValueError:
+        return None  # Conflicting confirmed person links invalidate the session.
+    if not account.is_owner and person_id is not None and not directory.employee_is_active(db_session.get(m.Employee, person_id), []):
+        return None
     return account
 
 

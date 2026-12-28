@@ -51,12 +51,12 @@ def login(name):
 
 ceo,lead,remote,out = map(login,ids)
 def get(c,path):
-    r=c.get(path); check("GET "+path, r.status_code==200); return r.data.decode()
+    r=c.get(path,follow_redirects=True); check("GET "+path, r.status_code==200); return r.data.decode()
 def post(c,path,**data):
     return c.post(path,data={"csrf_token":csrf_of(c.get("/").data),**data})
 h=get(lead,"/")
 check("Dashboard before menu", h.index("<h1>MyRF") < h.index("RF-One modules"))
-check("Own position and project appear", "Kitchen Lead" in h and "Project stock" in h)
+check("Own position on Home and future project in My Work", "Kitchen Lead" in h and "Project stock" in get(lead,"/myrf/schedule"))
 check("Unauthorized module omitted", 'href="/projects"' not in h and 'href="/management/control"' not in h)
 h=get(ceo,"/")
 check("Existing project menu linked once", h.count('href="/projects"')==1)
@@ -65,7 +65,7 @@ check("Remote selected permission enforced", remote.get("/management/team").stat
 check("Who Does What", "Kitchen Lead" in get(remote,"/management/directory"))
 check("Private project not leaked", "Project stock" not in get(remote,"/management/personal"))
 due=mg.today().isoformat()
-assign=dict(owner_employee_id=ids["Lead"][1],title="Private assignment",expected_result="Report stock",verification="Inventory photo",next_action="Count items",due_date=due,reference="LAB-01")
+assign=dict(owner_employee_id=ids["Lead"][1],title="Private assignment",expected_result="Report stock",verification="Inventory photo",next_action="Count items",due_date=due,reference="LAB-01",verification_required="1")
 check("CSRF rejected", ceo.post("/management/control/assign",data=assign).status_code==400)
 check("Assign", post(ceo,"/management/control/assign",**assign).status_code==302)
 with SessionFactory() as db:
@@ -80,7 +80,7 @@ with SessionFactory() as db:
     check("Block persisted",db.get(m.ManagementActivity,aid).status=="BLOCKED")
     check("Early flag auditable", db.scalar(select(m.ManagementActivityEvent).where(m.ManagementActivityEvent.action=="BLOCKED")).detail["before_deadline"])
 check("Block routed to CEO", "Blocked activity: Private assignment" in get(ceo,"/"))
-check("Personal page also shows routed Attention", "Blocked activity: Private assignment" in get(ceo,"/management/personal"))
+check("My Work does not duplicate routed Attention already on Home", "Blocked activity: Private assignment" not in get(ceo,"/management/personal"))
 check("Remote does not see CEO routed Attention", "Blocked activity: Private assignment" not in get(remote,"/management/personal"))
 post(lead,f"/management/activity/{aid}",status="DONE")
 with SessionFactory() as db: check("Done requires evidence",db.get(m.ManagementActivity,aid).status=="BLOCKED")
@@ -100,6 +100,9 @@ with SessionFactory() as db:
     check("Shared actor / reason / before-after signature",sig is not None and sig.acting_identity_id==ids["Lead"][2] and sig.reason=="Inventory checked" and sig.before_state=={"percent_complete":0} and sig.after_state=={"percent_complete":75})
 post(ceo,"/management/control/routine",ownership_id=own_id,title="Stock routine",expected_result="Count stock",verification="Report",interval_days=1,start_date=due)
 get(lead,"/"); get(lead,"/")
+with SessionFactory() as db:
+    check("GET does not generate routines", not list(db.scalars(select(m.ManagementActivity).where(m.ManagementActivity.routine_id.is_not(None)))))
+    mg.generate_due(db); mg.generate_due(db); db.commit()
 with SessionFactory() as db:
     rule=db.scalar(select(m.ManagementRoutine)); rid=rule.id
     rows=list(db.scalars(select(m.ManagementActivity).where(m.ManagementActivity.routine_id==rid)))
@@ -135,15 +138,13 @@ with SessionFactory() as db:
     before_attention = len(list(db.scalars(select(m.AttentionItem))))
     db.commit()
 h=get(ceo,"/management/control")
-queue=h.split('id="management-queue"',1)[1].split('</section>',1)[0]
-check("Control queue before full historical overview", h.index('id="management-queue"') < h.index("Management overview"))
-check("Control queue links to real rows", all(f'#activity-{qid}' in queue for qid in queue_ids.values()))
-check("Follow-up dates and checkpoint facts shown", "Follow-up overdue" in queue and "Follow-up today" in queue and "Checkpoint date passed" in queue)
-check("Overdue project uses actual planned end", f'#control-project-{task_id}' in queue and str(overdue_task_due) in queue)
-check("Completed result awaits verification, verified history not in queue", "Result pending review" in queue and "Private assignment" not in queue)
+check("Team Control shows every work row", all(f'id="activity-{qid}"' in h for qid in queue_ids.values()))
+check("Follow-up dates and checkpoint facts shown", "Follow-up overdue" in h and "Follow-up today" in h and "Checkpoint date passed" in h)
+check("Overdue project remains visible with responsible person", "Project stock" in h and "Lead" in h)
+check("Completed result awaits verification, verified history retained", "Result pending review" in h and "Private assignment" in h)
 check("No exceptions exposed to ordinary Personal user", lead.get("/management/control").status_code == 403)
 h=get(lead,"/")
-check("MyRF merges upcoming work by due date", h.index("Project stock",h.index("My upcoming work")) < h.index("Late activity",h.index("My upcoming work")))
+check("MyRF merges due work in today section", "My Work · Today" in h and "Project stock" in h and "Late activity" in h)
 check("MyRF excludes completed activity from upcoming work", "Result pending review" not in h)
 check("Team summary does not leak titles", "Waiting follow-up" not in get(lead,"/management/team"))
 with SessionFactory() as db:
@@ -175,13 +176,13 @@ check("Management Control sees decision", "Lab decision" in get(ceo,"/management
 check("Remote cannot review another decision",post(remote,f"/management/personal/decisions/{did}/review",actual_result="Fake",assessment="Fake").status_code==404)
 check("Unauthorized Control review rejected",post(lead,f"/management/control/decisions/{did}/review",actual_result="Fake",assessment="Fake").status_code==403)
 h=get(lead,"/management/personal/brief")
-check("Personal brief shows priorities, project deadlines, due decision", all(x in h for x in ["Blocked now","Waiting follow-up","Project stock","Lab decision"]))
+check("Personal brief redirects to unified Home and decision review is in My Work", "My Work · Today" in h and "Project stock" in h and "Lab decision" in get(lead,"/myrf/schedule"))
 check("Other account brief excludes private decisions and work", "Lab decision" not in get(remote,"/management/personal/brief") and "Blocked now" not in get(remote,"/management/personal/brief"))
-check("Control brief shows real queue and pending review", all(x in get(ceo,"/management/control/brief") for x in ["Lab decision","Result pending review","Project stock"]))
+check("Control brief redirects to Team Control and Decision Log remains separate", all(x in get(ceo,"/management/control/brief") for x in ["Result pending review","Project stock"]) and "Lab decision" in get(ceo,"/management/control/decisions"))
 check("Control brief denied to ordinary user",lead.get("/management/control/brief").status_code==403)
 check("Review evidence required",post(lead,f"/management/personal/decisions/{did}/review",actual_result="",assessment="test").status_code==400)
 check("First review appended by author",post(lead,f"/management/personal/decisions/{did}/review",actual_result="Fewer forms",assessment="Keep approach",next_review_date=(mg.today()+timedelta(days=7)).isoformat()).status_code==302)
-check("Next review no longer due in personal brief","Lab decision" not in get(lead,"/management/personal/brief"))
+check("Next review no longer due today but retained in My Work","Lab decision" not in get(lead,"/myrf/schedule?view=today") and "Lab decision" in get(lead,"/myrf/schedule"))
 check("Second review appended by Control",post(ceo,f"/management/control/decisions/{did}/review",actual_result="Observed consistent results",assessment="Conclude").status_code==302)
 with SessionFactory() as db:
     dec=db.get(m.ManagementDecision,did)

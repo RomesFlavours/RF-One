@@ -30,7 +30,7 @@ def _person_id(db, account):
 
 
 
-def canonical_items(db, account):
+def canonical_items(db, account, *, include_closed=False):
     """Read only confirmed assigned work with the source module's permission."""
     from rfone_data_store import models as m
     from rfone_data_store import management_service as mg
@@ -43,18 +43,38 @@ def canonical_items(db, account):
     if person is not None and access.account_may_use_domain_item(
             db, account, "MANAGEMENT", "personal"):
         if inspect(db.get_bind()).has_table("management_activities"):
-            for row in mg.activity_rows(db, account):
+            for row in mg.activity_rows(db, account, closed=include_closed):
                 items.append(dict(source="MANAGEMENT", id=row.id, title=row.title,
-                                  due=row.due_date, status=row.status,
-                                  link="/management/personal#activity-" + str(row.id)))
+                                  due=row.due_date, status=row.status, scheduled_date=row.scheduled_date, closed=row.status not in mg.OPEN,
+                                  completed=row.completed_at, activity=row, link=None))
     project_access = access.account_may_enter_domain(db, account, "PROJECTS")
     personal_access = access.account_may_use_domain_item(db, account, "MANAGEMENT", "personal")
     if person is not None and (project_access or personal_access):
-        for task, project, due in mg.personal_projects(db, account):
+        for task, project, due in mg.personal_projects(db, account, closed=include_closed):
             items.append(dict(source="PROJECT", id=task.id, title=task.title, due=due,
-                              status=str(task.percent_complete) + "% completed",
+                              status=str(task.percent_complete) + "% completed", scheduled_date=task.scheduled_date, closed=task.percent_complete>=100, project_task=task,
                               link=("/projects/" + str(project.id)) if project_access else ("/management/personal#project-" + str(task.id))))
 
+    if person is not None and personal_access:
+        for entry in mg.decision_rows(db, account, control=False):
+            if entry["next_review"] is not None:
+                row=entry["decision"]
+                items.append(dict(source="DECISION", id=row.id, title="Review decision · " + row.title,
+                                  due=entry["next_review"], status="Review", scheduled_date=None, closed=False,
+                                  link="/management/personal/decisions#decision-" + str(row.id), actionable_link=True))
+        for row in db.scalars(select(m.ManagementActivity).where(
+                m.ManagementActivity.created_by_account_id==account.id, m.ManagementActivity.status=="DONE",
+                m.ManagementActivity.verification_required, m.ManagementActivity.verified_at.is_(None))):
+            if mg.person_id(db,account)==row.owner_employee_id:
+                continue
+            try:
+                mg.assert_manageable(db,account,row)
+            except PermissionError:
+                continue
+            items.append(dict(source="REVIEW", id=row.id, title="Verify result · "+row.title,
+                due=None, status="Awaiting verification", scheduled_date=None, closed=False,
+                link=("/management/control" if mg.global_control(db,account) else "/management/team")+"#activity-"+str(row.id),
+                actionable_link=True))
     # Reuse Training's canonical sign-in / implicit trainer authorization,
     # rather than inventing new rights based on a name or display-only role.
     authorized = check_training_authorization(db, account).training_account
@@ -71,10 +91,10 @@ def canonical_items(db, account):
     ).all()
     for course in courses:
         state = training.assignment_status(db, course)
-        if state == training.ASSIGNMENT_COMPLETED:
+        if state == training.ASSIGNMENT_COMPLETED and not include_closed:
             continue
         items.append(dict(source="TRAINING", id=course.id, title=course.pill.title,
-                          due=None, status=state.replace("_", " ").title(),
+                          due=None, status=state.replace("_", " ").title(), scheduled_date=course.scheduled_date, closed=state == training.ASSIGNMENT_COMPLETED,
                           link="/training/assignments/" + str(course.id)))
     return items
 
@@ -114,21 +134,13 @@ def oversight_counts(db, account):
 
 
 def attach_schedule(db, account, items):
-    from sqlalchemy import bindparam
-    native = {}
-    for source, table in (("MANAGEMENT", "management_activities"), ("PROJECT", "project_task"), ("TRAINING", "training_assignments")):
-        ids = [item["id"] for item in items if item["source"] == source]
-        if not ids or "scheduled_date" not in {c["name"] for c in inspect(db.get_bind()).get_columns(table)}:
-            continue
-        rows = db.execute(text("SELECT id, scheduled_date FROM " + table + " WHERE id IN :ids")
-                          .bindparams(bindparam("ids", expanding=True)), {"ids": ids})
-        native.update({(source, r.id): date.fromisoformat(r.scheduled_date) if isinstance(r.scheduled_date, str) else r.scheduled_date for r in rows if r.scheduled_date is not None})
+
     result = []
     today = datetime.now(LOCAL_ZONE).date()
     for item in items:
         item = dict(item)
         key = (item["source"], item["id"])
-        item["scheduled_date"] = native.get(key)
+        item["scheduled_date"] = item.get("scheduled_date")
         item["late"] = bool(item["due"] and item["due"] < today)
         result.append(item)
     return sorted(result, key=lambda i: (
@@ -146,9 +158,9 @@ def summarize_work(items, *, day=None):
                       if i.get("scheduled_date") is not None and i["scheduled_date"] < day]
     due_today = [i for i in items if i.get("due") == day]
     due_late = [i for i in items if i.get("due") is not None and i["due"] < day]
-    needs_date = [i for i in items if i.get("scheduled_date") is None]
+    needs_date = [i for i in items if i.get("scheduled_date") is None and not i.get("actionable_link")]
     urgent = {}
-    for batch in (due_late, scheduled_late, planned_today, due_today):
+    for batch in (due_late, scheduled_late, planned_today, due_today, [i for i in items if i["source"]=="REVIEW"]):
         for i in batch:
             urgent[(i["source"], i["id"])] = i
     ordered = sorted(
@@ -232,10 +244,21 @@ def register_myrf_schedule_panel(app, *, session_factory, require_login,
             account = load_current_account(db)
             if account is None:
                 abort(401)
-            items = attach_schedule(db, account, canonical_items(db, account))
-            return render_template("myrf_schedule.html",
-                items=items, overview=oversight_counts(db, account),
-                today=datetime.now(LOCAL_ZONE).date())
+            items = attach_schedule(db, account, canonical_items(db, account, include_closed=True))
+            today = datetime.now(LOCAL_ZONE).date()
+            state = request.args.get("view", "all")
+            choices = {"all", "today", "overdue", "unscheduled", "completed"}
+            if state not in choices: state = "all"
+            if state == "completed": items = [i for i in items if i.get("closed")]
+            else:
+                items = [i for i in items if not i.get("closed")]
+                if state == "today": items = [i for i in items if i.get("scheduled_date")==today or i.get("due")==today]
+                if state == "overdue": items = [i for i in items if i.get("late") or (i.get("scheduled_date") and i["scheduled_date"]<today)]
+                if state == "unscheduled": items = [i for i in items if not i.get("scheduled_date") and not i.get("actionable_link")]
+            from rfone_data_store import management_service as mg, rfone_web_session as access
+            personal = access.account_may_use_domain_item(db, account, "MANAGEMENT", "personal")
+            return render_template("myrf_schedule.html", items=items, view=state, today=today,
+                                   personal=personal, attention=mg.personal_attention(db, account) if personal else [])
 
     @app.post("/myrf/schedule")
     @require_login

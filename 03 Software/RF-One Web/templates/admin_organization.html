@@ -41,6 +41,7 @@
 <p class="empty">Counts are computed live from the database{% if may_use_item('ORGANIZATION', 'coverage_check') %} — <a href="{{ url_for('admin_org_coverage_check') }}">click through for per-Process detail</a>{% endif %}.</p>
 
 <h2>Organization Chart</h2>
+{% if org_may_administer() %}<p><a class="btn" href="{{ url_for('admin_org_positions') }}">Review Registry role changes</a></p>{% endif %}
 <p class="empty">Click a Position to view{% if org_may_administer() %}/edit{% endif %}. Click the ⊖/⊕ button to expand/collapse its subordinate Positions. Derived live from the database — never a static diagram.</p>
 <div id="org-tree-root"><p class="empty">Loading…</p></div>
 </div>
