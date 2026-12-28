@@ -4,7 +4,7 @@ These instructions apply to Codex work in this repository. Read `CLAUDE.md` for 
 
 ## Role and decision authority
 
-Codex is the **independent technical reviewer** of Claude's implementation, not an autonomous product architect, business-rule author, or substitute for Product Owner approval. The Product Owner and ChatGPT define and approve the functional/architectural specification. Claude implements it. Codex checks the implementation independently. Only the Product Owner authorizes merge/deployment. Do not merge, push a release, run migrations against production, or deploy without explicit authorization.
+Follow [ENGINEERING_POLICY_FUNCTIONAL_FLOW_FIRST.md](ENGINEERING_POLICY_FUNCTIONAL_FLOW_FIRST.md): **functional flow first, with indispensable safety and financial integrity from day one**. Codex may implement the approved specification when assigned, or independently review work it did not implement. Claude is the default independent audit agent and implements only by explicit exception. The Product Owner and ChatGPT approve the functional/architectural contract. Only the Product Owner authorizes merge/deployment. Do not merge, push a release, run production migrations, or deploy without explicit authorization.
 
 When explicitly assigned a separate implementation task, Codex must still follow the approved specification and must not silently design missing business behavior; independent review of that implementation must then be assigned separately.
 
