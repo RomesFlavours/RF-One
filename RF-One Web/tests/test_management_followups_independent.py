@@ -147,3 +147,67 @@ delegate_scope(set(),'Expired delegation fails closed')
 post(delegate,'/management/team/assign',**form('Expired delegated assignment'))
 check('Expired delegation denied in existing session',activity('Expired delegated assignment') is None)
 print('INDEPENDENT_COMPLETION_PASS')
+# Re-enable historical grant solely within test fixture for revocation HTTP checks.
+with SessionFactory() as db:
+    grant=db.get(m.PositionTemporaryCoverage,cv_id)
+    grant.valid_to=datetime.now(UTC)+timedelta(hours=2)
+    db.commit()
+delegate_scope({ids['Worker'][1]},'Explicit grant active before revoke endpoint')
+revoke_url=f'/admin/org/positions/{manager_pos}/coverages/{cv_id}/revoke'
+wrong_url=f'/admin/org/positions/{foreign_pos}/coverages/{cv_id}/revoke'
+check('Foreign position id cannot revoke another coverage',post(ceo,wrong_url).status_code==404)
+check('Revocation without CSRF forbidden',ceo.post(revoke_url).status_code==400)
+check('Unauthorized revocation forbidden',post(unauthorized,revoke_url).status_code==403)
+with SessionFactory() as db:
+    check('Rejected requests leave coverage active',db.get(m.PositionTemporaryCoverage,cv_id).revoked_at is None)
+check('Admin revokes via HTTP',post(ceo,revoke_url).status_code==302)
+with SessionFactory() as db:
+    ts=db.get(m.PositionTemporaryCoverage,cv_id).revoked_at
+    check('Revocation persisted',ts is not None)
+check('Repeated revoke idempotent',post(ceo,revoke_url).status_code==302)
+with SessionFactory() as db: check('Original revocation timestamp unchanged',db.get(m.PositionTemporaryCoverage,cv_id).revoked_at==ts)
+delegate_scope(set(),'Revoked delegation fails closed in existing session')
+post(delegate,'/management/team/assign',**form('Revoked delegation assignment'))
+check('Revoked delegate cannot create assignment',activity('Revoked delegation assignment') is None)
+# Inactive ancestor prevents even a directly occupied manager position from granting team access.
+with SessionFactory() as db:
+    p=m.Position(name='Inactive ancestor',is_active=False);db.add(p);db.flush()
+    db.get(m.Position,manager_pos).parent_position_id=p.id
+    inactive_id=p.id
+    cv=m.PositionTemporaryCoverage(covered_position_id=manager_pos,delegate_acting_identity_id=ids['Delegate'][2],granted_by_identity_id=ids['CEO'][2],valid_from=datetime.now(UTC)-timedelta(hours=1),valid_to=datetime.now(UTC)+timedelta(hours=1),management_team_delegated=True)
+    db.add(cv);db.commit()
+with SessionFactory() as db:
+    check('Directly occupied manager below inactive ancestor fails closed',mg.reporting_team_person_ids(db,db.get(m.RFOneAccount,ids['Manager'][0]))==set())
+delegate_scope(set(),'Delegate below inactive ancestor fails closed')
+with SessionFactory() as db:
+    db.get(m.Position,inactive_id).is_active=True;db.commit()
+delegate_scope({ids['Worker'][1]},'Activated valid ancestor restores only delegated scope')
+# Bulk lookup equals directory canonical identity traversal for normal + conflicting graph.
+with SessionFactory() as db:
+    t=m.TrainingAccount(acting_identity_id=ids['Foreign'][2],username='foreign-audit-training',password_hash='synthetic-hash',role='student')
+    db.add(t);db.flush()
+    link=m.RFOneTrainingIdentityLink(rfone_account_id=ids['Foreign'][0],training_account_id=t.id);db.add(link);db.flush();training_id=t.id;training_link_id=link.id;db.commit()
+with SessionFactory() as db:
+    def compare_contexts(label, contexts):
+        bulk=mg.identity_people(db)
+        for kind,id_ in contexts:
+            try: expected=directory.context_person_id(db,kind,id_)
+            except ValueError: expected=None
+            check(label+' '+kind,bulk.get((kind,id_))==expected)
+    contexts=[('RFONE_ACCOUNT',ids['Foreign'][0]),('RFONE_ACCOUNT',ids['Delegate'][0]),('TRAINING',training_id),('ACTING_IDENTITY',ids['Foreign'][2]),('ACTING_IDENTITY',ids['Delegate'][2]),('RFONE_ACCOUNT',ids['Worker'][0])]
+    compare_contexts('Unconflicted bulk matches canonical',contexts)
+    # Raw conflicting legacy bridge; canonical linker would reject prospectively,
+    # but a read path must safely reject this preexisting corruption.
+    db.get(m.RFOneTrainingIdentityLink,training_link_id).rfone_account_id=ids['Delegate'][0]
+    db.commit()
+with SessionFactory() as db:
+    compare_contexts('Conflicting bulk matches canonical',contexts)
+    people=mg.identity_people(db)
+    check('Conflicting account and linked foreign actor fail closed',people.get(('RFONE_ACCOUNT',ids['Delegate'][0])) is None and people.get(('ACTING_IDENTITY',ids['Foreign'][2])) is None and people.get(('TRAINING',training_id)) is None)
+    check('Unrelated worker identity still resolves',people.get(('RFONE_ACCOUNT',ids['Worker'][0]))==ids['Worker'][1])
+    check('Conflicting acting bridge does not grant team',mg.reporting_team_person_ids(db,db.get(m.RFOneAccount,ids['Delegate'][0]))==set())
+print('INDEPENDENT_REVOKE_IDENTITY_PASS')
+r=delegate.get('/management/team',follow_redirects=False)
+check('Conflicting session HTTP team denied or sent to login',r.status_code in (302,401,403))
+check('Conflicting HTTP does not disclose delegate team',b'Delegated assignment' not in r.data)
+print('INDEPENDENT_ALL_PASS')
