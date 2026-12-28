@@ -3,12 +3,13 @@
 Managers keep adding new people in Clover, the way they always have. When the Clover import sees a Clover
 employee that no RF-One person is linked to, RF-One files it at once, with nobody asked and nothing sent:
 
-1. It looks for the person RF-One already knows. Exact matches only, never "looks similar": the same full
-   name (word order and accents ignored) or the same email, on a Registry card, on this person's Clover
-   profile at the other restaurant, on a Training account or on a Selection application.
-2. One card found: the Clover profile goes on that card. No card but Training or Selection records: a card
-   is made from them. Nothing at all: a card is made from Clover (name and email).
-   Training and Selection records found are put on the same card.
+1. It reuses an existing Registry card or Selection identity automatically only with corroborated
+   exact NAME AND EMAIL (both nonempty). A name alone, or an email alone, is a review suggestion, not
+   proof of identity. A previously verified Clover merchant+employee link remains authoritative.
+2. One corroborated card found: the Clover profile goes on that card. Training accounts identified by
+   display name alone must be explicitly linked, not silently merged. A possible Registry, Training or
+   Selection match with insufficient evidence remains pending for confirmation. Only when none exists
+   is a new card made from Clover (name and email).
 3. The orders, payments, refunds and hours already waiting for that Clover profile move to the card.
 4. The Clover role becomes the Registry role at that restaurant's company when the card has none there
    yet (Registry stays the source: a role already in Registry is never changed). Clover's trainee role
@@ -49,36 +50,63 @@ def _site_company(db, location_id):
     return next((s.company_id for s in sites(db) if s.location_id == location_id), None)
 
 
+def _verified_person_match(snapshot_name, snapshot_email, other_name, other_email):
+    """Only corroborated identity evidence authorizes automatic cross-source linking.
+
+    A name alone is not globally unique, and an email alone can be shared or stale.
+    Previously confirmed provider IDs are resolved by EmployeeCloverLink upstream.
+    """
+    return bool(snapshot_name and snapshot_email
+                and _key(other_name) == snapshot_name
+                and _email(other_email) == snapshot_email)
+
+
 def matches(db, snapshot):
-    """(card ids, {kind: [record ids not yet on a card]}) for exact name/email matches."""
+    """Confirmed matching candidates only; name-only suggestions stay for manual review."""
     name, email = _key(snapshot.get("name")), _email(snapshot.get("email"))
-    if not name and not email:
+    if not name or not email:
         return set(), {}
 
-    def same(other_name, other_email=None):
-        return bool((name and _key(other_name) == name) or (email and _email(other_email) == email))
+    def verified(other_name, other_email=None):
+        return _verified_person_match(name, email, other_name, other_email)
 
-    cards = {e.id for e in db.scalars(directory.canonical_employees()) if same(e.display_name, e.email)}
+    cards = {e.id for e in db.scalars(directory.canonical_employees())
+             if verified(e.display_name, e.email)}
     for link in db.scalars(select(m.EmployeeCloverLink).where(m.EmployeeCloverLink.employee_id.is_not(None))):
-        if same((link.snapshot or {}).get("name"), (link.snapshot or {}).get("email")):
+        other = link.snapshot or {}
+        if verified(other.get("name"), other.get("email")):
             cards.add(directory.resolve_employee_id(db, link.employee_id))
     records = {}
-
-    def found(kind, target_id):
-        person = directory.context_person_id(db, kind, target_id)
-        if person is not None:
-            cards.add(person)
-        else:
-            records.setdefault(kind, []).append(target_id)
-
-    for training_id, actor_name, kind in db.execute(select(m.TrainingAccount.id, m.ActingIdentity.display_name,
-            m.ActingIdentity.kind).join(m.ActingIdentity, m.ActingIdentity.id == m.TrainingAccount.acting_identity_id)):
-        if kind == "HUMAN_USER" and same(actor_name):
-            found("TRAINING", training_id)
     for person in db.scalars(select(m.CandidatePerson)):
-        if same(person.full_name, person.primary_email):
-            found("CANDIDATE", person.id)
+        if verified(person.full_name, person.primary_email):
+            linked = directory.context_person_id(db, "CANDIDATE", person.id)
+            if linked is not None:
+                cards.add(linked)
+            else:
+                records.setdefault("CANDIDATE", []).append(person.id)
+    # A TrainingAccount/ActingIdentity display name carries no verified email.
+    # Do not join someone else's course history to a Clover namesake.
     return cards, records
+
+
+def _unverified_sources(db, snapshot, verified_records):
+    """Flag orphan people whose name matches, but whose identity is not corroborated.
+
+    A verified Selection candidate is deliberately excluded; its record can be
+    attached to the new canonical card without requiring an extra human step.
+    Training identities without reliable email still require explicit review.
+    """
+    name = _key(snapshot.get("name"))
+    if not name:
+        return False
+    accepted_candidates = set(verified_records.get("CANDIDATE", []))
+    if any(person.id not in accepted_candidates and _key(person.full_name) == name
+           for person in db.scalars(select(m.CandidatePerson))):
+        return True
+    return any(kind == "HUMAN_USER" and _key(actor_name) == name
+               for actor_name, kind in db.execute(
+                   select(m.ActingIdentity.display_name, m.ActingIdentity.kind)
+                   .join(m.TrainingAccount, m.TrainingAccount.acting_identity_id == m.ActingIdentity.id)))
 
 
 def _set_role(db, card_id, location_id, snapshot):
@@ -129,11 +157,12 @@ def file_link(db, link):
         return None
     if cards:
         card_id, how = next(iter(cards)), "existing card"
-    elif directory.candidates(db, snapshot):
-        # Pino, 4 Dec 2026 (the second Brooke): a new card is never made while a person with a similar
-        # name or the same email exists. That one waits in Registry for a human to choose.
+    elif (suggestions := directory.candidates(db, snapshot)) or _unverified_sources(db, snapshot, records):
+        # Possible person, but no verified identity: never auto-link by name alone,
+        # and never create a new card behind the manager's back.
         directory._event(db, "AUTO_FILE_WAIT", link=link, details={
-            "reason": "a similar person exists", "similar": [c["employee"].id for c in directory.candidates(db, snapshot)]})
+            "reason": "identity needs confirmation",
+            "similar": [c["employee"].id for c in suggestions]})
         return None
     else:
         card = directory.create_person(db, display_name=snapshot["name"].strip(), email=snapshot.get("email"))
