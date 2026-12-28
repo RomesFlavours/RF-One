@@ -606,7 +606,10 @@ def effective_permissions(db,account_id,*,company_id):
     """Fresh union; None retains only legacy direct grants, never all-company roles."""
     account=db.get(m.RFOneAccount,account_id)
     if account is None or account.status!='ACTIVE':return {}
-    condition,identity=_target_condition(db,account_id)
+    try:
+        condition,identity=_target_condition(db,account_id)
+    except ValueError:
+        return {}  # Conflicting confirmed identities never receive effective grants.
     if identity is not None and not account.is_owner and not directory.employee_is_active(db.get(m.Employee,identity),[]):return {}
     management_area=False
     grants=[]

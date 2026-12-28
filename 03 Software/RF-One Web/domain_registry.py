@@ -213,11 +213,11 @@ DOMAINS: tuple[DomainDefinition, ...] = (
         description="Responsibilities, commitments, recurring work and team oversight.",
         future_path="/management/personal", link="/management/personal",
         items=(
-            DomainItem("personal", "My Activities", "management_personal",
+            DomainItem("personal", "My Work", "management_personal",
                        paths=("/management/personal", "/management/activity", "/management/project-progress")),
             DomainItem("directory", "Who Does What", "management_directory", paths=("/management/directory",)),
-            DomainItem("team", "Team Overview", "management_team", paths=("/management/team",)),
-            DomainItem("control", "Management Control", "management_control", paths=("/management/control",)),
+            DomainItem("team", "Team Control", "management_team", paths=("/management/team",)),
+            DomainItem("control", "Team Control (company-wide)", "management_control", paths=("/management/control",)),
         ),
     ),
     DomainDefinition(

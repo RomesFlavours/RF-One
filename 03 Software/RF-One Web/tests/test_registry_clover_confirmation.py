@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'RF-One Data Store'), str(ROOT / 'RF-One Web')]
 from rfone_data_store import models as m, access_profiles as profiles
 from rfone_data_store import kitchen  # noqa: F401  (registers kitchen_recipes for create_all)
+from rfone_data_store import hire_flow  # noqa: F401  (registers hire_flow_entries and its FK targets before create_all)
+from rfone_data_store.training import workspace  # noqa: F401  (registers training_student_profiles)
 from rfone_data_store.database import create_configured_engine, create_session_factory
 from rfone_data_store.technical.connectors.clover.identity_holds import unattributed_work
 from role_profile_routes import register_role_profile_routes

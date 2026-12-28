@@ -179,13 +179,15 @@ def resolve_current_occupant(
 def create_temporary_coverage(
     session: Session, *, covered_position: "m.Position", valid_from: datetime, valid_to: datetime | None = None,
     delegate_position: "m.Position | None" = None, delegate_acting_identity: "m.ActingIdentity | None" = None,
-    granted_by: "m.ActingIdentity | None" = None,
+    granted_by: "m.ActingIdentity | None" = None, management_team_delegated: bool = False,
 ) -> "m.PositionTemporaryCoverage":
     if (delegate_position is None) == (delegate_acting_identity is None):
         raise OrganizationalResponsibilityError(
             "create_temporary_coverage() requires exactly one of delegate_position/delegate_acting_identity."
         )
-    coverage = m.PositionTemporaryCoverage(
+    if management_team_delegated and (not granted_by or not granted_by.is_active or granted_by.kind!="HUMAN_USER" or valid_to is None or valid_to<=valid_from):
+        raise OrganizationalResponsibilityError("Team delegation requires a confirmed grantor and an end date after its start.")
+    coverage = m.PositionTemporaryCoverage( management_team_delegated=management_team_delegated,
         covered_position_id=covered_position.id,
         delegate_position_id=delegate_position.id if delegate_position is not None else None,
         delegate_acting_identity_id=delegate_acting_identity.id if delegate_acting_identity is not None else None,

@@ -33,7 +33,7 @@ with SessionFactory() as db:
     task = db.get(m.ProjectTask, task_id)
     check("Project date saved natively", task.scheduled_date == date(2027, 1, 3))
 check("Unified agenda on Home", "My Work · Today" in get(lead, "/"))
-check("Unified agenda on Daily Brief", "My scheduled execution and due work" in get(lead, "/management/personal/brief"))
+check("Unified agenda on Daily Brief", "My Work · Today" in get(lead, "/management/personal/brief"))
 day = date(2026, 12, 27)
 summary = summarize_work([dict(source="PROJECT",id=1,title="A",scheduled_date=day,due=day),
                           dict(source="TRAINING",id=2,title="B",scheduled_date=None,due=None)], day=day)

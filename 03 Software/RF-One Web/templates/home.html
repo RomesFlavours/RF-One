@@ -26,7 +26,7 @@
 <header class="myrf-heading">
   <div class="myrf-identity"><h1>MyRF - {{ dashboard.profile }}</h1><p>Welcome, {{ account.display_name }}</p></div>
   <div class="myrf-heading-actions">
-    {% if not dashboard.release_only %}<a class="myrf-action" href="{{ url_for('myrf_schedule_home') }}">My Schedule</a>{% endif %}
+    {% if not dashboard.release_only %}<a class="myrf-action" href="{{ url_for('myrf_schedule_home') }}">My Work</a>{% endif %}
 
     {% include '_how_works.html' %}
     <span>{{ dashboard.today.strftime('%A, %B %d, %Y') }}</span>
@@ -38,7 +38,7 @@
   <div class="myrf-section">
     <div class="myrf-headrow">
       <h2>My Work · Today</h2>
-      <a href="{{ url_for('myrf_schedule_home') }}">Open full My Schedule</a>
+      <a href="{{ url_for('myrf_schedule_home') }}">Open My Work</a>
     </div>
     <div class="myrf-stats">
       <div><small>Scheduled today</small><strong>{{ myrf_scheduled_today|length }}</strong></div>
@@ -58,7 +58,7 @@
       <span class="myrf-pill">{{ item.status }}</span>
     </a>
     {% else %}
-    <p class="myrf-muted">No personal work due or scheduled today. Future assignments remain in My Schedule.</p>
+    <p class="myrf-muted">No personal work due or scheduled today. Future assignments remain in My Work.</p>
     {% endfor %}
   </div>
 </section>
@@ -98,55 +98,20 @@
 {% endif %}
 {% else %}
 <section aria-label="Personal dashboard" class="myrf-panel">
-  {% if dashboard.personal or dashboard.control or dashboard.team_access %}
-  <nav class="myrf-action-grid" aria-label="Start here">
-    {% if dashboard.personal %}
-    <a class="myrf-action" {{ nav_attr(url_for('management_brief', control_view=False)) }}><strong>Daily Brief</strong><span>See what needs doing today.</span></a>
-    <a class="myrf-action" {{ nav_attr(url_for('management_personal')) }}><strong>My Activities</strong><span>Update work, report a problem or complete an assignment.</span></a>
-    <a class="myrf-action" {{ nav_attr(url_for('management_decisions', control_view=False)) }}><strong>My Decision Log</strong><span>Record decisions and check their results.</span></a>
-    {% endif %}
-    {% if dashboard.control %}
-    <a class="myrf-action" {{ nav_attr(url_for('management_control')) }}><strong>Management Control</strong><span>Assign work, resolve problems and verify results.</span></a>
-    {% elif dashboard.team_access %}
-    <a class="myrf-action" {{ nav_attr(url_for('management_team')) }}><strong>My team</strong><span>See progress and deadlines across your team.</span></a>
-    {% endif %}
-  </nav>
-  {% endif %}
-  {% if dashboard.personal %}
-  <div class="myrf-stats">
-    <div><small>Open activities and project tasks</small><strong>{{ dashboard.open_count }}</strong></div>
-    <div><small>Past due</small><strong{% if dashboard.overdue %} class="myrf-alert"{% endif %}>{{ dashboard.overdue }}</strong></div>
-    <div><small>Blocked activities</small><strong{% if dashboard.blocked %} class="myrf-alert"{% endif %}>{{ dashboard.blocked }}</strong></div>
-    <div><small>Items needing your attention</small><strong>{{ dashboard.attention|length }}</strong></div>
-  </div>
-  {% endif %}
   {% if dashboard.roles %}
-  <div class="myrf-section"><h2>My responsibilities</h2>
+  <div class="myrf-section"><h2>My Responsibilities</h2>
     <ul class="myrf-list">{% for role in dashboard.roles %}<li><strong>{{ role.name }}</strong>{% if role.description %}<p>{{ role.description }}</p>{% endif %}</li>{% endfor %}</ul>
-  </div>
-  {% endif %}
+    {% if may_use_item('MANAGEMENT','directory') %}<p><a href="{{ url_for('management_directory') }}">Who Does What</a></p>{% endif %}
+  </div>{% endif %}
   {% if dashboard.personal %}
-  <div class="myrf-section"><h2>My upcoming work</h2>
-    {% if not dashboard.identity_ok %}<p class="myrf-muted">Your account is not linked to a person in Registry. Ask your administrator to make the connection before you can receive assignments.</p>{% endif %}
-    {% for work in dashboard.upcoming %}
-      <a class="myrf-task" {{ nav_attr(url_for('management_personal') ~ '#' ~ work.kind ~ '-' ~ work.id) }}><span><strong>{{ work.title }}</strong><small>{{ work.context }} · Due {{ work.due }}{% if work.due < dashboard.today %} · Overdue{% elif work.due == dashboard.today %} · Due today{% endif %}</small></span><span class="myrf-pill {{ 'danger' if work.blocked or work.due < dashboard.today }}">{{ work.status }}</span></a>
-    {% else %}<p class="myrf-muted">No open activities or project tasks assigned to you.</p>{% endfor %}
-    {% if dashboard.open_count %}<p><a {{ nav_attr(url_for('management_personal')) }}>View all my activities and project tasks ({{ dashboard.open_count }} open)</a></p>{% endif %}
-  </div>
-  {% endif %}
-  {% if dashboard.personal %}<div class="myrf-section"><h2>Requires my attention</h2>
-   {% with items=dashboard.attention, control=dashboard.control %}{% include '_management_attention.html' %}{% endwith %}
+  <div class="myrf-section"><h2>Requires my attention</h2>
+    {% with items=dashboard.attention, control=dashboard.control %}{% include '_management_attention.html' %}{% endwith %}
   </div>{% endif %}
-  {% if dashboard.control %}<div class="myrf-section"><h2>Management overview</h2>
-    <nav class="myrf-action-grid" aria-label="Management actions">
-      <a class="myrf-action" {{ nav_attr(url_for('management_brief', control_view=True)) }}><strong>Management Daily Brief</strong><span>See company-wide priorities and results to check.</span></a>
-      <a class="myrf-action" {{ nav_attr(url_for('management_decisions', control_view=True)) }}><strong>Decision Log — all decisions</strong><span>Review decisions across the company.</span></a>
-    </nav>
-    {% include '_management_team.html' with context %}
-  </div>{% elif dashboard.team_access %}<div class="myrf-section"><h2>My team</h2>
-    <p class="myrf-muted">{% if dashboard.team and dashboard.team[0].registry_id is defined %}All Registry employees · Both locations · {{ dashboard.team|length }} people. Inactive employees are listed last.{% else %}This view includes your confirmed reporting team only.{% endif %}</p>
-    {% if dashboard.team %}{% include '_management_team.html' with context %}{% else %}<p class="myrf-muted">No confirmed active team members in your reporting hierarchy. Ask your administrator to check your reporting positions in Organization.</p>{% endif %}
-  </div>{% endif %}
+  {% if dashboard.control or dashboard.team_access %}
+  <nav class="myrf-action-grid">
+    <a class="myrf-action" href="{{ url_for('management_control' if dashboard.control else 'management_team') }}"><strong>Team Control</strong><span>Assign work, manage deadlines and verify results.</span></a>
+    <a class="myrf-action" href="{{ url_for('management_decisions',control_view=dashboard.control) }}"><strong>Decision Log</strong><span>Record decisions and check outcomes.</span></a>
+  </nav>{% endif %}
 </section>
 {% endif %}
 

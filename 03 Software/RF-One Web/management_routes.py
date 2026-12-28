@@ -80,18 +80,11 @@ def home_dashboard(db, account, *, staging=False, release_only=True, attention_s
                     project_open_count=len(project_tasks),
                     project_overdue_count=sum(d < mg.today() for _,_,d in project_tasks),
                     attention_ready=attention_ready, attention=attention, today=mg.today())
-    if personal or control:
-        mg.generate_due(db)
-        db.commit()
-    tasks = mg.activity_rows(db, account) if personal else []
-    project_tasks = mg.personal_projects(db, account) if personal else []
-    return dict(release_only=False, profile=profile, personal=personal, control=control, team_access=team_access, identity_ok=mg.person_id(db, account) is not None,
-                roles=mg.role_rows(db, account), activities=tasks[:5], projects=project_tasks[:5], upcoming=mg.upcoming_work(tasks, project_tasks),
+    return dict(release_only=False, profile=profile, personal=personal, control=control,
+                team_access=team_access, identity_ok=mg.person_id(db, account) is not None,
+                roles=mg.role_rows(db, account),
                 attention=mg.personal_attention(db, account) if personal else [],
-                open_count=len(tasks)+len(project_tasks),
-                overdue=sum(t.due_date < mg.today() for t in tasks)+sum(d < mg.today() for _,_,d in project_tasks),
-                blocked=sum(t.status == "BLOCKED" for t in tasks),
-                team=mg.team_summary(db) if control else (mg.team_overview(db, account) if team_access else []), today=mg.today())
+                today=mg.today())
 
 
 def register_management_routes(app, *, require_domain_access, SessionFactory, require_csrf, load_current_account):
@@ -127,14 +120,7 @@ def register_management_routes(app, *, require_domain_access, SessionFactory, re
     @app.get("/management/personal")
     @gate
     def management_personal():
-        with SessionFactory() as db:
-            account = load_current_account(db)
-            mg.generate_due(db)
-            db.commit()
-            return render_template("management.html", tab="personal", account=account,
-                roles=mg.role_rows(db, account), activities=mg.activity_rows(db, account, closed=True),
-                project_tasks=mg.personal_projects(db, account, closed=True), attention=mg.personal_attention(db, account),
-                identity_ok=mg.person_id(db, account) is not None, control=can_control(db, account), today=mg.today())
+        return redirect(url_for("myrf_schedule_home"))
 
     @app.post("/management/activity/<int:activity_id>")
     @gate
@@ -146,13 +132,13 @@ def register_management_routes(app, *, require_domain_access, SessionFactory, re
             try:
                 mg.update_activity(db, activity, account, request.form)
                 db.commit()
-                flash({"DONE": "Activity marked complete. It now awaits independent verification.",
-                       "BLOCKED": "Block reported. Follow-up date saved.",
+                flash({"DONE": ("Activity marked complete. It now awaits independent verification." if activity.verification_required else "Activity completed."),
+                       "BLOCKED": ("Block recorded and routed." if any(x.resolved_recipient_acting_identity_id for x in mg.block_items(db, activity)) else "Block recorded; no authorized recipient found. Contact your manager or Owner."),
                        "WAITING": "Waiting status and follow-up saved."}.get(activity.status, "Progress saved."), "info")
             except ValueError as exc:
                 db.rollback()
                 flash(str(exc), "error")
-        return redirect(url_for("management_personal") + f"#activity-{activity_id}")
+        return redirect(url_for("myrf_schedule_home") + f"#management-{activity_id}")
 
     @app.post("/management/project-progress/<int:task_id>")
     @gate
@@ -197,7 +183,7 @@ def register_management_routes(app, *, require_domain_access, SessionFactory, re
             except (ValueError, projects.ProjectValidationError) as exc:
                 db.rollback()
                 flash(str(exc), "error")
-        return redirect(url_for("management_personal") + f"#project-{task_id}")
+        return redirect(url_for("myrf_schedule_home") + f"#project-{task_id}")
 
     @app.get("/management/directory")
     @gate
@@ -206,15 +192,51 @@ def register_management_routes(app, *, require_domain_access, SessionFactory, re
             return render_template("management.html", tab="directory", account=load_current_account(db),
                 roles=mg.role_rows(db))
 
+    def team_page(db, account, *, globally):
+        permitted = mg.manageable_people(db, account)
+        if not globally and not access.account_may_use_domain_item(db, account, "MANAGEMENT", "team"):
+            abort(403)
+        activities = [r for r in mg.activity_rows(db, closed=True)
+                      if globally or directory.resolve_employee_id(db, r.owner_employee_id) in permitted]
+        projects_all = mg.control_projects(db) if globally else []
+        if not globally:
+            for task, project, name, due in mg.control_projects(db):
+                try:
+                    pid = directory.context_person_id(db, "PROJECT_RESPONSIBLE", task.responsible_id)
+                except ValueError:
+                    continue
+                if pid in permitted:
+                    projects_all.append((task, project, name, due))
+        histories = defaultdict(list)
+        ids = [a.id for a in activities]
+        if ids:
+            for event in db.scalars(select(m.ManagementActivityEvent).where(
+                    m.ManagementActivityEvent.activity_id.in_(ids)).order_by(m.ManagementActivityEvent.id)):
+                histories[event.activity_id].append(event)
+        viewer = mg.person_id(db, account)
+        verifiable = {a.id for a in activities if viewer is not None and a.status == "DONE"
+                      and a.verification_required and not a.verified_at and
+                      directory.resolve_employee_id(db, a.owner_employee_id) != viewer}
+        day = mg.today()
+        decisions=mg.decision_rows(db,account,control=globally)
+        selected_decision=request.args.get("decision",type=int)
+        if selected_decision and not any(d["decision"].id==selected_decision for d in decisions):
+            abort(404)
+        return render_template("management_team_control.html", global_team=globally, account=account,
+            decisions=[d["decision"] for d in decisions], selected_decision=selected_decision,
+            activities=activities, owners=permitted, owner_names={a.owner_employee_id: mg.person_name(db,a.owner_employee_id) for a in activities},
+            projects=projects_all, queue=mg.control_queue(activities, projects_all, day),
+            histories=histories, verifiable_ids=verifiable, today=day,
+            audit_names={a.id: a.display_name for a in db.scalars(select(m.RFOneAccount))})
+
     @app.get("/management/team")
     @gate
     def management_team():
         with SessionFactory() as db:
             account = load_current_account(db)
-            global_view = can_control(db, account)
-            return render_template("management.html", tab="team", account=account,
-                global_team=global_view, team=mg.team_summary(db) if global_view else
-                mg.team_overview(db, account))
+            if can_control(db, account):
+                return redirect(url_for("management_control"))
+            return team_page(db, account, globally=False)
 
     @app.get("/management/control")
     @gate
@@ -222,35 +244,48 @@ def register_management_routes(app, *, require_domain_access, SessionFactory, re
         with SessionFactory() as db:
             account = load_current_account(db)
             require_control(db, account)
-            gaps = mg.generate_due(db)
-            db.commit()
-            activities = mg.activity_rows(db, closed=True)
-            people = mg.participants(db)
-            ownerships = list(db.scalars(select(m.ProcessOwnership).join(m.Position).where(m.Position.is_active)
-                                          .order_by(m.ProcessOwnership.domain, m.ProcessOwnership.process_name)))
-            control_projects = mg.control_projects(db)
-            day = mg.today()
-            histories = defaultdict(list)
-            for event in db.scalars(select(m.ManagementActivityEvent).order_by(m.ManagementActivityEvent.id)):
-                histories[event.activity_id].append(event)
-            viewer_person_id = mg.person_id(db, account)
-            verifiable_ids = {a.id for a in activities if viewer_person_id is not None and a.status == "DONE"
-                              and not a.verified_at and directory.resolve_employee_id(db, a.owner_employee_id) != viewer_person_id}
-            return render_template("management.html", tab="control", viewer_person_id=viewer_person_id, verifiable_ids=verifiable_ids, account=account, activities=activities,
-                owners=people, owner_names={a.owner_employee_id: mg.person_name(db,a.owner_employee_id) for a in activities},
-                routines=list(db.scalars(select(m.ManagementRoutine).order_by(m.ManagementRoutine.id))),
-                ownerships=ownerships, gaps=gaps, control_projects=control_projects, team=mg.team_summary(db), today=day,
-                queue=mg.control_queue(activities, control_projects, day),
-                audit_names={a.id: a.display_name for a in db.scalars(select(m.RFOneAccount))},
-                histories=histories)
+            return team_page(db, account, globally=True)
 
+    @app.get("/management/control/recurring")
+    @gate
+    def management_recurring():
+        with SessionFactory() as db:
+            account=load_current_account(db)
+            require_control(db, account)
+            ownerships=list(db.scalars(select(m.ProcessOwnership).join(m.Position).where(m.Position.is_active)
+                .order_by(m.ProcessOwnership.domain, m.ProcessOwnership.process_name)))
+            return render_template("management_recurring.html", ownerships=ownerships,
+                routines=list(db.scalars(select(m.ManagementRoutine).order_by(m.ManagementRoutine.id))),
+                gaps=list(db.execute(select(m.ManagementRoutineGap, m.ManagementRoutine).join(m.ManagementRoutine)
+                    .where(m.ManagementRoutineGap.resolved_at.is_(None))).all()),
+                owners=mg.manageable_people(db, account), today=mg.today())
+
+    @app.post("/management/control/recurring/<int:rule_id>/gap/<string:due>")
+    @gate
+    def management_gap(rule_id, due):
+        require_csrf()
+        with SessionFactory() as db:
+            account=load_current_account(db)
+            require_control(db, account)
+            try:
+                rule=db.scalar(select(m.ManagementRoutine).where(m.ManagementRoutine.id==rule_id).with_for_update())
+                gap=db.get(m.ManagementRoutineGap, (rule_id, mg.parse_date(due, "Date")))
+                if rule is None or gap is None:
+                    abort(404)
+                mg.resolve_routine_gap(db, account, gap, request.form)
+                db.commit()
+                flash("Missed occurrence assigned.", "info")
+            except ValueError as exc:
+                db.rollback(); flash(str(exc), "error")
+        return redirect(url_for("management_recurring"))
+
+    @app.post("/management/team/assign")
     @app.post("/management/control/assign")
     @gate
     def management_assign():
         require_csrf()
         with SessionFactory() as db:
             account = load_current_account(db)
-            require_control(db, account)
             try:
                 mg.create_activity(db, account, request.form)
                 db.commit()
@@ -258,7 +293,7 @@ def register_management_routes(app, *, require_domain_access, SessionFactory, re
             except ValueError as exc:
                 db.rollback()
                 flash(str(exc), "error")
-        return redirect(url_for("management_control"))
+        return redirect(url_for("management_team" if request.path.startswith("/management/team") else "management_control"))
 
     @app.post("/management/control/routine")
     @gate
@@ -269,13 +304,12 @@ def register_management_routes(app, *, require_domain_access, SessionFactory, re
             require_control(db, account)
             try:
                 mg.create_routine(db, account, request.form)
-                mg.generate_due(db)
                 db.commit()
                 flash("Routine created.", "info")
             except ValueError as exc:
                 db.rollback()
                 flash(str(exc), "error")
-        return redirect(url_for("management_control"))
+        return redirect(url_for("management_recurring"))
 
     @app.post("/management/control/routine/<int:rule_id>/pause")
     @gate
@@ -293,26 +327,48 @@ def register_management_routes(app, *, require_domain_access, SessionFactory, re
                 rule.paused_by_account_id = account.id
             db.commit()
             flash("Future occurrences paused; existing commitments preserved.", "info")
-        return redirect(url_for("management_control") + f"#routine-{rule_id}")
+        return redirect(url_for("management_recurring") + f"#routine-{rule_id}")
 
+    @app.post("/management/team/verify/<int:activity_id>")
     @app.post("/management/control/verify/<int:activity_id>")
     @gate
     def management_verify(activity_id):
         require_csrf()
         with SessionFactory() as db:
             account = load_current_account(db)
-            require_control(db, account)
             activity = db.scalar(select(m.ManagementActivity).where(m.ManagementActivity.id == activity_id).with_for_update())
             if not activity:
                 abort(404)
             try:
+                mg.assert_manageable(db, account, activity)
                 mg.verify_activity(db, activity, account)
                 db.commit()
                 flash("Result independently verified.", "info")
+            except PermissionError:
+                abort(404)
             except ValueError as exc:
                 db.rollback()
                 flash(str(exc), "error")
-        return redirect(url_for("management_control") + f"#activity-{activity_id}")
+        return redirect(url_for("management_team" if request.path.startswith("/management/team") else "management_control") + f"#activity-{activity_id}")
+
+    @app.post("/management/team/action/<int:activity_id>")
+    @app.post("/management/control/action/<int:activity_id>")
+    @gate
+    def management_action(activity_id):
+        require_csrf()
+        with SessionFactory() as db:
+            account=load_current_account(db)
+            activity=db.scalar(select(m.ManagementActivity).where(m.ManagementActivity.id==activity_id).with_for_update())
+            if activity is None: abort(404)
+            try:
+                mg.manage_activity(db, activity, account, request.form)
+                db.commit()
+                flash("Activity updated.", "info")
+            except PermissionError:
+                abort(404)
+            except ValueError as exc:
+                db.rollback(); flash(str(exc), "error")
+        return redirect(url_for("management_team" if request.path.startswith("/management/team") else "management_control") + f"#activity-{activity_id}")
 
     @app.route("/management/personal/decisions", methods=["GET", "POST"], defaults={"control_view": False})
     @app.route("/management/control/decisions", methods=["GET", "POST"], defaults={"control_view": True})
@@ -338,6 +394,7 @@ def register_management_routes(app, *, require_domain_access, SessionFactory, re
             names = {a.id: a.display_name for a in db.scalars(select(m.ActingIdentity))}
             return render_template("management_decisions.html", rows=rows, names=names,
                 control_view=control_view, today=day, suggested_review=day + mg.timedelta(days=30),
+                can_assign=bool(mg.manageable_people(db,account)), assignment_endpoint="management_control" if can_control(db,account) else "management_team",
                 values=request.form if request.method == "POST" else {},
                 identity_ok=mg.person_id(db, account) is not None and len(mg.own_identities(db, account)) == 1)
 
@@ -371,6 +428,7 @@ def register_management_routes(app, *, require_domain_access, SessionFactory, re
                 return render_template("management_decisions.html", rows=mg.decision_rows(db, account, control=control_view),
                     names={a.id: a.display_name for a in db.scalars(select(m.ActingIdentity))},
                     control_view=control_view, today=day, suggested_review=day + mg.timedelta(days=30),
+                    can_assign=bool(mg.manageable_people(db,account)), assignment_endpoint="management_control" if can_control(db,account) else "management_team",
                     values={}, review_values=request.form, failed_review_id=decision_id,
                     identity_ok=mg.person_id(db, account) is not None and len(mg.own_identities(db, account)) == 1), 400
         return redirect(url_for("management_decisions", control_view=control_view) + f"#decision-{decision_id}")
@@ -379,12 +437,4 @@ def register_management_routes(app, *, require_domain_access, SessionFactory, re
     @app.get("/management/control/brief", defaults={"control_view": True})
     @gate
     def management_brief(control_view):
-        with SessionFactory() as db:
-            account = load_current_account(db)
-            if control_view:
-                require_control(db, account)
-            gaps = mg.generate_due(db)
-            db.commit()
-            return render_template("management_brief.html", brief=mg.daily_brief(db, account, control=control_view),
-                control_view=control_view, control=can_control(db, account),
-                gaps=gaps if control_view else [])
+        return redirect(url_for("management_control" if control_view else "home"))

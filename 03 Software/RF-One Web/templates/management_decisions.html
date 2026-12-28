@@ -7,7 +7,7 @@
 {{ breadcrumb([('RF-One',url_for('home')), ('RF Management',domain_entry('MANAGEMENT')), ('Decision Log',none)]) }}
 <h1>Decision Log{% if control_view %} — Management Control{% endif %}</h1>
 <p class="myrf-page-intro">{{ "Review decisions across the company and record their outcomes." if control_view else "Keep track of your decisions, why you made them and when to check whether they worked." }}</p>
-<p><a href="{{ url_for('management_control' if control_view else 'management_personal') }}">Back to {{ 'Management Control' if control_view else 'My Activities' }}</a> · <a href="{{ url_for('management_brief',control_view=control_view) }}">Daily Brief</a></p>
+<p><a href="{{ url_for('management_control' if control_view else 'management_personal') }}">Back to {{ 'Team Control' if control_view else 'My Work' }}</a> · <a href="{{ url_for('management_brief',control_view=control_view) }}">Daily Brief</a></p>
 <section class="myrf-panel">
 <h2>Record a decision</h2>
 <p>Describe the decision, the result you expect and the date you will check it. Recording a decision does not approve or execute external actions.</p>
@@ -31,6 +31,8 @@
 <div class="myrf-headrow"><div><h3>{{ d.title }}</h3><small>{{ entry.author }} · Decided {{ d.decision_date }} · Ref. #{{ d.id }}</small></div><span class="myrf-pill {{ 'danger' if entry.next_review and entry.next_review <= today }}">{{ ('Review ' ~ entry.next_review) if entry.next_review else 'Reviewed' }}</span></div>
 <p><strong>Rationale:</strong> {{ d.rationale }}</p><p><strong>Expected result:</strong> {{ d.expected_result }}</p>
 <p>Original review date: {{ d.review_date }}{% if d.reference %} · Reference: {{ d.reference }}{% endif %}</p>
+{% if can_assign %}<p><a class="btn" href="{{ url_for(assignment_endpoint,decision=d.id) }}">Assign follow-up activity</a></p>{% endif %}
+{% if entry.activities %}<p><strong>Linked activities</strong></p><ul>{% for a in entry.activities %}<li>{{ a.title }} · {{ a.status|replace('_',' ')|title }} · Due {{ a.due_date }}</li>{% endfor %}</ul>{% endif %}
 {% for review in entry.reviews %}
 <div class="myrf-section"><strong>{{ names.get(review.reviewer_identity_id,'Unknown identity') }} · {{ review.created_at|local_dt('America/New_York',with_zone=True) }}</strong>
 <p><strong>Actual result:</strong> {{ review.actual_result }}</p><p><strong>Assessment:</strong> {{ review.assessment }}</p>

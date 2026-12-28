@@ -79,7 +79,7 @@
         {% for c in coverages %}
           <tr>
             <td>{{ c.delegate_acting_identity.display_name if c.delegate_acting_identity else "Position: " ~ c.delegate_position.name }}</td>
-            <td>{{ c.valid_from }}</td><td>{{ c.valid_to or "(open-ended)" }}</td><td>{{ "yes" if c.revoked_at else "no" }}</td>
+            <td>{{ c.valid_from }}</td><td>{{ c.valid_to or "(open-ended)" }}</td><td>{{ "yes" if c.revoked_at else "no" }}{% if c.management_team_delegated %} · Team delegation{% endif %}{% if may_administer and not c.revoked_at %}<form method="post" action="{{ url_for('admin_org_position_coverage_revoke',position_id=position.id,coverage_id=c.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% if in_modal %}<input type="hidden" name="next" value="{{ url_for('admin_organization') }}#position-{{ position.id }}">{% endif %}<button type="submit">Revoke</button></form>{% endif %}</td>
           </tr>
         {% else %}
           <tr><td colspan="4" class="empty">No Temporary Coverage configured.</td></tr>
@@ -101,6 +101,7 @@
     </select>
     <input type="datetime-local" name="valid_from" placeholder="valid_from (defaults to now)">
     <input type="datetime-local" name="valid_to" placeholder="valid_to (optional)">
+    <label><input type="checkbox" name="management_team_delegated" value="1"> Allow RF Management team assignments and review for this position until the end date (requires existing Team access)</label>
     <button type="submit">Create Coverage</button>
   </form>
   {% endif %}

@@ -42,6 +42,7 @@ from flask import abort, flash, redirect, render_template, request, url_for
 from sqlalchemy import select
 
 from rfone_data_store import models as m
+from rfone_data_store import management_service as mg, registry_organization_review as registry_review
 from rfone_data_store import rfone_web_session as shared_session
 from rfone_data_store import attention_service as att_svc
 from rfone_data_store import organizational_ai_review_service as ai_svc
@@ -129,7 +130,23 @@ def register_organizational_responsibility_routes(
             for p in positions:
                 occupant = org_svc.resolve_current_occupant(db, position=p)
                 rows.append({"position": p, "occupant": occupant})
-            return render_template("admin_org_positions.html", rows=rows)
+            return render_template("admin_org_positions.html", rows=rows,
+                registry_proposals=registry_review.proposals(db) if org_may_administer() else [])
+
+    @app.post("/admin/org/registry-review/<int:employee_id>")
+    @administer
+    def admin_org_registry_review(employee_id):
+        require_csrf()
+        with SessionFactory() as db:
+            try:
+                registry_review.confirm(db,load_current_account(db),employee_id,
+                    request.form.get("source_event_id",type=int),request.form.get("reason"),
+                    request.form.get("position_id",type=int))
+                db.commit()
+                flash("Registry role change reviewed. Organization updated only if a position was selected.","info")
+            except ValueError as exc:
+                db.rollback(); flash(str(exc),"error")
+        return redirect(url_for("admin_org_positions"))
 
     @app.route("/admin/org/positions/new", methods=["GET", "POST"])
     @administer
@@ -247,9 +264,17 @@ def register_organizational_responsibility_routes(
             valid_from = _parse_datetime_local(request.form.get("valid_from")) or datetime.now(UTC)
             valid_to = _parse_datetime_local(request.form.get("valid_to"))
             try:
+                team_delegated=request.form.get("management_team_delegated")=="1"
+                grantor=None
+                if team_delegated:
+                    identities=mg.own_identities(db,load_current_account(db))
+                    if len(identities)!=1:
+                        raise org_svc.OrganizationalResponsibilityError("A confirmed Acting Identity is required for team delegation.")
+                    grantor=identities[0]
                 org_svc.create_temporary_coverage(
                     db, covered_position=covered_position, delegate_position=delegate_position,
                     delegate_acting_identity=delegate_identity, valid_from=valid_from, valid_to=valid_to,
+                    granted_by=grantor, management_team_delegated=team_delegated,
                 )
                 db.commit()
                 flash("Temporary coverage created.", "info")
@@ -257,6 +282,22 @@ def register_organizational_responsibility_routes(
                 db.rollback()
                 flash(str(exc), "error")
         return _post_redirect("admin_org_position_detail", position_id=position_id)
+
+    @app.post("/admin/org/positions/<int:position_id>/coverages/<int:coverage_id>/revoke")
+    @administer
+    def admin_org_position_coverage_revoke(position_id,coverage_id):
+        require_csrf()
+        with SessionFactory() as db:
+            coverage=db.scalar(select(m.PositionTemporaryCoverage).where(
+                m.PositionTemporaryCoverage.id==coverage_id,
+                m.PositionTemporaryCoverage.covered_position_id==position_id).with_for_update())
+            if coverage is None:
+                abort(404)
+            if coverage.revoked_at is None:
+                org_svc.revoke_temporary_coverage(db,coverage=coverage)
+                db.commit()
+            flash("Temporary coverage revoked.","info")
+        return _post_redirect("admin_org_position_detail",position_id=position_id)
 
     # -- Process Ownership ------------------------------------------------------
 
@@ -616,7 +657,17 @@ def register_organizational_responsibility_routes(
             item = db.get(m.AttentionItem, item_id)
             if item is None:
                 abort(404)
-            att_svc.route_attention(db, item=item)
+            if item.source_domain == "MANAGEMENT" and item.source_reference and item.source_reference.startswith("management-activity:"):
+                from rfone_data_store import management_service as mg
+                try:
+                    activity = db.scalar(select(m.ManagementActivity).where(m.ManagementActivity.id == int(item.source_reference.split(":")[-1])).with_for_update())
+                except ValueError:
+                    abort(409)
+                if activity is None or activity.status != "BLOCKED" or item.status not in ("OPEN","ACKNOWLEDGED"):
+                    abort(409)
+                mg.route_block(db, activity)
+            else:
+                att_svc.route_attention(db, item=item)
             db.commit()
             flash("Routing re-evaluated.", "info")
         return redirect(url_for("admin_org_attention_detail", item_id=item_id))
@@ -627,9 +678,14 @@ def register_organizational_responsibility_routes(
         require_csrf()
         with SessionFactory() as db:
             item = db.get(m.AttentionItem, item_id)
-            actor = db.get(m.ActingIdentity, request.form.get("by_acting_identity_id", type=int))
+            from rfone_data_store import management_service as mg
+            account = load_current_account(db)
+            identities = mg.own_identities(db, account) if account else []
+            actor = (identities[0] if len(identities)==1 else None) if item and item.source_domain=="MANAGEMENT" else db.get(m.ActingIdentity, request.form.get("by_acting_identity_id", type=int))
             if item is None or actor is None:
                 abort(404)
+            if item.source_domain=="MANAGEMENT" and item.resolved_recipient_acting_identity_id != actor.id:
+                abort(403)
             try:
                 att_svc.acknowledge_attention(db, item=item, by=actor)
                 db.commit()
@@ -645,10 +701,17 @@ def register_organizational_responsibility_routes(
         require_csrf()
         with SessionFactory() as db:
             item = db.get(m.AttentionItem, item_id)
-            actor = db.get(m.ActingIdentity, request.form.get("by_acting_identity_id", type=int))
+            from rfone_data_store import management_service as mg
+            account = load_current_account(db)
+            identities = mg.own_identities(db, account) if account else []
+            actor = (identities[0] if len(identities)==1 else None) if item and item.source_domain=="MANAGEMENT" else db.get(m.ActingIdentity, request.form.get("by_acting_identity_id", type=int))
             if item is None or actor is None:
                 abort(404)
+            if item.source_domain=="MANAGEMENT" and item.resolved_recipient_acting_identity_id != actor.id:
+                abort(403)
             try:
+                if item.source_domain == "MANAGEMENT":
+                    raise att_svc.AttentionError("Resolve the underlying activity in RF Management; acknowledging an alert does not resolve a block.")
                 att_svc.resolve_attention(db, item=item, by=actor)
                 db.commit()
                 flash("Resolved.", "info")
