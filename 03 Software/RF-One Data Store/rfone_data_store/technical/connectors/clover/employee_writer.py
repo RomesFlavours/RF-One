@@ -88,6 +88,7 @@ class EmployeeView:
 
 
 # Why reading one employee failed (Registry -> Clover, 2026-12-03): a 404 is not the same as Clover being busy.
+READ_ID_MISMATCH = "ID_MISMATCH"      # Clover returned another identity; never adopt it
 READ_NOT_FOUND = "NOT_FOUND"          # HTTP 404: no such employee in this merchant (link to verify, nothing written)
 READ_RATE_LIMITED = "RATE_LIMITED"    # HTTP 429 still after the read retries
 READ_NETWORK = "NETWORK"              # no answer (timeout, connection error) after the read retries
@@ -276,7 +277,11 @@ class HttpCloverEmployeeWriter:
         if len(role_ids) != 1:
             return WriteResult("REFUSED", message=ONE_ROLE_MESSAGE)
         body = {"name": name, "roles": [{"id": r} for r in role_ids]}
-        return self._post(f"/v3/merchants/{self.merchant_id}/employees/{employee_id}", body, "UPDATED")
+        result = self._post(f"/v3/merchants/{self.merchant_id}/employees/{employee_id}", body, "UPDATED")
+        if result.employee_id is not None and result.employee_id != employee_id:
+            return WriteResult("ID_MISMATCH", employee_id=result.employee_id, status_code=result.status_code,
+                               message="Clover returned a different employee ID; no link was changed.")
+        return result
 
     def get_employee(self, employee_id):
         return self.read_employee(employee_id).view
@@ -292,6 +297,8 @@ class HttpCloverEmployeeWriter:
             return EmployeeRead(None, READ_NETWORK, 0)
         if error or not isinstance(data, dict) or not data.get("id"):
             return EmployeeRead(None, READ_UNAVAILABLE, status)
+        if str(data["id"]) != employee_id:
+            return EmployeeRead(None, READ_ID_MISMATCH, status)
         expanded = data.get("roles")
         elements = expanded.get("elements") if isinstance(expanded, dict) else None
         # An absent/malformed expansion is NOT proof of zero roles. Replacing

@@ -652,6 +652,10 @@ def clover_entry(db, entry, *, actor_id, writer_factory=None, commit=None):
     result = writer.create_employee(name=entry.name or db.get(m.Employee, entry.employee_id).display_name,
                                     custom_id=custom_id(entry), role_id=ids[sync.TRAINEE])
     if result.outcome == "CREATED":
+        view = writer.get_employee(result.employee_id)
+        if view is None or view.employee_id != result.employee_id or view.custom_id != custom_id(entry):
+            _set(entry, "entry", UNCERTAIN, "Clover creation identity could not be confirmed; no link changed.")
+            return UNCERTAIN
         _store_clover_id(db, entry, the_site, result.employee_id, actor_id, "CREATED")
         _event(db, "HIRE_FLOW_CLOVER_CREATED", entry.employee_id, actor_id, entry_id=entry.id, merchant_id=the_site.merchant_id,
                clover_employee_id=result.employee_id)

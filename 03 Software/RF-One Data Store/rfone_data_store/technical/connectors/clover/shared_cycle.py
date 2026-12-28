@@ -175,4 +175,13 @@ def run_location_cycle(
     outcome.messages.append(f"Updates ({', '.join(r.resource_type for r in correction.results)}): COMPLETE.")
     if trigger == TRIGGER_SCHEDULED:
         outcome.coverage_start, outcome.coverage_end = start, now
+        # The operational download is already complete. Registry write failures
+        # must be visible, but must not invalidate sales/shift coverage.
+        from ....clover_role_sync import align_after_download
+        session.commit()
+        try:
+            outcome.messages.append(align_after_download(session, location_id, merchant_id))
+        except Exception as exc:
+            session.rollback()
+            outcome.messages.append(f"Registry alignment: FAILED ({type(exc).__name__}).")
     return outcome

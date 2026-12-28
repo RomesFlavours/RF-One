@@ -97,6 +97,17 @@ class WriterTest(unittest.TestCase):
         self.assertEqual(body, {"name": "Anthony W.", "roles": [{"id": "ROLE_BOH"}]})   # name + the one role
         self.assertEqual(len(s.calls), 1)
 
+    def test_read_and_update_reject_different_native_employee_id(self):
+        s = Session(post=Response(200, {"id": "OTHER"}),
+                    get={"/employees/EMP1": Response(200, {"id": "OTHER", "roles": {"elements": []}})})
+        w = writer(s)
+        self.assertEqual(w.read_employee("EMP1").problem, ew.READ_ID_MISMATCH)
+        self.assertIsNone(w.get_employee("EMP1"))
+        result = w.set_roles("EMP1", ["R1"], name="N")
+        self.assertEqual(result.outcome, "ID_MISMATCH")
+        self.assertEqual(result.employee_id, "OTHER")
+        self.assertNotIn("id", next(c[2] for c in s.calls if c[0] == "POST"))
+
     def test_set_roles_never_sends_more_or_fewer_than_one_role(self):
         # Clover keeps one role per employee and drops the others silently (production test C1, 2026-12-17).
         for role_ids in (["ROLE_ADMIN", "ROLE_BOH"], []):

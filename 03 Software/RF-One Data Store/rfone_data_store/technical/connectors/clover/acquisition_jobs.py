@@ -551,6 +551,19 @@ def execute_job(
             # accepted) — never leave it holding the lock.
             _mark_failed(run, "; ".join(summary.errors) or "The acquisition did not run.")
             session.commit()
+        if run.status == "COMPLETE" and run.acquisition_mode == MODE_SYNC_NOW:
+            from .acquisition import _resolve_clover_merchant
+            from ....clover_role_sync import align_after_download
+            merchant = _resolve_clover_merchant(session, run.location_id)
+            if merchant is not None:
+                try:
+                    alignment = align_after_download(session, run.location_id, merchant[1])
+                except Exception as exc:
+                    session.rollback()
+                    alignment = f"Registry alignment: FAILED ({type(exc).__name__})."
+                run.notes = ((run.notes or "") + "; " + alignment)[:4000]
+                session.commit()
+                LOG.info("Acquisition job %s: %s", run_id, alignment)
         LOG.info(
             "Acquisition job %s finished: status=%s orders=%s payments=%s shifts=%s",
             run_id, run.status, run.orders_processed, run.payments_processed, run.shifts_processed,
