@@ -30,6 +30,13 @@ def validate_catalog(doc):
         raise ValueError("Duplicate component identifiers")
     ids = set(identifiers)
     for row in rows:
+        description = row.get("functional_summary")
+        if not isinstance(description, dict):
+            raise ValueError(f"Missing functional summary for {row['id']}")
+        for field in ("purpose", "does", "interacts"):
+            value = description.get(field)
+            if not isinstance(value, str) or not value.strip() or len(value) > 420:
+                raise ValueError(f"Invalid concise functional summary {field} for {row['id']}")
         if not set(row["required"]).issubset(ids):
             raise ValueError(f"Missing dependency in {row['id']}")
         if row["id"] in row["required"]:

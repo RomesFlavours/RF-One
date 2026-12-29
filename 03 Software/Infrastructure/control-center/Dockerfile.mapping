@@ -1,0 +1,16 @@
+# RF1W staging ONLY. Extend the exact deployed Control Center image; preserve runtime, DB and auth.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+ARG BASE_USER
+USER root
+WORKDIR "/app/RF-One Web"
+COPY . /tmp/rfone-cc-map/
+RUN cp /tmp/rfone-cc-map/control_center_catalog.json ./control_center_catalog.json \
+ && cp /tmp/rfone-cc-map/control_center_logic.py ./control_center_logic.py \
+ && cp /tmp/rfone-cc-map/control_center.html ./templates/control_center.html \
+ && cp /tmp/rfone-cc-map/test_control_center_mapping.py ./tests/test_control_center_mapping.py \
+ && python -m unittest discover -s tests -p 'test_control_center*.py' -v \
+ && python -m py_compile control_center_logic.py \
+ && python -c "from jinja2 import Environment; from pathlib import Path; Environment().parse(Path('templates/control_center.html').read_text())" \
+ && python -c "from control_center_logic import catalog_from_file; d=catalog_from_file(); print('FUNCTIONAL_MAPPING_OK',len(d['components']))"
+USER ${BASE_USER}
