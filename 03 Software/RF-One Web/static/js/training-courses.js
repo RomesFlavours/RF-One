@@ -46,11 +46,30 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(files.some(file=>file.size>25*1024*1024)||files.reduce((sum,file)=>sum+file.size,0)>29*1024*1024){error.textContent='Maximum 25 MB per file and approximately 29 MB of files per save. Save materials in smaller batches.';error.hidden=false;return;}
   const buttons=[...form.querySelectorAll('button[type=submit]')];buttons.forEach(button=>button.disabled=true);
   try{
-   const response=await fetch(form.action,{method:'POST',body:data,headers:{Accept:'application/json'}});
-   if(!response.headers.get('content-type')?.includes('application/json'))throw new Error('The session or connection is unavailable. Your entries remain in the form; try again.');
-   const result=await response.json();
-   if(!response.ok)throw new Error(result.error||'Save failed. Check your entries.');
+   // The two buttons named "action" shadow form.action in browsers.
+   const endpoint=form.getAttribute('action');
+   if(!endpoint)throw new Error('Missing course save address. Contact support.');
+   const response=await fetch(endpoint,{method:'POST',body:data,headers:{Accept:'application/json'}})
+    .catch(()=>{throw new Error('Network error. Check the course list in another tab before retrying.');});
+   const status=response.status;
+   if(response.redirected&&['/login','/training/access'].includes(new URL(response.url).pathname))
+    throw new Error('Sign in again in another tab, then retry here.');
+   const result=response.headers.get('content-type')?.includes('application/json')
+    ?await response.json().catch(()=>null):null;
+   if(!response.ok){
+    const reasons={
+     400:'Check your entries. If this page has expired, copy your work before reopening it.',
+     401:'Sign in again in another tab, then retry here.',
+     403:'Access denied. Check your session and trainer permissions.',
+     404:'Course save address not found. Contact support.',
+     413:'Upload too large. Save fewer or smaller files.'
+    };
+    const message=typeof result?.error==='string'&&result.error||reasons[status]||
+     (status>=500?'Server error. Check the course list before retrying.':'Course save request failed.');
+    throw new Error(message+' (HTTP '+status+')');
+   }
+   if(!result?.redirect)throw new Error('Save unconfirmed (HTTP '+status+'). Check the course list in another tab before retrying.');
    window.location.reload();
-  }catch(problem){error.textContent=problem.message||'Connection interrupted. Your entries remain in the form; try again.';error.hidden=false;error.scrollIntoView({block:'nearest'});buttons.forEach(button=>button.disabled=false);}
+  }catch(problem){error.textContent=(problem.message||'Save unconfirmed.')+' Your entries remain in this form.';error.hidden=false;error.scrollIntoView({block:'nearest'});buttons.forEach(button=>button.disabled=false);}
  });
 });
