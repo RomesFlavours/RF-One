@@ -14,15 +14,6 @@
   </form>
 </div>
 
-{% if account.is_owner %}
-<div class="home-stack" aria-label="Owner project oversight">
-  <a class="domain-card domain-card-released" href="{{ url_for('control_center_home') }}">
-    <div class="domain-name">RF-One Control Center</div>
-    <div class="domain-description">Project status, dependencies, GitHub and AWS evidence.</div>
-  </a>
-</div>
-{% endif %}
-
 <header class="myrf-heading">
   <div class="myrf-identity"><h1>MyRF - {{ dashboard.profile }}</h1><p>Welcome, {{ account.display_name }}</p></div>
   <div class="myrf-heading-actions">
@@ -147,9 +138,12 @@
 {% endif %}
 
 <div class="home-stack">
-  {% if bank_available or clover_acquisition_available or can_manage_profiles or employees_available or account.is_admin %}
+  {% if (account.is_owner and account.status == 'ACTIVE') or bank_available or clover_acquisition_available or can_manage_profiles or employees_available or account.is_admin %}
     <div class="domain-card home-block">
       <div class="domain-name">Administration</div>
+      {% if account.is_owner and account.status == 'ACTIVE' %}
+      <a class="home-row" href="{{ url_for('control_center_home') }}"><strong>RF-One Control Center</strong> &mdash; Track module functionality, development status, dependencies and deployments.</a>
+      {% endif %}
       {% if account.is_admin %}
       <a class="home-row" href="{{ url_for('email_control') }}"><strong>Email Control</strong> &mdash; Monitor the shared email service.</a>
       {% endif %}
