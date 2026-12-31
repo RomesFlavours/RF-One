@@ -44,9 +44,9 @@
 #portfolio [hidden]{display:none}
 @media(max-width:700px){.cc-line{grid-template-columns:1fr 1fr}.cc-line b{grid-column:1/-1}.cc-line em{grid-column:1/-1;justify-self:start}.cc-grid{grid-template-columns:1fr}.cc-tools select{max-width:100%}}
 </style>
-<div id="portfolio">
+<div id="portfolio" data-version="flows-31-12">
 <nav><a href="{{ url_for('home') }}">MyRF</a> / Control Center</nav>
-<header><div><h1>Control Center</h1>RF-One · {{ report.count }} moduli, componenti e proposte</div>
+<header><div><h1>Control Center</h1>RF-One · {{ report.count }} moduli, componenti e proposte · 31 dicembre</div>
 <form method="post" action="{{ url_for('control_center_home') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button>Aggiorna verifiche AWS e GitHub</button></form></header>
 <style>
 #portfolio .flow-card{border:1px solid #b8ceca;border-radius:12px;padding:14px;margin:12px 0;min-width:0;background:#fff;color:#143b37;overflow-wrap:anywhere}
@@ -88,6 +88,18 @@
 <button type="button" id="flow-return">Torna alla scheda</button>
 </section>
 <div id="catalog-body">
+{% if mobile_data is defined %}
+<details id="mobile-matrix" style="margin-bottom:12px">
+<summary style="cursor:pointer">Compatibilità su telefono e tablet</summary>
+<p>Valutazioni di progetto disponibili per i diversi dispositivi. Le voci senza valutazione sono indicate come da verificare.</p>
+{% set grades={'A':'Adattato','B':'Parziale','C':'Da rivedere','D':'Da riprogettare','U':'Da verificare','X':'Non applicabile'} %}
+{% for row in report.components|sort(attribute='name') %}
+{% set score,note=mobile_data.get(row.id,('UU','')) %}
+<p><a href="#component-{{row.id}}">{{row.name}}</a> · Telefono {{grades.get(score[0],'Da verificare')}} · Tablet {{grades.get(score[1],'Da verificare')}}<br><small>{{note}}</small></p>
+{% endfor %}
+</details>
+{% endif %}
+<details><summary style="cursor:pointer">Informazioni sul censimento e verifica sul PC</summary>
 <p>Verifica tecnica di base del {{ report.baseline_date }} · Flussi del 31 dicembre 2026 · Servizi AWS verificati il {{ report.timestamp if report.sources_probed.aws else evidence_snapshot.aws.observed_utc[:16]|replace('T',' ') ~ ' UTC' }}. Le verifiche aggiornano questa vista. La fase descrive il progetto, la pubblicazione indica dove si trova la versione censita.</p>
 {% for error in report.probe_errors %}<p class="cc-error">Verifica non riuscita. Restano visibili i dati archiviati. {{ error }}</p>{% endfor %}
 <details id="cc-pc-panel"><summary>Verifica sul PC · confronta la cartella RF-One</summary>
@@ -95,7 +107,7 @@
 <button type="button" id="cc-pc">Scegli cartella RF-One</button> <span id="cc-pc-info" role="status"></span>
 </details>
 <p>“RF1W · accesso” indica che la pagina risponde. “Codice in RF1W” indica che il software è incluso, con uso da confermare. Le schede distinguono i servizi separati e le prove parziali.</p>
-<div class="cc-phases"><button data-phase="" aria-pressed="true">Tutti · {{ report.count }}</button>
+</details><div class="cc-phases"><button data-phase="" aria-pressed="true">Tutti · {{ report.count }}</button>
 {% for phase, rows in report.components|groupby('phase') %}<button data-phase="{{ phase }}" aria-pressed="false">{{ phase }} · {{ rows|length }}</button>{% endfor %}</div>
 <div class="cc-tools"><input type="search" id="cc-search" aria-label="Cerca" placeholder="Cerca modulo, funzione o collegamento">
 <select id="cc-sort" aria-label="Ordina per"><option value="name">Nome A–Z</option><option value="phase">Fase</option><option value="stage">Staging</option><option value="prod">Produzione</option></select>
@@ -246,6 +258,11 @@ function filter(value=phase){
 }
 function reset(){q.value='';filter('')}
 function reveal(){
+ if(location.hash==='#mobile-matrix' && el('mobile-matrix')){
+  mode('catalog');el('mobile-matrix').open=true;el('mobile-matrix').scrollIntoView();return
+ }
+ if(location.hash==='#flussi'){mode('flows');return}
+
  const r=el(location.hash.slice(1));
  if(r&&r.parentNode===box){mode("catalog");reset();r.open=true;r.scrollIntoView({block:'start'})}
 }
