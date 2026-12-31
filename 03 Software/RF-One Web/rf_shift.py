@@ -25,7 +25,7 @@ def forecast(orders):
                      for v in (0,1)] for k in range(48)] for group in days])
 
 
-def load_site(db, site, start):
+def load_site(db, site, start, audit=False):
     today = datetime.now(TZ).date()
     from compensation_routes import _site_code, _sites
     loc = sorted({location.id for _, location in _sites(db)
@@ -38,13 +38,22 @@ def load_site(db, site, start):
     O,P,T = m.Order,m.Payment,m.PaymentTip
     end = datetime.combine(min(start,today),datetime.min.time(),tzinfo=TZ)
     stamp = func.coalesce(O.client_created_at,O.created_at)
+    paid = func.upper(func.coalesce(O.payment_state,'' )).in_(['PAID','PARTIALLY_REFUNDED','PARTIAL_REFUND','CLOSED'])
+    success = func.upper(func.coalesce(P.result,'' )).in_(['SUCCESS','SUCCEEDED','APPROVED','COMPLETED'])
+    valid = (O.location_id.in_(loc), O.test_mode.is_not(True), O.total>0, stamp<end,
+             func.upper(func.coalesce(O.state,'' )).notin_(['VOID','VOIDED','DELETED','CANCELED','CANCELLED']),
+             func.upper(func.coalesce(O.payment_state,'' )).notin_(['REFUNDED','VOIDED','VOID','OPEN','UNPAID']))
+    latest = db.scalar(select(func.max(stamp)).where(*valid))
+    cutoff = (latest or end)-timedelta(days=56)
     query = (select(stamp,O.total,func.sum(T.amount)).select_from(O)
-        .join(P,(P.order_id==O.id)&(func.upper(P.result)=='SUCCESS'))
+        .outerjoin(P,(P.order_id==O.id)&(success | (P.result.is_(None) & paid)))
         .outerjoin(T,T.payment_id==P.id)
-        .where(O.location_id.in_(loc), O.test_mode.is_not(True), O.total>0,
-               stamp>=end-timedelta(days=56), stamp<end,
-               func.upper(func.coalesce(O.payment_state,'' )).notin_(['REFUNDED','VOIDED','VOID']))
+        .where(*valid, stamp>=cutoff, paid | P.id.is_not(None))
         .group_by(O.id,O.total,stamp))
+    import logging
+    if audit: logging.warning("SHIFT_SOURCE %s last=%s orders=%s payments=%s",site,latest,
+        db.execute(select(O.payment_state,func.count()).where(O.location_id.in_(loc)).group_by(O.payment_state).limit(6)).all(),
+        db.execute(select(P.result,func.count()).join(O,O.id==P.order_id).where(O.location_id.in_(loc)).group_by(P.result).limit(6)).all())
     return dict(site=site,start=str(start),ids=ids,names=[p.display_name or str(p.id) for p in staff],
                 mail=[emails[i] or '' for i in ids],s=[[] for _ in ids],goals=[],tipGoals=[],
                 budget=200,cap=150,sent={},**forecast(db.execute(query)))
@@ -76,7 +85,7 @@ def staging_check(SessionFactory):
     for site in SITES:
         try:
             with SessionFactory() as db:
-                data=load_site(db,site,datetime.now(TZ).date())
+                data=load_site(db,site,datetime.now(TZ).date(),audit=True)
                 logging.warning('SHIFT_CHECK %s staff=%d days=%d gross_slots=%d tip_slots=%d',
                     site,len(data['ids']),sum(map(len,data['dates'])),
                     sum(g>0 for day in data['f'] for g,t in day),
