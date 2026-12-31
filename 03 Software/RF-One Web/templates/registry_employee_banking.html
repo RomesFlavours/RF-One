@@ -8,6 +8,26 @@
   <h2>{{ employee.display_name or 'Employee' }}</h2>
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
   {% if banking is not none %}
+{% if access.can_view %}
+<form method="post" action="{{ url_for('payroll_access',employee_id=employee.id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<button name="operation" value="view">View full payroll information</button>
+</form>
+{% endif %}
+{% if access.owner %}
+<details><summary>Manage payroll access</summary>
+<p>Access applies only to {{ employee.display_name }}. It includes identity documents, SSN and payment details. Views and downloads are logged.</p>
+{% for aid,name,username,granted in access.choices %}
+<form method="post" action="{{ url_for('payroll_access',employee_id=employee.id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="account_id" value="{{ aid }}">
+<strong>{{ name }}</strong> ({{ username }})
+{% if granted %}<button name="operation" value="revoke">Revoke access</button>
+{% else %}<label><input type="checkbox" required> Allow full access for this employee</label>
+<button name="operation" value="grant">Grant access</button>{% endif %}
+</form>
+{% else %}<p>No other active administrators.</p>{% endfor %}
+</details>{% endif %}
 <form method="post" action="{{ url_for('payroll_request',employee_id=employee.id) }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 <input type="hidden" name="recipient" value="{{ employee.email or '' }}">
