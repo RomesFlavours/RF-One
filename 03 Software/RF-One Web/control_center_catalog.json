@@ -74,7 +74,20 @@
       "verified_stage": "Bank · prova",
       "check_note": "Servizio dedicato attivo. Versione distinta dalla produzione.",
       "marker": "03 Software/RF-One Web/bank_routes.py",
-      "drive_date": "2026-10-03"
+      "drive_date": "2026-10-03",
+      "flow": {
+        "steps": [
+          "Arriva un movimento bancario",
+          "Bank identifica controparte e causale, l’operatore corregge le eccezioni",
+          "Il periodo viene consolidato e resta revisionabile"
+        ],
+        "question": "Bank funziona anche senza l’elenco fornitori di Acquisti?",
+        "links": [
+          "invoices",
+          "suppliers",
+          "compensation"
+        ]
+      }
     },
     {
       "id": "clover",
@@ -121,9 +134,23 @@
       "source_code": true,
       "verified_stage": "Codice in RF1W",
       "check_note": "Importazione e impostazioni di scarico registrate. Nessuna sincronizzazione avviata.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "marker": "03 Software/RF-One Web/clover_acquisition_routes.py",
-      "drive_date": "2026-09-28"
+      "drive_date": "2026-09-28",
+      "flow": {
+        "steps": [
+          "Clover registra vendite, turni e persone per sede",
+          "RF-One importa i dati e riconcilia gli identificativi",
+          "I moduli ricevono dati distinti per sede e periodo"
+        ],
+        "question": "Un secondo scarico evita duplicati e conserva i ruoli decisi in Registry?",
+        "links": [
+          "registry",
+          "sales",
+          "tips",
+          "compensation"
+        ]
+      }
     },
     {
       "id": "compensation",
@@ -163,10 +190,27 @@
       "source_code": true,
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "verified_path": "/compensation",
       "marker": "03 Software/RF-One Web/compensation_routes.py",
-      "drive_date": "2026-10-14"
+      "drive_date": "2026-10-14",
+      "flow": {
+        "steps": [
+          "Si chiude il periodo di paga",
+          "Si applicano le condizioni individuali alle ore e si confrontano i risultati con ADP",
+          "Si ottengono compensi e costi per persona e sede"
+        ],
+        "question": "Chi lavora in due sedi viene contato una sola volta per gli straordinari applicabili?",
+        "links": [
+          "registry",
+          "clover",
+          "tips",
+          "bank",
+          "incentives",
+          "payroll_info",
+          "shift"
+        ]
+      }
     },
     {
       "id": "core",
@@ -192,7 +236,19 @@
       "source_code": false,
       "verified_stage": "Solo progetto",
       "check_note": "Modello concettuale trasversale. Non è una pagina applicativa indipendente.",
-      "marker": "00 Core/README.md"
+      "marker": "00 Core/README.md",
+      "flow": {
+        "steps": [
+          "Si definiscono un obiettivo e la situazione iniziale",
+          "Si collegano decisione, azione e risultato atteso",
+          "Il risultato reale permette di rivedere la decisione"
+        ],
+        "question": "I moduli danno lo stesso significato a obiettivo e risultato?",
+        "links": [
+          "decision_brief",
+          "projects"
+        ]
+      }
     },
     {
       "id": "decision_brief",
@@ -221,9 +277,22 @@
       "source_code": false,
       "verified_stage": "RF1W · accesso",
       "check_note": "La pagina di controllo risponde. Le funzioni per briefing e decisioni sono registrate nel codice.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "verified_path": "/management/control",
-      "marker": "03 Software/RF-One Web/management_routes.py"
+      "marker": "03 Software/RF-One Web/management_routes.py",
+      "flow": {
+        "steps": [
+          "Un responsabile rileva un problema",
+          "Registra la decisione, assegna il lavoro e fissa una verifica",
+          "Il briefing mostra cosa richiede ancora attenzione"
+        ],
+        "question": "La chiusura dipende dalla verifica del risultato?",
+        "links": [
+          "rf_management",
+          "myrf",
+          "attention"
+        ]
+      }
     },
     {
       "id": "development_journal",
@@ -249,10 +318,21 @@
       "source_code": true,
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "verified_path": "/dev-journal",
       "marker": "03 Software/RF-One Web/dev_journal_routes.py",
-      "drive_date": "2026-11-14"
+      "drive_date": "2026-11-14",
+      "flow": {
+        "steps": [
+          "Si modifica una funzione",
+          "Si collega l’intervento al codice e alle prove",
+          "Si ricostruisce la storia della modifica"
+        ],
+        "question": "Si distingue il codice scritto dalla versione effettivamente pubblicata?",
+        "links": [
+          "control"
+        ]
+      }
     },
     {
       "id": "identity",
@@ -284,10 +364,22 @@
       "source_code": true,
       "verified_stage": "RF1W · accesso",
       "check_note": "Il login risponde. I permessi dei singoli ruoli vanno verificati separatamente.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "verified_path": "/login",
       "marker": "03 Software/RF-One Web/auth.py",
-      "drive_date": "2026-09-27"
+      "drive_date": "2026-09-27",
+      "flow": {
+        "steps": [
+          "Una persona chiede accesso",
+          "RF-One verifica identità, stato dell’account e autorizzazioni",
+          "La persona entra nelle sole funzioni consentite"
+        ],
+        "question": "I dati riservati richiedono il permesso anche da un link diretto?",
+        "links": [
+          "registry",
+          "signature"
+        ]
+      }
     },
     {
       "id": "inventory_forecast",
@@ -320,7 +412,21 @@
       "phase": "Idea",
       "source_code": false,
       "verified_stage": "Proposta",
-      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto."
+      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
+      "flow": {
+        "steps": [
+          "È disponibile uno storico di vendite e ricette",
+          "Si confrontano i consumi previsti con le disponibilità attendibili",
+          "Acquisti riceve un avviso di possibile carenza"
+        ],
+        "question": "I carichi ricevuti sono distinti dalle giacenze reali?",
+        "links": [
+          "inventory",
+          "kitchen",
+          "sales",
+          "planning"
+        ]
+      }
     },
     {
       "id": "invoice_intake_legacy",
@@ -349,7 +455,19 @@
       "verified_stage": "Non rilevato",
       "check_note": "Il vecchio applicativo InvoiceIntake è in archivio. Su RF1W è presente la gestione fatture di Acquisti.",
       "marker": "03 Software/InvoiceIntake/app.py",
-      "drive_date": "2026-09-26"
+      "drive_date": "2026-09-26",
+      "flow": {
+        "steps": [
+          "Arriva un documento via email o scansione",
+          "Si conserva l’originale e si revisionano i dati estratti",
+          "Il documento è disponibile per il recupero storico"
+        ],
+        "question": "La stessa fattura viene riconosciuta se ricompare in Acquisti?",
+        "links": [
+          "invoices",
+          "purchased"
+        ]
+      }
     },
     {
       "id": "kitchen",
@@ -377,9 +495,22 @@
       "source_code": true,
       "verified_stage": "Pagina assente",
       "check_note": "Il ricettario è incluso nel codice. /kitchen e /kitchen/recipes rispondono 404 in RF1W.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "marker": "03 Software/RF-One Web/kitchen_recipe_routes.py",
-      "drive_date": "2026-11-10"
+      "drive_date": "2026-11-10",
+      "flow": {
+        "steps": [
+          "Lo chef definisce ingredienti e preparazione",
+          "Si registrano dosi, unità e versione della ricetta",
+          "Cucina dispone di una preparazione ripetibile"
+        ],
+        "question": "Planning riceve solo componenti acquistabili e non piatti finiti?",
+        "links": [
+          "planning",
+          "visual",
+          "food_cost"
+        ]
+      }
     },
     {
       "id": "kitchen_board",
@@ -422,7 +553,19 @@
       "source_code": true,
       "verified_stage": "Non rilevato",
       "check_note": "Nessun servizio Kitchen Board dedicato in staging. /kitchen-board restituisce 404.",
-      "marker": "03 Software/Kitchen Board/app.py"
+      "marker": "03 Software/Kitchen Board/app.py",
+      "flow": {
+        "steps": [
+          "Arriva una comanda o una modifica",
+          "Il tabellone ordina le righe per reparto, portata e cliente",
+          "Cucina e bar vedono cosa preparare"
+        ],
+        "question": "Una seconda comanda conserva modifiche e bevande già registrate?",
+        "links": [
+          "pos",
+          "kitchen_call"
+        ]
+      }
     },
     {
       "id": "kitchen_call",
@@ -454,8 +597,20 @@
       "source_code": true,
       "verified_stage": "Solo collegamento",
       "check_note": "Il POS contiene un collegamento alle chiamate. /kitchen-call restituisce 404. Nessun servizio dedicato di staging rilevato.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
-      "marker": "03 Software/RF-One Web/tests/test_pos_kitchen_call.py"
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "marker": "03 Software/RF-One Web/tests/test_pos_kitchen_call.py",
+      "flow": {
+        "steps": [
+          "Il pass segnala un piatto pronto",
+          "La sala riceve una chiamata e conferma la presa in carico",
+          "Il pass sa che qualcuno sta arrivando"
+        ],
+        "question": "La conferma interrompe solo la chiamata interessata?",
+        "links": [
+          "kitchen_board",
+          "pos"
+        ]
+      }
     },
     {
       "id": "knowledge_studio",
@@ -482,7 +637,21 @@
       "phase": "In sviluppo",
       "source_code": false,
       "verified_stage": "Non rilevato",
-      "check_note": "Non identificato un servizio o una pagina autonoma di Knowledge Studio. La presenza di Conoscenza non ne dimostra il rilascio."
+      "check_note": "Non identificato un servizio o una pagina autonoma di Knowledge Studio. La presenza di Conoscenza non ne dimostra il rilascio.",
+      "flow": {
+        "steps": [
+          "Viene approvato un documento",
+          "Si estraggono concetti, esempi e domande da revisionare",
+          "I contenuti sono pronti per corsi e quiz"
+        ],
+        "question": "Ogni domanda rimanda alla versione corretta della fonte?",
+        "links": [
+          "policies",
+          "knowledge",
+          "training",
+          "talent"
+        ]
+      }
     },
     {
       "id": "management_course",
@@ -508,7 +677,20 @@
       "source_code": true,
       "verified_stage": "Non rilevato",
       "check_note": "Il corso ha un progetto specifico su GitHub. /management/course risponde 404 e il servizio di test trainer non ne prova il rilascio.",
-      "marker": "03 Software/Management Course/app.py"
+      "marker": "03 Software/Management Course/app.py",
+      "flow": {
+        "steps": [
+          "Un manager riceve il corso",
+          "Affronta casi di gestione e verifica le proprie decisioni",
+          "Il formatore vede gli argomenti da riprendere"
+        ],
+        "question": "Il corso usa le stesse regole applicate dai responsabili?",
+        "links": [
+          "policies",
+          "training",
+          "rf_management"
+        ]
+      }
     },
     {
       "id": "mercury",
@@ -535,7 +717,19 @@
       "source_code": true,
       "verified_stage": "Simulazione",
       "check_note": "Ultima prova documentata in sandbox. Nessun pagamento effettuato.",
-      "marker": "03 Software/RF-One Data Store/rfone_data_store/technical/connectors/mercury/client.py"
+      "marker": "03 Software/RF-One Data Store/rfone_data_store/technical/connectors/mercury/client.py",
+      "flow": {
+        "steps": [
+          "Esiste un pagamento autorizzato",
+          "Si invia la disposizione e si controlla l’esito",
+          "Il pagamento può essere confrontato con il movimento bancario"
+        ],
+        "question": "Prova simulata, pagamento eseguito e riconciliazione restano distinti?",
+        "links": [
+          "tips",
+          "bank"
+        ]
+      }
     },
     {
       "id": "myrf",
@@ -586,7 +780,7 @@
         "spending",
         "mobile"
       ],
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "purpose": "Mostrare a ciascuno il lavoro da svolgere",
       "goal": "Personalizzare la home per proprietario, manager e dipendente",
       "today": "La home è pubblicata. Le nuove viste per ruolo sono in prova",
@@ -596,7 +790,22 @@
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
       "verified_path": "/",
-      "marker": "03 Software/RF-One Web/templates/home.html"
+      "marker": "03 Software/RF-One Web/templates/home.html",
+      "flow": {
+        "steps": [
+          "Una persona apre la propria home",
+          "MyRF riunisce attività e scadenze autorizzate dai moduli",
+          "La persona apre il lavoro nella funzione competente"
+        ],
+        "question": "Il completamento aggiorna l’attività originale senza duplicarla?",
+        "links": [
+          "scheduled",
+          "projects",
+          "training",
+          "attention",
+          "shift"
+        ]
+      }
     },
     {
       "id": "organization",
@@ -628,10 +837,23 @@
       "source_code": true,
       "verified_stage": "RF1W · accesso",
       "check_note": "Verificato il percorso delle segnalazioni organizzative.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "verified_path": "/admin/org/attention",
       "marker": "03 Software/RF-One Web/organizational_responsibility_routes.py",
-      "drive_date": "2026-11-12"
+      "drive_date": "2026-11-12",
+      "flow": {
+        "steps": [
+          "Si definisce una responsabilità per sede",
+          "Si associa la posizione a una persona e a un periodo",
+          "È chiaro chi deve intervenire"
+        ],
+        "question": "Se cambia il titolare, chi riceve le attività ancora aperte?",
+        "links": [
+          "registry",
+          "rf_management",
+          "attention"
+        ]
+      }
     },
     {
       "id": "policies",
@@ -658,7 +880,20 @@
       "phase": "Documentato",
       "source_code": false,
       "verified_stage": "Solo progetto",
-      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto."
+      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
+      "flow": {
+        "steps": [
+          "La direzione approva una regola",
+          "La assegna ai ruoli destinatari con una versione e una decorrenza",
+          "Il personale dispone della procedura applicabile"
+        ],
+        "question": "La formazione usa la versione in vigore per quel ruolo?",
+        "links": [
+          "organization",
+          "knowledge_studio",
+          "training"
+        ]
+      }
     },
     {
       "id": "pos",
@@ -697,9 +932,22 @@
       "source_code": true,
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "verified_path": "/restaurant/pos",
-      "marker": "03 Software/RF-One Web/pos_routes.py"
+      "marker": "03 Software/RF-One Web/pos_routes.py",
+      "flow": {
+        "steps": [
+          "Il cameriere apre il tavolo",
+          "Inserisce piatti per cliente e portata e trasmette la comanda",
+          "L’ordine arriva al registratore e ai reparti"
+        ],
+        "question": "Clover e cucina conservano il numero del cliente per ogni riga?",
+        "links": [
+          "clover",
+          "kitchen_board",
+          "sales"
+        ]
+      }
     },
     {
       "id": "preselection",
@@ -737,7 +985,19 @@
       "phase": "In collaudo",
       "source_code": false,
       "verified_stage": "Test simulati",
-      "check_note": "Ultime prove documentate con dati simulati. Nessuna pagina autonoma accertata."
+      "check_note": "Ultime prove documentate con dati simulati. Nessuna pagina autonoma accertata.",
+      "flow": {
+        "steps": [
+          "È disponibile una candidatura",
+          "L’intervista raccoglie risposte e segnala aspetti da approfondire",
+          "Il selezionatore riceve evidenze per il colloquio"
+        ],
+        "question": "La decisione finale rimane alla persona incaricata?",
+        "links": [
+          "candidate",
+          "selection"
+        ]
+      }
     },
     {
       "id": "projects",
@@ -769,10 +1029,23 @@
       "source_code": true,
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "verified_path": "/projects",
       "marker": "03 Software/RF-One Web/projects_routes.py",
-      "drive_date": "2026-11-14"
+      "drive_date": "2026-11-14",
+      "flow": {
+        "steps": [
+          "Si decide un risultato da ottenere",
+          "Si assegnano attività, responsabili, scadenze e verifiche",
+          "Il responsabile segue avanzamento e blocchi"
+        ],
+        "question": "MyRF mostra lo stesso incarico con le stesse date?",
+        "links": [
+          "organization",
+          "myrf",
+          "scheduled"
+        ]
+      }
     },
     {
       "id": "purchase_orders",
@@ -818,7 +1091,20 @@
       "verified_stage": "Acquisti · prova",
       "check_note": "Servizio Acquisti separato. Verificati versione AWS e sorgenti del ramo pubblicato.",
       "verified_path": "/purchase-orders",
-      "marker": "03 Software/PurchasingStandalone/purchase_orders.py"
+      "marker": "03 Software/PurchasingStandalone/purchase_orders.py",
+      "flow": {
+        "steps": [
+          "Sono definiti fabbisogni e fornitore",
+          "Si verificano quantità, confezioni, società e destinazione",
+          "L’ordine confermato diventa il riferimento della consegna"
+        ],
+        "question": "Ricevere una parte lascia aperta la quantità residua?",
+        "links": [
+          "planning",
+          "suppliers",
+          "receiving"
+        ]
+      }
     },
     {
       "id": "purchased",
@@ -847,9 +1133,22 @@
       "source_code": true,
       "verified_stage": "Codice in RF1W",
       "check_note": "Modelli e repository di acquisto presenti. Nessuna pagina autonoma accertata.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "marker": "03 Software/InvoiceIntake/purchased_bridge.py",
-      "drive_date": "2026-09-26"
+      "drive_date": "2026-09-26",
+      "flow": {
+        "steps": [
+          "Un acquisto è stato verificato",
+          "Si uniformano prodotto, quantità, prezzo e documento di origine",
+          "Le analisi possono confrontare acquisti diversi"
+        ],
+        "question": "Il dato commerciale resta distinto dal movimento fisico?",
+        "links": [
+          "invoices",
+          "purchasing",
+          "inventory"
+        ]
+      }
     },
     {
       "id": "purchasing",
@@ -904,7 +1203,22 @@
       "verified_stage": "Acquisti · prova",
       "check_note": "Servizio Acquisti separato. Verificati versione AWS e sorgenti del ramo pubblicato.",
       "verified_path": "/",
-      "marker": "03 Software/PurchasingStandalone/app.py"
+      "marker": "03 Software/PurchasingStandalone/app.py",
+      "flow": {
+        "steps": [
+          "La cucina segnala un fabbisogno",
+          "Acquisti prepara l’ordine e segue le consegne",
+          "Si controllano separatamente fattura e pagamento"
+        ],
+        "question": "Il ricevimento può concludersi prima dell’arrivo della fattura?",
+        "links": [
+          "planning",
+          "purchase_orders",
+          "receiving",
+          "invoices",
+          "bank"
+        ]
+      }
     },
     {
       "id": "receiving",
@@ -952,7 +1266,20 @@
       "verified_stage": "Acquisti · prova",
       "check_note": "Servizio Acquisti separato. Verificati versione AWS e sorgenti del ramo pubblicato.",
       "verified_path": "/receiving",
-      "marker": "03 Software/PurchasingStandalone/po_receiving.py"
+      "marker": "03 Software/PurchasingStandalone/po_receiving.py",
+      "flow": {
+        "steps": [
+          "La merce arriva con un ordine aperto",
+          "Si registrano quantità accettate, danni, sostituzioni e differenze",
+          "Inventory carica solo il ricevuto accettato e Acquisti vede le anomalie"
+        ],
+        "question": "Una consegna parziale lascia aperto il residuo senza aspettare la fattura?",
+        "links": [
+          "purchase_orders",
+          "inventory",
+          "invoices"
+        ]
+      }
     },
     {
       "id": "recruitment",
@@ -989,7 +1316,20 @@
       "phase": "In collaudo",
       "source_code": false,
       "verified_stage": "Test senza interfaccia",
-      "check_note": "Ramo di sviluppo presente. Nessuna interfaccia autonoma identificata su RF1W."
+      "check_note": "Ramo di sviluppo presente. Nessuna interfaccia autonoma identificata su RF1W.",
+      "flow": {
+        "steps": [
+          "Si apre una posizione per sede",
+          "Si pubblica sulle fonti scelte e si raccolgono le candidature",
+          "Ogni candidato entra in anagrafica con provenienza e posizione"
+        ],
+        "question": "La stessa persona conserva una sola identità anche da due fonti?",
+        "links": [
+          "candidate",
+          "cv",
+          "selection"
+        ]
+      }
     },
     {
       "id": "registry",
@@ -1067,10 +1407,26 @@
       "source_code": true,
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "verified_path": "/admin/roles",
       "marker": "03 Software/RF-One Web/role_profile_routes.py",
-      "drive_date": "2026-11-14"
+      "drive_date": "2026-11-14",
+      "flow": {
+        "steps": [
+          "Arriva una persona o cambia un incarico",
+          "Si riconcilia l’identità e si assegnano ruoli per sede",
+          "I sistemi collegati ricevono i ruoli aggiornati"
+        ],
+        "question": "Rimuovere una sede conserva l’altra e tutto lo storico?",
+        "links": [
+          "clover",
+          "identity",
+          "organization",
+          "compensation",
+          "payroll_info",
+          "shift"
+        ]
+      }
     },
     {
       "id": "rf_management",
@@ -1096,7 +1452,7 @@
       "next_action": "Verify integrated manager workflow.",
       "confidence": "repository_and_audit",
       "optional": [],
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "purpose": "Coordinare le responsabilità dei manager",
       "goal": "Riunire organizzazione, progetti e decisioni in MyRF",
       "today": "La pagina di controllo e il briefing sono integrati in RF1W. Il precedente servizio separato è sospeso.",
@@ -1106,7 +1462,21 @@
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
       "verified_path": "/management/control",
-      "marker": "03 Software/RF-One Web/management_routes.py"
+      "marker": "03 Software/RF-One Web/management_routes.py",
+      "flow": {
+        "steps": [
+          "Un manager riceve una responsabilità o un problema",
+          "Decide, delega e programma la verifica",
+          "Il briefing mostra risultati, blocchi e azioni aperte"
+        ],
+        "question": "È sempre chiaro chi decide e chi verifica?",
+        "links": [
+          "organization",
+          "decision_brief",
+          "projects",
+          "myrf"
+        ]
+      }
     },
     {
       "id": "scheduled",
@@ -1140,8 +1510,21 @@
       "source_code": true,
       "verified_stage": "MyRF · parziale",
       "check_note": "MyRF Mobile legge e salva scheduled_date. Da provare separatamente per corsi e incarichi.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
-      "marker": "03 Software/RF-One Data Store/migrations/versions/s1m120261225_myrf_execution_dates.py"
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "marker": "03 Software/RF-One Data Store/migrations/versions/s1m120261225_myrf_execution_dates.py",
+      "flow": {
+        "steps": [
+          "Un incarico o un corso viene assegnato",
+          "Si sceglie il giorno previsto per svolgerlo",
+          "L’attività compare nell’agenda personale"
+        ],
+        "question": "Spostare il giorno lascia invariati scadenza e completamento effettivo?",
+        "links": [
+          "myrf",
+          "training",
+          "projects"
+        ]
+      }
     },
     {
       "id": "selection",
@@ -1176,9 +1559,24 @@
       "source_code": true,
       "verified_stage": "Pagina provvisoria",
       "check_note": "La pagina /selection è provvisoria. Il servizio completo è separato in produzione.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "marker": "03 Software/Selection/app.py",
-      "drive_date": "2026-11-14"
+      "drive_date": "2026-11-14",
+      "flow": {
+        "steps": [
+          "Un candidato è disponibile per una posizione",
+          "Si valutano CV, colloquio e prove con revisione umana",
+          "Il responsabile decide se inviarlo alla formazione"
+        ],
+        "question": "L’invio al corso evita di registrare un’assunzione prematura?",
+        "links": [
+          "candidate",
+          "cv",
+          "preselection",
+          "training",
+          "hire"
+        ]
+      }
     },
     {
       "id": "spending",
@@ -1213,7 +1611,20 @@
       "phase": "Idea",
       "source_code": false,
       "verified_stage": "Proposta",
-      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto."
+      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
+      "flow": {
+        "steps": [
+          "Una spesa supera il costo teorico",
+          "Si ordina lo scostamento per impatto e si assegna una verifica",
+          "Il briefing segue intervento e risparmio effettivo"
+        ],
+        "question": "Il confronto distingue prezzo, quantità e spreco?",
+        "links": [
+          "food_cost",
+          "invoices",
+          "decision_brief"
+        ]
+      }
     },
     {
       "id": "talent",
@@ -1245,7 +1656,21 @@
       "phase": "In collaudo",
       "source_code": false,
       "verified_stage": "Anteprima",
-      "check_note": "Anteprima dedicata attiva. Profilazione autonoma da collaudare."
+      "check_note": "Anteprima dedicata attiva. Profilazione autonoma da collaudare.",
+      "flow": {
+        "steps": [
+          "Una persona completa un quiz",
+          "Si analizzano risposte, tempi e apprendimento",
+          "Si ottiene un profilo con evidenze da approfondire"
+        ],
+        "question": "Il quiz produce un risultato anche senza dati di lavoro o formazione?",
+        "links": [
+          "knowledge_studio",
+          "training",
+          "server_performance",
+          "selling"
+        ]
+      }
     },
     {
       "id": "tips",
@@ -1279,9 +1704,23 @@
       "source_code": true,
       "verified_stage": "Codice in RF1W",
       "check_note": "Motore di riparto e collegamento presenti. Non risulta un servizio Tips separato di staging.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "marker": "03 Software/Tips/app.py",
-      "drive_date": "2026-10-19"
+      "drive_date": "2026-10-19",
+      "flow": {
+        "steps": [
+          "Si chiude un turno con mance",
+          "Si applicano regole della sede e presenze effettive per ruolo",
+          "Il riparto indica la quota spettante a ciascuno"
+        ],
+        "question": "Se manca un ruolo, la quota segue la regola della sede e del periodo?",
+        "links": [
+          "registry",
+          "clover",
+          "compensation",
+          "mercury"
+        ]
+      }
     },
     {
       "id": "training",
@@ -1331,10 +1770,23 @@
       "source_code": true,
       "verified_stage": "RF1W · accesso",
       "check_note": "Menu accessibile e area studenti protetta. Il percorso completo di un corso resta da collaudare.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "verified_path": "/training",
       "marker": "03 Software/Training/routes.py",
-      "drive_date": "2026-11-10"
+      "drive_date": "2026-11-10",
+      "flow": {
+        "steps": [
+          "Si assegna un corso",
+          "La persona studia, sostiene le prove e riceve la valutazione",
+          "Il responsabile vede esito e passaggi ancora necessari"
+        ],
+        "question": "Il superamento del corso resta distinto dalla conferma di assunzione?",
+        "links": [
+          "selection",
+          "scheduled",
+          "hire"
+        ]
+      }
     },
     {
       "id": "voice",
@@ -1362,7 +1814,18 @@
       "phase": "Idea",
       "source_code": false,
       "verified_stage": "Proposta",
-      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto."
+      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
+      "flow": {
+        "steps": [
+          "Una chiamata resta senza risposta",
+          "L’assistente raccoglie sede, orario e coperti e consulta i tavoli",
+          "Il cliente riceve una conferma o una richiesta di ricontatto"
+        ],
+        "question": "La conferma parte solo dopo aver riservato il tavolo?",
+        "links": [
+          "reservations"
+        ]
+      }
     },
     {
       "id": "wines",
@@ -1394,10 +1857,22 @@
       "source_code": true,
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "verified_path": "/restaurant/wines",
       "marker": "03 Software/RF-One Web/restaurant_wines_routes.py",
-      "drive_date": "2026-11-23"
+      "drive_date": "2026-11-23",
+      "flow": {
+        "steps": [
+          "Si aggiunge o aggiorna un vino",
+          "Si verificano scheda, formato e disponibilità per sede",
+          "La selezione aggiornata alimenta la carta"
+        ],
+        "question": "Un vino esaurito in una sede resta vendibile nell’altra?",
+        "links": [
+          "wine_card",
+          "training"
+        ]
+      }
     },
     {
       "id": "control",
@@ -1423,15 +1898,26 @@
       "production_service": "rfone-web",
       "purpose": "Seguire lo sviluppo di RF-One",
       "goal": "Confrontare obiettivi, funzioni e rilasci",
-      "today": "75 schede verificate per tipo di presenza. Confronto locale facoltativo dal browser.",
+      "today": "Ogni scheda permette di leggere il flusso previsto e confrontarlo con quello di un altro modulo.",
       "next_step": "Verificare la copertura a ogni rilascio",
       "phase": "Operativo",
       "source_code": true,
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "verified_path": "/admin/control-center",
-      "marker": "03 Software/RF-One Web/control_center_logic.py"
+      "marker": "03 Software/RF-One Web/control_center_logic.py",
+      "flow": {
+        "steps": [
+          "Nasce un’idea o cambia un modulo",
+          "Si confrontano scopo, flusso previsto e prove di rilascio",
+          "Il proprietario individua lacune e sovrapposizioni"
+        ],
+        "question": "Una modifica al codice viene distinta da una funzione collaudata?",
+        "links": [
+          "development_journal"
+        ]
+      }
     },
     {
       "id": "suppliers",
@@ -1470,7 +1956,20 @@
       "check_note": "Servizio Acquisti separato. Verificati versione AWS e sorgenti del ramo pubblicato.",
       "expected_staging_image": "rfone-purchasing-standalone-stage:planning-components-only-20261226-r1",
       "verified_path": "/suppliers",
-      "marker": "03 Software/PurchasingStandalone/app.py"
+      "marker": "03 Software/PurchasingStandalone/app.py",
+      "flow": {
+        "steps": [
+          "Si identifica un fornitore",
+          "Si associano società, condizioni, codici e sedi di consegna",
+          "Acquisti usa le condizioni corrette per ciascun ordine"
+        ],
+        "question": "Una sola anagrafica conserva prezzi diversi per società?",
+        "links": [
+          "purchase_orders",
+          "invoices",
+          "bank"
+        ]
+      }
     },
     {
       "id": "invoices",
@@ -1511,7 +2010,21 @@
       "check_note": "Servizio Acquisti separato. Verificati versione AWS e sorgenti del ramo pubblicato.",
       "expected_staging_image": "rfone-purchasing-standalone-stage:planning-components-only-20261226-r1",
       "verified_path": "/invoices",
-      "marker": "03 Software/PurchasingStandalone/app.py"
+      "marker": "03 Software/PurchasingStandalone/app.py",
+      "flow": {
+        "steps": [
+          "Arriva la fattura del fornitore",
+          "Si verificano righe, calcoli e prezzi contro ordine e ricevuto",
+          "Bank può confrontare il documento con l’addebito"
+        ],
+        "question": "Una rettifica della fattura lascia inalterate le giacenze?",
+        "links": [
+          "purchase_orders",
+          "receiving",
+          "bank",
+          "inventory"
+        ]
+      }
     },
     {
       "id": "planning",
@@ -1542,7 +2055,7 @@
       "stage_service": "rfone-purchasing-standalone-staging",
       "purpose": "Preparare la lista degli acquisti",
       "goal": "Trasformare i fabbisogni in ordini",
-      "today": "La lista veloce e gli ordini accettano solo componenti di cucina. I piatti finiti sono esclusi.",
+      "today": "La lista usa i componenti Kitchen. Le fatture verificate arricchiscono prezzi e confezioni senza creare nuovi ingredienti.",
       "next_step": "Passare dalla lista a un ordine",
       "phase": "In collaudo",
       "source_code": true,
@@ -1550,7 +2063,21 @@
       "check_note": "Servizio Acquisti separato. Verificati versione AWS e sorgenti del ramo pubblicato.",
       "expected_staging_image": "rfone-purchasing-standalone-stage:planning-components-only-20261226-r1",
       "verified_path": "/purchase-planning",
-      "marker": "03 Software/PurchasingStandalone/quick_planning.py"
+      "marker": "03 Software/PurchasingStandalone/quick_planning.py",
+      "flow": {
+        "steps": [
+          "La cucina seleziona gli ingredienti necessari",
+          "Si stimano quantità e si confrontano confezioni e prezzi verificati",
+          "La lista è pronta per scegliere fornitore e preparare l’ordine"
+        ],
+        "question": "Un ingrediente mai acquistato resta selezionabile?",
+        "links": [
+          "kitchen",
+          "invoices",
+          "suppliers",
+          "purchase_orders"
+        ]
+      }
     },
     {
       "id": "inventory",
@@ -1594,7 +2121,19 @@
       "stage_service": "rfone-purchasing-standalone-staging",
       "expected_staging_image": "rfone-purchasing-standalone-stage:planning-components-only-20261226-r1",
       "verified_path": "/inventory",
-      "marker": "03 Software/PurchasingStandalone/inventory.py"
+      "marker": "03 Software/PurchasingStandalone/inventory.py",
+      "flow": {
+        "steps": [
+          "Il ricevimento conferma le quantità accettate",
+          "Si registrano i carichi per articolo e sede e si considerano le altre variazioni",
+          "La giacenza può essere ricostruita quando tutti i movimenti sono noti"
+        ],
+        "question": "Sono inclusi inventario iniziale, consumi, sprechi e trasferimenti?",
+        "links": [
+          "receiving",
+          "inventory_forecast"
+        ]
+      }
     },
     {
       "id": "reservations",
@@ -1623,7 +2162,19 @@
       "phase": "Idea",
       "source_code": false,
       "verified_stage": "Proposta",
-      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto."
+      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
+      "flow": {
+        "steps": [
+          "Un cliente chiede un tavolo",
+          "Si verifica la disponibilità per sede, orario e coperti",
+          "Il tavolo prenotato è sottratto alla disponibilità"
+        ],
+        "question": "Le prenotazioni dirette e online evitano la doppia assegnazione?",
+        "links": [
+          "voice",
+          "pos"
+        ]
+      }
     },
     {
       "id": "food_cost",
@@ -1653,7 +2204,20 @@
       "phase": "Idea",
       "source_code": false,
       "verified_stage": "Proposta",
-      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto."
+      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
+      "flow": {
+        "steps": [
+          "Una ricetta ha dosi e prezzi noti",
+          "Si convertono le unità di acquisto e si calcola il costo per porzione",
+          "Il responsabile confronta costo teorico e costo effettivo"
+        ],
+        "question": "La confezione acquistata è convertita nella stessa unità della ricetta?",
+        "links": [
+          "kitchen",
+          "invoices",
+          "spending"
+        ]
+      }
     },
     {
       "id": "customers",
@@ -1682,7 +2246,19 @@
       "phase": "Idea",
       "source_code": false,
       "verified_stage": "Proposta",
-      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto."
+      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
+      "flow": {
+        "steps": [
+          "Un ospite viene riconosciuto durante una visita",
+          "Si associano preferenze e visite pertinenti",
+          "La sala può personalizzare il servizio"
+        ],
+        "question": "Si distinguono le preferenze individuali dagli ordini del tavolo?",
+        "links": [
+          "dining",
+          "reservations"
+        ]
+      }
     },
     {
       "id": "operations",
@@ -1712,7 +2288,19 @@
       "phase": "Idea",
       "source_code": false,
       "verified_stage": "Proposta",
-      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto."
+      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
+      "flow": {
+        "steps": [
+          "Inizia o termina un turno",
+          "Si assegnano controlli e si registrano anomalie",
+          "Il responsabile vede le attività incomplete"
+        ],
+        "question": "Un problema aperto passa al turno successivo con un responsabile?",
+        "links": [
+          "policies",
+          "myrf"
+        ]
+      }
     },
     {
       "id": "forecast",
@@ -1742,7 +2330,19 @@
       "phase": "Idea",
       "source_code": false,
       "verified_stage": "Proposta",
-      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto."
+      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
+      "flow": {
+        "steps": [
+          "Si sceglie un periodo futuro",
+          "Si confrontano vendite storiche e condizioni previste",
+          "Si stimano volumi utili a personale e acquisti"
+        ],
+        "question": "È possibile confrontare la previsione con i dati effettivi della stessa sede?",
+        "links": [
+          "sales",
+          "inventory_forecast"
+        ]
+      }
     },
     {
       "id": "products",
@@ -1781,7 +2381,20 @@
       "stage_service": "rfone-purchasing-standalone-staging",
       "expected_staging_image": "rfone-purchasing-standalone-stage:planning-components-only-20261226-r1",
       "verified_path": "/purchase-planning",
-      "marker": "03 Software/PurchasingStandalone/quick_planning.py"
+      "marker": "03 Software/PurchasingStandalone/quick_planning.py",
+      "flow": {
+        "steps": [
+          "Un ingrediente deve essere acquistato",
+          "Si collegano le diverse referenze e confezioni dei fornitori",
+          "Planning può confrontare alternative per lo stesso componente"
+        ],
+        "question": "Un piatto finito resta escluso dai prodotti da ordinare?",
+        "links": [
+          "kitchen",
+          "suppliers",
+          "planning"
+        ]
+      }
     },
     {
       "id": "commercial",
@@ -1813,7 +2426,19 @@
       "verified_stage": "Solo progetto",
       "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
       "marker": "01 Domains/Business Domain/Restaurant/Commercial Catalog",
-      "drive_date": "2026-08-03"
+      "drive_date": "2026-08-03",
+      "flow": {
+        "steps": [
+          "Si prepara un’offerta per la vendita",
+          "Si definiscono articoli, varianti, prezzi e disponibilità per canale",
+          "Il punto vendita riceve il catalogo pubblicato"
+        ],
+        "question": "Gli ordini precedenti conservano il prezzo storico?",
+        "links": [
+          "pos",
+          "sales"
+        ]
+      }
     },
     {
       "id": "sales",
@@ -1845,7 +2470,21 @@
       "verified_stage": "Solo progetto",
       "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
       "marker": "01 Domains/Business Domain/Restaurant/Sales",
-      "drive_date": "2026-08-02"
+      "drive_date": "2026-08-02",
+      "flow": {
+        "steps": [
+          "Un registratore chiude un ordine",
+          "Si uniformano righe, sconti, imposte e pagamenti",
+          "Le analisi ricevono vendite confrontabili per periodo e sede"
+        ],
+        "question": "Un ordine modificato viene contato una volta sola?",
+        "links": [
+          "clover",
+          "server_performance",
+          "forecast",
+          "selling"
+        ]
+      }
     },
     {
       "id": "server_performance",
@@ -1877,7 +2516,22 @@
       "verified_stage": "Solo progetto",
       "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
       "marker": "01 Domains/Business Domain/Restaurant/Server Performance",
-      "drive_date": "2026-08-31"
+      "drive_date": "2026-08-31",
+      "flow": {
+        "steps": [
+          "Si selezionano cameriere, sede e periodo",
+          "Si confrontano vendite, coperti attendibili e opportunità di vendita",
+          "Si individuano punti di forza e obiettivi di miglioramento"
+        ],
+        "question": "La copertura dei coperti è sufficiente per confrontare due camerieri?",
+        "links": [
+          "sales",
+          "talent",
+          "training",
+          "performance_control",
+          "selling"
+        ]
+      }
     },
     {
       "id": "dining",
@@ -1908,7 +2562,20 @@
       "verified_stage": "Solo progetto",
       "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
       "marker": "01 Domains/Business Domain/Restaurant/Dining Intelligence",
-      "drive_date": "2026-08-31"
+      "drive_date": "2026-08-31",
+      "flow": {
+        "steps": [
+          "Si chiude una visita al ristorante",
+          "Si analizzano piatti e bevande ordinati insieme",
+          "Emergono abbinamenti e comportamenti di consumo"
+        ],
+        "question": "Si distingue ciò che ha ordinato il singolo da ciò che ha condiviso il tavolo?",
+        "links": [
+          "sales",
+          "customers",
+          "copilot"
+        ]
+      }
     },
     {
       "id": "copilot",
@@ -1940,7 +2607,20 @@
       "verified_stage": "Solo progetto",
       "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
       "marker": "01 Domains/Business Domain/Restaurant/Service Copilot",
-      "drive_date": "2026-08-31"
+      "drive_date": "2026-08-31",
+      "flow": {
+        "steps": [
+          "Il tavolo raggiunge una fase del servizio",
+          "Si valuta il momento opportuno per un suggerimento",
+          "Il cameriere decide se intervenire"
+        ],
+        "question": "L’avviso tiene conto del carico di lavoro e delle azioni già svolte?",
+        "links": [
+          "dining",
+          "pos",
+          "server_performance"
+        ]
+      }
     },
     {
       "id": "performance",
@@ -1971,7 +2651,21 @@
       "verified_stage": "Solo progetto",
       "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
       "marker": "01 Domains/Shared Domains/Performance",
-      "drive_date": "2026-09-14"
+      "drive_date": "2026-09-14",
+      "flow": {
+        "steps": [
+          "Si definisce un risultato atteso",
+          "Si confrontano indicatori ed evidenze nel contesto di lavoro",
+          "Il responsabile può decidere un intervento"
+        ],
+        "question": "Il confronto considera condizioni e opportunità equivalenti?",
+        "links": [
+          "organization",
+          "server_performance",
+          "productivity",
+          "performance_control"
+        ]
+      }
     },
     {
       "id": "productivity",
@@ -2003,7 +2697,19 @@
       "verified_stage": "Solo progetto",
       "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
       "marker": "01 Domains/Shared Domains/Continuous Productivity Development",
-      "drive_date": "2026-09-14"
+      "drive_date": "2026-09-14",
+      "flow": {
+        "steps": [
+          "Si individua un margine di miglioramento",
+          "Si assegna un intervento e si ripete la misura",
+          "Si verifica se il risultato è migliorato"
+        ],
+        "question": "Il confronto usa lo stesso indicatore prima e dopo?",
+        "links": [
+          "performance",
+          "training"
+        ]
+      }
     },
     {
       "id": "tax",
@@ -2034,7 +2740,19 @@
       "verified_stage": "Solo progetto",
       "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
       "marker": "01 Domains/Shared Domains/Taxation",
-      "drive_date": "2026-09-14"
+      "drive_date": "2026-09-14",
+      "flow": {
+        "steps": [
+          "Un fatto aziendale ha rilevanza fiscale",
+          "Si collegano società, giurisdizione, periodo e documenti",
+          "Il responsabile trova obblighi e scadenze da verificare"
+        ],
+        "question": "Ogni importo è riferito alla società e al periodo corretti?",
+        "links": [
+          "admin",
+          "bank"
+        ]
+      }
     },
     {
       "id": "settlement",
@@ -2065,7 +2783,19 @@
       "verified_stage": "Solo progetto",
       "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
       "marker": "01 Domains/Shared Domains/Intercompany Funding & Settlement",
-      "drive_date": "2026-09-18"
+      "drive_date": "2026-09-18",
+      "flow": {
+        "steps": [
+          "Una società anticipa denaro per un’altra",
+          "Si registrano le due controparti e i successivi rimborsi",
+          "Rimane visibile il saldo reciproco"
+        ],
+        "question": "La stessa spesa evita di essere conteggiata in entrambe le società?",
+        "links": [
+          "bank",
+          "admin"
+        ]
+      }
     },
     {
       "id": "people",
@@ -2096,7 +2826,20 @@
       "source_code": false,
       "verified_stage": "Solo progetto",
       "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
-      "marker": "01 Domains/Shared Domains/Personnel Management"
+      "marker": "01 Domains/Shared Domains/Personnel Management",
+      "flow": {
+        "steps": [
+          "Cambia il rapporto di lavoro",
+          "Si collegano decisione, incarico e condizioni economiche con decorrenza",
+          "Resta disponibile la storia della persona"
+        ],
+        "question": "Un cambio di ruolo conserva le condizioni precedenti?",
+        "links": [
+          "registry",
+          "organization",
+          "compensation"
+        ]
+      }
     },
     {
       "id": "admin",
@@ -2129,7 +2872,20 @@
       "verified_stage": "Solo progetto",
       "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
       "marker": "01 Domains/Shared Domains/Administration",
-      "drive_date": "2026-08-30"
+      "drive_date": "2026-08-30",
+      "flow": {
+        "steps": [
+          "Si chiude un periodo amministrativo",
+          "Si confrontano documenti, banca e costo del lavoro",
+          "Emergono importi e documenti da riconciliare"
+        ],
+        "question": "Ogni rettifica avviene nel modulo responsabile del dato?",
+        "links": [
+          "bank",
+          "invoices",
+          "compensation"
+        ]
+      }
     },
     {
       "id": "knowledge",
@@ -2161,7 +2917,20 @@
       "verified_stage": "Solo progetto",
       "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
       "marker": "01 Domains/Shared Domains/Operational Knowledge",
-      "drive_date": "2026-09-14"
+      "drive_date": "2026-09-14",
+      "flow": {
+        "steps": [
+          "Si approva un metodo di lavoro",
+          "Si organizza il contenuto per mansione e versione",
+          "Chi svolge il compito trova istruzioni e formazione coerenti"
+        ],
+        "question": "Una revisione rende riconoscibili le istruzioni superate?",
+        "links": [
+          "policies",
+          "knowledge_studio",
+          "training"
+        ]
+      }
     },
     {
       "id": "rules",
@@ -2193,10 +2962,22 @@
       "verified_stage": "RF1W · accesso",
       "check_note": "Il percorso protetto delle regole Bank risponde. Nessuna regola modificata.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "verified_path": "/bank/ai-rules",
       "marker": "01 Domains/Shared Domains/AI_GOVERNED_RULE_AUTHORING_001.md",
-      "drive_date": "2026-09-15"
+      "drive_date": "2026-09-15",
+      "flow": {
+        "steps": [
+          "Un responsabile descrive una regola",
+          "L’AI prepara una bozza e il responsabile verifica casi ed eccezioni",
+          "La versione approvata può essere applicata dal modulo competente"
+        ],
+        "question": "La bozza resta inattiva fino all’approvazione?",
+        "links": [
+          "bank",
+          "tips"
+        ]
+      }
     },
     {
       "id": "visual",
@@ -2227,9 +3008,21 @@
       "verified_stage": "Pagina assente",
       "check_note": "Codice incluso. I percorsi /training/visual-menu e /myrf/visual-menu restituiscono 404.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "marker": "03 Software/RF-One Web/visual_menu_routes.py",
-      "drive_date": "2026-11-12"
+      "drive_date": "2026-11-12",
+      "flow": {
+        "steps": [
+          "Si sceglie un piatto",
+          "Si consultano immagine e descrizione collegate al menu",
+          "Sala e personale in formazione riconoscono la preparazione"
+        ],
+        "question": "La foto corrisponde alla ricetta attualmente in uso?",
+        "links": [
+          "kitchen",
+          "training"
+        ]
+      }
     },
     {
       "id": "email",
@@ -2261,8 +3054,20 @@
       "verified_stage": "Pagina registrata",
       "check_note": "La pagina email è registrata in RF1W. La prova pubblica non conferma la consegna dei messaggi.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
-      "marker": "03 Software/RF-One Web/email_routes.py"
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "marker": "03 Software/RF-One Web/email_routes.py",
+      "flow": {
+        "steps": [
+          "Una funzione richiede una comunicazione",
+          "Si verificano destinatario e contenuto e si invia il messaggio",
+          "Il modulo richiedente può controllare l’esito"
+        ],
+        "question": "Un invito già utilizzato può essere riutilizzato per errore?",
+        "links": [
+          "identity",
+          "training"
+        ]
+      }
     },
     {
       "id": "directory",
@@ -2293,10 +3098,22 @@
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "verified_path": "/administration/employees",
       "marker": "03 Software/RF-One Web/employee_directory_routes.py",
-      "drive_date": "2026-11-14"
+      "drive_date": "2026-11-14",
+      "flow": {
+        "steps": [
+          "Un utente cerca un collega",
+          "Si filtrano dipendenti e recapiti per sede e permessi",
+          "Si mostrano i dati di contatto autorizzati"
+        ],
+        "question": "I dati personali riservati restano esclusi dalla rubrica?",
+        "links": [
+          "registry",
+          "identity"
+        ]
+      }
     },
     {
       "id": "monthly",
@@ -2327,9 +3144,21 @@
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "verified_path": "/staff-check",
-      "marker": "03 Software/RF-One Web/monthly_staff_check_routes.py"
+      "marker": "03 Software/RF-One Web/monthly_staff_check_routes.py",
+      "flow": {
+        "steps": [
+          "Arriva la verifica mensile",
+          "Il responsabile confronta l’organico con le assegnazioni attive",
+          "Le incongruenze vengono segnalate per la correzione"
+        ],
+        "question": "Le correzioni aggiornano Registry senza cancellare lo storico?",
+        "links": [
+          "registry",
+          "organization"
+        ]
+      }
     },
     {
       "id": "profiles",
@@ -2361,10 +3190,23 @@
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "verified_path": "/admin/roles",
       "marker": "03 Software/RF-One Web/role_profile_routes.py",
-      "drive_date": "2026-11-14"
+      "drive_date": "2026-11-14",
+      "flow": {
+        "steps": [
+          "Si definisce una posizione",
+          "Si associano competenze, responsabilità e requisiti",
+          "Chi seleziona e forma usa criteri comuni"
+        ],
+        "question": "I requisiti del ruolo si ritrovano nel corso e nel colloquio?",
+        "links": [
+          "organization",
+          "selection",
+          "training"
+        ]
+      }
     },
     {
       "id": "wine_card",
@@ -2395,9 +3237,21 @@
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "verified_path": "/restaurant/wines/card",
-      "marker": "03 Software/RF-One Web/restaurant_wine_card_routes.py"
+      "marker": "03 Software/RF-One Web/restaurant_wine_card_routes.py",
+      "flow": {
+        "steps": [
+          "Cambia la selezione di una sede",
+          "Si aggiornano etichette disponibili, formati e prezzi",
+          "Il cliente vede la carta applicabile"
+        ],
+        "question": "Carta e vendita riportano lo stesso prezzo per calice e bottiglia?",
+        "links": [
+          "wines",
+          "pos"
+        ]
+      }
     },
     {
       "id": "hire",
@@ -2430,8 +3284,22 @@
       "verified_stage": "Codice in RF1W",
       "check_note": "Il codice di assunzione è incluso. La gestione studenti risponde, ma il percorso completo non è stato provato.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
-      "marker": "03 Software/RF-One Web/training_hire_flow_routes.py"
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "marker": "03 Software/RF-One Web/training_hire_flow_routes.py",
+      "flow": {
+        "steps": [
+          "Il candidato conclude le prove richieste",
+          "Il responsabile verifica l’esito e conferma o documenta una deroga",
+          "Registry aggiorna la persona e i ruoli della sede"
+        ],
+        "question": "La conferma conserva l’identità già usata durante il corso?",
+        "links": [
+          "selection",
+          "training",
+          "registry",
+          "clover"
+        ]
+      }
     },
     {
       "id": "duplicate",
@@ -2463,9 +3331,21 @@
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "verified_path": "/admin/registry/duplicates",
-      "marker": "03 Software/RF-One Web/registry_duplicate_watch_routes.py"
+      "marker": "03 Software/RF-One Web/registry_duplicate_watch_routes.py",
+      "flow": {
+        "steps": [
+          "Si importa o crea una persona",
+          "Si confrontano gli identificativi e si segnalano corrispondenze dubbie",
+          "Un responsabile verifica i possibili doppioni"
+        ],
+        "question": "Gli identificativi Clover sono interpretati insieme alla sede?",
+        "links": [
+          "registry",
+          "clover"
+        ]
+      }
     },
     {
       "id": "attention",
@@ -2497,10 +3377,23 @@
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "verified_path": "/admin/org/attention",
       "marker": "03 Software/RF-One Data Store/rfone_data_store/attention_service.py",
-      "drive_date": "2026-09-17"
+      "drive_date": "2026-09-17",
+      "flow": {
+        "steps": [
+          "Un modulo rileva un’eccezione",
+          "Si identifica il responsabile e si assegna la priorità",
+          "MyRF mostra il problema e rimanda alla fonte"
+        ],
+        "question": "Quando la fonte risolve il problema, sparisce anche l’avviso?",
+        "links": [
+          "organization",
+          "myrf",
+          "decision_brief"
+        ]
+      }
     },
     {
       "id": "signature",
@@ -2531,9 +3424,21 @@
       "verified_stage": "Codice in RF1W",
       "check_note": "Presente operational_signature_service.py, una funzione interna.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
       "marker": "03 Software/RF-One Data Store/rfone_data_store/operational_signature_service.py",
-      "drive_date": "2026-09-07"
+      "drive_date": "2026-09-07",
+      "flow": {
+        "steps": [
+          "Un’operazione richiede conferma",
+          "Si identifica la persona autorizzata e la versione del documento",
+          "Resta una conferma collegata all’azione"
+        ],
+        "question": "Una modifica successiva è distinguibile da ciò che era stato firmato?",
+        "links": [
+          "identity",
+          "registry"
+        ]
+      }
     },
     {
       "id": "cv",
@@ -2565,8 +3470,21 @@
       "verified_stage": "Codice in RF1W",
       "check_note": "Sono inclusi primary_screening_service.py e il valutatore AI. Nessuna prova di elaborazione CV in RF1W.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
-      "marker": "03 Software/RF-One Data Store/rfone_data_store/selection/primary_screening_service.py"
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "marker": "03 Software/RF-One Data Store/rfone_data_store/selection/primary_screening_service.py",
+      "flow": {
+        "steps": [
+          "Arriva un curriculum",
+          "Si estraggono esperienze e competenze rispetto al ruolo",
+          "Il selezionatore trova evidenze e aspetti da chiarire"
+        ],
+        "question": "Un dato mancante è distinto da un requisito non soddisfatto?",
+        "links": [
+          "candidate",
+          "profiles",
+          "selection"
+        ]
+      }
     },
     {
       "id": "mobile",
@@ -2596,7 +3514,20 @@
       "source_code": false,
       "verified_stage": "MyRF Mobile",
       "check_note": "Manifest mobile accessibile. Immagine di partenza MyRF OTP a3.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1"
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "flow": {
+        "steps": [
+          "Il dipendente accede dal telefono",
+          "Consulta l’agenda e programma le attività consentite",
+          "Ritrova le date nella propria area di lavoro"
+        ],
+        "question": "Telefono e desktop leggono la stessa attività?",
+        "links": [
+          "myrf",
+          "scheduled",
+          "identity"
+        ]
+      }
     },
     {
       "id": "feedback",
@@ -2625,7 +3556,20 @@
       "phase": "Idea",
       "source_code": false,
       "verified_stage": "Proposta",
-      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto."
+      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
+      "flow": {
+        "steps": [
+          "Un cliente segnala un problema",
+          "Si collega il commento alla sede e si verificano i fatti",
+          "Il responsabile decide risposta e intervento"
+        ],
+        "question": "Un problema ricorrente diventa un’attività verificabile?",
+        "links": [
+          "customers",
+          "attention",
+          "review"
+        ]
+      }
     },
     {
       "id": "review",
@@ -2654,7 +3598,19 @@
       "phase": "Idea",
       "source_code": false,
       "verified_stage": "Proposta",
-      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto."
+      "check_note": "Nel censimento di servizi, pagine e codice RF1W non è emerso un modulo autonomo per questo progetto.",
+      "flow": {
+        "steps": [
+          "Un risultato richiede un riesame",
+          "Si confrontano fatti, obiettivi e interventi precedenti",
+          "Si decide se chiudere o riaprire il caso"
+        ],
+        "question": "Chi ha l’autorità per confermare la chiusura?",
+        "links": [
+          "feedback",
+          "decision_brief"
+        ]
+      }
     },
     {
       "id": "candidate",
@@ -2686,8 +3642,252 @@
       "verified_stage": "Codice in RF1W",
       "check_note": "Presente candidate_identity_service.py. Non è confermato un archivio candidati autonomo.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-audit53-20261226-r1",
-      "marker": "03 Software/RF-One Data Store/rfone_data_store/selection/candidate_identity_service.py"
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "marker": "03 Software/RF-One Data Store/rfone_data_store/selection/candidate_identity_service.py",
+      "flow": {
+        "steps": [
+          "Arriva una candidatura da una fonte",
+          "Si cerca una persona già presente e si collega la nuova candidatura",
+          "Il selezionatore vede un unico profilo con candidature distinte"
+        ],
+        "question": "Due candidature per sedi diverse conservano entrambe le provenienze?",
+        "links": [
+          "recruitment",
+          "cv",
+          "preselection",
+          "selection"
+        ]
+      }
+    },
+    {
+      "id": "shift",
+      "name": "Shift",
+      "group": "RF-One",
+      "phase": "In collaudo",
+      "code_status": "implemented",
+      "staging_status": "partial",
+      "production_status": "unknown",
+      "required": [],
+      "optional": [
+        "registry",
+        "clover",
+        "forecast",
+        "compensation"
+      ],
+      "stage_service": "rfone-staging-world",
+      "verified_stage": "Codice in RF1W",
+      "check_note": "Codice rilevato il 31 dicembre nella versione Shift r5. Collaudo operativo separato.",
+      "purpose": "Pianificare i turni di WP e MD",
+      "today": "È presente la pagina di pianificazione dei turni. Invio del piano definitivo da verificare.",
+      "goal": "Il piano consolidato può essere comunicato al personale",
+      "next_step": "Confrontare un piano settimanale con i turni lavorati.",
+      "next_action": "Confrontare un piano settimanale con i turni lavorati.",
+      "confidence": "source",
+      "evidence": [
+        {
+          "kind": "note",
+          "label": "AWS RF1W · shift-wp-md-20261230-r5 · CodeBuild 2bfb5f71"
+        }
+      ],
+      "verified_path": "/management/shift",
+      "flow": {
+        "steps": [
+          "Si prepara la settimana per una sede",
+          "Si assegnano le persone e si confrontano copertura, vendite e mance attese per mezz’ora",
+          "Il piano consolidato può essere comunicato al personale"
+        ],
+        "question": "Le ore pianificate restano distinte dalle timbrature effettive di Clover?",
+        "links": [
+          "registry",
+          "clover",
+          "forecast",
+          "compensation"
+        ]
+      },
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1"
+    },
+    {
+      "id": "performance_control",
+      "name": "Performance Control",
+      "group": "RF-One",
+      "phase": "In collaudo",
+      "code_status": "implemented",
+      "staging_status": "partial",
+      "production_status": "unknown",
+      "required": [],
+      "optional": [
+        "selling",
+        "performance",
+        "server_performance"
+      ],
+      "stage_service": "rfone-staging-world",
+      "verified_stage": "Codice in RF1W",
+      "check_note": "Codice rilevato il 31 dicembre nella versione Shift r5. Collaudo operativo separato.",
+      "purpose": "Individuare gli scostamenti delle prestazioni",
+      "today": "È presente la pagina di controllo con l’area vendite.",
+      "goal": "Individua dove intervenire e quali dati verificare",
+      "next_step": "Verificare gli indicatori disponibili per ogni sede.",
+      "next_action": "Verificare gli indicatori disponibili per ogni sede.",
+      "confidence": "source",
+      "evidence": [
+        {
+          "kind": "note",
+          "label": "AWS RF1W · shift-wp-md-20261230-r5 · CodeBuild 2bfb5f71"
+        }
+      ],
+      "verified_path": "/performance",
+      "flow": {
+        "steps": [
+          "Il responsabile sceglie sede, periodo e area di lavoro",
+          "Confronta gli indicatori e approfondisce gli scostamenti",
+          "Individua dove intervenire e quali dati verificare"
+        ],
+        "question": "Il confronto tiene conto della qualità dei dati e delle diverse condizioni di lavoro?",
+        "links": [
+          "selling",
+          "performance",
+          "server_performance"
+        ]
+      },
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1"
+    },
+    {
+      "id": "selling",
+      "name": "Selling",
+      "group": "RF-One",
+      "phase": "In collaudo",
+      "code_status": "implemented",
+      "staging_status": "partial",
+      "production_status": "unknown",
+      "required": [],
+      "optional": [
+        "sales",
+        "clover",
+        "server_performance",
+        "talent"
+      ],
+      "stage_service": "rfone-staging-world",
+      "verified_stage": "Codice in RF1W",
+      "check_note": "Codice rilevato il 31 dicembre nella versione Shift r5. Collaudo operativo separato.",
+      "purpose": "Analizzare la vendita dei camerieri",
+      "today": "Sono presenti il motore di analisi e la pagina Selling.",
+      "goal": "Il manager può confrontare risultati e andamento nel tempo",
+      "next_step": "Verificare coperti e passaggio al profilo individuale.",
+      "next_action": "Verificare coperti e passaggio al profilo individuale.",
+      "confidence": "source",
+      "evidence": [
+        {
+          "kind": "note",
+          "label": "AWS RF1W · shift-wp-md-20261230-r5 · CodeBuild 2bfb5f71"
+        }
+      ],
+      "verified_path": "/performance/selling",
+      "flow": {
+        "steps": [
+          "Si selezionano turni e vendite per cameriere",
+          "Si controllano i coperti e si combinano gli indicatori con i pesi scelti",
+          "Il manager può confrontare risultati e andamento nel tempo"
+        ],
+        "question": "Un dato mancante sui coperti viene segnalato prima di interpretare il punteggio?",
+        "links": [
+          "sales",
+          "clover",
+          "server_performance",
+          "talent"
+        ]
+      },
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1"
+    },
+    {
+      "id": "payroll_info",
+      "name": "Payroll Information",
+      "group": "RF-One",
+      "phase": "In collaudo",
+      "code_status": "implemented",
+      "staging_status": "partial",
+      "production_status": "unknown",
+      "required": [],
+      "optional": [
+        "registry",
+        "identity",
+        "email",
+        "compensation"
+      ],
+      "stage_service": "rfone-staging-world",
+      "verified_stage": "Codice in RF1W",
+      "check_note": "Codice rilevato il 31 dicembre nella versione Shift r5. Collaudo operativo separato.",
+      "purpose": "Completare i dati personali per la paga",
+      "today": "Il codice include l’invito individuale e i controlli di accesso ai documenti.",
+      "goal": "Gli autorizzati verificano la completezza in Registry",
+      "next_step": "Verificare il ciclo completo con dati fittizi.",
+      "next_action": "Verificare il ciclo completo con dati fittizi.",
+      "confidence": "source",
+      "evidence": [
+        {
+          "kind": "note",
+          "label": "AWS RF1W · shift-wp-md-20261230-r5 · CodeBuild 2bfb5f71"
+        }
+      ],
+      "flow": {
+        "steps": [
+          "Una persona deve completare i dati per la paga",
+          "Un incaricato invia il link monouso e la persona compila i dati e allega i documenti",
+          "Gli autorizzati verificano la completezza in Registry"
+        ],
+        "question": "Chi elabora i costi vede soltanto le informazioni necessarie al proprio compito?",
+        "links": [
+          "registry",
+          "identity",
+          "email",
+          "compensation"
+        ]
+      },
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1"
+    },
+    {
+      "id": "incentives",
+      "name": "Incentive Rules",
+      "group": "RF-One",
+      "phase": "In collaudo",
+      "code_status": "implemented",
+      "staging_status": "partial",
+      "production_status": "unknown",
+      "required": [],
+      "optional": [
+        "compensation",
+        "sales",
+        "registry"
+      ],
+      "stage_service": "rfone-staging-world",
+      "verified_stage": "Codice in RF1W",
+      "check_note": "Codice rilevato il 31 dicembre nella versione Shift r5. Collaudo operativo separato.",
+      "purpose": "Gestire i criteri dei premi",
+      "today": "Sono presenti le pagine delle regole e dei fondi incentivi.",
+      "goal": "Il premio approvato può entrare nel calcolo dei compensi",
+      "next_step": "Verificare il calcolo su un periodo campione.",
+      "next_action": "Verificare il calcolo su un periodo campione.",
+      "confidence": "source",
+      "evidence": [
+        {
+          "kind": "note",
+          "label": "AWS RF1W · shift-wp-md-20261230-r5 · CodeBuild 2bfb5f71"
+        }
+      ],
+      "verified_path": "/compensation/ai-rules",
+      "flow": {
+        "steps": [
+          "La direzione definisce una regola per sede e periodo",
+          "Si verificano criteri, vendite e costo orario prima di approvare il riparto",
+          "Il premio approvato può entrare nel calcolo dei compensi"
+        ],
+        "question": "Le stesse ore o vendite vengono conteggiate una volta sola nel periodo corretto?",
+        "links": [
+          "compensation",
+          "sales",
+          "registry"
+        ]
+      },
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1"
     }
   ]
 }

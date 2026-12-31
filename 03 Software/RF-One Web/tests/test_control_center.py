@@ -78,7 +78,7 @@ class PortfolioTests(unittest.TestCase):
         snap=json.loads((ROOT/'control_center_evidence.json').read_text())
         logic.portfolio(r,snap)
         rows={x['id']:x for x in r['components']}
-        self.assertEqual(len(rows),75)
+        self.assertEqual(len(rows),80)
         self.assertTrue(all(x['check_note'] and x['verified_stage'] for x in rows.values()))
         self.assertTrue(rows['inventory']['staging_url'].endswith('/inventory'))
         self.assertNotIn('staging_url',rows['selection'])
@@ -86,3 +86,14 @@ class PortfolioTests(unittest.TestCase):
         logic.portfolio(r,snap,{'rfone-staging-world':{'status':'RUNNING','image':'other'}})
         self.assertEqual(rows['rf_management']['staging_label'],'Versione cambiata')
         self.assertNotIn('staging_url',rows['rf_management'])
+
+    def test_every_module_has_a_comparable_flow(self):
+        entries = logic.catalog_from_file()['components']
+        ids = {row['id'] for row in entries}
+        for row in entries:
+            flow = row['flow']
+            self.assertEqual(len(flow['steps']), 3)
+            self.assertTrue(all(s.strip() for s in flow['steps']))
+            self.assertTrue(flow['question'].endswith('?'))
+            self.assertTrue(flow['links'])
+            self.assertLessEqual(set(flow['links']), ids - {row['id']})
