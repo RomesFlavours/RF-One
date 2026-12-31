@@ -27,15 +27,9 @@ def forecast(orders):
 
 def load_site(db, site, start):
     today = datetime.now(TZ).date()
-    locations = db.execute(select(m.Location.id,m.Location.name,m.Merchant.name)
-        .join(m.Merchant,m.Merchant.id==m.Location.merchant_id)
-        .where(m.Location.active.is_(True))).all()
-    def matches(name):
-        value = re.sub('[^a-z0-9]', '', (name or '').lower())
-        return SITES[site].lower().replace(' ','') in value or value in (site.lower(),'rf'+site.lower())
-    loc = [i for i,n,_ in locations if matches(n)]
-    if not loc:
-        loc = [i for i,_,n in locations if matches(n)]
+    from compensation_routes import _site_code, _sites
+    loc = sorted({location.id for _, location in _sites(db)
+                  if _site_code(location.name) == "RF"+site})
     if len(loc)!=1:
         abort(409, "Verificare la sede Registry per "+site)
     staff = directory.employee_options(db,location_ids=loc)
@@ -57,7 +51,7 @@ def load_site(db, site, start):
 
 
 def register(app, SessionFactory, require_admin, current_account_id):
-    @app.get('/restaurant/shift')
+    @app.get('/management/shift')
     @require_admin
     def rf_shift():
         site=request.args.get('site','WP').upper()
