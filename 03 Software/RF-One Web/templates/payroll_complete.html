@@ -1,0 +1,59 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payroll · Rome’s Flavours</title>
+<style>body{margin:0;background:#f5f5ee;color:#303921;font:16px/1.5 system-ui}main{margin:4vh auto;max-width:700px;padding:clamp(16px,4vw,40px);background:white;border:1px solid #dddfcc;border-radius:16px}b{letter-spacing:.12em;font-size:13px}h1{line-height:1.14}h3{padding-top:16px;border-top:1px solid #dddfcc}label{display:block;margin:10px 0}input,select,button,a{box-sizing:border-box;border-radius:8px;font:inherit;padding:11px}input,select{width:100%;border:1px solid #afb59b;display:block}button,a{display:inline-block;background:#53622f;color:white;border:0;cursor:pointer;margin-top:16px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}aside{padding:12px;background:#fff0ce}</style></head>
+<body><main><b>ROME’S FLAVOURS &nbsp; / &nbsp; RF-ONE</b>
+{% if preview %}<h1>Email preview</h1><aside>Staging only. No email sent. Use fictional data.</aside><h3>{{ subject }}</h3><pre>{{ body }}</pre><a href="{{ link }}" target="_blank" rel="noreferrer">Open test link</a> <a href="{{ back }}">Return to Registry</a>
+{% else %}<h1>Payroll information</h1>
+{% if stage %}<aside>Staging · Sample data only</aside>{% endif %}
+{% if message %}<p role="status">{{ message }}</p>
+{% else %}
+{% if error %}<p role="alert">{{ error }} Please re-enter your details.</p>{% endif %}
+<form method="post" enctype="multipart/form-data" autocomplete="off">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="ticket" value="{{ ticket or '' }}" id="ticket">
+{% if ticket %}
+<h3>Personal information</h3>
+<div class="pay-grid">
+{% for key,title,n in [('ssn','Social Security Number (SSN)',11),('id_number',"ID / Driver’s License Number",32),('street','Street address',120),('unit','Apartment / Unit',120),('city','City',120),('state','State',2),('zip_code','ZIP code',10)] %}
+<label>{{ title }}<input name="{{ key }}" type="{{ 'password' if key in ('ssn','id_number') else 'text' }}" maxlength="{{ n }}" {% if key!='unit' %}required{% endif %} autocomplete="off"></label>
+{% endfor %}
+</div>
+<h3>Documents</h3>
+<p class="muted">JPG, PNG or PDF · 1.5 MB each. Optional.</p>
+<div class="pay-grid">
+{% for key,title in [('license_file',"Upload ID / Driver’s License"),('ssn_file','Upload Social Security Card')] %}
+<label>{{ title }}<input type="file" name="{{ key }}" accept=".jpeg,.jpg,.png,.pdf"></label>
+{% endfor %}
+</div>
+<style>.pay-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}.pay-grid label{min-width:0}.pay-grid input{display:block;width:100%;box-sizing:border-box;margin-top:6px}</style>
+<h3>Bank &amp; Zelle · Optional</h3><p>Only enter payment details if you have not provided them before.</p>
+<label>Routing Number
+      
+      <input type="password" name="routing_number" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" autocomplete="new-password">
+    </label>
+    <label>Account Number
+      
+      <input type="password" name="account_number" maxlength="34" autocomplete="new-password">
+    </label>
+    <label>Zelle registration
+      
+      <input type="password" name="zelle_registration" maxlength="254" autocomplete="new-password">
+    </label>
+    <label>Account Type
+      <select name="account_type">
+        <option value="">Select account type</option>
+        <option value="CHECKING">Checking</option>
+        <option value="SAVINGS">Savings</option>
+      </select>
+    </label>
+    
+<button type="submit" name="action" value="save">Submit payroll information</button>
+{% else %}
+<p id="note">This private link allows one submission. Have your information ready before you begin.</p>
+<button type="submit" name="action" value="open" id="start" hidden>Complete my payroll information</button>
+<script>
+const key=location.hash.slice(1);
+history.replaceState(null,'',location.pathname);
+if(/^[A-Za-z0-9_-]{43}$/.test(key)){document.getElementById('ticket').value=key;document.getElementById('start').hidden=false}
+else document.getElementById('note').textContent='Please open the complete link from your email.';
+</script><noscript>Enable JavaScript to open your private link.</noscript>
+{% endif %}</form>{% endif %}{% endif %}</main></body></html>
