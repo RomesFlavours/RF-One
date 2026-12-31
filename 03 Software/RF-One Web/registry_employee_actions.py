@@ -123,6 +123,8 @@ def register(app, factory, require_admin, load, csrf):
     @app.route('/admin/roles/employees/<int:employee_id>/banking', methods=['GET', 'POST'])
     @require_admin
     def registry_banking(employee_id):
+        import registry_payroll
+        if request.content_length and request.content_length>3500000: abort(413)
         if request.method == 'POST':
             csrf()
         with factory() as db:
@@ -133,7 +135,7 @@ def register(app, factory, require_admin, load, csrf):
 
             def page(summary=None, *, error=None, status=200):
                 response = make_response(render_template('registry_employee_banking.html',
-                    employee=employee, banking=summary, error=error, back=back), status)
+                    employee=employee, payroll=registry_payroll.summary(db,employee.id) if summary is not None else {}, banking=summary, error=error, back=back), status)
                 response.headers['Cache-Control'] = 'no-store'
                 response.headers['Referrer-Policy'] = 'no-referrer'
                 return response
@@ -155,6 +157,8 @@ def register(app, factory, require_admin, load, csrf):
                     routing_number=request.form.get('routing_number', ''),
                     account_number=request.form.get('account_number', ''),
                     account_type=request.form.get('account_type', ''), clear=action == 'clear')
+                if action == 'save':
+                    registry_payroll.save(db,employee.id,actor.id,request.form,request.files)
                 db.commit()
             except ValueError as exc:
                 db.rollback()
@@ -167,7 +171,7 @@ def register(app, factory, require_admin, load, csrf):
                 db.rollback()
                 # Do not include exceptions or request parameters in logs or UI.
                 return page(error='Banking information could not be saved. Contact the administrator.', status=503)
-            flash('Banking information saved.' if action == 'save' else 'Banking information removed.', 'info')
+            flash('Payroll information saved.' if action == 'save' else 'Banking information removed.', 'info')
             response = redirect(url_for('registry_banking', employee_id=employee_id))
             response.headers['Cache-Control'] = 'no-store'
             return response

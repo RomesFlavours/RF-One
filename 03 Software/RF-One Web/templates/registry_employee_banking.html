@@ -1,17 +1,32 @@
 {% extends 'base.html' %}
 {% from '_nav_macros.html' import breadcrumb %}
-{% block page_title %}Banking Information · Registry · RF-One{% endblock %}
+{% block page_title %}Payroll Information · Registry · RF-One{% endblock %}
 {% block content %}
-{{ breadcrumb([('RF-One', url_for('home')), ('Registry', url_for('role_profiles_home', tab='people')), (employee.display_name or 'Employee', back), ('Banking Information', none)]) }}
+{{ breadcrumb([('RF-One', url_for('home')), ('Registry', url_for('role_profiles_home', tab='people')), (employee.display_name or 'Employee', back), ('Payroll Information', none)]) }}
 <section class="card">
-  <h1>Banking Information</h1>
+  <h1>Payroll Information</h1>
   <h2>{{ employee.display_name or 'Employee' }}</h2>
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
   {% if banking is not none %}
-  <p class="muted">Optional payment details. Dismissing this person deletes all bank and Zelle details. Leave a field blank to keep its current value.</p>
-  <form method="post" autocomplete="off">
+  <p class="muted">Payment details are optional. Payroll identity records are stored separately and retained after dismissal. Dismissing this person deletes all bank and Zelle details. Leave a field blank to keep its current value.</p>
+  <form enctype="multipart/form-data" method="post" autocomplete="off">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label>Routing Number
+    <h3>Personal information</h3>
+<div class="pay-grid">
+{% for key,title,n in [('ssn','Social Security Number (SSN)',11),('id_number',"ID / Driver’s License Number",32),('street','Street address',120),('unit','Apartment / Unit',120),('city','City',120),('state','State',2),('zip_code','ZIP code',10)] %}
+<label>{{ title }}<input name="{{ key }}" type="{{ 'password' if key in ('ssn','id_number') else 'text' }}" maxlength="{{ n }}" placeholder="{{ payroll.get(key,'') }}" autocomplete="off"></label>
+{% endfor %}
+</div>
+<h3>Documents</h3>
+<p class="muted">JPG, PNG or PDF · 1.5 MB each. Save to upload or replace.</p>
+<div class="pay-grid">
+{% for key,title in [('license_file',"Upload ID / Driver’s License"),('ssn_file','Upload Social Security Card')] %}
+<label>{{ title }} · {{ payroll.get(key,'Not uploaded') }}<input type="file" name="{{ key }}" accept=".jpeg,.jpg,.png,.pdf"></label>
+{% endfor %}
+</div>
+<style>.pay-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}.pay-grid label{min-width:0}.pay-grid input{display:block;width:100%;box-sizing:border-box;margin-top:6px}</style>
+<h3>Bank &amp; Zelle</h3>
+<label>Routing Number
       <span class="muted">{{ banking.routing_number or 'Not set' }}</span>
       <input type="password" name="routing_number" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" autocomplete="new-password">
     </label>
@@ -30,7 +45,7 @@
         <option value="SAVINGS">Savings</option>
       </select>
     </label>
-    <div class="btn-row"><button type="submit" name="action" value="save">Save banking information</button><a href="{{ back }}">Cancel</a></div>
+    <div class="btn-row"><button type="submit" name="action" value="save">Save payroll information</button><a href="{{ back }}">Cancel</a></div>
   </form>
   {% if banking.routing_number or banking.account_number or banking.account_type or banking.zelle_registration %}
   <form method="post" autocomplete="off">

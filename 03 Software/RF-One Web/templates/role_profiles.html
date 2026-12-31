@@ -68,7 +68,7 @@
 <fieldset><legend>Roles by company · area inherited from the role</legend><div id="person-role-rows"></div><p class="muted">Select companies above, then add their roles here.</p></fieldset>
 <input type="hidden" name="person_roles" value="[]"><input type="hidden" name="clover_roles" value=""><input type="hidden" name="edit_token" value=""><input type="hidden" name="create_token" value=""><input type="hidden" name="same_clover_record" value=""><input type="hidden" name="duplicate_decision" value="">
 <div class="person-extra"><button type="submit" id="person-system-authorizations" form="person-access-form" hidden>Other system authorizations</button><button type="submit" id="person-reset-password" form="person-password-form" hidden>Reset password</button><button type="submit" id="person-send-training" form="person-training-form" hidden>Send to Training</button>
-{% if can_manage_profiles %}<a class="person-authorizations-button" hidden data-employee-action="{{ url_for('registry_banking', employee_id=0) }}">Bank &amp; Zelle</a>{% endif %}
+{% if can_manage_profiles %}<a class="person-authorizations-button" hidden data-employee-action="{{ url_for('registry_banking', employee_id=0) }}">Payroll Information</a>{% endif %}
 {% if can_assign_courses %}<a class="person-authorizations-button" hidden data-courses data-employee-action="{{ url_for('registry_courses', employee_id=0) }}">Assign Courses</a>{% endif %}
 <p id="person-authorizations-help" class="muted">Save the person first to manage their system authorizations.</p></div>
 {# Enter must save the edit, even when a dismissal date has been entered. #}
