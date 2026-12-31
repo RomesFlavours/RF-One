@@ -8,6 +8,14 @@
   <h2>{{ employee.display_name or 'Employee' }}</h2>
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
   {% if banking is not none %}
+<form method="post" action="{{ url_for('payroll_request',employee_id=employee.id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="recipient" value="{{ employee.email or '' }}">
+<h3>Request payroll information</h3>
+<p>{{ employee.email or 'Add an email address in Registry first.' }}</p>
+<p class="muted">One submission within 24 hours. A new request cancels the previous link.</p>
+<button type="submit" {% if not employee.email %}disabled{% endif %}>{% if payroll_stage %}Preview payroll email · Staging{% else %}Send payroll request{% endif %}</button>
+</form>
   <p class="muted">Payment details are optional. Payroll identity records are stored separately and retained after dismissal. Dismissing this person deletes all bank and Zelle details. Leave a field blank to keep its current value.</p>
   <form enctype="multipart/form-data" method="post" autocomplete="off">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
