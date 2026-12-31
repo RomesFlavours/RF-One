@@ -106,7 +106,7 @@
 <details class="cc-row" id="component-{{item.id}}" data-name="{{item.name}}" data-phase="{{item.phase}}" data-stage="{{item.staging_label}}" data-prod="{{item.production_label}}">
 <summary class="cc-line"><b>{{item.name}}<small>{{item.purpose}}</small><small class="flow-hint">Flusso principale ▾</small></b><em data-p="{{item.phase}}">{{item.phase}}</em>
 <span><small>Staging</small>{{item.staging_label}}</span><span><small>Produzione</small>{{item.production_label}}</span></summary>
-<section class="flow-card" data-links="{{item.flow.links|join(' ')}}">
+<section class="flow-card" data-needs="{{item.required|join(' ')}}" data-options="{{item.optional|join(' ')}}" data-links="{{item.flow.links|join(' ')}}">
 <div class="flow-head"><strong>{{item.name}}</strong><small>{{item.phase}}</small></div>
 <p><b>Flusso principale previsto</b></p>
 <ol class="flow-steps">
@@ -193,9 +193,16 @@ function draw(){
  const a=left.value,b=right.value;
  pair.replaceChildren();
  if(a===b){el('flow-relation').textContent='Scegli due moduli diversi.';return}
- el('flow-relation').textContent=linked(a,b)||linked(b,a)?
- 'Collegamento previsto dal progetto. La disponibilità effettiva va verificata nelle due schede.':
- 'Nessun collegamento diretto indicato nei flussi. Verifica se serve un passaggio intermedio.';
+ const names=id=>el('component-'+id).dataset.name;
+ const has=(id,key,other)=>card(id).dataset[key].split(' ').includes(other);
+ const relation=[];
+ if(has(a,'needs',b))relation.push(names(a)+' richiede '+names(b)+'.');
+ if(has(b,'needs',a))relation.push(names(b)+' richiede '+names(a)+'.');
+ if(!relation.length&&(has(a,'options',b)||has(b,'options',a)))relation.push('Integrazione facoltativa nel catalogo.');
+ if(linked(a,b)||linked(b,a))relation.push('I flussi sono collegati nel progetto.');
+ el('flow-relation').textContent=relation.length?
+ relation.join(' ')+' Verifica nelle schede quali passaggi sono operativi.':
+ 'Nessun collegamento diretto censito. Verifica se serve un passaggio intermedio.';
  for(const id of [a,b]){
   const copy=card(id).cloneNode(true);
   copy.querySelector('.flow-cross').remove();

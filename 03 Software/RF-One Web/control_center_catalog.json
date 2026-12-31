@@ -134,7 +134,7 @@
       "source_code": true,
       "verified_stage": "Codice in RF1W",
       "check_note": "Importazione e impostazioni di scarico registrate. Nessuna sincronizzazione avviata.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "marker": "03 Software/RF-One Web/clover_acquisition_routes.py",
       "drive_date": "2026-09-28",
       "flow": {
@@ -190,7 +190,7 @@
       "source_code": true,
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "verified_path": "/compensation",
       "marker": "03 Software/RF-One Web/compensation_routes.py",
       "drive_date": "2026-10-14",
@@ -277,7 +277,7 @@
       "source_code": false,
       "verified_stage": "RF1W · accesso",
       "check_note": "La pagina di controllo risponde. Le funzioni per briefing e decisioni sono registrate nel codice.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "verified_path": "/management/control",
       "marker": "03 Software/RF-One Web/management_routes.py",
       "flow": {
@@ -318,7 +318,7 @@
       "source_code": true,
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "verified_path": "/dev-journal",
       "marker": "03 Software/RF-One Web/dev_journal_routes.py",
       "drive_date": "2026-11-14",
@@ -364,7 +364,7 @@
       "source_code": true,
       "verified_stage": "RF1W · accesso",
       "check_note": "Il login risponde. I permessi dei singoli ruoli vanno verificati separatamente.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "verified_path": "/login",
       "marker": "03 Software/RF-One Web/auth.py",
       "drive_date": "2026-09-27",
@@ -495,7 +495,7 @@
       "source_code": true,
       "verified_stage": "Pagina assente",
       "check_note": "Il ricettario è incluso nel codice. /kitchen e /kitchen/recipes rispondono 404 in RF1W.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "marker": "03 Software/RF-One Web/kitchen_recipe_routes.py",
       "drive_date": "2026-11-10",
       "flow": {
@@ -597,7 +597,7 @@
       "source_code": true,
       "verified_stage": "Solo collegamento",
       "check_note": "Il POS contiene un collegamento alle chiamate. /kitchen-call restituisce 404. Nessun servizio dedicato di staging rilevato.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "marker": "03 Software/RF-One Web/tests/test_pos_kitchen_call.py",
       "flow": {
         "steps": [
@@ -780,7 +780,7 @@
         "spending",
         "mobile"
       ],
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "purpose": "Mostrare a ciascuno il lavoro da svolgere",
       "goal": "Personalizzare la home per proprietario, manager e dipendente",
       "today": "La home è pubblicata. Le nuove viste per ruolo sono in prova",
@@ -837,7 +837,7 @@
       "source_code": true,
       "verified_stage": "RF1W · accesso",
       "check_note": "Verificato il percorso delle segnalazioni organizzative.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "verified_path": "/admin/org/attention",
       "marker": "03 Software/RF-One Web/organizational_responsibility_routes.py",
       "drive_date": "2026-11-12",
@@ -932,7 +932,7 @@
       "source_code": true,
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "verified_path": "/restaurant/pos",
       "marker": "03 Software/RF-One Web/pos_routes.py",
       "flow": {
@@ -1029,7 +1029,7 @@
       "source_code": true,
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "verified_path": "/projects",
       "marker": "03 Software/RF-One Web/projects_routes.py",
       "drive_date": "2026-11-14",
@@ -1133,7 +1133,7 @@
       "source_code": true,
       "verified_stage": "Codice in RF1W",
       "check_note": "Modelli e repository di acquisto presenti. Nessuna pagina autonoma accertata.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "marker": "03 Software/InvoiceIntake/purchased_bridge.py",
       "drive_date": "2026-09-26",
       "flow": {
@@ -1407,7 +1407,7 @@
       "source_code": true,
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "verified_path": "/admin/roles",
       "marker": "03 Software/RF-One Web/role_profile_routes.py",
       "drive_date": "2026-11-14",
@@ -1452,7 +1452,7 @@
       "next_action": "Verify integrated manager workflow.",
       "confidence": "repository_and_audit",
       "optional": [],
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "purpose": "Coordinare le responsabilità dei manager",
       "goal": "Riunire organizzazione, progetti e decisioni in MyRF",
       "today": "La pagina di controllo e il briefing sono integrati in RF1W. Il precedente servizio separato è sospeso.",
@@ -1510,7 +1510,7 @@
       "source_code": true,
       "verified_stage": "MyRF · parziale",
       "check_note": "MyRF Mobile legge e salva scheduled_date. Da provare separatamente per corsi e incarichi.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "marker": "03 Software/RF-One Data Store/migrations/versions/s1m120261225_myrf_execution_dates.py",
       "flow": {
         "steps": [
@@ -1559,7 +1559,7 @@
       "source_code": true,
       "verified_stage": "Pagina provvisoria",
       "check_note": "La pagina /selection è provvisoria. Il servizio completo è separato in produzione.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "marker": "03 Software/Selection/app.py",
       "drive_date": "2026-11-14",
       "flow": {
@@ -1704,7 +1704,7 @@
       "source_code": true,
       "verified_stage": "Codice in RF1W",
       "check_note": "Motore di riparto e collegamento presenti. Non risulta un servizio Tips separato di staging.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "marker": "03 Software/Tips/app.py",
       "drive_date": "2026-10-19",
       "flow": {
@@ -1770,7 +1770,7 @@
       "source_code": true,
       "verified_stage": "RF1W · accesso",
       "check_note": "Menu accessibile e area studenti protetta. Il percorso completo di un corso resta da collaudare.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "verified_path": "/training",
       "marker": "03 Software/Training/routes.py",
       "drive_date": "2026-11-10",
@@ -1857,7 +1857,7 @@
       "source_code": true,
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "verified_path": "/restaurant/wines",
       "marker": "03 Software/RF-One Web/restaurant_wines_routes.py",
       "drive_date": "2026-11-23",
@@ -1904,7 +1904,7 @@
       "source_code": true,
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "verified_path": "/admin/control-center",
       "marker": "03 Software/RF-One Web/control_center_logic.py",
       "flow": {
@@ -2962,7 +2962,7 @@
       "verified_stage": "RF1W · accesso",
       "check_note": "Il percorso protetto delle regole Bank risponde. Nessuna regola modificata.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "verified_path": "/bank/ai-rules",
       "marker": "01 Domains/Shared Domains/AI_GOVERNED_RULE_AUTHORING_001.md",
       "drive_date": "2026-09-15",
@@ -3008,7 +3008,7 @@
       "verified_stage": "Pagina assente",
       "check_note": "Codice incluso. I percorsi /training/visual-menu e /myrf/visual-menu restituiscono 404.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "marker": "03 Software/RF-One Web/visual_menu_routes.py",
       "drive_date": "2026-11-12",
       "flow": {
@@ -3054,7 +3054,7 @@
       "verified_stage": "Pagina registrata",
       "check_note": "La pagina email è registrata in RF1W. La prova pubblica non conferma la consegna dei messaggi.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "marker": "03 Software/RF-One Web/email_routes.py",
       "flow": {
         "steps": [
@@ -3098,7 +3098,7 @@
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "verified_path": "/administration/employees",
       "marker": "03 Software/RF-One Web/employee_directory_routes.py",
       "drive_date": "2026-11-14",
@@ -3144,7 +3144,7 @@
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "verified_path": "/staff-check",
       "marker": "03 Software/RF-One Web/monthly_staff_check_routes.py",
       "flow": {
@@ -3190,7 +3190,7 @@
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "verified_path": "/admin/roles",
       "marker": "03 Software/RF-One Web/role_profile_routes.py",
       "drive_date": "2026-11-14",
@@ -3237,7 +3237,7 @@
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "verified_path": "/restaurant/wines/card",
       "marker": "03 Software/RF-One Web/restaurant_wine_card_routes.py",
       "flow": {
@@ -3284,7 +3284,7 @@
       "verified_stage": "Codice in RF1W",
       "check_note": "Il codice di assunzione è incluso. La gestione studenti risponde, ma il percorso completo non è stato provato.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "marker": "03 Software/RF-One Web/training_hire_flow_routes.py",
       "flow": {
         "steps": [
@@ -3331,7 +3331,7 @@
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "verified_path": "/admin/registry/duplicates",
       "marker": "03 Software/RF-One Web/registry_duplicate_watch_routes.py",
       "flow": {
@@ -3377,7 +3377,7 @@
       "verified_stage": "RF1W · accesso",
       "check_note": "Percorso protetto rilevato su RF1W. Le operazioni dopo il login richiedono un collaudo dedicato.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "verified_path": "/admin/org/attention",
       "marker": "03 Software/RF-One Data Store/rfone_data_store/attention_service.py",
       "drive_date": "2026-09-17",
@@ -3424,7 +3424,7 @@
       "verified_stage": "Codice in RF1W",
       "check_note": "Presente operational_signature_service.py, una funzione interna.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "marker": "03 Software/RF-One Data Store/rfone_data_store/operational_signature_service.py",
       "drive_date": "2026-09-07",
       "flow": {
@@ -3470,7 +3470,7 @@
       "verified_stage": "Codice in RF1W",
       "check_note": "Sono inclusi primary_screening_service.py e il valutatore AI. Nessuna prova di elaborazione CV in RF1W.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "marker": "03 Software/RF-One Data Store/rfone_data_store/selection/primary_screening_service.py",
       "flow": {
         "steps": [
@@ -3514,7 +3514,7 @@
       "source_code": false,
       "verified_stage": "MyRF Mobile",
       "check_note": "Manifest mobile accessibile. Immagine di partenza MyRF OTP a3.",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "flow": {
         "steps": [
           "Il dipendente accede dal telefono",
@@ -3642,7 +3642,7 @@
       "verified_stage": "Codice in RF1W",
       "check_note": "Presente candidate_identity_service.py. Non è confermato un archivio candidati autonomo.",
       "stage_service": "rfone-staging-world",
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1",
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2",
       "marker": "03 Software/RF-One Data Store/rfone_data_store/selection/candidate_identity_service.py",
       "flow": {
         "steps": [
@@ -3704,7 +3704,7 @@
           "compensation"
         ]
       },
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1"
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2"
     },
     {
       "id": "performance_control",
@@ -3749,7 +3749,7 @@
           "server_performance"
         ]
       },
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1"
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2"
     },
     {
       "id": "selling",
@@ -3796,7 +3796,7 @@
           "talent"
         ]
       },
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1"
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2"
     },
     {
       "id": "payroll_info",
@@ -3842,7 +3842,7 @@
           "compensation"
         ]
       },
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1"
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2"
     },
     {
       "id": "incentives",
@@ -3887,7 +3887,7 @@
           "registry"
         ]
       },
-      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r1"
+      "expected_staging_image": "rfone-staging-foundation-web:cc-flows-20261231-r2"
     }
   ]
 }
