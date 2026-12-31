@@ -1314,3 +1314,8 @@ register_control_center_routes(
 
 from myrf_schedule_panel import register_myrf_schedule_panel
 register_myrf_schedule_panel(app, session_factory=SessionFactory, require_login=require_login, load_current_account=load_current_account, require_csrf=require_csrf)
+
+from rf_shift import register as register_rf_shift, staging_check
+register_rf_shift(app, SessionFactory, require_admin, current_account_id)
+import threading
+threading.Thread(target=staging_check,args=(SessionFactory,),daemon=True).start()
