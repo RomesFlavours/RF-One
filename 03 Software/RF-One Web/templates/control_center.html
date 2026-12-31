@@ -43,12 +43,6 @@
 .cc-row code{overflow-wrap:anywhere}
 #portfolio [hidden]{display:none}
 @media(max-width:700px){.cc-line{grid-template-columns:1fr 1fr}.cc-line b{grid-column:1/-1}.cc-line em{grid-column:1/-1;justify-self:start}.cc-grid{grid-template-columns:1fr}.cc-tools select{max-width:100%}}
-</style>
-<div id="portfolio" data-version="flows-31-12">
-<nav><a href="{{ url_for('home') }}">MyRF</a> / Control Center</nav>
-<header><div><h1>Control Center</h1>RF-One · {{ report.count }} moduli, componenti e proposte · 31 dicembre</div>
-<form method="post" action="{{ url_for('control_center_home') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button>Aggiorna verifiche AWS e GitHub</button></form></header>
-<style>
 #portfolio .flow-card{border:1px solid #b8ceca;border-radius:12px;padding:14px;margin:12px 0;min-width:0;background:#fff;color:#143b37;overflow-wrap:anywhere}
 #portfolio .flow-head{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
 #portfolio .flow-head strong{font-size:1.08rem}
@@ -68,16 +62,36 @@
 #portfolio .flow-selects label{flex:1;min-width:0}
 #portfolio .flow-selects select{display:block;width:100%;max-width:100%;box-sizing:border-box}
 #portfolio .flow-hint{display:block;margin-top:.4rem;color:#186357;font-weight:600}
-#portfolio.flow-only .cc-row[open]>:not(summary):not(.flow-card){display:none}
-@media(max-width:700px){ #portfolio .flow-steps,#portfolio #flow-pair{grid-template-columns:1fr}#portfolio .flow-selects label{flex-basis:100%}}
+#portfolio #flow-compare{box-sizing:border-box;width:min(1100px,96vw);max-height:92dvh;overflow:auto;color:#183936;background:white;border:1px solid #a1bab4;border-radius:14px;padding:18px}
+#flow-compare::backdrop{background:rgba(9,32,29,.58)}
+#portfolio #flow-compare:not([open]){display:none}
+#portfolio .flow-close{float:right;margin-left:8px}
+#portfolio .cc-row>.flow-card .flow-head,#portfolio .cc-row>.flow-card .flow-current{display:none}
+#portfolio .flow-current{overflow-wrap:anywhere}
+#portfolio .cc-row>.flow-card{margin:12px 0}
+@media(max-width:700px){ #portfolio .flow-steps,#portfolio #flow-pair{grid-template-columns:1fr}#portfolio .flow-selects label{flex-basis:100%}#portfolio #flow-compare{padding:10px}}
 </style>
-<nav class="flow-mode" aria-label="Vista del progetto">
-<button type="button" id="view-catalog" aria-pressed="true">Moduli</button>
+<div id="portfolio">
+<nav><a href="{{ url_for('home') }}">MyRF</a> / Control Center</nav>
+<header><div><h1>Control Center</h1>RF-One · {{ report.count }} moduli, componenti e proposte</div>
+<form method="post" action="{{ url_for('control_center_home') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button>Aggiorna verifiche AWS e GitHub</button></form></header>
+<p>Catalogo del {{ report.baseline_date }} · Servizi AWS verificati il {{ report.timestamp if report.sources_probed.aws else evidence_snapshot.aws.observed_utc[:16]|replace('T',' ') ~ ' UTC' }}. Le verifiche aggiornano questa vista. La fase descrive il progetto, la pubblicazione indica dove si trova la versione censita.</p>
+{% for error in report.probe_errors %}<p class="cc-error">Verifica non riuscita. Restano visibili i dati archiviati. {{ error }}</p>{% endfor %}
+<details id="cc-pc-panel"><summary>Verifica sul PC · confronta la cartella RF-One</summary>
+<p>Seleziona la cartella che contiene “03 Software”. Il browser controlla solo i percorsi previsti. I file rimangono sul PC. I risultati restano visibili fino a quando ricarichi la pagina.</p>
+<button type="button" id="cc-pc">Scegli cartella RF-One</button> <span id="cc-pc-info" role="status"></span>
+</details>
+<p>“RF1W · accesso” indica che la pagina risponde. “Codice in RF1W” indica che il software è incluso, con uso da confermare. Le schede distinguono i servizi separati e le prove parziali.</p>
+<div class="cc-phases"><button data-phase="" aria-pressed="true">Tutti · {{ report.count }}</button>
+{% for phase, rows in report.components|groupby('phase') %}<button data-phase="{{ phase }}" aria-pressed="false">{{ phase }} · {{ rows|length }}</button>{% endfor %}</div>
+<div class="cc-tools"><input type="search" id="cc-search" aria-label="Cerca" placeholder="Cerca modulo, funzione o collegamento">
+<select id="cc-sort" aria-label="Ordina per"><option value="name">Nome A–Z</option><option value="phase">Fase</option><option value="stage">Staging</option><option value="prod">Produzione</option></select>
 <button type="button" id="view-flows" aria-pressed="false">Flussi principali</button>
-<button type="button" id="view-compare" aria-pressed="false">Confronta due moduli</button>
-</nav>
-<section id="flow-compare" hidden tabindex="-1">
-<h2>Confronto dei flussi</h2>
+<button type="button" id="view-compare">Confronta moduli</button>
+<button id="cc-reset">Azzera filtri</button></div>
+<small id="cc-result" aria-live="polite"></small>
+<dialog id="flow-compare" aria-labelledby="flow-title"><button type="button" class="flow-close" id="flow-close" autofocus>Chiudi ×</button>
+<h2 id="flow-title">Confronto dei flussi</h2>
 <p>Confronta il risultato del primo modulo con il punto di partenza del secondo. Verifica chi è responsabile del dato e se i due moduli possono lavorare separatamente.</p>
 <div class="flow-selects">
 {% for pos,title in [('left','Primo modulo'),('right','Secondo modulo')] %}
@@ -85,39 +99,14 @@
 {% endfor %}</div>
 <p id="flow-relation" role="status"></p>
 <div id="flow-pair"></div>
-<button type="button" id="flow-return">Torna alla scheda</button>
-</section>
-<div id="catalog-body">
-{% if mobile_data is defined %}
-<details id="mobile-matrix" style="margin-bottom:12px">
-<summary style="cursor:pointer">Compatibilità su telefono e tablet</summary>
-<p>Valutazioni di progetto disponibili per i diversi dispositivi. Le voci senza valutazione sono indicate come da verificare.</p>
-{% set grades={'A':'Adattato','B':'Parziale','C':'Da rivedere','D':'Da riprogettare','U':'Da verificare','X':'Non applicabile'} %}
-{% for row in report.components|sort(attribute='name') %}
-{% set score,note=mobile_data.get(row.id,('UU','')) %}
-<p><a href="#component-{{row.id}}">{{row.name}}</a> · Telefono {{grades.get(score[0],'Da verificare')}} · Tablet {{grades.get(score[1],'Da verificare')}}<br><small>{{note}}</small></p>
-{% endfor %}
-</details>
-{% endif %}
-<details><summary style="cursor:pointer">Informazioni sul censimento e verifica sul PC</summary>
-<p>Verifica tecnica di base del {{ report.baseline_date }} · Flussi del 31 dicembre 2026 · Servizi AWS verificati il {{ report.timestamp if report.sources_probed.aws else evidence_snapshot.aws.observed_utc[:16]|replace('T',' ') ~ ' UTC' }}. Le verifiche aggiornano questa vista. La fase descrive il progetto, la pubblicazione indica dove si trova la versione censita.</p>
-{% for error in report.probe_errors %}<p class="cc-error">Verifica non riuscita. Restano visibili i dati archiviati. {{ error }}</p>{% endfor %}
-<details id="cc-pc-panel"><summary>Verifica sul PC · confronta la cartella RF-One</summary>
-<p>Seleziona la cartella che contiene “03 Software”. Il browser controlla solo i percorsi previsti. I file rimangono sul PC. I risultati restano visibili fino a quando ricarichi la pagina.</p>
-<button type="button" id="cc-pc">Scegli cartella RF-One</button> <span id="cc-pc-info" role="status"></span>
-</details>
-<p>“RF1W · accesso” indica che la pagina risponde. “Codice in RF1W” indica che il software è incluso, con uso da confermare. Le schede distinguono i servizi separati e le prove parziali.</p>
-</details><div class="cc-phases"><button data-phase="" aria-pressed="true">Tutti · {{ report.count }}</button>
-{% for phase, rows in report.components|groupby('phase') %}<button data-phase="{{ phase }}" aria-pressed="false">{{ phase }} · {{ rows|length }}</button>{% endfor %}</div>
-<div class="cc-tools"><input type="search" id="cc-search" aria-label="Cerca" placeholder="Cerca modulo, funzione o collegamento">
-<select id="cc-sort" aria-label="Ordina per"><option value="name">Nome A–Z</option><option value="phase">Fase</option><option value="stage">Staging</option><option value="prod">Produzione</option></select>
-<button id="cc-reset">Azzera filtri</button></div>
-<small id="cc-result" aria-live="polite"></small>
+<button type="button" id="flow-return">Torna al catalogo</button>
+</dialog>
 <div id="cc-rows">
 {% for item in report.components|sort(attribute='name') %}
 <details class="cc-row" id="component-{{item.id}}" data-name="{{item.name}}" data-phase="{{item.phase}}" data-stage="{{item.staging_label}}" data-prod="{{item.production_label}}">
-<summary class="cc-line"><b>{{item.name}}<small>{{item.purpose}}</small><small class="flow-hint">Flusso principale ▾</small></b><em data-p="{{item.phase}}">{{item.phase}}</em>
+<summary class="cc-line"><b>{{item.name}}<small>{{item.purpose}}</small></b><em data-p="{{item.phase}}">{{item.phase}}</em>
 <span><small>Staging</small>{{item.staging_label}}</span><span><small>Produzione</small>{{item.production_label}}</span></summary>
+<div class="cc-grid"><section><strong>Cosa fa oggi</strong>{{item.today}}</section><section><strong>Cosa farà</strong>{{item.goal}}</section><section><strong>Prossimo passo</strong>{{item.next_step}}</section></div>
 <section class="flow-card" data-needs="{{item.required|join(' ')}}" data-options="{{item.optional|join(' ')}}" data-links="{{item.flow.links|join(' ')}}">
 <div class="flow-head"><strong>{{item.name}}</strong><small>{{item.phase}}</small></div>
 <p><b>Flusso principale previsto</b></p>
@@ -126,13 +115,12 @@
 <li><small>{{loop.index}} · {{label}}</small>{{item.flow.steps[loop.index0]}}</li>
 {% endfor %}
 </ol>
-<p><b>Stato documentato</b> · {{item.today}}</p>
+<p class="flow-current"><b>Stato documentato</b> · {{item.today}}</p>
 <p class="flow-question"><b>Da verificare</b> · {{item.flow.question}}</p>
 <div class="flow-cross"><strong>Confronta con</strong>
 {% for k in item.flow.links %}<button type="button" data-first="{{item.id}}" data-second="{{k}}">{{by_id[k].name}}</button>{% endfor %}
 </div>
 </section>
-<div class="cc-grid"><section><strong>Cosa farà</strong>{{item.goal}}</section><section><strong>Prossimo passo</strong>{{item.next_step}}</section></div>
 <p><strong>Verifica staging</strong> · {{item.check_note}}</p>
 <p>Codice su GitHub · {{ 'Presente nel repository o in una proposta di modifica' if item.source_code else 'Da verificare' }} &nbsp; / &nbsp; PC · <span class="pc-match" data-marker="{{item.marker|default('')}}">{{'Non controllato' if item.marker else 'Nessun percorso univoco'}}</span>{% if item.drive_date %}<br>OneDrive · {{item.marker}} · modifica {{item.drive_date}}{% endif %}</p>
 {% for env,title in [('staging','staging'),('production','produzione')] %}
@@ -164,6 +152,17 @@
     {% else %}<p>No automated findings. This does not certify the functional flow.</p>{% endif %}
    </details>
 </details>{% endfor %}</div>
+{% if mobile_data is defined %}
+<details id="mobile-matrix" style="margin-bottom:12px">
+<summary style="cursor:pointer">Compatibilità su telefono e tablet</summary>
+<p>Valutazioni di progetto disponibili per i diversi dispositivi. Le voci senza valutazione sono indicate come da verificare.</p>
+{% set grades={'A':'Adattato','B':'Parziale','C':'Da rivedere','D':'Da riprogettare','U':'Da verificare','X':'Non applicabile'} %}
+{% for row in report.components|sort(attribute='name') %}
+{% set score,note=mobile_data.get(row.id,('UU','')) %}
+<p><a href="#component-{{row.id}}">{{row.name}}</a> · Telefono {{grades.get(score[0],'Da verificare')}} · Tablet {{grades.get(score[1],'Da verificare')}}<br><small>{{note}}</small></p>
+{% endfor %}
+</details>
+{% endif %}
 <details id="all-evidence" style="margin:1rem 0;padding:1rem;border:1px solid #d0d5dd;border-radius:10px">
 <summary><strong>Evidence archive</strong> · {{ evidence_snapshot.github.pull_requests|length }} GitHub PRs · {{ evidence_snapshot.aws.app_runner|length }} App Runner services · {{ evidence_snapshot.project_decisions|length }} project decisions</summary>
 <p class="cc-subtle">Captured {{ evidence_snapshot.snapshot_utc }}. The archive is a dated reference, not a live audit. Refresh evidence above to observe changes.</p>
@@ -194,7 +193,7 @@
 <li><b>{{ decision.topic }}</b> ({{ decision.date }}): {{ decision.decision }}</li>
 {% endfor %}</ul>
 </details>
-</div></div>
+</div>
 <script>
 (()=>{
 const el=id=>document.getElementById(id), box=el('cc-rows'), rows=Array.from(box.children),q=el('cc-search'),sort=el('cc-sort'),btns=document.querySelectorAll('.cc-phases button');
@@ -223,28 +222,36 @@ function draw(){
   copy.append(btn);pair.append(copy);
  }
 }
-function mode(name){
- const compare=name==='compare',flows=name==='flows';
- for(const n of ['catalog','flows','compare'])el('view-'+n).setAttribute('aria-pressed',String(n===name));
- el('portfolio').classList.toggle('flow-only',flows);
- panel.hidden=!compare;
- el('catalog-body').hidden=compare;
- if(compare){draw();panel.focus();panel.scrollIntoView({block:'start'})}
- else for(const row of rows)row.open=flows;
+
+function compare(a,b){
+ left.value=a;right.value=b;draw();
+ if(!panel.open)panel.showModal();
+ panel.scrollTop=0;
 }
 function openRow(id){
- mode('catalog');reset();
+ panel.close();
  const r=el('component-'+id);
+ if(r.hidden)reset();
  r.open=true;r.querySelector('summary').focus();r.scrollIntoView({block:'start'});
 }
-left.value='receiving';right.value='inventory';
 left.onchange=right.onchange=draw;
-for(const n of ['catalog','flows','compare'])el('view-'+n).onclick=()=>mode(n);
-el('flow-return').onclick=()=>openRow(left.value);
+el('flow-close').onclick=el('flow-return').onclick=()=>panel.close();
+el('view-compare').onclick=()=>{
+ const first=Array.from(box.children).find(r=>!r.hidden&&r.open)||Array.from(box.children).find(r=>!r.hidden);
+ const id=first?first.id.slice(10):'receiving';
+ compare(id,card(id).dataset.links.split(' ')[0]);
+};
 box.addEventListener('click',e=>{
  const b=e.target.closest('button[data-first]');
- if(b){left.value=b.dataset.first;right.value=b.dataset.second;mode('compare')}
+ if(b)compare(b.dataset.first,b.dataset.second);
 });
+const flowButton=el('view-flows');
+function toggleFlows(open){
+ for(const r of rows)r.open=open;
+ flowButton.setAttribute('aria-pressed',String(open));
+ flowButton.textContent=open?'Richiudi schede':'Flussi principali';
+}
+flowButton.onclick=()=>toggleFlows(flowButton.getAttribute('aria-pressed')!=='true');
 let phase='';
 function filter(value=phase){
  phase=value;
@@ -258,13 +265,13 @@ function filter(value=phase){
 }
 function reset(){q.value='';filter('')}
 function reveal(){
- if(location.hash==='#mobile-matrix' && el('mobile-matrix')){
-  mode('catalog');el('mobile-matrix').open=true;el('mobile-matrix').scrollIntoView();return
+ if(location.hash==='#flussi'){toggleFlows(true);return}
+ if(location.hash==='#mobile-matrix'&&el('mobile-matrix')){
+  el('mobile-matrix').open=true;el('mobile-matrix').scrollIntoView();return
  }
- if(location.hash==='#flussi'){mode('flows');return}
 
  const r=el(location.hash.slice(1));
- if(r&&r.parentNode===box){mode("catalog");reset();r.open=true;r.scrollIntoView({block:'start'})}
+ if(r&&r.parentNode===box){reset();r.open=true;r.scrollIntoView({block:'start'})}
 }
 btns.forEach(b=>b.onclick=()=>filter(b.dataset.phase));
 q.oninput=()=>filter();el('cc-reset').onclick=reset;
