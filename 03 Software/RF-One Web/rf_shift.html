@@ -1,0 +1,85 @@
+<!doctype html><html lang=it><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>RF-One · Shift</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f6;color:#183447;font:14px system-ui;font-variant-numeric:tabular-nums}header,section,nav,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{background:#103349;color:white;padding:18px 3%}strong{font-size:21px}main{margin:20px 3%}article,details{background:white;border:1px solid #dae3e6;border-radius:12px;padding:16px;margin:12px 0}button,input,select,.btn{font:inherit;border:1px solid #ccdadd;border-radius:6px;background:white;color:#183447;padding:7px;cursor:pointer}button:hover,.on{background:#076f65;color:white}input[type=number]{width:76px}section>div{flex:1;padding:12px;background:#e3efed;border-radius:9px;min-width:125px}b{display:block;font-size:21px}table{border-collapse:separate;border-spacing:0;white-space:nowrap;width:100%;font-size:13px}td,th{padding:5px 9px;text-align:right;border-bottom:1px solid #edf1f2}th,small{color:#527080;font-weight:500}td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:white;z-index:1}summary{cursor:pointer;font-weight:600}.scroll{overflow:auto}nav button{flex:1;white-space:nowrap}td.slot{background:#c9ede3;border-right:1px solid white;text-align:center;min-width:55px;font-size:12px;padding:4px}td.warn,.warn{background:#ffe5cc;color:#90431a}td.gap{background:#ffe3e2;color:#ac3131}td.off{background:#f5f8fa;border-right:1px solid white}h3{margin:5px 0 12px}footer{justify-content:space-between}a{color:#067466}dialog{border:0;border-radius:12px;width:min(640px,96%)}dialog::backdrop{background:#132d40aa}p{line-height:1.5}#status{margin-left:auto}select{padding:5px}tr:hover td:first-child{background:#edf5fa}@media print{button,.btn,nav{display:none}.scroll{overflow:visible}body{zoom:.55}}
+</style>
+<header><strong>RF-One　/　Shift</strong> SITE_TITLE · Staging <button onclick="go('WP',x.start)">WP</button><button onclick="go('MD',x.start)">MD</button> <span id=status></span><button onclick="backup()">Esporta</button><label class=btn>Importa<input hidden type=file accept=".json" onchange="restore(this)"></label><button class=on onclick="review()">Consolida e simula</button></header>
+<main id=root></main><dialog id=modal></dialog>
+<script>
+const seed=SHIFT_JSON,key='rfshift3:'+seed.account+':'+seed.site+':'+seed.start,days=['Ven','Sab','Dom','Lun','Mar','Mer','Gio']
+let x=structuredClone(seed),d=1,all=false
+try{
+ const old=JSON.parse(sessionStorage.getItem(key))
+ if(old){
+   for(const k of ['s','goals','tipGoals'])x[k]=seed.ids.map(id=>old[k][old.ids.indexOf(id)]??(k==='s'?[]:0))
+   for(const k of ['cap','budget','lock'])x[k]=old[k]
+   if(old.manual||old.lock){x.f=old.f;x.dates=old.dates;x.manual=old.manual}
+   if(old.ids.some((id,i)=>!seed.ids.includes(id)&&old.s[i].length)){x.lock=false;alert('Registro aggiornato. Alcuni turni non sono più assegnabili.')}
+ }
+}catch{}
+function go(site,start){location.href='?site='+site+'&start='+start}
+const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'), money=v=>'$'+v.toFixed(2),tm=k=>String(k>>1).padStart(2,'0')+':'+(k%2?'30':'00'),sum=a=>a.reduce((u,v)=>u+v,0),date=i=>new Date(Date.parse(x.start+'T12:00Z')+86400000*i).toISOString().slice(0,10),label=i=>days[i]+' '+date(i).slice(5).split('-').reverse().join('/'),range=n=>Array.from({length:n},(_,i)=>i)
+function save(){try{sessionStorage.setItem(key,JSON.stringify(x));document.getElementById('status').textContent=(x.lock?'Consolidato':'Bozza')+' · salvato nella scheda'}catch{document.getElementById('status').textContent='Usa Esporta per salvare'}}
+function edit(fn){if(x.lock&&!confirm('Aprire una nuova revisione? La simulazione sarà riaperta.'))return draw();x.lock=false;x.sent={};fn();draw()}
+function calc(){
+let errors=[],people=x.names.map((name,i)=>({name,i,h:0,g:0,t:0,n:0,o:0,c:0})),gap=0,hot=0
+let week=days.map((_,j)=>{
+let rows=[]
+people.forEach(p=>x.s[p.i].forEach(([day,a,b],id)=>{
+if(day!==j)return
+let ok=a>=0&&a<b&&b<=48&&!rows.some(r=>r.p===p&&r.ok&&r.a<b&&r.b>a)
+if(!ok)errors.push(label(j)+' · '+p.name)
+rows.push({p,id,a,b,ok,g:0,t:0})
+}))
+let valid=rows.filter(r=>r.ok),slots=x.f[j].map(([g,t],k)=>{
+let active=valid.filter(r=>r.a<=k&&k<r.b),n=active.length
+if(!n)gap+=g
+if(n&&g/n>x.cap)hot++
+active.forEach(r=>{r.g+=g/n;r.t+=t/n})
+return {g,t,n,active,cls:!n&&(g||t)?'gap':n&&g/n>x.cap?'warn':''}
+})
+valid.forEach(r=>{let p=r.p;p.h+=(r.b-r.a)/2;p.n++;p.g+=r.g;p.t+=r.t;p.o+=+(r.a===Math.min(...valid.map(q=>q.a)));p.c+=+(r.b===Math.max(...valid.map(q=>q.b)))})
+return {rows,slots}
+})
+return {people,week,errors,gap,hot}
+}
+function num(v,action,min=0){return '<input type=number step=any min='+min+' value="'+v+'" onchange="if(this.value&&this.checkValidity())edit(()=>{'+action+'=+this.value});else draw()">'}
+function draw(){
+let scrolls=[...document.querySelectorAll('.scroll')].map(e=>e.scrollLeft),opened=document.querySelector('#forecast')?.open
+let {people,week,errors,gap,hot}=calc(),{slots,rows}=week[d],hours=sum(people.map(p=>p.h)),gross=sum(people.map(p=>p.g)),tips=sum(people.map(p=>p.t))
+let ks=range(48).filter(k=>all||k>=20||slots[k].n||slots[k].g||slots[k].t)
+let cells=fn=>ks.map(k=>fn(slots[k],k)).join(''),tr=(name,fn)=>'<tr><td colspan=3>'+name+'</td>'+cells((s,k)=>'<td class="'+s.cls+'">'+fn(s,k)+'</td>')+'</tr>'
+let opts=(v,min,max)=>'<option value="-1">—</option>'+range(max-min+1).map(i=>'<option value='+ (i+min)+(v===i+min?' selected':'')+'>'+tm(i+min)+'</option>').join('')
+let time=(r,j)=>'<select onchange="edit(()=>x.s['+r.p.i+']['+r.id+']['+j+']=+this.value)">'+opts(j===1?r.a:r.b,j-1,46+j)+'</select>'
+document.getElementById('root').innerHTML=`
+<footer><h3>Settimana　<input type=date value="${x.start}" onchange="if(this.value&&this.valueAsDate.getUTCDay()===5)go(x.site,this.value);else{alert('Seleziona un venerdì');draw()}"> → ${date(6)}</h3><span>Budget ore ${num(x.budget,'x.budget',1)}　 Max $ / persona ogni 30 min ${num(x.cap,'x.cap',1)}</span></footer>
+<section>${[['Ore pianificate',hours+' / '+x.budget],['Gross assegnato',money(gross)],['Tips assegnate',money(tips)],['Gross scoperto',money(gap)],['Fasce oltre soglia',hot]].map(([a,b],i)=>'<div class="'+((i===0&&hours>x.budget||i===3&&gap||i===4&&hot)?'warn':'')+'">'+a+'<b>'+b+'</b></div>').join('')}</section>
+<article><footer><h3>Bilanciamento settimanale</h3><small>Registry · ${people.length} persone attive</small></footer><div class=scroll><table><tr><th>Persona</th><th>Turni</th><th>Apre / chiude</th><th>Ore</th><th>Obiettivo ore</th><th>Δ ore</th><th>Gross</th><th>Gross/h</th><th>Tips</th><th>Tips/h</th><th>Obiettivo tips $</th></tr>
+${people.map(({name,i,n,o,c,h,g,t})=>`<tr><td>${esc(name)}</td><td>${n}</td><td>${o} / ${c}</td><td>${h}</td><td>${num(x.goals[i]||0,'x.goals['+i+']')}</td><td>${x.goals[i]?h-x.goals[i]:'—'}</td><td>${money(g)}</td><td>${h?money(g/h):'—'}</td><td class="${t<x.tipGoals[i]?'warn':''}">${money(t)}</td><td>${h?money(t/h):'—'}</td><td>${num(x.tipGoals[i]||0,'x.tipGoals['+i+']')}</td></tr>`).join('')}</table></div>
+<small>Prime entrate e ultime uscite, inclusi i pari orario. Obiettivo 0 = libero. Le stime includono solo le previsioni disponibili. Soglie iniziali indicative.</small>
+${errors.length?'<p class=warn>Turni incompleti o sovrapposti esclusi dai calcoli · '+esc(errors.join(', '))+'</p>':''}
+<p>Giorni senza storico · ${days.filter((_,j)=>!x.dates[j].length).join(', ')||'nessuno'}　 Verifica manualmente le previsioni prima di bilanciare.</p></article>
+<nav>${days.map((_,j)=>'<button class="'+(j===d?'on':'')+'" onclick="d='+j+';draw()">'+label(j)+' · '+week[j].rows.length+'</button>').join('')}</nav>
+<article><footer><h3>${label(d)}　·　Gantt</h3><button onclick="all=!all;draw()">${all?'Dalle 10':'Mostra 24 ore'}</button></footer>
+<p>Ogni cella mostra incasso e mance lorde in dollari per persona. Arancio oltre soglia, rosso senza copertura.</p>
+<div class=scroll><table><tr><th>Persona</th><th>Inizio</th><th>Fine</th>${cells((s,k)=>'<th>'+tm(k)+'</th>')}<th>Ore</th><th>Gross</th><th>Tips</th></tr>
+${tr('Gross previsto',s=>s.g.toFixed(2))+tr('Tips previste',s=>s.t.toFixed(2))+tr('Persone presenti',s=>s.n)}
+${rows.map(r=>`<tr><td><button onclick="edit(()=>x.s[${r.p.i}].splice(${r.id},1))">×</button> ${esc(r.p.name)}</td><td>${time(r,1)}</td><td>${time(r,2)}</td>${cells(s=>s.active.includes(r)?'<td class="slot '+s.cls+'">'+(s.g/s.n).toFixed(2)+'<br>'+(s.t/s.n).toFixed(2)+'</td>':'<td class=off></td>')}<td>${r.ok?(r.b-r.a)/2:'⚠'}</td><td>${money(r.g)}</td><td>${money(r.t)}</td></tr>`).join('')}</table></div>
+<p><select id=who>${x.names.map((n,i)=>'<option value='+i+'>'+esc(n)+'</option>').join('')}</select> <button class=on onclick="edit(()=>x.s[document.getElementById('who').value].push([d,-1,-1]))">+ Turno</button></p>
+<small>Per uno spezzato aggiungi un secondo turno. Le quote sono uguali tra i presenti, prima del tip-out. I centesimi sono arrotondati solo a video.</small></article>
+<details id=forecast><summary>Modifica previsioni ogni 30 minuti · ${label(d)}</summary><p>Clover · ultimi 56 giorni, fino a 4 date per giorno · media per ora di apertura ordine, totale ordine e mance dei pagamenti riusciti. Date utilizzate prima delle correzioni manuali · ${x.dates[d].join(', ')||'nessuna'}</p><div class=scroll><table><tr><th>Ora</th>${cells((s,k)=>'<th>'+tm(k)+'</th>')}</tr>${['Gross','Tips'].map((a,j)=>'<tr><td>'+a+'</td>'+cells((s,k)=>'<td>'+num(x.f[d][k][j],'x.manual=true;x.f['+d+']['+k+']['+j+']')+'</td>')+'</tr>').join('')}</table></div></details>
+<small>Bozza per sede e settimana nella scheda corrente. Esporta prima di chiuderla. Il file esportato contiene anche gli indirizzi inseriti.</small>`
+if(opened)document.querySelector('#forecast').open=true
+document.querySelectorAll('.scroll').forEach((e,i)=>e.scrollLeft=scrolls[i]||0)
+save()
+}
+function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(x)]));a.download='Shift-'+x.site+'-'+x.start+'.json';a.click()}
+async function restore(input){try{let y=JSON.parse(await input.files[0].text());if(!Array.isArray(y.s)||!Array.isArray(y.names)||!Array.isArray(y.mail)||!Array.isArray(y.goals)||!Array.isArray(y.tipGoals)||!Array.isArray(y.dates)||y.dates.length!==7||y.dates.some(a=>!Array.isArray(a))||y.s.some(a=>!Array.isArray(a)||a.some(z=>!Array.isArray(z)||z.length!==3||!z.every(Number.isInteger)||z[0]<0||z[0]>6))||y.f.some(a=>!Array.isArray(a)||a.some(z=>!Array.isArray(z)||z.length!==2||!z.every(n=>Number.isFinite(n)&&n>=0)))||new Date(y.start).getUTCDay()!==5)throw Error();if(!/^\d{4}-\d\d-\d\d$/.test(y.start)||!y.names.every(n=>typeof n==='string')||!y.dates.flat().every(n=>/^\d{4}-\d\d-\d\d$/.test(n))||![y.cap,y.budget,...y.goals,...y.tipGoals,...y.f.flat(2),...y.s.flat(2)].every(v=>v===null||Number.isFinite(v))||y.s.length!==y.names.length||y.f.length!==7||y.f.some(a=>a.length!==48))throw Error();if(y.site!==x.site||y.start!==x.start||JSON.stringify(y.ids)!==JSON.stringify(x.ids))throw Error();y.names=x.names;y.mail=x.mail;y.dates=x.dates;y.manual=true;if(confirm('Sostituire il piano attuale?')){y.mail=y.mail.map(v=>String(v||""));y.lock=false;y.sent={};x=y;draw()}}catch{alert('File non valido')}input.value=''}
+function message(i){return 'SITE_TITLE • '+x.start+'\n\n'+x.s[i].slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(([j,a,b])=>date(j)+'   '+tm(a)+' – '+tm(b)).join('\n')+'\n\nPlease confirm receipt. Thank you!'}
+function review(){
+let {errors,people,gap,hot}=calc(),ps=people.filter(p=>p.n)
+if(errors.length||!ps.length)return alert('Completa i turni ed elimina le sovrapposizioni.')
+modal.innerHTML='<h3>SITE_TITLE · '+date(0)+' → '+date(6)+'</h3><p>Simulazione staging · nessuna email inviata. Scoperto '+money(gap)+' · '+hot+' fasce oltre soglia.</p>'+ps.map(({name,i})=>'<p>'+esc(name)+' · '+esc(x.mail[i]||'Email mancante in Registry')+'</p><pre>'+esc(message(i))+'</pre>').join('')+'<button onclick="modal.close()">Chiudi</button> <button class=on onclick="x.lock=!x.lock;draw();modal.close()">'+(x.lock?'Riapri bozza':'Consolida settimana')+'</button>'
+modal.showModal()
+}
+draw()
+</script></html>
