@@ -8,6 +8,11 @@
   <h2>{{ employee.display_name or 'Employee' }}</h2>
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
   {% if banking is not none %}
+<form method="post" action="{{ url_for('payroll_access',employee_id=employee.id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<button name="operation" value="view">View full payroll information</button>
+</form>
+
 <form method="post" action="{{ url_for('payroll_request',employee_id=employee.id) }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 <input type="hidden" name="recipient" value="{{ employee.email or '' }}">

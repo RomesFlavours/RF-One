@@ -45,6 +45,9 @@ def register(app, factory, require_admin, load, csrf):
     import payroll_invitation
     payroll_invitation.register(app,factory,require_admin,authorized_employee,csrf)
 
+    import payroll_access
+    payroll_access.register(app,factory,require_admin,authorized_employee,csrf)
+
     def require_trainer(db, actor):
         trainer = integration.check_training_authorization(db, actor).training_account
         if not trainer or trainer.role != 'trainer':
@@ -138,7 +141,7 @@ def register(app, factory, require_admin, load, csrf):
 
             def page(summary=None, *, error=None, status=200):
                 response = make_response(render_template('registry_employee_banking.html',
-                    employee=employee, payroll=registry_payroll.summary(db,employee.id) if summary is not None else {}, banking=summary, payroll_stage=payroll_invitation.STAGE, error=error, back=back), status)
+                    employee=employee, payroll=payroll_access.masked(db,employee.id) if summary is not None else {}, banking=summary, payroll_stage=payroll_invitation.STAGE, error=error, back=back), status)
                 response.headers['Cache-Control'] = 'no-store'
                 response.headers['Referrer-Policy'] = 'no-referrer'
                 return response
