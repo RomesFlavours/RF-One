@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 from pathlib import Path
 import json, re
 from flask import request, abort
-from sqlalchemy import select, func
+from sqlalchemy import select, text
 from rfone_data_store import employee_directory as directory, models as m
 
 TZ = ZoneInfo("America/New_York")
@@ -35,28 +35,19 @@ def load_site(db, site, start, audit=False):
     staff = directory.employee_options(db,location_ids=loc)
     ids = [p.id for p in staff]
     emails = dict(db.execute(select(m.Employee.id,m.Employee.email).where(m.Employee.id.in_(ids))).all())
-    O,P,T = m.Order,m.Payment,m.PaymentTip
-    end = datetime.combine(min(start,today),datetime.min.time(),tzinfo=TZ)
-    stamp = func.coalesce(O.client_created_at,O.created_at)
-    paid = func.upper(func.coalesce(O.payment_state,'' )).in_(['PAID','PARTIALLY_REFUNDED','PARTIAL_REFUND','CLOSED'])
-    success = func.upper(func.coalesce(P.result,'' )).in_(['SUCCESS','SUCCEEDED','APPROVED','COMPLETED'])
-    valid = (O.location_id.in_(loc), O.test_mode.is_not(True), O.total>0, stamp<end,
-             func.upper(func.coalesce(O.state,'' )).notin_(['VOID','VOIDED','DELETED','CANCELED','CANCELLED']),
-             func.upper(func.coalesce(O.payment_state,'' )).notin_(['REFUNDED','VOIDED','VOID','OPEN','UNPAID']))
-    latest = db.scalar(select(func.max(stamp)).where(*valid))
-    cutoff = (latest or end)-timedelta(days=56)
-    query = (select(stamp,O.total,func.sum(T.amount)).select_from(O)
-        .outerjoin(P,(P.order_id==O.id)&(success | (P.result.is_(None) & paid)))
-        .outerjoin(T,T.payment_id==P.id)
-        .where(*valid, stamp>=cutoff, paid | P.id.is_not(None))
-        .group_by(O.id,O.total,stamp))
-    import logging
-    if audit: logging.warning("SHIFT_SOURCE %s last=%s orders=%s payments=%s",site,latest,
-        db.execute(select(O.payment_state,func.count()).where(O.location_id.in_(loc)).group_by(O.payment_state).limit(6)).all(),
-        db.execute(select(P.result,func.count()).join(O,O.id==P.order_id).where(O.location_id.in_(loc)).group_by(P.result).limit(6)).all())
+    if loc != [1 if site == "WP" else 2]: abort(409)
+    end=min(start,today)
+    # Imported half-hour facts only. Never read a production database from staging.
+    facts=db.execute(text("""
+        SELECT day,k,gross,tips FROM staging_shift_30_v1
+        WHERE loc=:loc AND day<:end AND day>=:cutoff
+        ORDER BY day,k
+    """),dict(loc=loc[0],end=end,cutoff=end-timedelta(days=56)))
+    values=((datetime.combine(day,datetime.min.time(),tzinfo=TZ)+timedelta(minutes=k*30),
+             gross,tips) for day,k,gross,tips in facts)
     return dict(site=site,start=str(start),ids=ids,names=[p.display_name or str(p.id) for p in staff],
                 mail=[emails[i] or '' for i in ids],s=[[] for _ in ids],goals=[],tipGoals=[],
-                budget=200,cap=150,sent={},**forecast(db.execute(query)))
+                budget=200,cap=150,sent={},**forecast(values))
 
 
 def register(app, SessionFactory, require_admin, current_account_id):
