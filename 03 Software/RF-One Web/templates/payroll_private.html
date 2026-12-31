@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Private payroll · RF-One</title>
+<style>body{margin:0;background:#f5f5ee;color:#303921;font:16px/1.5 system-ui}main{margin:4vh auto;max-width:730px;padding:clamp(16px,4vw,40px);background:white;border:1px solid #dddfcc;border-radius:16px}h1{line-height:1.1}dl{display:grid;grid-template-columns:45% 55%}dt,dd{padding:10px 4px;border-bottom:1px solid #ddd;margin:0;overflow-wrap:anywhere}dd{font-weight:600;user-select:all}button,a{display:inline-block;border:0;border-radius:7px;padding:10px;background:#53622f;color:white;font:inherit;cursor:pointer;margin:4px}aside{background:#fff0ce;padding:12px}@media print{body{display:none}}</style></head>
+<body><main><a href="{{ back }}">Close private view</a>
+<h1>{{ employee.display_name }}</h1>
+<aside>Confidential payroll information · Closes after 2 minutes of inactivity. Downloads remain on this device.</aside>
+<dl>{% for label,value in fields %}<dt>{{ label }}</dt><dd>{{ value or 'Not provided' }}</dd>{% endfor %}</dl>
+<h2>Documents</h2>
+<form method="post" action="{{ url_for('payroll_access',employee_id=employee.id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{% for k,label in docs %}<button name="operation" value="{{ k }}">Download {{ label }}</button>{% else %}No documents on file.{% endfor %}
+</form></main><script nonce="{{ nonce }}">
+const back=document.querySelector('a').href;
+function closeView(){document.body.replaceChildren();location.replace(back)}
+let timer,expires;
+function reset(){expires=Date.now()+120000;clearTimeout(timer);timer=setTimeout(closeView,120000)}
+reset();
+for(const type of ['keydown','pointerdown','scroll','touchstart'])addEventListener(type,()=>{if(Date.now()>=expires)closeView();else reset()},{passive:true});
+document.addEventListener('visibilitychange',()=>{if(Date.now()>=expires)closeView()});
+addEventListener('pagehide',()=>document.body.replaceChildren());
+addEventListener('pageshow',e=>{if(e.persisted)closeView()});
+</script></body></html>
