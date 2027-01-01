@@ -398,3 +398,12 @@ def register_communications_routes(app, *, require_login, load_current_account, 
                     raise
         flash(f"{created} sample communications loaded; existing samples were preserved.", "info")
         return redirect(url_for("communications_home"))
+
+    # One-field screenshot OCR/metadata analysis is distinct from AI Response.
+    from review_intake import register_review_intake_routes
+    register_review_intake_routes(
+        app, gate=gate, csrf=require_csrf, get_table=get_table,
+        process_image=process_image, make_conversation=make_conversation,
+        s3=s3, image_bucket_name=image_bucket_name,
+        write_event=write_event, actor_name=actor_name,
+    )
