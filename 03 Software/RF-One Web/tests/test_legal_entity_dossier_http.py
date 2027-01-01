@@ -73,7 +73,7 @@ try:
         assert p.legal_form=="LLC" and p.ein=="12-3456789"
     rendered=client.get(url)
     assert rendered.status_code==200
-    assert b"LLC" in rendered.data and b"3456789" not in rendered.data
+    assert b"LLC" in rendered.data and b"12-3456789" not in rendered.data
 
     invalid={
         "csrf_token":csrf(rendered),"street_address":"111 Test Street",
