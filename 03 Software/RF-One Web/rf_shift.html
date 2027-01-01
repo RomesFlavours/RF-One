@@ -1,209 +1,212 @@
 <!doctype html>
-<html lang="it">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RF-One · Shift</title>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RF-One / Shift</title>
 <style>
-:root{font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif;color:#183447;background:#f2f5f6;font-size:14px}
-*{box-sizing:border-box}
-body{margin:0}
-header{background:#103349;color:white;padding:15px 24px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
-header strong{font-size:21px;font-weight:750}header a{color:#c9f1e8;text-decoration:none}
-header select{color:#12364b;background:white;border:0;border-radius:6px;padding:8px 11px;font:inherit}
-main{padding:22px 22px 55px;max-width:1550px;margin:auto}
-h1{font-size:25px;margin:0 0 3px}p{margin:5px 0 15px;color:#557080}
-.controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:15px 18px;background:#fff;border:1px solid #dce5e8;border-radius:10px}
-.controls label{font-weight:600}
-.controls button,.controls input,.controls select{padding:7px 10px;border:1px solid #c5d4d9;border-radius:7px;background:white;color:#173a4e;font:inherit}
-.controls button{cursor:pointer}.controls .active{background:#076f65;border-color:#076f65;color:white}
-.controls .save{margin-left:auto;color:#527280;font-size:12px}
-.jump{display:flex;gap:7px;flex-wrap:wrap;margin:15px 0}
-.jump button{border:1px solid #ccdce0;background:white;padding:8px 12px;border-radius:8px;cursor:pointer;color:#174050}
-.jump button:hover{border-color:#087668;color:#087668}
-.day{margin:17px 0 26px;background:white;border:1px solid #dbe4e6;border-radius:10px;overflow:hidden}
-.day h2{font-size:18px;font-weight:650;margin:0;padding:13px 17px;background:#e8f0f1;display:flex;align-items:center;gap:10px}
-.day h2 small{font-size:12px;font-weight:400;color:#53717a}
-.scroller{overflow-x:auto;max-width:100%;position:relative}
-table{border-collapse:separate;border-spacing:0;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:max-content;width:100%;font-size:12px}
-thead th{position:sticky;top:0;background:#f7fafb;color:#506b7a;font-size:11px;font-weight:650;height:37px;z-index:2;border-bottom:1px solid #dbe5e8}
-th,td{padding:4px 4px;border-bottom:1px solid #edf0f2;text-align:center}
-tbody tr:hover td.person{background:#edf6f5}
-thead th.person,td.person{position:sticky;left:0;z-index:3;text-align:left;min-width:160px;width:160px;max-width:160px;padding-left:12px;background:white}
-thead th.person{background:#f7fafb;z-index:5}
-thead th.timecol,td.timecol{position:sticky;left:160px;z-index:3;min-width:101px;width:101px;background:white}
-thead th.endcol,td.endcol{left:261px}
-thead th.timecol{background:#f7fafb;z-index:5}
-tbody tr:nth-child(2n) td.person,tbody tr:nth-child(2n) td.timecol{background:#fbfcfd}
-td.slot{min-width:51px;width:51px;height:34px;color:#0d564f;font-weight:650;background:#b9e8d9;border-right:1px solid #fff}
-td.slot.nodata{background:#ddeee9;color:#64847f}
-td.empty{min-width:51px;width:51px;background:#f8fafb;border-right:1px solid #e9eef0}
-th.slot-time{min-width:51px;width:51px}
-td.timecol select{max-width:94px;width:94px;border:1px solid #cfdbdf;background:#fff;border-radius:5px;font-size:12px;padding:5px 2px;color:#163d4d}
-td.timecol select:focus{outline:2px solid #4fae9d}
-.person-name{display:flex;gap:7px;align-items:center}
-.person-name span{flex:1;max-width:115px;overflow:hidden;text-overflow:ellipsis}
-.person-name button{border:1px solid #d7e1e5;border-radius:5px;background:#f6faf9;color:#1b7468;cursor:pointer;font-size:15px;height:22px;min-width:22px;padding:0 4px}
-.person-name button:hover{background:#d6ece6}
-tr.split td.person{color:#6b8791;font-size:11px}
-td.hours{min-width:48px;background:#fff;color:#4c6876;font-weight:650}
-.note{padding:11px 16px;color:#58727d;font-size:12px;line-height:1.55}
-.note strong{color:#234e56}
-#message{color:#647c84}
-@media(max-width:760px){main{padding:14px 10px 35px}header{padding:12px}thead th.person,td.person{min-width:115px;width:115px;max-width:115px}thead th.timecol,td.timecol{left:115px;min-width:86px;width:86px}thead th.endcol,td.endcol{left:201px}.person-name span{max-width:74px}td.timecol select{width:79px}.controls{padding:10px}}
-</style>
-</head>
+:root{font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif;font-size:14px;color:#17394b;background:#f3f6f6}
+*{box-sizing:border-box}body{margin:0}header{background:#103349;color:white;padding:14px 22px;display:flex;align-items:center;flex-wrap:wrap;gap:15px}
+header strong{font-size:20px}header a{color:#c6f1e7;text-decoration:none}header select{border:0;border-radius:6px;background:#fff;color:#12364b;padding:8px}
+main{padding:22px 19px 45px;max-width:1600px;margin:0 auto}
+h1{font-size:24px;margin:0 0 4px}p{margin:4px 0 12px;color:#5b7181}
+.controls{display:flex;align-items:center;flex-wrap:wrap;gap:9px;border:1px solid #d9e5e7;padding:12px 15px;background:#fff;border-radius:10px}
+.controls button,.controls input{padding:8px;border:1px solid #ccdadd;border-radius:7px;background:white;color:#234452;font:inherit}
+.controls button{cursor:pointer}.controls .message{margin-left:auto;font-size:12px;color:#59757d}
+.jump{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0}.jump button{background:#fff;border:1px solid #d1e0e1;padding:7px 10px;border-radius:7px;cursor:pointer}
+.day{background:white;margin:15px 0 25px;border:1px solid #dce6e8;border-radius:11px;overflow:hidden}
+.day h2{font-size:17px;margin:0;padding:12px 16px;background:#eaf1f2;display:flex;gap:14px;align-items:center}
+.day h2 small{font-size:12px;color:#55727a;font-weight:400}
+.scroller{overflow:auto}
+table{border-collapse:separate;border-spacing:0;min-width:max-content;width:100%;white-space:nowrap;font-size:12px;font-variant-numeric:tabular-nums}
+th,td{text-align:center;padding:4px 5px;border-bottom:1px solid #eaf0f1}
+thead th{background:#f7fafb;color:#50707b;font-weight:650;height:34px}
+th.person,td.person{position:sticky;left:0;z-index:3;min-width:174px;width:174px;max-width:174px;text-align:left;background:#fff;padding-left:12px}
+th.person{background:#f7fafb;z-index:5}
+th.timecol,td.timecol{position:sticky;left:174px;z-index:3;min-width:96px;width:96px;background:#fff}
+th.endcol,td.endcol{left:270px}th.timecol{background:#f7fafb;z-index:4}
+td.timecol select{width:87px;max-width:87px;font:inherit;color:#143747;border:1px solid #ccdce0;border-radius:6px;background:white;padding:5px 2px}
+th.slot-time,td.slot,td.empty,td.stat{width:56px;min-width:56px}
+td.slot{height:34px;background:#b7e3d5;color:#135e54;font-weight:800;letter-spacing:.02em;border-right:1px solid white}
+td.empty{background:#f7fafb;border-right:1px solid #eaf0f2}
+td.stat{background:#e5f0fa;color:#174b75;font-weight:700}
+tr.dollars td{background:#e5f0fa;height:37px;border-bottom:2px solid #b6d6e7}
+tr.dollars th{background:#daeaf6;color:#144b73;font-weight:750}
+tr.group td{background:#eff3f3;color:#466773;text-align:left;font-weight:700;letter-spacing:.025em;padding:7px 13px}
+td.person .person-row{display:flex;align-items:center;gap:6px}
+.person-data{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.person-data .name{overflow:hidden;text-overflow:ellipsis;max-width:128px}
+.person-data small{font-size:10px;color:#66818b;overflow:hidden;text-overflow:ellipsis;max-width:128px}
+td.person button{padding:0;border:1px solid #ccdce0;background:#fff;color:#117263;border-radius:4px;width:23px;height:23px;cursor:pointer;font-size:15px;flex-shrink:0}
+tr.second .person-data .name{color:#6a8691;font-size:11px}
+td.hours{background:#fff;color:#4c6875;font-weight:650}
+.note{font-size:12px;color:#5a7480;margin:9px 3px 17px;line-height:1.55}.note strong{color:#2e5962}
+#unmapped{font-size:12px;color:#91612b}
+@media(max-width:720px){
+ main{padding:12px 8px 30px}header{padding:10px}
+ th.person,td.person{width:118px;min-width:118px;max-width:118px}
+ th.timecol,td.timecol{left:118px;width:82px;min-width:82px}
+ th.endcol,td.endcol{left:200px}
+ td.timecol select{width:75px}
+ .person-data .name,.person-data small{max-width:77px}
+}
+</style></head>
 <body>
 <header>
-<strong>RF-One / Shift</strong>
-<span>STAGING</span>
-<label>Ristorante <select id="site" aria-label="Sede autorizzata" onchange="changeSite(this.value)"></select></label>
+<strong>RF-One / Shift</strong><span>STAGING</span>
+<label>Sede <select id="site" onchange="changeSite(this.value)" aria-label="Sede autorizzata"></select></label>
+<label>Reparto <select id="area" onchange="changeArea(this.value)" aria-label="Reparto autorizzato"></select></label>
 <a href="/management/shift">Home Shift</a>
 </header>
 <main>
-<h1>Turni settimanali</h1>
-<p>Inserisci l'orario di entrata e di uscita per ogni persona. Il Gantt si aggiorna subito.</p>
+<h1 id="heading">Turni</h1>
+<p>Inserisci entrata e uscita: il Gantt si disegna automaticamente. Una sola riga in alto mostra i $ previsti per persona, ogni mezz'ora.</p>
 <div class="controls">
-<button type="button" onclick="moveWeek(-7)" title="Settimana precedente">‹</button>
-<label for="week">Settimana da venerdì</label>
-<input id="week" type="date" onchange="changeWeek(this.value)">
-<button type="button" onclick="moveWeek(7)" title="Settimana successiva">›</button>
-<div style="flex:1"></div>
-<span>Mostra nelle mezze ore:</span>
-<button id="gross" class="active" type="button" onclick="setMode('gross')">Incasso / persona</button>
-<button id="tips" type="button" onclick="setMode('tips')">Tips / persona</button>
-<span class="save" id="message">Bozza salvata in questo browser</span>
+<button type="button" onclick="moveWeek(-7)" aria-label="Settimana precedente">‹</button>
+<label>Settimana da venerdì <input id="week" type="date" onchange="changeWeek(this.value)"></label>
+<button type="button" onclick="moveWeek(7)" aria-label="Settimana successiva">›</button>
+<span id="unmapped"></span>
+<span class="message" id="message">Bozza in questo browser</span>
 </div>
 <div class="jump" id="jump"></div>
 <div id="days"></div>
-<p class="note"><strong>Come in F-Shift:</strong> ogni riga è una persona, ogni colonna è una mezz'ora.
-Le celle verdi sono ore di lavoro: il valore indica i dollari stimati <strong>per persona in quella mezz'ora</strong>,
-calcolati dalla media Clover della fascia divisa per le persone contemporaneamente in turno.
-Il pulsante + aggiunge un secondo turno nello stesso giorno. Trattandosi di una bozza di staging, non invia email né modifica Clover.</p>
+<p class="note"><strong>Ordine:</strong> Owner → Manager → Team Leader → ruoli operativi, poi anzianità RF documentata all'interno di ciascun grado.
+Le celle verdi riportano le iniziali; la riga azzurra indica l'incasso previsto del ristorante diviso per le persone presenti <strong>in questo reparto</strong> in ciascuna mezz'ora.
+I dati restano una bozza locale di staging; nessuna email e nessuna modifica a Clover.</p>
 </main>
 <script>
 const seed=SHIFT_JSON;
-const allowedSites=ALLOWED_SITES_JSON;
+const sites=ALLOWED_SITES_JSON;
+const AREA_NAMES={FOH:'Front of House',BOH:'Back of House'};
 const DAYS=['Venerdì','Sabato','Domenica','Lunedì','Martedì','Mercoledì','Giovedì'];
-const START_K=20,END_K=48;
-const storageKey='rfshift-simple:'+seed.account+':'+seed.site+':'+seed.start;
-let mode='gross';
-let shifts=seed.ids.map(()=>DAYS.map(()=>[]));
+const roster=Array.isArray(seed.roster)?seed.roster:[];
+const START=20,END=48;
+const storageKey='rfshift-areas-v1:'+seed.account+':'+seed.site+':'+seed.area+':'+seed.start;
+let shifts=roster.map(()=>DAYS.map(()=>[]));
 const fmt=n=>String(n).padStart(2,'0');
 const timeLabel=k=>k===48?'24:00':fmt(Math.floor(k/2))+':'+(k%2?'30':'00');
 const dateAt=d=>new Date(Date.parse(seed.start+'T12:00:00Z')+86400000*d).toISOString().slice(0,10);
-const dayLabel=d=>DAYS[d]+' '+dateAt(d).slice(8,10)+'/'+dateAt(d).slice(5,7);
-const money=n=>'$'+Math.round(n).toLocaleString('en-US');
-const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-function validRange(z){return Array.isArray(z)&&z.length===2&&Number.isInteger(z[0])&&Number.isInteger(z[1])&&z[0]>=0&&z[0]<z[1]&&z[1]<=48;}
-function restore(){
+const label=d=>DAYS[d]+' '+dateAt(d).slice(8)+'/'+dateAt(d).slice(5,7);
+const esc=x=>String(x).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const dollar=n=>'$'+Math.round(n).toLocaleString('en-US');
+const valid=z=>Array.isArray(z)&&z.length===2&&z.every(Number.isInteger)&&z[0]>=0&&z[0]<z[1]&&z[1]<=48;
+const clean=z=>Array.isArray(z)&&z.length===2&&z.every(v=>v===null||Number.isInteger(v))&&z.every(v=>v===null||(v>=0&&v<=48));
+function load(){
  try{
-  const raw=localStorage.getItem(storageKey);
-  if(raw){
-   const old=JSON.parse(raw);
-   if(JSON.stringify(old.ids)===JSON.stringify(seed.ids)&&Array.isArray(old.shifts)&&old.shifts.length===seed.ids.length){
-    shifts=old.shifts.map(rows=>DAYS.map((_,d)=>Array.isArray(rows[d])?rows[d].filter(z=>Array.isArray(z)&&z.length===2&&
-      z.every(v=>v===null||Number.isInteger(v))&&z.every(v=>v===null||(v>=0&&v<=48))).slice(0,2):[]));
-    return;
-   }
-  }
-  const oldSession=sessionStorage.getItem('rfshift3:'+seed.account+':'+seed.site+':'+seed.start);
-  if(oldSession){
-   const prev=JSON.parse(oldSession);
-   if(Array.isArray(prev.ids)&&Array.isArray(prev.s)){
-    seed.ids.forEach((id,i)=>{const idx=prev.ids.indexOf(id);if(idx<0)return;
-     for(const z of prev.s[idx]||[]){if(Array.isArray(z)&&z.length===3&&Number.isInteger(z[0])&&z[0]>=0&&z[0]<7&&validRange([z[1],z[2]]))
-       shifts[i][z[0]].push([z[1],z[2]]);}
-    });
-   }
-  }
+ const stored=JSON.parse(localStorage.getItem(storageKey)||'null');
+ if(stored&&Array.isArray(stored.ids)&&Array.isArray(stored.shifts)){
+  const idx=new Map(stored.ids.map((id,i)=>[id,i]));
+  shifts=roster.map(p=>DAYS.map((_,d)=>{
+   const prev=idx.get(p.id),weekly=prev===undefined?null:stored.shifts[prev];
+   return Array.isArray(weekly)&&Array.isArray(weekly[d])?weekly[d].filter(clean).slice(0,2):[];
+  }));
+ }
  }catch(e){}
 }
 function save(){
- try{localStorage.setItem(storageKey,JSON.stringify({ids:seed.ids,shifts:shifts}));document.getElementById('message').textContent='Bozza salvata in questo browser';}
- catch(e){document.getElementById('message').textContent='Salvataggio browser non disponibile';}
+ try{localStorage.setItem(storageKey,JSON.stringify({ids:roster.map(p=>p.id),shifts}));document.getElementById('message').textContent='Bozza salvata in questo browser';}
+ catch(e){document.getElementById('message').textContent='Salvataggio locale non disponibile';}
 }
-function timeOptions(current,end){
- let options='<option value="">—</option>';
- for(let k=18;k<=48;k++){if(!end&&k===48)continue;options+='<option value="'+k+'"'+(k===current?' selected':'')+'>'+timeLabel(k)+'</option>';}
- return options;
+function moveWeek(offset){
+ const value=new Date(Date.parse(seed.start+'T12:00:00Z')+86400000*offset).toISOString().slice(0,10);
+ changeWeek(value);
 }
-function setTime(person,day,index,part,value){
- if(!shifts[person][day][index])shifts[person][day][index]=[null,null];
+function changeWeek(value){
+ if(!value||new Date(value+'T12:00:00Z').getUTCDay()!==5){
+ alert('Seleziona un venerdì.');document.getElementById('week').value=seed.start;return;
+ }
+ go(seed.site,seed.area,value);
+}
+function go(site,area,start){
+ if(!sites.some(s=>s.code===site&&s.areas.includes(area)))return;
+ location.href='/management/shift?site='+encodeURIComponent(site)+'&area='+encodeURIComponent(area)+'&start='+encodeURIComponent(start);
+}
+function changeSite(site){
+ const item=sites.find(s=>s.code===site);
+ if(item)go(site,item.areas.includes(seed.area)?seed.area:item.areas[0],seed.start);
+}
+function changeArea(area){go(seed.site,area,seed.start);}
+function options(current,isEnd){
+ let result='<option value="">—</option>';
+ for(let k=18;k<=48;k++){
+ if(!isEnd&&k===48)continue;
+ result+='<option value="'+k+'"'+(k===current?' selected':'')+'>'+timeLabel(k)+'</option>';
+ }
+ return result;
+}
+function setTime(person,day,i,part,value){
  const n=value===''?null:Number(value);
- shifts[person][day][index][part==='start'?0:1]=n;
- if(shifts[person][day][index].every(v=>v===null))shifts[person][day].splice(index,1);
+ if(!shifts[person][day][i])shifts[person][day][i]=[null,null];
+ shifts[person][day][i][part==='start'?0:1]=n;
+ if(shifts[person][day][i].every(v=>v===null))shifts[person][day].splice(i,1);
  save();draw();
 }
-function addSplit(person,day){
+function second(person,day){
  if(shifts[person][day].length>=2)return;
  if(!shifts[person][day].length)shifts[person][day].push([null,null]);
  shifts[person][day].push([null,null]);save();draw();
 }
-function removeSplit(person,day,index){shifts[person][day].splice(index,1);save();draw();}
-function changeSite(site){
- if(allowedSites.some(x=>x.code===site))location.href='/management/shift?site='+encodeURIComponent(site)+'&start='+seed.start;
-}
-function changeWeek(date){
- if(!date||new Date(date+'T12:00:00Z').getUTCDay()!==5){alert('Scegli un venerdì.');document.getElementById('week').value=seed.start;return;}
- location.href='/management/shift?site='+seed.site+'&start='+date;
-}
-function moveWeek(days){const d=new Date(Date.parse(seed.start+'T12:00:00Z')+days*86400000).toISOString().slice(0,10);changeWeek(d);}
-function setMode(next){mode=next;draw();}
-function coverage(day){
- const counts=Array(48).fill(0);
- for(let p=0;p<shifts.length;p++){
-  for(let k=START_K;k<END_K;k++){
-   if(shifts[p][day].some(z=>validRange(z)&&z[0]<=k&&k<z[1]))counts[k]++;
-  }
+function removeSecond(person,day,i){shifts[person][day].splice(i,1);save();draw();}
+function counts(day){
+ const arr=Array(48).fill(0);
+ for(let p=0;p<roster.length;p++){
+ for(let k=START;k<END;k++){
+ if(shifts[p][day].some(z=>valid(z)&&z[0]<=k&&k<z[1]))arr[k]++;
  }
- return counts;
+ }
+ return arr;
 }
-function renderRow(p,d,index,z,counts,split){
- const a=z[0],b=z[1],okay=validRange(z);
+function personRow(p,d,i,shift,count){
+ const employee=roster[p],isSecond=i>0,a=shift[0],b=shift[1],okay=valid(shift);
  const cells=[];
- for(let k=START_K;k<END_K;k++){
-  if(!okay||k<a||k>=b)cells.push('<td class="empty"></td>');
-  else{
-   const raw=(seed.f[d]&&seed.f[d][k])||[0,0];
-   const value=Number(raw[mode==='gross'?0:1])||0;
-   const hasData=Array.isArray(seed.dates[d])&&seed.dates[d].length>0;
-   const amount=counts[k]?money(value/counts[k]):'—';
-   cells.push('<td class="slot'+(hasData?'':' nodata')+'" title="'+(hasData?'Stima':'Nessuno storico Clover')+'">'+(hasData?amount:'—')+'</td>');
-  }
+ for(let k=START;k<END;k++){
+  const active=okay&&a<=k&&k<b;
+  cells.push(active?'<td class="slot" title="'+esc(employee.name)+'">'+esc(employee.initials||'•')+'</td>':'<td class="empty"></td>');
  }
- const first=!split;
- const label=first?esc(seed.names[p]):'↳ Secondo turno';
- const add=first&&shifts[p][d].length<2?'<button aria-label="Aggiungi secondo turno" title="Aggiungi secondo turno" onclick="addSplit('+p+','+d+')">+</button>':'';
- const remove=split?'<button aria-label="Rimuovi secondo turno" title="Rimuovi secondo turno" onclick="removeSplit('+p+','+d+','+index+')">×</button>':'';
- const selA='<select aria-label="Entrata '+esc(seed.names[p])+'" onchange="setTime('+p+','+d+','+index+',\'start\',this.value)">'+timeOptions(a,false)+'</select>';
- const selB='<select aria-label="Uscita '+esc(seed.names[p])+'" onchange="setTime('+p+','+d+','+index+',\'end\',this.value)">'+timeOptions(b,true)+'</select>';
- const hours=okay?((b-a)/2).toLocaleString('it-IT',{maximumFractionDigits:1}):'';
- return '<tr'+(split?' class="split"':'')+'><td class="person"><div class="person-name"><span title="'+esc(seed.names[p])+'">'+label+'</span>'+add+remove+'</div></td>'+
- '<td class="timecol">'+selA+'</td><td class="timecol endcol">'+selB+'</td>'+cells.join('')+'<td class="hours">'+hours+'</td></tr>';
+ const identity=isSecond?'Secondo turno':esc(employee.name);
+ const explanation=isSecond?'':esc(employee.role)+(employee.seniority?' · dal '+esc(employee.seniority):' · anzianità non disponibile');
+ const add=!isSecond&&shifts[p][d].length<2?'<button title="Secondo turno" aria-label="Aggiungi secondo turno" onclick="second('+p+','+d+')">+</button>':'';
+ const del=isSecond?'<button title="Elimina secondo turno" aria-label="Elimina secondo turno" onclick="removeSecond('+p+','+d+','+i+')">×</button>':'';
+ const start='<select aria-label="Entrata '+esc(employee.name)+'" onchange="setTime('+p+','+d+','+i+',\'start\',this.value)">'+options(a,false)+'</select>';
+ const end='<select aria-label="Uscita '+esc(employee.name)+'" onchange="setTime('+p+','+d+','+i+',\'end\',this.value)">'+options(b,true)+'</select>';
+ return '<tr'+(isSecond?' class="second"':'')+'><td class="person"><div class="person-row"><div class="person-data"><span class="name" title="'+esc(employee.name)+'">'+identity+'</span><small title="'+explanation+'">'+explanation+'</small></div>'+add+del+'</div></td>'+
+ '<td class="timecol">'+start+'</td><td class="timecol endcol">'+end+'</td>'+cells.join('')+
+ '<td class="hours">'+(okay?(b-a)/2:'')+'</td></tr>';
 }
-function renderDay(d){
- const counts=coverage(d);
- const hours=[];
- for(let k=START_K;k<END_K;k++)hours.push('<th class="slot-time">'+timeLabel(k)+'</th>');
- const rows=[];
- for(let p=0;p<seed.ids.length;p++){
-  const entries=shifts[p][d];
-  if(!entries.length)rows.push(renderRow(p,d,0,[null,null],counts,false));
-  else entries.forEach((z,i)=>rows.push(renderRow(p,d,i,z,counts,i>0)));
+function displayDay(d){
+ const count=counts(d),columns=[];
+ for(let k=START;k<END;k++)columns.push('<th class="slot-time">'+timeLabel(k)+'</th>');
+ const gross=seed.f[d]||[];
+ const estimates=[];
+ for(let k=START;k<END;k++){
+ const total=Number((gross[k]||[0])[0])||0;
+ estimates.push('<td class="stat" title="'+count[k]+' persone in turno">'+(count[k]?dollar(total/count[k]):'—')+'</td>');
  }
- const noData=!(seed.dates[d]||[]).length;
- return '<section class="day" id="day'+d+'"><h2>'+dayLabel(d)+(noData?'<small>Previsioni Clover non disponibili</small>':'')+'</h2>'+
- '<div class="scroller"><table><thead><tr><th class="person">Persona</th><th class="timecol">Da</th><th class="timecol endcol">A</th>'+hours.join('')+
- '<th>Ore</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div></section>';
+ const rows=[];
+ let currentGrade=null;
+ for(let p=0;p<roster.length;p++){
+ const person=roster[p];
+ if(person.grade!==currentGrade){
+  currentGrade=person.grade;
+  rows.push('<tr class="group"><td colspan="'+(4+END-START)+'">'+esc(currentGrade)+'</td></tr>');
+ }
+ const assigned=shifts[p][d];
+ if(!assigned.length)rows.push(personRow(p,d,0,[null,null],count));
+ else assigned.forEach((s,i)=>rows.push(personRow(p,d,i,s,count)));
+ }
+ if(!roster.length)rows.push('<tr><td colspan="'+(4+END-START)+'">Nessuna persona con ruolo e reparto confermati in Registry per questa sede.</td></tr>');
+ return '<section class="day" id="day'+d+'"><h2>'+label(d)+'</h2><div class="scroller"><table><thead><tr><th class="person">Persona</th><th class="timecol">Da</th><th class="timecol endcol">A</th>'+
+ columns.join('')+'<th>Ore</th></tr></thead><tbody>'+
+ '<tr class="dollars"><th colspan="3">$ / persona</th>'+estimates.join('')+'<td></td></tr>'+
+ rows.join('')+'</tbody></table></div></section>';
 }
 function draw(){
- document.getElementById('site').innerHTML=allowedSites.map(x=>'<option value="'+esc(x.code)+'">'+esc(x.name)+'</option>').join('');
+ document.getElementById('site').innerHTML=sites.map(s=>'<option value="'+esc(s.code)+'">'+esc(s.name)+'</option>').join('');
  document.getElementById('site').value=seed.site;
+ document.getElementById('area').innerHTML=(sites.find(s=>s.code===seed.site)?.areas||[]).map(a=>'<option value="'+a+'">'+AREA_NAMES[a]+'</option>').join('');
+ document.getElementById('area').value=seed.area;
  document.getElementById('week').value=seed.start;
- for(const v of ['gross','tips'])document.getElementById(v).classList.toggle('active',mode===v);
- document.getElementById('jump').innerHTML=DAYS.map((_,d)=>'<button type="button" onclick="document.getElementById(\'day'+d+'\').scrollIntoView({behavior:\'smooth\',block:\'start\'})">'+dayLabel(d)+'</button>').join('');
- document.getElementById('days').innerHTML=DAYS.map((_,d)=>renderDay(d)).join('');
+ document.getElementById('heading').textContent='Shift '+seed.area+' · '+(sites.find(s=>s.code===seed.site)?.name||seed.site);
+ document.getElementById('unmapped').textContent=seed.unmapped_count?'Persone non inserite (ruolo/reparto non confermato): '+seed.unmapped_count:'';
+ document.getElementById('jump').innerHTML=DAYS.map((_,d)=>'<button onclick="document.getElementById(\'day'+d+'\').scrollIntoView({behavior:\'smooth\'})">'+label(d)+'</button>').join('');
+ document.getElementById('days').innerHTML=DAYS.map((_,d)=>displayDay(d)).join('');
 }
-restore();draw();
-</script>
-</body></html>
+load();draw();
+</script></body></html>
