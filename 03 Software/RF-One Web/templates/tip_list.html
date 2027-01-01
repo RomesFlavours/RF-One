@@ -1,0 +1,34 @@
+<section class="panel" id="TIPS">
+<h2>Tips · Payment batches</h2>
+<p>One approval per company and period. Each employee receives a separate simulated payment. No funds move.</p>
+{% if treasury_view and user.is_owner %}
+<form method="post" action="/treasury/requests">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="source_module" value="TIPS_DEMO">
+<input type="hidden" name="token" value="{{ demo_token }}">
+<button>Create WP &amp; MD test batches</button></form>
+{% endif %}
+{% for b in batches %}
+<details style="margin:16px 0;padding:14px;border:1px solid #d9e0ea;border-radius:9px">
+<summary style="cursor:pointer"><strong>{{ b.company }} · {{ b.first_day }} – {{ b.last_day }}</strong> · v{{ b.revision }} · {{ b.lines|length }} employees · <strong>${{ "%.2f"|format(b.total/100) }}</strong> · {{ b.status }}</summary>
+<p>{% if b.demo %}Test data{% else %}<a href="/tips/runs/{{ b.source_run }}">Tips #{{ b.source_run }}</a>{% endif %} · {{ b.id }}</p>
+<div style="overflow:auto"><table><thead><tr><th>Employee</th><th>USD</th><th>Outcome</th><th>Attempts</th><th>Payment ID</th></tr></thead>
+<tbody>{% for l in b.lines %}<tr><td>{{ l.label }} · #{{ l.employee }}</td><td>{{ "%.2f"|format(l.cents/100) }}</td><td>{{ l.status }}</td><td>{{ l.attempts }}</td><td>{{ l.receipt or l.id }}</td></tr>{% endfor %}</tbody></table></div>
+{% if treasury_view and user.is_owner and user.id!=b.validator and b.status in ['PENDING','SUSPENDED','PARTIAL'] %}
+<form method="post" action="/treasury/requests/{{ b.id }}/decision">
+<input type="hidden" name="batch" value="1"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{% if b.status=='PARTIAL' %}<button name="decision" value="RETRY">Retry failed payments only</button>
+{% else %}
+{% if b.demo %}<label><input type="checkbox" style="width:auto" name="fail"> Simulate one failed payment</label>{% endif %}
+<p><input name="reason" placeholder="Reason required for rejection" maxlength="500"></p>
+<button name="decision" value="APPROVE">Authorize batch</button>
+{% if b.status=='PENDING' %}<button name="decision" value="SUSPEND">Suspend</button>{% endif %}
+<button class="reject" name="decision" value="REJECT" onclick="if(!this.form.reason.value.trim()){this.form.reason.focus();return false}">Reject</button>
+{% endif %}</form>
+{% elif b.status=='REJECTED' and ((not treasury_view and not b.demo) or (treasury_view and b.demo and user.is_owner)) and not b.replaced %}
+<form method="post" action="{{ '/treasury/requests/' ~ b.id ~ '/decision' if b.demo else '/tips/runs/' ~ b.source_run ~ '/validate' }}">
+<input type="hidden" name="batch" value="1"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="replace" value="{{ b.id }}">
+<button name="decision" value="RESUBMIT">Reissue from Tips · new version</button></form>
+{% endif %}
+{% for e in b.events %}<p><small>{{ e.created_at }} · {{ e.action }} · {{ e.reason }} · {{ e.actor or 'Tips' }}</small></p>{% endfor %}
+</details>
+{% else %}<p>No payment batches yet.</p>{% endfor %}</section>
