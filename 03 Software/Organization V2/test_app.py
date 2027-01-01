@@ -49,7 +49,8 @@ class OrganizationV2Tests(unittest.TestCase):
     def test_login_rejects_wrong_password(self):
         response = self.client.post("/login", data={"username": "stage-owner", "password": "bad"})
         self.assertEqual(response.status_code, 200)
-        self.assertNotIn("org_logged_in", self.client.session_transaction().__enter__())
+        with self.client.session_transaction() as sess:
+            self.assertNotIn("org_logged_in", sess)
 
     def test_all_four_pages(self):
         self.login()
