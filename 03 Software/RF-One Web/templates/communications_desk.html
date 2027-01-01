@@ -4,7 +4,7 @@
 {% block head_extra %}
 <style>
 .cd{font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#26332d;margin:10px auto 60px;max-width:1330px;--sage:#1c6a54;--line:#e4eae4;--bg:#f8faf7}
-.cd *{box-sizing:border-box}.cd a{text-decoration:none}.cd-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 24px}.cd-title{font-size:27px;line-height:1.15;margin:3px 0;color:#243a2e;font-weight:750}.cd-eyebrow{font-size:10px;color:#627769;letter-spacing:1.6px;font-weight:800;text-transform:uppercase}.cd-pill{border:1px solid #d5e5d9;background:#f0f6f1;color:#315f48;padding:6px 10px;border-radius:18px;font-size:12px;white-space:nowrap}.cd-banner{border:1px solid #eadbb3;background:#fff9e7;color:#745721;padding:10px 15px;border-radius:10px;font-size:13px;margin-bottom:18px}.cd-tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:20px;padding-bottom:8px}.cd-tabs a{font-size:13px;color:#52665a;padding:10px 15px;border-radius:8px;font-weight:700}.cd-tabs a[aria-current=page]{background:#e5f1e8;color:#17604c}.cd-control{display:flex;flex-wrap:wrap;gap:9px;align-items:end;margin:0 0 16px}.cd-field{display:flex;flex-direction:column;gap:5px;min-width:116px}.cd-field label{font-size:11px;font-weight:750;color:#547260}.cd select,.cd input:not([type=hidden]),.cd textarea{background:white;border:1px solid #dce5de;border-radius:9px;color:#263a2f;font-size:13px;padding:10px;max-width:100%;width:100%}.cd textarea{min-height:82px;resize:vertical}.cd button,.cd-btn{border:1px solid #d8e2d9;border-radius:9px;background:#fff;color:#2b5c47;font-weight:750;padding:10px 13px;cursor:pointer;font-size:13px;display:inline-block;text-align:center;line-height:1.3}.cd button:hover,.cd-btn:hover{border-color:#8aae99;background:#f7fbf7}.cd .cd-primary{background:#1f7355;color:#fff;border-color:#1f7355}.cd .cd-primary:hover{background:#165a43}.cd-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}.cd-stat,.cd-card{border:1px solid var(--line);background:#fff;border-radius:12px;padding:17px}.cd-stat strong{display:block;font-size:24px;color:#234b37;font-weight:750}.cd-stat span{font-size:11px;color:#67756c}.cd-columns{display:grid;grid-template-columns:minmax(290px,0.85fr) minmax(350px,1.25fr);gap:17px}.cd-card h2{font-size:17px;color:#293d30;margin:0 0 13px}.cd-card h3{font-size:14px;color:#293d30;margin:0 0 8px}.cd-row{border-bottom:1px solid #edf1eb;padding:13px 2px;display:block;color:inherit}.cd-row:hover{background:#f8fbf7}.cd-row.is-active{background:#eaf3ec;border-left:3px solid #438a65;padding-left:8px}.cd-row-head{display:flex;align-items:center;gap:7px;justify-content:space-between}.cd-row strong{font-size:13px;color:#263a2d}.cd-row p{font-size:12px;color:#607266;margin:7px 0 0;line-height:1.5}.cd-small{font-size:11px;color:#738077}.cd-tag{display:inline-block;background:#eef2ec;color:#536c59;border-radius:9px;padding:4px 7px;font-size:10px;font-weight:750}.cd-tag.urgent{background:#fff3dd;color:#905d13}.cd-tag.good{background:#eaf6ea;color:#2f744b}.cd-meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.cd-detail-body{white-space:pre-wrap;border:1px solid #ecf1e8;background:#fbfcfa;border-radius:9px;padding:14px;line-height:1.65;font-size:13px;margin:11px 0}.cd-form{padding:15px 0;border-bottom:1px solid #edf1eb}.cd-form:last-child{border:0}.cd-form label{display:block;font-size:12px;font-weight:700;margin:0 0 7px}.cd-form button{margin-top:8px}.cd-form p{font-size:11px;color:#718073}.cd-disabled{background:#f3f5f3;border:1px dashed #bdcfc2;border-radius:10px;padding:15px;margin:15px 0}.cd-empty{text-align:center;color:#617668;font-size:13px;padding:33px 12px;background:#f9fbf8;border-radius:9px}.cd-table{width:100%;border-collapse:collapse;font-size:13px}.cd-table th{text-align:left;font-weight:750;color:#5c7062;background:#f6f9f6}.cd-table td,.cd-table th{padding:12px;border-bottom:1px solid #e7eee8}.cd-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.cd-source{display:flex;justify-content:space-between;gap:10px;padding:13px 3px;border-bottom:1px solid #edf1eb;font-size:13px}.cd-source strong{font-weight:700}.cd-subheading{margin:17px 0 8px;font-size:15px}.cd-flash{font-size:12px;color:#586b5d}.cd-footer{font-size:11px;color:#66786b;margin-top:23px}.cd-details summary{cursor:pointer;font-size:13px;font-weight:750;color:#1d7053}.cd-details[open]{border:1px solid #e0eade;background:#fafcf9;border-radius:10px;padding:15px}.cd-details[open] summary{margin-bottom:12px}.cd-activity{font-size:12px;padding:9px 0;border-bottom:1px solid #edf1eb}.cd-activity small{display:block;color:#748175}.cd-status{border:1px solid #dfebe3;background:#f4f9f6;border-radius:10px;padding:11px;font-size:12px;color:#3f6f52}.cd-flex{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.cd-nowrap{white-space:nowrap}
+.cd *{box-sizing:border-box}.cd a{text-decoration:none}.cd-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 24px}.cd-title{font-size:27px;line-height:1.15;margin:3px 0;color:#243a2e;font-weight:750}.cd-eyebrow{font-size:10px;color:#627769;letter-spacing:1.6px;font-weight:800;text-transform:uppercase}.cd-pill{border:1px solid #d5e5d9;background:#f0f6f1;color:#315f48;padding:6px 10px;border-radius:18px;font-size:12px;white-space:nowrap}.cd-banner{border:1px solid #eadbb3;background:#fff9e7;color:#745721;padding:10px 15px;border-radius:10px;font-size:13px;margin-bottom:18px}.cd-tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:20px;padding-bottom:8px}.cd-tabs a{font-size:13px;color:#52665a;padding:10px 15px;border-radius:8px;font-weight:700}.cd-tabs a[aria-current=page]{background:#e5f1e8;color:#17604c}.cd-control{display:flex;flex-wrap:wrap;gap:9px;align-items:end;margin:0 0 16px}.cd-field{display:flex;flex-direction:column;gap:5px;min-width:116px}.cd-field label{font-size:11px;font-weight:750;color:#547260}.cd select,.cd input:not([type=hidden]),.cd textarea{background:white;border:1px solid #dce5de;border-radius:9px;color:#263a2f;font-size:13px;padding:10px;max-width:100%;width:100%}.cd textarea{min-height:82px;resize:vertical}.cd button,.cd-btn{border:1px solid #d8e2d9;border-radius:9px;background:#fff;color:#2b5c47;font-weight:750;padding:10px 13px;cursor:pointer;font-size:13px;display:inline-block;text-align:center;line-height:1.3}.cd button:hover,.cd-btn:hover{border-color:#8aae99;background:#f7fbf7}.cd .cd-primary{background:#1f7355;color:#fff;border-color:#1f7355}.cd .cd-primary:hover{background:#165a43}.cd-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}.cd-stat,.cd-card{border:1px solid var(--line);background:#fff;border-radius:12px;padding:17px}.cd-stat strong{display:block;font-size:24px;color:#234b37;font-weight:750}.cd-stat span{font-size:11px;color:#67756c}.cd-columns{display:grid;grid-template-columns:minmax(290px,0.85fr) minmax(350px,1.25fr);gap:17px}.cd-card h2{font-size:17px;color:#293d30;margin:0 0 13px}.cd-card h3{font-size:14px;color:#293d30;margin:0 0 8px}.cd-row{border-bottom:1px solid #edf1eb;padding:13px 2px;display:block;color:inherit}.cd-row:hover{background:#f8fbf7}.cd-row.is-active{background:#eaf3ec;border-left:3px solid #438a65;padding-left:8px}.cd-row-head{display:flex;align-items:center;gap:7px;justify-content:space-between}.cd-row strong{font-size:13px;color:#263a2d}.cd-row p{font-size:12px;color:#607266;margin:7px 0 0;line-height:1.5}.cd-small{font-size:11px;color:#738077}.cd-tag{display:inline-block;background:#eef2ec;color:#536c59;border-radius:9px;padding:4px 7px;font-size:10px;font-weight:750}.cd-tag.urgent{background:#fff3dd;color:#905d13}.cd-tag.good{background:#eaf6ea;color:#2f744b}.cd-meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.cd-detail-body{white-space:pre-wrap;border:1px solid #ecf1e8;background:#fbfcfa;border-radius:9px;padding:14px;line-height:1.65;font-size:13px;margin:11px 0}.cd-form{padding:15px 0;border-bottom:1px solid #edf1eb}.cd-form:last-child{border:0}.cd-form label{display:block;font-size:12px;font-weight:700;margin:0 0 7px}.cd-form button{margin-top:8px}.cd-form p{font-size:11px;color:#718073}.cd-disabled{background:#f3f5f3;border:1px dashed #bdcfc2;border-radius:10px;padding:15px;margin:15px 0}.cd-empty{text-align:center;color:#617668;font-size:13px;padding:33px 12px;background:#f9fbf8;border-radius:9px}.cd-table{width:100%;border-collapse:collapse;font-size:13px}.cd-table th{text-align:left;font-weight:750;color:#5c7062;background:#f6f9f6}.cd-table td,.cd-table th{padding:12px;border-bottom:1px solid #e7eee8}.cd-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.cd-source{display:flex;justify-content:space-between;gap:10px;padding:13px 3px;border-bottom:1px solid #edf1eb;font-size:13px}.cd-source strong{font-weight:700}.cd-subheading{margin:17px 0 8px;font-size:15px}.cd-flash{font-size:12px;color:#586b5d}.cd-footer{font-size:11px;color:#66786b;margin-top:23px}.cd-details summary{cursor:pointer;font-size:13px;font-weight:750;color:#1d7053}.cd-details[open]{border:1px solid #e0eade;background:#fafcf9;border-radius:10px;padding:15px}.cd-details[open] summary{margin-bottom:12px}.cd-activity{font-size:12px;padding:9px 0;border-bottom:1px solid #edf1eb}.cd-activity small{display:block;color:#748175}.cd-status{border:1px solid #dfebe3;background:#f4f9f6;border-radius:10px;padding:11px;font-size:12px;color:#3f6f52}.cd-flex{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.cd-nowrap{white-space:nowrap}.cd-details.manual-entry{margin:0 0 18px}.cd-details.manual-entry summary{border:1px solid #cee0d3;background:#eff7f0;padding:14px 16px;border-radius:10px;list-style-position:inside}.cd-details.manual-entry[open] summary{margin-bottom:14px}.cd-upload{border:2px dashed #b8cfbd;border-radius:10px;background:#fbfdf9;padding:14px}.cd-upload img{max-width:100%;max-height:180px;object-fit:contain;border:1px solid #ddd;border-radius:7px;margin-top:8px}.cd-detail-image{display:block;max-width:100%;max-height:500px;object-fit:contain;border-radius:9px;border:1px solid #dce6df;background:#fbfbfa}
 @media(max-width:880px){.cd-columns,.cd-grid{grid-template-columns:1fr}.cd-stats{grid-template-columns:repeat(2,1fr)}.cd-head{align-items:flex-start}.cd-title{font-size:24px}.cd-control>*{flex:1 1 135px}.cd-stat{padding:11px}}
 </style>
 {% endblock %}
@@ -26,6 +26,73 @@
   </nav>
 
   {% if tab == 'inbox' %}
+  <details id="manual-entry" class="cd-details manual-entry">
+    <summary>＋ Add communication manually · Paste text or screenshot</summary>
+    <p class="cd-small">For UAT, use <strong>fictional content only</strong>. Text can be copied and pasted. You may select a JPG, PNG or WebP file, or paste a screenshot with Ctrl+V. No actual provider is contacted.</p>
+    <form action="{{ url_for('communications_new') }}" method="post" enctype="multipart/form-data" id="manual-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="cd-grid">
+        <div class="cd-field"><label for="manual-site">Location</label><select id="manual-site" name="location" required>
+          {% for code,name in sites.items() %}<option value="{{ code }}" {% if site==code %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select></div>
+        <div class="cd-field"><label for="manual-channel">Source channel</label><select id="manual-channel" name="channel" required>
+          {% for code,name in channels %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
+        </select></div>
+        <div class="cd-field"><label for="manual-sender">Guest / sender (fictional)</label><input id="manual-sender" name="sender" placeholder="Sample guest" maxlength="160"></div>
+        <div class="cd-field"><label for="manual-rating">Stars (reviews only)</label><select id="manual-rating" name="rating"><option value="">Not applicable</option>{% for n in [1,2,3,4,5] %}<option value="{{ n }}">{{ n }} / 5</option>{% endfor %}</select></div>
+      </div>
+      <div class="cd-field" style="margin-top:11px"><label for="manual-subject">Subject</label><input id="manual-subject" name="subject" placeholder="Optional short description" maxlength="240"></div>
+      <div class="cd-field" style="margin-top:11px"><label for="manual-body">Paste message or review text (Ctrl+V)</label>
+        <textarea id="manual-body" name="body" maxlength="8000" placeholder="Paste the original text here, or attach a screenshot below."></textarea>
+      </div>
+      <div class="cd-upload" style="margin-top:11px">
+        <label for="manual-image"><strong>Attach an image / screenshot</strong> (optional if text is provided)</label>
+        <input type="file" id="manual-image" name="image" accept="image/png,image/jpeg,image/webp" style="margin-top:8px">
+        <div class="cd-small" id="manual-image-feedback" aria-live="polite">Maximum 4 MB. Image will be stored privately in the isolated staging preview.</div>
+        <img id="manual-image-preview" alt="Selected screenshot preview" hidden>
+        <div class="cd-small">Image text is not automatically transcribed in this version. You can add its text above.</div>
+      </div>
+      <div class="cd-field" style="margin-top:11px"><label for="manual-source-url">Original URL or source reference (optional)</label><input id="manual-source-url" name="source_url" maxlength="500" placeholder="Where this communication was found"></div>
+      <div class="cd-flex" style="margin-top:15px">
+        <button type="submit" class="cd-primary">Save to Inbox</button>
+        <span class="cd-small">Manual entry · Never publishes or replies to the original channel.</span>
+      </div>
+    </form>
+  </details>
+  <script>
+  (function(){
+    const root=document.getElementById("manual-entry");
+    const field=document.getElementById("manual-image");
+    const preview=document.getElementById("manual-image-preview");
+    const feedback=document.getElementById("manual-image-feedback");
+    let activeUrl=null;
+    function setPreview(file){
+      if(activeUrl) URL.revokeObjectURL(activeUrl);
+      if(!file){preview.hidden=true;feedback.textContent="No screenshot selected.";return;}
+      if(!["image/png","image/jpeg","image/webp"].includes(file.type)){feedback.textContent="Please choose a JPG, PNG or WebP image.";field.value="";preview.hidden=true;return;}
+      if(file.size>4*1024*1024){feedback.textContent="Image exceeds 4 MB; choose a smaller image.";field.value="";preview.hidden=true;return;}
+      activeUrl=URL.createObjectURL(file);
+      preview.src=activeUrl;
+      preview.hidden=false;
+      feedback.textContent="Attached: "+file.name+" ("+Math.round(file.size/1024)+" KB)";
+    }
+    field.addEventListener("change",()=>setPreview(field.files[0]));
+    root.addEventListener("paste",function(e){
+      const files=Array.from(e.clipboardData?.items||[])
+        .filter(item=>item.kind==="file"&&item.type.startsWith("image/"))
+        .map(item=>item.getAsFile()).filter(Boolean);
+      if(!files.length)return;
+      const file=files[0];
+      if(typeof DataTransfer!=="undefined"){
+        const transfer=new DataTransfer();
+        transfer.items.add(new File([file],file.name||"pasted-screenshot.png",{type:file.type}));
+        field.files=transfer.files;
+        setPreview(field.files[0]);
+        e.preventDefault();
+      }
+    });
+  })();
+  </script>
   <div class="cd-stats">
     <div class="cd-stat"><strong>{{ counts.get('to_handle',0) }}</strong><span>To handle · WP + MD</span></div>
     <div class="cd-stat"><strong>{{ counts.get('in_progress',0) }}</strong><span>In progress</span></div>
@@ -51,7 +118,7 @@
         <div class="cd-row-head"><strong>{{ item.sender }}</strong><span class="cd-small">{{ item.created_at[:10] }}</span></div>
         <div class="cd-meta" style="margin-top:6px"><span class="cd-tag">{{ sites.get(item.location,item.location) }}</span><span class="cd-tag">{{ dict(channels).get(item.channel,item.channel) }}</span><span class="cd-tag {% if item.status == 'to_handle' %}urgent{% elif item.status == 'completed' %}good{% endif %}">{{ statuses.get(item.status,item.status) }}</span>{% if item.rating %}<span class="cd-tag">{{ item.rating }} ★</span>{% endif %}</div>
         {% if item.subject %}<p><strong>{{ item.subject }}</strong></p>{% endif %}
-        <p>{{ item.body|truncate(135) }}</p>
+        <p>{{ (item.body or "Screenshot attached — open to view")|truncate(135) }}{% if item.image_key %} · 📎 Image{% endif %}</p>
       </a>
       {% else %}
       <div class="cd-empty">No conversations match these filters. Connect a channel later, or create a UAT sample in Settings.</div>
@@ -62,7 +129,14 @@
       <div class="cd-row-head"><h2>{{ selected.subject or 'Guest communication' }}</h2><span class="cd-tag">{{ statuses.get(selected.status) }}</span></div>
       <div class="cd-meta"><span class="cd-tag">{{ sites.get(selected.location) }}</span><span class="cd-tag">{{ dict(channels).get(selected.channel) }}</span><span class="cd-tag">TEST</span></div>
       <p class="cd-small" style="margin:14px 0 0"><strong>From:</strong> {{ selected.sender }} {% if selected.contact_ref %}· Ref: {{ selected.contact_ref }}{% endif %}</p>
-      <div class="cd-detail-body">{{ selected.body }}</div>
+      <div class="cd-detail-body">{{ selected.body or "Original screenshot attached. No text transcription has been entered." }}</div>
+      {% if selected.image_key %}
+      <p class="cd-small"><strong>Original screenshot</strong> · JPG (private staging attachment)</p>
+      <img class="cd-detail-image" loading="lazy" src="{{ url_for('communications_image', record_id=selected.id) }}" alt="Screenshot attached to this communication">
+      <p class="cd-small">Image text has not been automatically transcribed.</p>
+      {% endif %}
+      {% if selected.source_url %}<p class="cd-small"><strong>Source reference:</strong> {{ selected.source_url }}</p>{% endif %}
+      <p class="cd-small"><strong>Entry method:</strong> {{ selected.entry_method|default("imported/test")|replace("_"," ")|title }}</p>
       <div class="cd-status">Outbound status: <strong>Not sent</strong>. The original channel must be used for actual sending until a provider integration is authorized.</div>
       <div class="cd-disabled" aria-label="AI Response placeholder">
         <div class="cd-row-head"><strong>✧ AI Response</strong><span class="cd-tag">PLACEHOLDER</span></div>
@@ -146,18 +220,7 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="cd-primary" type="submit">Load WP + MD test conversations</button>
       </form>
-      <h3 class="cd-subheading">Add manual test communication</h3>
-      <form method="post" action="{{ url_for('communications_new') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="cd-grid"><div class="cd-field"><label for="new-site">Location</label><select id="new-site" name="location" required>{% for code,name in sites.items() %}<option value="{{ code }}">{{ name }}</option>{% endfor %}</select></div>
-        <div class="cd-field"><label for="new-channel">Source</label><select id="new-channel" name="channel" required>{% for code,name in channels %}<option value="{{ code }}">{{ name }}</option>{% endfor %}</select></div></div>
-        <div class="cd-field" style="margin:10px 0"><label for="new-sender">Sender (test only)</label><input id="new-sender" name="sender" maxlength="160" placeholder="Sample guest"></div>
-        <div class="cd-field" style="margin:10px 0"><label for="new-subject">Subject</label><input id="new-subject" name="subject" maxlength="240"></div>
-        <div class="cd-field" style="margin:10px 0"><label for="new-ref">Verified contact reference (optional)</label><input id="new-ref" name="contact_ref" maxlength="200"></div>
-        <div class="cd-field" style="margin:10px 0"><label for="new-rating">Rating (review only)</label><select id="new-rating" name="rating"><option value="">Not applicable</option>{% for n in [1,2,3,4,5] %}<option value="{{ n }}">{{ n }} / 5</option>{% endfor %}</select></div>
-        <div class="cd-field" style="margin:10px 0"><label for="new-body">Message</label><textarea id="new-body" name="body" required maxlength="8000" placeholder="TEST DATA: ..."></textarea></div>
-        <button class="cd-primary" type="submit">Save test communication</button>
-      </form>
+      <p><a class="cd-btn" href="{{ url_for('communications_home',tab='inbox') }}#manual-entry">＋ Open manual entry in Inbox</a></p>
       <div class="cd-disabled"><strong>AI Response · Placeholder only</strong><p class="cd-small">Design to be reviewed separately. No API calls, suggestions or automatic sends.</p></div>
     </section>
   </div>
