@@ -28,7 +28,12 @@ with patch("communications_routes.get_table", lambda: DummyTable()):
     assert inbox.data.index(b'<dialog id="review-import-modal"') < inbox.data.index(b'class="cd-stats"')
     assert b"Click here and press Ctrl+V" in inbox.data
     assert b"review/analyze" in inbox.data
+    instructions_page = c.get("/communications/review/instructions")
+    assert instructions_page.status_code == 200, instructions_page.status_code
+    assert b"Review Analysis Instructions" in instructions_page.data
+    assert b"Save new revision" in instructions_page.data
     settings = c.get("/communications?tab=settings")
+    assert b"Review Analysis Instructions" in settings.data
     assert b"Not connected" in settings.data
     assert b"Google Reviews" in settings.data and b"Yelp" in settings.data
     assert b"Messenger" in settings.data and b"OpenTable" in settings.data
