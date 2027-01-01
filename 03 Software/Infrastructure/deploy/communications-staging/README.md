@@ -39,3 +39,11 @@ Rome's Flavours Communications Desk collects web communications (Google Reviews,
 
 ## Future separate decisions
 Connector-specific permissions and provider agreements (especially Yelp), real data retention and privacy policies, granular Registry authorization, MyRF action mapping, duplicate provider-ID rules and the AI Response design must be approved before activating live data.
+
+## Independently hosted, direct-link synthetic preview (2027-01-01)
+- Active staging service: `rfone-staging-communications-preview` at `https://skxewmzb3p.us-east-1.awsapprunner.com/communications`.
+- Release image: `rfone-staging-foundation-web:communications-direct-uat-20270101-r2`. This runs a minimal isolated Flask entry point, **not** RF-One's general web app or shared staging-world service.
+- Public direct-link preview is intentionally **synthetic-only**. Do not input real customer names, private messages, financial data or credentials. This service has no RF-One production database, no Registry, no active connectors and no outbound sending. Its AWS task role is limited to the dedicated `rfone-staging-communications-preview` DynamoDB table.
+- No login required. Non-staging production features must **never** inherit this bypass. The normal authenticated staging application remains separate for data-bearing collaudo.
+- Verified with a live browser: Inbox, Customers, Analytics, Settings, WP/MD filters, Google review detail, AI placeholder and saving an internal-only test draft; no login prompt or external sending.
+- This service is a temporary UI/flow UAT instance: stop/delete the service after the Product Owner's trial to avoid continued running cost.
