@@ -158,6 +158,9 @@
       {% elif employees_available %}
       <a class="home-row" href="{{ url_for('employee_directory_home') }}"><strong>Registry</strong> &mdash; People directory.</a>
       {% endif %}
+      {% if treasury_stage_available %}
+      <a class="home-row" href="{{ url_for('treasury_home') }}"><strong>RF-Treasury · STAGING</strong> &mdash; Payment requests, centralized approvals and audit trail (no money movement).</a>
+      {% endif %}
       {% if bank_available %}
       <a class="home-row" href="{{ domain_entry('BANK') }}"><strong>Bank</strong> &mdash; Import and reconcile bank transactions.</a>
       {% endif %}
