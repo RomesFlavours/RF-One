@@ -26,71 +26,143 @@
   </nav>
 
   {% if tab == 'inbox' %}
-  <details id="manual-entry" class="cd-details manual-entry">
-    <summary>＋ Add communication manually · Paste text or screenshot</summary>
-    <p class="cd-small">For UAT, use <strong>fictional content only</strong>. Text can be copied and pasted. You may select a JPG, PNG or WebP file, or paste a screenshot with Ctrl+V. No actual provider is contacted.</p>
-    <form action="{{ url_for('communications_new') }}" method="post" enctype="multipart/form-data" id="manual-form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <section id="manual-entry" class="cd-card" style="margin-bottom:16px">
+    <div class="cd-row-head"><h2 style="margin-bottom:3px">Import a review</h2><span class="cd-tag">AI · Screenshot reading</span></div>
+    <p class="cd-small" style="margin:0 0 10px">Paste a screenshot here. AI extracts the review text, date, stars, mentioned names and BOH/FOH topic. Verify before saving. <strong>Synthetic tests only in this no-login preview.</strong></p>
+    <div id="review-drop" role="button" tabindex="0" aria-label="Paste a screenshot using Control V, or choose a screenshot file" style="border:2px dashed #a8c5b1;border-radius:12px;min-height:128px;background:#f6faf6;padding:20px;text-align:center;cursor:pointer">
+      <strong style="font-size:16px;color:#236746">📋 Click here and press Ctrl+V</strong>
+      <p class="cd-small" style="margin:5px 0">Paste a screenshot directly, or click to choose an image (JPG, PNG, WebP · max 4 MB).</p>
+      <input id="review-file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+      <img id="review-preview" alt="Review screenshot preview" hidden style="max-width:100%;max-height:240px;object-fit:contain;border-radius:8px;margin-top:10px">
+    </div>
+    <div id="review-feedback" class="cd-small" role="status" aria-live="polite" style="margin-top:9px">No screenshot selected.</div>
+    <div id="review-fields" hidden style="margin-top:14px;border-top:1px solid #e6ece6;padding-top:14px">
+      <div class="cd-row-head"><h3 style="margin:0">Review extracted by AI</h3><span class="cd-tag">Check before saving</span></div>
+      <p class="cd-small">Missing fields remain blank. BOH/FOH is a subject-area classification, not an employee accusation.</p>
       <div class="cd-grid">
-        <div class="cd-field"><label for="manual-site">Location</label><select id="manual-site" name="location" required>
-          {% for code,name in sites.items() %}<option value="{{ code }}" {% if site==code %}selected{% endif %}>{{ name }}</option>{% endfor %}
-        </select></div>
-        <div class="cd-field"><label for="manual-channel">Source channel</label><select id="manual-channel" name="channel" required>
-          {% for code,name in channels %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
-        </select></div>
-        <div class="cd-field"><label for="manual-sender">Guest / sender (fictional)</label><input id="manual-sender" name="sender" placeholder="Sample guest" maxlength="160"></div>
-        <div class="cd-field"><label for="manual-rating">Stars (reviews only)</label><select id="manual-rating" name="rating"><option value="">Not applicable</option>{% for n in [1,2,3,4,5] %}<option value="{{ n }}">{{ n }} / 5</option>{% endfor %}</select></div>
+        <div class="cd-field"><label for="ai-review-date">Review date</label><input type="date" id="ai-review-date"></div>
+        <div class="cd-field"><label for="ai-review-stars">Stars</label><select id="ai-review-stars"><option value="">Not detected</option>{% for n in [1,2,3,4,5] %}<option value="{{ n }}">{{ n }} ★</option>{% endfor %}</select></div>
+        <div class="cd-field"><label for="ai-review-location">Location</label><select id="ai-review-location"><option value="">Select only if not visible</option><option value="WP">Winter Park</option><option value="MD">Mount Dora</option></select></div>
+        <div class="cd-field"><label for="ai-review-source">Source</label><select id="ai-review-source">{% for code,name in channels %}<option value="{{ code }}">{{ name }}</option>{% endfor %}</select></div>
+        <div class="cd-field"><label for="ai-review-area">Area of concern</label><select id="ai-review-area"><option value="UNKNOWN">Unclear</option><option value="BOH">BOH — Kitchen</option><option value="FOH">FOH — Service</option><option value="BOTH">Both BOH + FOH</option><option value="NONE">No issue identified</option></select></div>
+        <div class="cd-field"><label for="ai-review-names">Names mentioned (comma-separated)</label><input id="ai-review-names" placeholder="None detected" maxlength="500"></div>
       </div>
-      <div class="cd-field" style="margin-top:11px"><label for="manual-subject">Subject</label><input id="manual-subject" name="subject" placeholder="Optional short description" maxlength="240"></div>
-      <div class="cd-field" style="margin-top:11px"><label for="manual-body">Paste message or review text (Ctrl+V)</label>
-        <textarea id="manual-body" name="body" maxlength="8000" placeholder="Paste the original text here, or attach a screenshot below."></textarea>
+      <div id="review-registry-note" class="cd-status" style="margin-top:11px">Registry: fictional test names only; the real RF-One Registry is not connected to this public preview.</div>
+      <div class="cd-field" style="margin-top:10px"><label for="ai-review-reason">Why BOH / FOH?</label><input id="ai-review-reason" maxlength="400" placeholder="Evidence-based reason, if any"></div>
+      <div class="cd-field" style="margin-top:10px"><label for="ai-review-text">Full review text</label><textarea id="ai-review-text" rows="6" maxlength="8000" style="min-height:125px"></textarea></div>
+      <p class="cd-small">AI can misread screenshots. Correct any field before you save. No customer reply will be generated or sent.</p>
+      <div class="cd-flex" style="margin-top:12px">
+        <button id="review-save" type="button" class="cd-primary">Confirm &amp; save to Inbox</button>
+        <button id="review-retry" type="button">Analyze again</button>
+        <span id="review-readability" class="cd-small"></span>
       </div>
-      <div class="cd-upload" style="margin-top:11px">
-        <label for="manual-image"><strong>Attach an image / screenshot</strong> (optional if text is provided)</label>
-        <input type="file" id="manual-image" name="image" accept="image/png,image/jpeg,image/webp" style="margin-top:8px">
-        <div class="cd-small" id="manual-image-feedback" aria-live="polite">Maximum 4 MB. Image will be stored privately in the isolated staging preview.</div>
-        <img id="manual-image-preview" alt="Selected screenshot preview" hidden>
-        <div class="cd-small">Image text is not automatically transcribed in this version. You can add its text above.</div>
-      </div>
-      <div class="cd-field" style="margin-top:11px"><label for="manual-source-url">Original URL or source reference (optional)</label><input id="manual-source-url" name="source_url" maxlength="500" placeholder="Where this communication was found"></div>
-      <div class="cd-flex" style="margin-top:15px">
-        <button type="submit" class="cd-primary">Save to Inbox</button>
-        <span class="cd-small">Manual entry · Never publishes or replies to the original channel.</span>
-      </div>
-    </form>
-  </details>
+    </div>
+  </section>
   <script>
-  (function(){
-    const root=document.getElementById("manual-entry");
-    const field=document.getElementById("manual-image");
-    const preview=document.getElementById("manual-image-preview");
-    const feedback=document.getElementById("manual-image-feedback");
-    let activeUrl=null;
-    function setPreview(file){
-      if(activeUrl) URL.revokeObjectURL(activeUrl);
-      if(!file){preview.hidden=true;feedback.textContent="No screenshot selected.";return;}
-      if(!["image/png","image/jpeg","image/webp"].includes(file.type)){feedback.textContent="Please choose a JPG, PNG or WebP image.";field.value="";preview.hidden=true;return;}
-      if(file.size>4*1024*1024){feedback.textContent="Image exceeds 4 MB; choose a smaller image.";field.value="";preview.hidden=true;return;}
-      activeUrl=URL.createObjectURL(file);
-      preview.src=activeUrl;
-      preview.hidden=false;
-      feedback.textContent="Attached: "+file.name+" ("+Math.round(file.size/1024)+" KB)";
+  (() => {
+    const token = {{ csrf_token()|tojson }};
+    const drop = document.getElementById("review-drop");
+    const input = document.getElementById("review-file");
+    const preview = document.getElementById("review-preview");
+    const status = document.getElementById("review-feedback");
+    const panel = document.getElementById("review-fields");
+    const registry = document.getElementById("review-registry-note");
+    const readability = document.getElementById("review-readability");
+    const save = document.getElementById("review-save");
+    const retry = document.getElementById("review-retry");
+    const controls = {
+      review_date: document.getElementById("ai-review-date"),
+      stars: document.getElementById("ai-review-stars"),
+      location: document.getElementById("ai-review-location"),
+      source_channel: document.getElementById("ai-review-source"),
+      responsibility_area: document.getElementById("ai-review-area"),
+      mentioned_names: document.getElementById("ai-review-names"),
+      responsibility_reason: document.getElementById("ai-review-reason"),
+      review_text: document.getElementById("ai-review-text"),
+    };
+    let file = null, url = null, nonce = "", analyzing = false;
+    function notify(message, error=false) {
+      status.textContent = message;
+      status.style.color = error ? "#a52920" : "#42684e";
     }
-    field.addEventListener("change",()=>setPreview(field.files[0]));
-    root.addEventListener("paste",function(e){
-      const files=Array.from(e.clipboardData?.items||[])
-        .filter(item=>item.kind==="file"&&item.type.startsWith("image/"))
-        .map(item=>item.getAsFile()).filter(Boolean);
-      if(!files.length)return;
-      const file=files[0];
-      if(typeof DataTransfer!=="undefined"){
-        const transfer=new DataTransfer();
-        transfer.items.add(new File([file],file.name||"pasted-screenshot.png",{type:file.type}));
-        field.files=transfer.files;
-        setPreview(field.files[0]);
-        e.preventDefault();
+    function validated(f) {
+      if (!f || !["image/png","image/jpeg","image/webp"].includes(f.type) || f.size > 4*1024*1024 || f.size < 12) {
+        notify("Choose a PNG, JPG or WebP screenshot smaller than 4 MB.",true);
+        return false;
       }
+      return true;
+    }
+    async function choose(f) {
+      if (!validated(f)) return;
+      file = f; nonce = ""; panel.hidden=true;
+      if (url) URL.revokeObjectURL(url);
+      url = URL.createObjectURL(file);
+      preview.src = url; preview.hidden = false;
+      await analyze();
+    }
+    async function analyze() {
+      if (!file || analyzing) return;
+      analyzing=true; nonce="";
+      notify("Reading screenshot with AI…");
+      const data = new FormData();
+      data.append("csrf_token", token);
+      data.append("image", file, file.name || "review.png");
+      try {
+        const response = await fetch("/communications/review/analyze", {method:"POST", body:data, credentials:"same-origin"});
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Screenshot could not be analyzed.");
+        const r = result.analysis || {};
+        nonce = result.nonce || "";
+        controls.review_date.value = r.review_date || "";
+        controls.stars.value = r.stars ? String(r.stars) : "";
+        controls.location.value = r.location || "";
+        controls.source_channel.value = r.source_channel || "other";
+        controls.responsibility_area.value = r.responsibility_area || "UNKNOWN";
+        controls.mentioned_names.value = (r.mentioned_names || []).map(x=>x.mentioned).join(", ");
+        controls.responsibility_reason.value = r.responsibility_reason || "";
+        controls.review_text.value = r.review_text || "";
+        const matched = (r.mentioned_names || []).filter(x=>x.match_status==="demo_match");
+        registry.textContent = matched.length
+          ? "DEMO Registry matches (fictional people): " + matched.map(x=>x.mentioned+" → "+x.registry_name+" ("+x.registry_role+")").join("; ")
+          : "No unique names matched the fictional DEMO Registry. Actual Registry is not accessible in this public preview.";
+        readability.textContent = "Image readability: " + (r.readability || "unknown");
+        panel.hidden=false;
+        notify("AI extraction completed. Verify or correct the fields, then save.");
+      } catch(err) {
+        panel.hidden=true;
+        notify(err.message || "AI reading failed.",true);
+      } finally { analyzing=false; }
+    }
+    async function saveReview(){
+      if(!file||!nonce) {notify("Analyze the screenshot first.",true);return;}
+      if(!controls.location.value){notify("Please select Winter Park or Mount Dora in the extracted fields.",true);controls.location.focus();return;}
+      if(!controls.review_text.value.trim()){notify("Review text is missing. Try a clearer screenshot or correct the extracted text.",true);controls.review_text.focus();return;}
+      save.disabled=true;
+      notify("Saving reviewed extraction…");
+      const data = new FormData();
+      data.append("csrf_token",token);
+      data.append("nonce",nonce);
+      data.append("image",file,file.name||"review.png");
+      Object.entries(controls).forEach(([key,control])=>data.append(key,control.value));
+      try{
+        const resp=await fetch("/communications/review/save",{method:"POST",body:data,credentials:"same-origin"});
+        const res=await resp.json();
+        if(!resp.ok)throw new Error(res.error||"Could not save.");
+        window.location.assign(res.redirect || "/communications");
+      }catch(err){notify(err.message||"Save failed.",true);save.disabled=false;}
+    }
+    drop.addEventListener("click",()=>input.click());
+    drop.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();input.click();}});
+    input.addEventListener("change",()=>{if(input.files[0])choose(input.files[0]);});
+    document.addEventListener("paste",e=>{
+      const f=Array.from(e.clipboardData?.items||[]).filter(x=>x.kind==="file"&&x.type.startsWith("image/")).map(x=>x.getAsFile()).find(Boolean);
+      if(f){e.preventDefault();choose(new File([f],f.name||"pasted-review.png",{type:f.type}));}
     });
+    drop.addEventListener("dragover",e=>{e.preventDefault();drop.style.background="#eaf5ed";});
+    drop.addEventListener("dragleave",()=>drop.style.background="#f6faf6");
+    drop.addEventListener("drop",e=>{e.preventDefault();drop.style.background="#f6faf6";if(e.dataTransfer?.files?.[0])choose(e.dataTransfer.files[0]);});
+    retry.addEventListener("click",analyze);
+    save.addEventListener("click",saveReview);
   })();
   </script>
   <div class="cd-stats">
@@ -129,18 +201,28 @@
       <div class="cd-row-head"><h2>{{ selected.subject or 'Guest communication' }}</h2><span class="cd-tag">{{ statuses.get(selected.status) }}</span></div>
       <div class="cd-meta"><span class="cd-tag">{{ sites.get(selected.location) }}</span><span class="cd-tag">{{ dict(channels).get(selected.channel) }}</span><span class="cd-tag">TEST</span></div>
       <p class="cd-small" style="margin:14px 0 0"><strong>From:</strong> {{ selected.sender }} {% if selected.contact_ref %}· Ref: {{ selected.contact_ref }}{% endif %}</p>
+      {% if selected.review_date or selected.responsibility_area or selected.mentioned_names %}
+      <div class="cd-grid" style="margin-top:14px">
+        <div class="cd-status"><strong>Review date:</strong> {{ selected.review_date or "Not detected" }}</div>
+        <div class="cd-status"><strong>Area:</strong> {{ selected.responsibility_area|default("UNKNOWN")|replace("BOTH","BOH + FOH") }}</div>
+      </div>
+      {% if selected.mentioned_names %}
+      <p class="cd-small"><strong>Names mentioned:</strong> {% for person in selected.mentioned_names %}{{ person.mentioned }}{% if person.match_status == 'demo_match' %} (synthetic Registry: {{ person.registry_name }}){% else %} (not in demo Registry){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</p>
+      {% endif %}
+      {% if selected.responsibility_reason %}<p class="cd-small"><strong>Reason:</strong> {{ selected.responsibility_reason }}</p>{% endif %}
+      {% endif %}
       <div class="cd-detail-body">{{ selected.body or "Original screenshot attached. No text transcription has been entered." }}</div>
       {% if selected.image_key %}
       <p class="cd-small"><strong>Original screenshot</strong> · JPG (private staging attachment)</p>
       <img class="cd-detail-image" loading="lazy" src="{{ url_for('communications_image', record_id=selected.id) }}" alt="Screenshot attached to this communication">
-      <p class="cd-small">Image text has not been automatically transcribed.</p>
+      <p class="cd-small">{% if selected.image_text_status == 'extracted_by_ai_reviewed' %}Review text extracted by AI and confirmed in staging.{% else %}Image text has not been automatically transcribed.{% endif %}</p>
       {% endif %}
       {% if selected.source_url %}<p class="cd-small"><strong>Source reference:</strong> {{ selected.source_url }}</p>{% endif %}
       <p class="cd-small"><strong>Entry method:</strong> {{ selected.entry_method|default("imported/test")|replace("_"," ")|title }}</p>
       <div class="cd-status">Outbound status: <strong>Not sent</strong>. The original channel must be used for actual sending until a provider integration is authorized.</div>
       <div class="cd-disabled" aria-label="AI Response placeholder">
         <div class="cd-row-head"><strong>✧ AI Response</strong><span class="cd-tag">PLACEHOLDER</span></div>
-        <p class="cd-small" style="margin:7px 0 0">Response behavior will be designed and approved separately. No AI call and no automated publishing.</p>
+        <p class="cd-small" style="margin:7px 0 0">AI reply generation will be designed separately. Screenshot extraction does not draft or publish customer replies.</p>
       </div>
       <div class="cd-grid">
         <form method="post" class="cd-form" action="{{ url_for('communications_action',record_id=selected.id) }}">
