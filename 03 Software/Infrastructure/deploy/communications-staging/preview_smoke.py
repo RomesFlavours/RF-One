@@ -87,6 +87,13 @@ sample_extraction = normalize_analysis({
 assert sample_extraction["review_date"] == "2026-12-30"
 assert sample_extraction["stars"] == 2 and sample_extraction["responsibility_area"] == "BOH"
 assert sample_extraction["mentioned_names"][0]["registry_name"] == "Giulia Rossi"
+dual = normalize_analysis({
+    "review_text": "Giulia was helpful but we waited too long for table service. The carbonara arrived cold.",
+    "mentioned_names": ["Giulia"], "responsibility_area": "FOH", "stars": 2,
+    "review_date": "2026-12-30", "location": "MD",
+})
+assert dual["responsibility_area"] == "BOTH"
+assert "food quality and service" in dual["responsibility_reason"]
 assert sample_extraction["registry_source"].startswith("DEMO")
 assert normalize_analysis({"review_date": "Dec 30", "stars": None, "review_text": "",
                            "responsibility_area": "unknown"})["review_date"] == ""
