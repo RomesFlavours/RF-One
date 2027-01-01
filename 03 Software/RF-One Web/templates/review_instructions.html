@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block page_title %}AI Review Analysis Instructions · RF-One{% endblock %}
+{% block head_extra %}
+<style>
+.ri{max-width:920px;margin:10px auto 50px;color:#24372e;font-family:Inter,system-ui,sans-serif}
+.ri a{color:#247451}.ri-header{display:flex;justify-content:space-between;align-items:flex-start;gap:15px}
+.ri h1{margin:4px 0 10px;font-size:27px}.ri p{line-height:1.6}.ri-panel{background:#fff;border:1px solid #dce8dd;border-radius:13px;padding:20px;margin:15px 0}
+.ri-grid{display:grid;grid-template-columns:1fr;gap:18px}
+.ri label{font-weight:750;display:block;color:#31543a;margin-bottom:7px}
+.ri textarea{width:100%;min-height:105px;padding:13px;font:inherit;border:1px solid #cddbd0;border-radius:9px;line-height:1.55;resize:vertical;background:#fbfdfb;color:#233b2e}
+.ri button{background:#216f52;color:#fff;border:0;border-radius:9px;padding:12px 16px;cursor:pointer;font-size:14px;font-weight:750}
+.ri small,.ri-muted{color:#677d6c;font-size:12px}.ri-tag{border:1px solid #d8e4d9;background:#eef5ef;padding:5px 10px;border-radius:16px;color:#416b4d;font-size:12px}
+.ri-item{padding:11px;border-bottom:1px solid #ebf0e9}
+.ri-safety{border-left:3px solid #6a9881;padding:10px 15px;background:#f2f8f3}
+</style>
+{% endblock %}
+{% block content %}
+<div class="ri">
+  <div class="ri-header">
+    <div><div class="ri-muted"><a href="{{ url_for('communications_home',tab='settings') }}">Communications Desk › Settings</a> › AI Instructions</div>
+      <h1>Review Analysis Instructions</h1>
+      <p class="ri-muted">Instructions that guide how AI interprets guest feedback — not how it writes replies.</p>
+    </div><span class="ri-tag">STAGING · DEMO</span>
+  </div>
+  <div class="ri-panel ri-safety">
+    <strong>Important distinction</strong>
+    <p>Business knowledge can be improved here, but AI must never invent guest statements, presume server fault or change Kitchen recipe standards. Every interpretation must be differentiated from actual guest evidence.</p>
+    <p><strong>Isolated preview only:</strong> this page is not protected by the real Registry roles. Use fictional examples and do not insert real guests or confidential company information. Real employee, Kitchen and guest data require an authenticated environment.</p>
+  </div>
+  <form method="post" action="{{ url_for('communications_review_instructions_save') }}" class="ri-panel">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="version" value="{{ guide.version }}">
+    <div class="ri-header">
+      <h2 style="margin-top:0;font-size:20px">Editable business guidance</h2>
+      <span class="ri-tag">Revision {{ guide.version }}{% if not guide.version %} · defaults{% endif %}</span>
+    </div>
+    <div class="ri-grid">
+      <div><label for="instruction-italian">1. Traditional Italian dining structure</label>
+        <textarea id="instruction-italian" name="italian_dining" maxlength="1800" required>{{ guide.sections.italian_dining }}</textarea>
+        <small>What is helpful to explain to guests, including antipasto, primo, secondo and dolce.</small></div>
+      <div><label for="instruction-kitchen">2. Kitchen standards and verification</label>
+        <textarea id="instruction-kitchen" name="kitchen_quality" maxlength="1800" required>{{ guide.sections.kitchen_quality }}</textarea>
+        <small>Recipe, portion standard, dish quality and what to verify before drawing conclusions.</small></div>
+      <div><label for="instruction-foh">3. FOH: communication and coaching opportunities</label>
+        <textarea id="instruction-foh" name="foh_explanation" maxlength="1800" required>{{ guide.sections.foh_explanation }}</textarea>
+        <small>Possible improvements in guest expectations, but never automatic blame of staff.</small></div>
+      <div><label for="instruction-educational">4. Educational points for future replies</label>
+        <textarea id="instruction-educational" name="educational_points" maxlength="1800" required>{{ guide.sections.educational_points }}</textarea>
+        <small>Relevant brand knowledge for a future human-approved reply. No reply is generated here.</small></div>
+    </div>
+    <div style="margin-top:20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <button type="submit">Save new revision</button>
+      <span class="ri-muted">Changes apply to subsequent analyses only; previous review records retain their original analysis.</span>
+    </div>
+  </form>
+  <section class="ri-panel">
+    <h2 style="margin-top:0;font-size:20px">Revision history</h2>
+    <p class="ri-muted">Each edit is recorded with version, time and UAT operator. No earlier revision is overwritten.</p>
+    {% for item in recent %}
+      <div class="ri-item"><strong>Rev. {{ item.version }}</strong> · {{ item.updated_at }} · {{ item.updated_by }}</div>
+    {% else %}
+      <p class="ri-muted">Using default instructions. No revisions yet.</p>
+    {% endfor %}
+  </section>
+  <p><a href="{{ url_for('communications_home',tab='inbox') }}">← Back to Inbox</a></p>
+</div>
+{% endblock %}
