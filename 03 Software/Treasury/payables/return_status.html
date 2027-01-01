@@ -1,0 +1,28 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+{% set purchasing=mode=='purchasing' %}
+<title>{{ 'Invoice balances' if purchasing else 'Payment matching' }} · RF-One</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1250px;padding:24px;background:#f4f6fa;color:#173550;font:15px/1.5 system-ui}header,nav{display:flex;gap:1em;align-items:center;flex-wrap:wrap}
+a{color:#125878}h1{font-size:25px;margin:12px 0}h2{font-size:18px}article{padding:18px;background:white;border:1px solid #d3dfe8;border-radius:10px;margin:14px 0;overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}th,td{padding:10px 8px;border-bottom:1px solid #dde4ec}small{display:block;color:#52677d}summary{cursor:pointer}strong{color:#0e6557}code{overflow-wrap:anywhere}.notice{padding:12px;background:#fff1cc}input{padding:9px;border:1px solid #aac1ce;border-radius:6px;min-width:270px}
+</style>
+{% macro money(n) %}{{ "$%.2f"|format(n/100) if n is not none else "Not verified" }}{% endmacro %}
+{% set base='/treasury?ap=1' ~ ('&demo=1' if demo else '') %}
+{% if world %}<nav><a href="{{ base }}">Treasury</a><a href="{{ base }}&view=purchasing">Purchasing</a><a href="{{ base }}&view=bank">Bank</a></nav>{% endif %}
+<header><h1>{{ 'Purchasing · Invoice balances' if purchasing else 'Bank · Payment matching' }}</h1><small>{{ refreshed }}</small></header>
+<p class="notice">{{ 'TEST DATA · WP / MD' if demo else 'STAGING' }} · Only confirmed movements reduce the balance.</p>
+{% if not lookup %}<input type="search" placeholder="Search company, invoice or ID" aria-label="Search records" oninput="document.querySelectorAll('[data-record]').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(this.value.toLowerCase()))">{% endif %}
+{% if purchasing %}<article><table><thead><tr><th>Supplier / invoice</th><th>Status</th><th>Original</th><th>Confirmed</th><th>Reserved</th><th>Balance due</th></tr></thead>
+<tbody>{% for r in records %}<tr data-record><td>{{ r.company or 'Company pending' }} · {{ r.supplier or 'Supplier pending' }}<details {{ 'open' if lookup else '' }}><summary>{{ r.number or r.id }}</summary><small>Invoice ID {{ r.id }} · Due {{ r.due or 'pending' }}</small>
+{% for o in r.orders %}<p>Order <code>{{ o.id }}</code> · {{ money(o.amount) }} · {{ o.date }} · {{ o.status }}</p>{% endfor %}
+{% for m in r.movements %}<p>{% if world %}<a href="{{ base }}&view=bank&record={{ m.id|urlencode }}">{% endif %}Bank #{{ m.id }}{% if world %}</a>{% endif %} · {{ m.posted }} · {{ money(m.amount) }}{% if not m.order %} · Direct payment{% endif %}</p>{% endfor %}
+</details></td><td>{{ r.status }}<small>{{ r.issues|join(' · ') }}</small></td><td>{{ money(r.total) }}</td><td>{{ money(r.paid) }}</td><td>{{ money(r.reserved) }}</td><td><strong>{{ money(r.balance) }}</strong></td></tr>
+{% else %}<tr><td colspan="6">No invoice in the current snapshot.</td></tr>{% endfor %}</tbody></table></article>
+{% else %}{% for m in records %}<article data-record><strong>Movement #{{ m.id }} · {{ money(m.amount) }} · {{ m.kind }}</strong>
+<small>{{ m.company }} · {{ m.supplier }} · {{ m.posted }}</small>
+<p>{{ 'Order ' ~ m.order if m.order else 'Direct payment · no Treasury order' }}</p>
+{% for p in m.allocations %}<div>{% if world %}<a href="{{ base }}&view=purchasing&record={{ p.id|urlencode }}">{% endif %}Invoice {{ p.number or p.id }}{% if world %}</a>{% endif %} · {{ money(p.amount) }}</div>{% endfor %}</article>
+{% else %}<article>No confirmed invoice link for {{ 'movement #' ~ lookup if lookup else 'the current movements' }}.</article>{% endfor %}
+{% if pending %}<h2>Orders without a confirmed movement</h2>
+{% for o in pending %}<article data-record><strong>{{ o.company }} · {{ o.supplier }} · {{ money(o.total) }}</strong><small>{{ o.status }} · {{ o.id }} · {{ o.date }}</small>
+{% for p in o.parts %}<div>{{ p.number or p.id }} · {{ money(p.cents) }}</div>{% endfor %}</article>{% endfor %}{% endif %}{% endif %}</html>
