@@ -1314,3 +1314,12 @@ register_control_center_routes(
 
 from myrf_schedule_panel import register_myrf_schedule_panel
 register_myrf_schedule_panel(app, session_factory=SessionFactory, require_login=require_login, load_current_account=load_current_account, require_csrf=require_csrf)
+
+# Legal Entity dossier: existing administrator permissions and CSRF only.
+# Idempotent activation also permits an overlay of an existing production
+# image without replacing unrelated deployed modules.
+from legal_entity_admin_routes import activate_legal_entity_dossier
+activate_legal_entity_dossier(
+    app, SessionFactory=SessionFactory, require_admin=require_admin,
+    require_csrf=require_csrf,
+)
