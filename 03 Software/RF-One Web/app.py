@@ -52,7 +52,7 @@ from rfone_data_store import rfone_recovery_service as recovery_service  # noqa:
 from rfone_data_store import rfone_web_session as shared_session  # noqa: E402
 from rfone_data_store.technical import account_email as ses_email  # noqa: E402
 from compensation_routes import register_compensation_routes  # noqa: E402
-from workweek_settings_routes import register_workweek_settings_routes  # noqa: E402
+from workweek_settings_routes import register_workweek_settings_routes, workweek_rows_for_legal_entity  # noqa: E402
 from clover_download_settings_routes import register_clover_download_settings_routes  # noqa: E402
 from organizational_responsibility_routes import register_organizational_responsibility_routes  # noqa: E402
 from bank_routes import register_bank_routes  # noqa: E402
@@ -883,12 +883,22 @@ def admin_legal_entity_edit(entity_id: int):
             except ValueError as exc:
                 db.rollback()
                 flash(str(exc), "error")
-                return render_template("admin_legal_entity_form.html", mode="edit", entity=entity), 400
+                from rfone_data_store.payroll_calculation import workweek as workweek_service
+                return render_template(
+                    "admin_legal_entity_form.html", mode="edit", entity=entity,
+                    workweek_rows=workweek_rows_for_legal_entity(db, entity_id),
+                    weekday_names=workweek_service.WEEKDAY_NAMES,
+                ), 400
 
             flash("Legal Entity updated.", "info")
             return redirect(url_for("admin_legal_entities"))
 
-        return render_template("admin_legal_entity_form.html", mode="edit", entity=entity)
+        from rfone_data_store.payroll_calculation import workweek as workweek_service
+        return render_template(
+            "admin_legal_entity_form.html", mode="edit", entity=entity,
+            workweek_rows=workweek_rows_for_legal_entity(db, entity_id),
+            weekday_names=workweek_service.WEEKDAY_NAMES,
+        )
 
 
 # ---------------------------------------------------------------------------
