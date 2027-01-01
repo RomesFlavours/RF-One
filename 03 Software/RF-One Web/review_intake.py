@@ -80,6 +80,25 @@ def valid_iso_date(value):
         return ""
 
 
+def _obvious_dual_issue(text):
+    """Conservative safeguard for two explicitly distinct complaint areas.
+
+    It does not infer responsibility from employee names; it verifies that
+    the review contains a clear kitchen/food fault AND service fault.
+    """
+    t = _norm(text)
+    food_nouns = r"(?:food|pasta|carbonara|risotto|dish|meal|steak|meat|fish|pizza|plate|sauce|cibo|pasta|piatto|carne|pesce)"
+    food_faults = r"(?:cold|raw|burnt|burned|undercooked|overcooked|inedible|stale|tasteless|inedibile|freddo|fredda|crudo|cruda|bruciato|bruciata|scotto|scotta)"
+    food = bool(re.search(r"\\b" + food_nouns + r"\\b.{0,50}\\b" + food_faults + r"\\b", t)
+                or re.search(r"\\b" + food_faults + r"\\b.{0,50}\\b" + food_nouns + r"\\b", t))
+    service = bool(re.search(
+        r"\\b(?:waited too long|long wait|waited forever|slow service|service was slow|"
+        r"rude waiter|rude server|rude staff|forgot our order|ignored us|"
+        r"attesa troppo lunga|servizio lento|cameriere scortese|cameriera scortese)\\b", t
+    ))
+    return food and service
+
+
 def normalize_analysis(raw):
     if not isinstance(raw, dict):
         raise ValueError("AI result is not an object.")
@@ -96,6 +115,11 @@ def normalize_analysis(raw):
     area = str(raw.get("responsibility_area") or "").strip().upper()
     if area not in AREAS:
         area = "UNKNOWN"
+    if _obvious_dual_issue(text) and area != "BOTH":
+        area = "BOTH"
+        evidence = "Review explicitly describes food quality and service problems."
+        old = str(raw.get("responsibility_reason") or "").strip()
+        raw = dict(raw, responsibility_reason=evidence + (" " + old if old else ""))
     channel = str(raw.get("source_channel") or "other").casefold()
     if channel not in ALLOWED_SOURCES:
         channel = "other"
@@ -135,7 +159,7 @@ responsibility_reason, source_channel, location, readability.
 - responsibility_area: BOH for specific food/preparation/portion/kitchen complaints;
   FOH for service/waitstaff/host/bar-front complaints; BOTH for evidence of both;
   NONE for a positive review with no problems; UNKNOWN for uncertainty or unrelated content.
-  This is TOPIC classification, not assigning blame to an employee.
+  IMPORTANT: cold/poorly cooked food is a BOH issue; long waits and slow service are FOH issues.\n  If both issues appear in one review, return BOTH even when the server was friendly.\n  This is TOPIC classification, not assigning blame to an employee.
 - responsibility_reason: short evidence from the review, or empty.
 - source_channel: one of google/yelp/email/messenger/instagram/whatsapp/website/opentable/other
   only when visually indicated; otherwise other.
