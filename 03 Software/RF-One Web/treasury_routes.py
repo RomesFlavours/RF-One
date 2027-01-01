@@ -23,6 +23,16 @@ def register_treasury_routes(app, *, SessionFactory, require_login,
         account = load_current_account(db)
         if account is None or account.status != "ACTIVE" or not (account.is_admin or account.is_owner):
             abort(403)
+        if db.get_bind().url.host != os.environ["RFONE_STAGING_DB_HOST"]:
+            abort(503, "Staging database mismatch")
+        if db.execute(text("SELECT to_regclass('treasury_payment_events')")).scalar() is None:
+            from pathlib import Path
+            db.execute(text("SELECT pg_advisory_xact_lock(79261731)"))
+            ddl = Path(__file__).with_name("schema_staging.sql").read_text()
+            for statement in "\n".join(line for line in ddl.splitlines() if not line.startswith("--")).split(";"):
+                if statement.strip():
+                    db.execute(text(statement))
+            db.commit()
         return account
 
     @app.get("/treasury")
@@ -31,7 +41,12 @@ def register_treasury_routes(app, *, SessionFactory, require_login,
         if not _enabled():
             abort(404)
         with SessionFactory() as db:
-            _scope(db)
+            user = _scope(db)
+            history = db.execute(text("""
+                SELECT * FROM treasury_payment_events WHERE request_id IN
+                (SELECT id FROM treasury_payment_requests ORDER BY created_at DESC LIMIT 100)
+                ORDER BY occurred_at DESC
+            """)).mappings().all()
             try:
                 rows = db.execute(text("""
                     SELECT id, payer_company_id, source_module, source_reference,
@@ -42,7 +57,8 @@ def register_treasury_routes(app, *, SessionFactory, require_login,
             except SQLAlchemyError:
                 app.logger.exception("Treasury schema not available")
                 abort(503, "Treasury staging schema not provisioned")
-            out = render_template("treasury.html", entries=rows)
+            out = render_template("treasury.html", entries=rows, history=history, user=user,
+                ready={k: bool(config(k)) for k in ("WP","MD")})
         from flask import make_response
         response = make_response(out)
         response.headers["Cache-Control"] = "private, no-store"
@@ -65,11 +81,11 @@ def register_treasury_routes(app, *, SessionFactory, require_login,
             abort(400, "Invalid source")
         if not all((company, reference, beneficiary, purpose)) or any(len(s) > 200 for s in (company, reference, beneficiary, purpose)):
             abort(400, "Missing or invalid fields")
-        if len(company) > 64 or len(source) > 40:
+        if company not in ("WP","MD") or len(source) > 40:
             abort(400, "Invalid company or module")
         try:
             amount = Decimal(amount_str)
-            if not amount.is_finite() or amount <= 0 or amount.as_tuple().exponent < -2:
+            if not amount.is_finite() or amount <= 0 or amount > 9999999999999999 or amount.as_tuple().exponent < -2:
                 raise ValueError()
         except (InvalidOperation, ValueError):
             abort(400, "Invalid USD amount")
@@ -94,7 +110,7 @@ def register_treasury_routes(app, *, SessionFactory, require_login,
                     FROM treasury_payment_requests
                     WHERE payer_company_id=:company AND source_module=:source AND source_reference=:reference
                 """), dict(company=company,source=source,reference=reference)).mappings().one()
-                if row["id"] != rid:
+                if str(row["id"]) != rid:
                     if row["amount"] != amount or row["beneficiary_reference"] != beneficiary or row["purpose"] != purpose:
                         db.rollback()
                         abort(409, "Same source reference with different payment details")
@@ -150,4 +166,73 @@ def register_treasury_routes(app, *, SessionFactory, require_login,
             """), dict(event_id=str(uuid4()),id=str(payment_id),event=action,
                        actor=account.id,status=newstatus,notes=reason[:500]))
             db.commit()
+        return redirect(url_for("treasury_home"))
+
+
+    def config(company):
+        from uuid import UUID
+        if company not in ("WP","MD"):
+            return None
+        token = os.getenv("MERCURY_SANDBOX_TOKEN")
+        try:
+            source = str(UUID(os.getenv("MERCURY_SANDBOX_ACCOUNT_" + company, "")))
+        except ValueError:
+            return None
+        return (token, source) if token else None
+
+    @app.post("/treasury/requests/<uuid:payment_id>/sandbox")
+    @require_login
+    def treasury_sandbox(payment_id):
+        from uuid import UUID
+        import requests
+        if not _enabled():
+            abort(404)
+        require_csrf()
+        pid = str(payment_id)
+        with SessionFactory() as db:
+            owner = _scope(db)
+            if not owner.is_owner:
+                abort(403)
+            actor = owner.id
+            row = db.execute(text("SELECT * FROM treasury_payment_requests WHERE id=:id FOR UPDATE"),
+                             {"id":pid}).mappings().one_or_none()
+            if not row or row["status"] != "APPROVED" or row["approved_by_id"] != actor or row["requested_by_id"] == actor:
+                abort(409)
+            settings = config(row["payer_company_id"])
+            if not settings:
+                abort(503)
+            token, source = settings
+            try:
+                recipient = str(UUID(row["beneficiary_reference"]))
+            except ValueError:
+                abort(400, "Use a sandbox recipient UUID")
+            amount = row["amount"]
+            if Decimal(str(float(amount))) != amount:
+                abort(400)
+            def transition(old, new, note):
+                args = dict(id=pid, old=old, new=new, actor=actor, note=note, eid=str(uuid4()))
+                if db.execute(text("""UPDATE treasury_payment_requests SET status=:new,
+                    version=version+1, updated_at=CURRENT_TIMESTAMP WHERE id=:id AND status=:old"""),args).rowcount != 1:
+                    abort(409)
+                db.execute(text("""INSERT INTO treasury_payment_events
+                    (id,request_id,event_type,actor_account_id,from_status,to_status,notes)
+                    VALUES (:eid,:id,'MERCURY_SANDBOX',:actor,:old,:new,:note)"""),args)
+                db.commit()
+            transition("APPROVED","EXECUTING","Sandbox ACH from "+source)
+            status, note = "REVIEW_REQUIRED", "Unconfirmed. Check Mercury before any further action."
+            try:
+                res = requests.post("https://api-sandbox.mercury.com/api/v1/account/"+source+"/transactions",
+                    headers={"Authorization":"Bearer "+token},
+                    json={"recipientId":recipient,"amount":float(amount),"paymentMethod":"ach","idempotencyKey":pid},
+                    timeout=(3,8), allow_redirects=False)
+                note = "HTTP "+str(res.status_code)
+                if 200 <= res.status_code < 300:
+                    data = res.json()
+                    tx = str(UUID(str(data["id"])))
+                    state = str(data.get("status","unknown"))[:40]
+                    note = tx+" / "+state
+                    status = {"failed":"FAILED","cancelled":"FAILED","reversed":"REVERSED"}.get(state,"SUBMITTED")
+            except (requests.RequestException, ValueError, KeyError, TypeError):
+                pass
+            transition("EXECUTING",status,note)
         return redirect(url_for("treasury_home"))
