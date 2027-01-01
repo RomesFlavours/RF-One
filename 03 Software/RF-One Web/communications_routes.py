@@ -15,6 +15,7 @@ from functools import wraps
 
 import boto3
 from botocore.exceptions import ClientError
+from boto3.dynamodb.conditions import Key
 from flask import abort, flash, redirect, render_template, request, url_for
 
 CHANNELS = (
@@ -99,7 +100,7 @@ def read_conversation(table, record_id):
 def events_for(table, record_id):
     result = table.query(
         IndexName="parent-index",
-        KeyConditionExpression=__import__("boto3").dynamodb.conditions.Key("parent").eq(record_id),
+        KeyConditionExpression=Key("parent").eq(record_id),
         ScanIndexForward=False,
         Limit=30,
     )
