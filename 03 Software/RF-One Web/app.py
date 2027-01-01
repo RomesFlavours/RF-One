@@ -1320,5 +1320,5 @@ register_myrf_schedule_panel(app, session_factory=SessionFactory, require_login=
 # Not visible or available outside explicitly enabled staging.
 from treasury_routes import register_treasury_routes
 register_treasury_routes(app, SessionFactory=SessionFactory,
-    require_admin=require_admin, load_current_account=load_current_account,
+    require_login=require_login, load_current_account=load_current_account,
     require_csrf=require_csrf)
