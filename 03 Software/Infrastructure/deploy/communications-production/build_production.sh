@@ -6,7 +6,7 @@ REPO=/tmp/communications-production-source
 OUT=/tmp/communications-prod-overlay
 ECR=418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-web
 BASE="$ECR:company-0c396be-web-r2"
-IMAGE="$ECR:communications-20270101-r1"
+IMAGE="$ECR:communications-20270101-r2"
 mkdir -p "$OUT/templates"
 for name in communications_routes.py communications_production_adapters.py review_guidelines.py review_insights.py review_intake.py; do
     cp "$REPO/03 Software/RF-One Web/$name" "$OUT/"
