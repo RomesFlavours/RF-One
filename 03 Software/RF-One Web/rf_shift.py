@@ -143,6 +143,10 @@ def register(app, SessionFactory, require_admin, current_account_id):
     @app.before_request
     def _restrict_shift_invite_session():
         """Invited browser can only read Shift, never other RF-One pages or methods."""
+        # Permit a fresh invite in an already invited browser. Otherwise a
+        # previous successful login traps the next invite link behind HTTP 403.
+        if request.path == "/management/shift/invite" and request.method in ("GET", "HEAD", "POST"):
+            return None
         if not flask_session.get("rfone_shift_invited"):
             return None
         if not _invite_scope() or time.time() >= float(flask_session.get("rfone_shift_invite_until", 0)):
