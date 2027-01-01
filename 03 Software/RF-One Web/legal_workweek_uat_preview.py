@@ -131,8 +131,11 @@ def register(app, *, SessionFactory, require_csrf):
         authorized()
         with SessionFactory() as db:
             entities = legal_entity_service.list_legal_entities(db)
-            return no_cache(render_template(
-                "admin_legal_entities.html", entities=entities, preview=True))
+        # Render after the DB read transaction closes: the shared shell's
+        # context processors use independent sessions and must not deadlock
+        # concurrent database readers in isolated SQLite regressions.
+        return no_cache(render_template(
+            "admin_legal_entities.html", entities=entities, preview=True))
 
     @app.route("/uat/legal-entities/<int:entity_id>/edit", methods=["GET", "POST"])
     def legal_workweek_preview_edit(entity_id):
@@ -150,18 +153,15 @@ def register(app, *, SessionFactory, require_csrf):
                         status=request.form.get("status") or "ACTIVE",
                     )
                     db.commit()
+                    flash("Legal Entity updated in staging.", "info")
                 except ValueError as err:
                     db.rollback()
                     flash(str(err), "error")
-                    html = render_template(
-                        "admin_legal_entity_form.html", mode="edit", entity=entity,
-                        **dossier(db, entity_id), preview=True)
-                    return no_cache(html, 400)
-                flash("Legal Entity updated in staging.", "info")
                 return redirect(url_for("legal_workweek_preview_edit", entity_id=entity_id))
-            return no_cache(render_template(
-                "admin_legal_entity_form.html", mode="edit", entity=entity,
-                **dossier(db, entity_id), preview=True))
+            details = dossier(db, entity_id)
+        return no_cache(render_template(
+            "admin_legal_entity_form.html", mode="edit", entity=entity,
+            **details, preview=True))
 
     @app.post("/uat/legal-entities/<int:entity_id>/workweek/<int:restaurant_id>")
     def legal_workweek_preview_set(entity_id, restaurant_id):
