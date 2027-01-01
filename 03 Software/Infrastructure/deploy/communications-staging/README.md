@@ -70,3 +70,42 @@ Connector-specific permissions and provider agreements (especially Yelp), real d
 - Real Bedrock Nova Lite inference on a fully synthetic screenshot correctly extracted `2026-12-30`, `2 stars`, all guest review sentences, source Google, Mount Dora and mentioned name Giulia. Synthetic Registry matching found fictional `Giulia Rossi` (DEMO); dual-issue safeguard correctly yielded BOTH for cold carbonara and slow table service.
 - Confirm & Save persisted the reviewed fields in the synthetic staging Inbox and retained the private screenshot; outbound status remained Not sent.
 - **Not yet connected:** real Registry data, provider imports, production customer records, AI reply generation or outbound replies. The no-login URL must remain synthetic-only.
+
+## Rev 1.3 — Deep review understanding and editable analysis guidance
+
+Product Owner requirement: analysis must interpret the underlying operational meaning
+of reviews, not just transcribe date/stars/text or classify overall sentiment.
+
+- Two AI stages: (1) faithful image transcription/metadata; (2) text-based
+  granular dish mentions, positive and negative aspects, guest expectations,
+  specific evidence, BOH Kitchen standard checks, FOH educational hypotheses,
+  managerial verification questions and **educational talking points only**
+  for a future human-approved response.
+- Treat positive star ratings and specific criticism independently.
+  A 5-star review can still include an important portion/expectation concern.
+- Explicitly label quotes as evidence and assumptions as hypotheses; no
+  discipline or fault determination based on employee names.
+- A pasta portion complaint is not proof of a too-small plate nor proof the server
+  failed to explain the four-course Italian dining model. Verify actual approved
+  Kitchen standard; consider FOH education separately.
+- Dish recognition is NOT falsely represented as connected to the real Kitchen.
+  Public no-login preview matches names only to a clearly marked DEMO training
+  menu illustration. A private, authorized read-only Kitchen catalog/Registry
+  connection is needed before claiming confirmed Kitchen matches or employee identity.
+- Review Analysis Instructions page: `/communications/review/instructions`,
+  linked from Settings and the import modal, with four editable topics
+  (Italian meal model, Kitchen standards, FOH explanations, educational points).
+  Each revision is persisted to a dedicated staging database and affects only
+  future analysis; historic records retain their original saved findings.
+  This **public synthetic-only preview** does not contain real staff or guest data.
+  Production requires authenticated manager authorization and a proper version
+  transaction/audit trail, not the public preview's simplified workflow.
+- Existing AI Response remains ONLY a placeholder: the analysis identifies
+  relevant educational facts, but NEVER writes/publishes an actual reply.
+- Test evidence: successful real AWS Bedrock analysis of a clearly fictional
+  5-star review with named dishes, warm service, and a wish for a larger pasta
+  portion. The findings included Kitchen portion verification and FOH explanation
+  hypothesis, and saved the structured analysis to the staging record.
+  UI and safety checks plus alias/deduplication regression tests pass.
+- The independent preview uses immutable ECR image
+  `communications-direct-uat-20270101-r9`. Never merge to main or deploy production.
