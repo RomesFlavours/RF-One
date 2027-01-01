@@ -16,9 +16,9 @@ phases:
         cd /tmp/cd-overlay
         cat > Dockerfile <<'DOCKER'
         FROM 418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-staging-foundation-web:tips-period-treasury-uat-20270101-r6
-        COPY communications_routes.py "/app/RF-One Web/communications_routes.py"
-        COPY communications_stage_smoke.py "/app/RF-One Web/communications_stage_smoke.py"
-        COPY communications_desk.html "/app/RF-One Web/templates/communications_desk.html"
+        COPY ["communications_routes.py", "/app/RF-One Web/communications_routes.py"]
+        COPY ["communications_stage_smoke.py", "/app/RF-One Web/communications_stage_smoke.py"]
+        COPY ["communications_desk.html", "/app/RF-One Web/templates/communications_desk.html"]
         COPY overlay_staging.py /tmp/overlay_staging.py
         RUN python /tmp/overlay_staging.py && python -m py_compile "/app/RF-One Web/communications_routes.py" "/app/RF-One Web/app.py"
         ENV RFONE_COMMUNICATIONS_STAGE_TABLE=rfone-staging-communications-uat
