@@ -24,12 +24,8 @@ button{margin-left:8px;padding:12px 20px;background:#076f65;border:0;color:#fff;
 </style></head>
 <body><header><strong>RF-One / Shift</strong><span style="margin-left:auto">STAGING · Area riservata</span></header>
 <main><div class="eyebrow">PIANIFICAZIONE DEL PERSONALE</div>
-<h1>Shift</h1><p>Organizza i turni, controlla la copertura ogni 30 minuti e bilancia le previsioni di incassi e tips per sede.</p>
-<div class="panel"><label for="site">Seleziona una sede autorizzata</label>
-<form action="/management/shift" method="get"><select id="site" name="site" required>
-AUTHORIZED_SITES_OPTIONS
-</select><button type="submit">Apri pianificazione</button></form>
-</div>
+<h1>Shift</h1><p>Due pianificazioni distinte per sede: FOH e BOH. Seleziona il turno che vuoi gestire.</p>
+<p>Seleziona il ristorante e il reparto per il quale sei autorizzato a pianificare i turni.</p>
 <div class="grid">AUTHORIZED_SITES_CARDS</div>
-<div class="note">Sono visibili soltanto le sedi consentite dal tuo profilo RF-One e dai ruoli in Registry. Anche l'accesso diretto a una sede non autorizzata è bloccato.</div>
+<div class="note">Sono mostrati soltanto i reparti e le sedi per cui hai una autorizzazione effettiva in RF-One/Registry. La stessa regola è controllata dal server.</div>
 </main></body></html>
