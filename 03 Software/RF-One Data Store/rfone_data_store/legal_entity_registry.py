@@ -8,6 +8,8 @@ NOT create tables or alter the database.
 from __future__ import annotations
 
 import re
+import os
+from cryptography.fernet import Fernet
 from datetime import date, datetime, timezone
 from urllib.parse import urlparse
 
@@ -21,7 +23,8 @@ class LegalEntityProfile(Base):
     incorporation_state = Column(String(60))
     incorporation_date = Column(Date)
     sunbiz_document_number = Column(String(80))
-    ein = Column(String(20))  # Restricted admin-only; masked on read forms.
+    ein_ciphertext = Column(String(500))  # Fernet authenticated ciphertext, never raw EIN
+    ein_last4 = Column(String(4))  # Only masked projection in templates
     registered_agent_name = Column(String(160))
     registered_agent_address = Column(String(400))
     principal_address = Column(String(400))
@@ -161,7 +164,14 @@ def save_company(db, entity_id, values):
         setattr(o,field,value)
     raw=_clean(values.get("ein"),16)
     if raw:
-        o.ein=format_ein(raw)
+        normalized=format_ein(raw)
+        try:
+            key=os.environ.get("RFONE_EMPLOYEE_BANKING_KEY","").encode("ascii")
+            token=Fernet(key).encrypt(normalized.encode("utf8"))
+        except (ValueError,UnicodeError):
+            raise ValueError("Encrypted legal identifier storage is unavailable.") from None
+        o.ein_ciphertext=token.decode("ascii")
+        o.ein_last4=normalized[-4:]
     db.add(o)
     db.flush()
     return o
