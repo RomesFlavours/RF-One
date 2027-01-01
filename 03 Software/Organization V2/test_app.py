@@ -63,6 +63,27 @@ class OrganizationV2Tests(unittest.TestCase):
             self.assertIn(marker, response.data)
         self.assertEqual(self.client.get("/api/summary").json["process_count"], 49)
 
+    def test_rf_one_original_navigation_and_theme(self):
+        self.login()
+        response = self.client.get("/processes")
+        self.assertEqual(response.status_code, 200)
+        page = response.data.decode("utf-8")
+        self.assertIn('class="site-header"', page)
+        self.assertIn('class="brand-wordmark"', page)
+        self.assertIn('class="breadcrumb"', page)
+        self.assertIn('class="btn-row org-navigation"', page)
+        for route in ("/processes", "/people", "/coverage", "/review"):
+            self.assertIn('href="' + route + '"', page)
+        self.assertNotIn('class="sidebar"', page)
+        self.assertNotIn('class="topbar"', page)
+        self.assertIn("/static/css/rf-one.css", page)
+        css = self.client.get("/static/css/rf-one.css")
+        self.assertEqual(css.status_code, 200)
+        self.assertIn(b"--olive-900", css.data)
+        login = self.app.test_client().get("/login")
+        self.assertIn(b'Rome\'s Flavours', login.data)
+        self.assertIn(b"/static/css/rf-one.css", login.data)
+
     def test_process_update_requires_valid_csrf(self):
         csrf = self.login()
         self.assertEqual(self.client.post("/process/A01", data={"owner": "MATTEO"}).status_code, 403)
