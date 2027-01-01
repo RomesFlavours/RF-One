@@ -20,12 +20,16 @@
     <div><div class="ri-muted"><a href="{{ url_for('communications_home',tab='settings') }}">Communications Desk › Settings</a> › AI Instructions</div>
       <h1>Review Analysis Instructions</h1>
       <p class="ri-muted">Instructions that guide how AI interprets guest feedback — not how it writes replies.</p>
-    </div><span class="ri-tag">STAGING · DEMO</span>
+    </div><span class="ri-tag">{{ "PRODUCTION · PRIVATE" if production_mode else "STAGING · DEMO" }}</span>
   </div>
   <div class="ri-panel ri-safety">
     <strong>Important distinction</strong>
     <p>Business knowledge can be improved here, but AI must never invent guest statements, presume server fault or change Kitchen recipe standards. Every interpretation must be differentiated from actual guest evidence.</p>
-    <p><strong>Isolated preview only:</strong> this page is not protected by the real Registry roles. Use fictional examples and do not insert real guests or confidential company information. Real employee, Kitchen and guest data require an authenticated environment.</p>
+    {% if production_mode %}
+    <p><strong>Private RF-One page:</strong> Changes to analysis instructions are available only to authorized users and affect future analyses. Review statements remain evidence; employee criticism requires human verification.</p>
+    {% else %}
+    <p><strong>Isolated preview only:</strong> this page is not protected by the real Registry roles. Use fictional examples and do not insert real guests or confidential company information.</p>
+    {% endif %}
   </div>
   <form method="post" action="{{ url_for('communications_review_instructions_save') }}" class="ri-panel">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
