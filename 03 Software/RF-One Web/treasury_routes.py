@@ -14,7 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 
-def register_treasury_routes(app, *, SessionFactory, require_admin,
+def register_treasury_routes(app, *, SessionFactory, require_login,
                              load_current_account, require_csrf):
     def _enabled():
         return os.environ.get("RFONE_STAGING_MODE") == "1" and os.environ.get("RFONE_TREASURY_ENABLED") == "1"
@@ -26,7 +26,7 @@ def register_treasury_routes(app, *, SessionFactory, require_admin,
         return account
 
     @app.get("/treasury")
-    @require_admin
+    @require_login
     def treasury_home():
         if not _enabled():
             abort(404)
@@ -50,7 +50,7 @@ def register_treasury_routes(app, *, SessionFactory, require_admin,
         return response
 
     @app.post("/treasury/requests")
-    @require_admin
+    @require_login
     def treasury_create_request():
         if not _enabled():
             abort(404)
@@ -112,7 +112,7 @@ def register_treasury_routes(app, *, SessionFactory, require_admin,
         return redirect(url_for("treasury_home"))
 
     @app.post("/treasury/requests/<uuid:payment_id>/decision")
-    @require_admin
+    @require_login
     def treasury_decision(payment_id):
         if not _enabled():
             abort(404)
