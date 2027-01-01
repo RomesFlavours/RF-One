@@ -94,6 +94,10 @@ def _all_site_roles(db, site_info):
     q = (select(m.EmployeeAssignment.employee_id, m.RestaurantRole.name,
                 m.RegistryDepartment.code, m.RegistryDepartment.name,
                 m.OperationalArea.name)
+         .join(m.Restaurant, m.Restaurant.id == m.EmployeeAssignment.restaurant_id)
+         .join(m.RestaurantLocation, (m.RestaurantLocation.restaurant_id == m.Restaurant.id)
+               & (m.RestaurantLocation.location_id == site_id)
+               & m.RestaurantLocation.valid_to.is_(None))
          .join(m.RestaurantRole, m.RestaurantRole.id == m.EmployeeAssignment.restaurant_role_id)
          .join(m.OperationalArea, m.OperationalArea.id == m.EmployeeAssignment.operational_area_id)
          .outerjoin(m.RegistryRoleDepartment, (m.RegistryRoleDepartment.restaurant_role_id == m.RestaurantRole.id)
@@ -132,7 +136,7 @@ def _tenure_dates(db, employee_ids):
                           .group_by(m.Shift.employee_id))
     for pairs in (registered, observed):
         for identity, started in pairs:
-            if started is not None and (result.get(identity) is None or started < result[identity]):
+            if started is not None and (result.get(identity) is None or started.date() < result[identity].date()):
                 result[identity] = started
     return result
 
@@ -463,5 +467,21 @@ def staging_check(SessionFactory):
                     site,len(data['ids']),sum(map(len,data['dates'])),
                     sum(g>0 for day in data['f'] for g,t in day),
                     sum(t>0 for day in data['f'] for g,t in day))
+                from compensation_routes import _sites, _site_code
+                from rfone_data_store import access_profiles as profiles
+                matching = [(entity, loc) for entity, loc in _sites(db)
+                            if _site_code(loc.name) == "RF" + site]
+                if len(matching) == 1:
+                    entity, location = matching[0]
+                    companies = list(db.scalars(select(profiles.CompanyContext).where(
+                        profiles.CompanyContext.legal_entity_id == entity,
+                        profiles.CompanyContext.active.is_(True),
+                        profiles.CompanyContext.kind == "COMPANY")))
+                    info = {"location_id": location.id,
+                            "company_id": companies[0].id if len(companies) == 1 else None}
+                    for area in AREAS:
+                        roster, missing = roster_for_area(db, info, area)
+                        logging.warning('SHIFT_AREA_CHECK %s %s mapped=%d incomplete=%d',
+                                        site, area, len(roster), missing)
         except Exception as exc:
             logging.warning('SHIFT_CHECK %s failed %s',site,type(exc).__name__)
