@@ -77,6 +77,7 @@ class OrganizationV2Tests(unittest.TestCase):
         self.assertNotIn('class="sidebar"', page)
         self.assertNotIn('class="topbar"', page)
         self.assertIn("/static/css/rf-one.css", page)
+        self.assertIn("/static/rf-one.png", page)
         css = self.client.get("/static/css/rf-one.css")
         self.assertEqual(css.status_code, 200)
         self.assertIn(b"--olive-900", css.data)
