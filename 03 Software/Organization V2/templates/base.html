@@ -17,13 +17,13 @@
         <span class="brand-suffix">RF-ONE</span>
       </span>
     </a>
-    <img class="brand-logo" src="{{ url_for('static', filename='rf-one.png') }}" alt="RF-One">
     <div class="org-header-actions">
       <span class="badge warn">STAGING · Organization V2</span>
       <form method="post" action="{{ url_for('logout') }}">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <button type="submit" class="btn btn-secondary">Esci</button>
       </form>
+      <img class="brand-logo" src="{{ url_for('static', filename='rf-one.png') }}" alt="RF-One">
     </div>
   </header>
 
