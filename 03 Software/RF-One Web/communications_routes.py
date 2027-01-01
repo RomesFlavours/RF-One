@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import uuid
 from collections import Counter
+from decimal import Decimal
 from datetime import datetime, timezone
 from functools import wraps
 
@@ -47,7 +48,7 @@ def aggregate(conversations):
     by_site = {}
     for code in LOCATIONS:
         rows = [r for r in conversations if r.get("location") == code]
-        rating_values = [int(r["rating"]) for r in rows if isinstance(r.get("rating"), int) and 1 <= r["rating"] <= 5]
+        rating_values = [int(r["rating"]) for r in rows if isinstance(r.get("rating"), (int, Decimal)) and 1 <= r["rating"] <= 5]
         by_site[code] = {
             "total": len(rows),
             "pending": sum(r.get("status") != "completed" for r in rows),
@@ -91,7 +92,7 @@ def list_conversations(table):
 def read_conversation(table, record_id):
     if not record_id.startswith("CONV#"):
         abort(404)
-    record = table.get_item(Key={"id": record_id}).get("Item")
+    record = table.get_item(Key={"id": record_id}, ConsistentRead=True).get("Item")
     if not record or record.get("kind") != "conversation":
         abort(404)
     return record
