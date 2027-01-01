@@ -45,7 +45,8 @@ assert clean[:3] == bytes.fromhex("ffd8ff")
 assert len(clean) > 100
 
 class FakeS3:
-    uploads = []
+    def __init__(self):
+        self.uploads = []
     def put_object(self, **kwargs):
         self.uploads.append(kwargs)
 
@@ -98,7 +99,7 @@ analysis_s3 = FakeS3()
 with patch("communications_routes.get_table", lambda: analysis_table), \
      patch("review_intake._charge_analysis", lambda table: True), \
      patch("review_intake.analyze_image", lambda image: sample_extraction), \
-     patch("review_intake.s3", lambda: analysis_s3):
+     patch("communications_routes.s3", lambda: analysis_s3):
     with c.session_transaction() as sess:
         csrf_value = sess["csrf"]
     res = c.post("/communications/review/analyze", data={
