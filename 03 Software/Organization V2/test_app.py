@@ -102,7 +102,7 @@ class OrganizationV2Tests(unittest.TestCase):
         csrf = self.login()
         day = "2027-01-02"
         data = {"csrf": csrf, "day": day, "site": "MD", "slot": "Dinner",
-                "foh": "MD_TEAM_LEADER", "boh": "MATTEO", "eye": "SARA"}
+                "foh": "TATIANA", "boh": "MATTEO", "eye": "SARA"}
         self.assertEqual(self.client.post("/coverage", data=data).status_code, 400)
         data["eye"] = "GIOVANNA"
         self.assertEqual(self.client.post("/coverage", data=data).status_code, 302)
