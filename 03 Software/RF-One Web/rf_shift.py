@@ -153,7 +153,9 @@ def roster_for_area(db, site_info, area):
                            in role_map.get(employee.id, [])
                            if department in (area, "BOTH")]
         if not role_candidates:
-            unknown += 1
+            # Employees assigned to the OTHER department are not unclassified.
+            if not role_map.get(employee.id):
+                unknown += 1
             continue
         title, rank = min(role_candidates, key=lambda row: (row[1], row[0].casefold()))
         name = employee.display_name or f"Employee {employee.id}"
@@ -180,8 +182,11 @@ def _allowed_areas_for_site(db, account, site_info, staging_uat_control):
     if company_id is None or company_id not in profiles.company_ids_for_account(db, account.id):
         return []
     # A role without organizational authority never gains shift-planning access.
-    if not (access.account_may_use_domain_item(db, account, "MANAGEMENT", "team") or
-            access.account_may_use_domain_item(db, account, "MANAGEMENT", "control")):
+    # Check Management authority within THIS site's Registry company, never
+    # a browser-selected company context or an unrelated global session.
+    grant = profiles.effective_permissions(db, account.id, company_id=company_id).get("MANAGEMENT")
+    if not grant or not (grant.get("scope") == "ALL" or
+                         set(grant.get("items") or ()) & {"team", "control"}):
         return []
     who = directory.context_person_id(db, "RFONE_ACCOUNT", account.id)
     from rfone_data_store.access_profiles import CompanyMembership, RoleProfileAssignment
