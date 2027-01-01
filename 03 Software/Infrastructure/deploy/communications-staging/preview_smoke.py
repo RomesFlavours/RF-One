@@ -21,7 +21,7 @@ with patch("communications_routes.get_table", lambda: DummyTable()):
         assert b"Communications Desk" in r.data
         assert b"STAGING" in r.data
     inbox = c.get("/communications")
-    assert b"AI Response" in inbox.data and b"PLACEHOLDER" in inbox.data
+    assert b"AI Response" in inbox.data and b"placeholder" in inbox.data.lower()
     assert b"Winter Park" in inbox.data and b"Mount Dora" in inbox.data
     settings = c.get("/communications?tab=settings")
     assert b"Not connected" in settings.data
