@@ -1,0 +1,10 @@
+# Append once to the staging image staging_guard.py after its existing allowed_path definition.
+_original_allowed = allowed_path
+def allowed_path(path, method):
+    import re, os
+    if os.environ.get('RFONE_TREASURY_ENABLED') == '1' and os.environ.get('RFONE_STAGING_DB_HOST') and os.environ.get('RFONE_STAGING_MODE'):
+        if path == '/treasury' and method == 'GET':
+            return True
+        if method == 'POST' and re.fullmatch(r'/treasury/requests(?:/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/(?:decision|sandbox))?',path):
+            return True
+    return _original_allowed(path, method)
