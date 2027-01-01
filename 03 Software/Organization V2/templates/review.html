@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% block title %}Organization Review{% endblock %}{% block crumb %}Organization Review{% endblock %}
+{% block content %}
+<div class="pageheading"><div><div class="eyebrow">04 / IL SISTEMA FUNZIONA?</div><h1>Organization Review</h1>
+<p>Le responsabilità devono essere sostenibili, le competenze disponibili e le decisioni verificabili.</p></div></div>
+<div class="kpi-grid"><div class="kpi"><span>Processi mappati</span><strong>{{metrics.process_count}}</strong><small>WP + MD</small></div>
+<div class="kpi"><span>Con responsabile + backup + KPI</span><strong>{{metrics.complete}}</strong><small>di {{metrics.process_count}}</small></div>
+<div class="kpi"><span>Senza sostituto</span><strong>{{metrics.missing_backup|length}}</strong><small>processi da completare</small></div>
+<div class="kpi"><span>Turni scoperti / 7 giorni</span><strong>{{metrics.gaps|length}}</strong><small>FOH, BOH o occhio del padrone</small></div></div>
+<div class="review-grid"><section class="panel reviewpanel"><div class="panel-head"><h2>Carico di responsabilità</h2><span class="muted">Numero di processi per persona</span></div>
+{%for row in metrics.loads%}<div class="load-row"><div class="load-label"><span>{{row.name}}</span><b>{{row.count}}</b></div><div class="bartrack"><div class="barfill {{'over' if row.count>10 else ''}}" style="width:{{[100,row.count*7]|min}}%"></div></div></div>{%endfor%}
+<p class="tiny-note">Indicatore orientativo. Non equivale al carico reale: durata, complessità e frequenza devono essere misurate separatamente.</p></section>
+<section class="panel reviewpanel"><div class="panel-head"><h2>Punti da risolvere</h2></div>
+<div class="attention-row"><span>Responsabile mancante</span><b>{{metrics.missing_owner|length}}</b></div>
+<div class="attention-row"><span>Backup mancante</span><b>{{metrics.missing_backup|length}}</b></div>
+<div class="attention-row"><span>KPI da definire</span><b>{{metrics.missing_kpi|length}}</b></div>
+<div class="attention-row"><span>Sovraccarico potenziale (&gt;10 processi)</span><b>{{metrics.overloaded|length}}</b></div>
+<div class="attention-row"><span>Coperture non complete</span><b>{{metrics.gaps|length}}</b></div>
+<a href="{{url_for('process_map')}}" class="button secondary full">Rivedi la mappa →</a></section></div>
+<div class="review-grid"><section class="panel formpanel"><div class="panel-head"><h2>Simula una diversa assegnazione</h2><span class="muted">Senza modificare i processi</span></div>
+<form method="get" class="simulation-form"><label>Processo<select name="process"><option value="">Seleziona il processo</option>{%for p in all_processes%}<option value="{{p.code}}" {{'selected' if candidate==p.code else ''}}>{{p.code}} – {{p.name[:50]}}</option>{%endfor%}</select></label>
+<label>Possibile responsabile<select name="candidate"><option value="">Seleziona la persona</option>{%for key,p in roster.items()%}<option value="{{key}}" {{'selected' if new_owner==key else ''}}>{{p.name}}</option>{%endfor%}</select></label>
+<button class="button primary">Calcola impatto →</button></form>
+{%if simulation%}<div class="simulation-result"><strong>{{simulation.process.code}} – {{simulation.process.name}}</strong>
+<p>Nuovo responsabile ipotizzato: <b>{{simulation.person.name}}</b></p>
+<p>Numero processi assegnati: <b>{{simulation.old_load}} → {{simulation.new_load}}</b></p>
+<span class="status {{'bad' if simulation.new_load>10 else 'good'}}">{{simulation.warning}}</span>
+<p class="tiny-note">L'eventuale modifica definitiva va effettuata nella scheda processo, dopo il confronto necessario.</p></div>{%endif%}</section>
+<section class="panel formpanel"><div class="panel-head"><h2>Decision Log · Metodo socratico</h2></div>
+<form method="post" action="{{url_for('add_decision')}}"><input type="hidden" name="csrf" value="{{csrf}}">
+<label>Decisione da affrontare<input name="title" maxlength="160" required placeholder="Quale questione?"></label>
+<label>1. Che cosa potremmo non sapere?<textarea name="unknowns" required rows="2"></textarea></label>
+<label>2. Chi dobbiamo ascoltare?<textarea name="consulted" required rows="2"></textarea></label>
+<label>3. Decisione responsabile e come la verifichiamo<textarea name="decision" rows="2"></textarea></label>
+<div class="fields two"><label>Responsabile<select name="person_key"><option value="">Da definire</option>{%for key,p in roster.items()%}<option value="{{key}}">{{p.name}}</option>{%endfor%}</select></label>
+<label>Verifica prevista<input name="verification" placeholder="Quando e con quali evidenze"></label></div>
+<button class="button primary">Registra nella simulazione →</button></form></section></div>
+<div class="panel"><div class="panel-head"><h2>Ultime decisioni</h2><span class="muted">Storico della simulazione</span></div>
+{%for d in logs%}<div class="decision-row"><div><strong>{{d.title}}</strong><p>{{d.unknowns[:130]}}</p></div><span class="muted">{{d.created_at.strftime('%d/%m/%Y') if d.created_at else '—'}}</span></div>
+{%else%}<div class="empty">Nessuna decisione registrata. Possiamo iniziare dalla prima revisione del modello.</div>{%endfor%}
+</div>
+{% endblock %}
