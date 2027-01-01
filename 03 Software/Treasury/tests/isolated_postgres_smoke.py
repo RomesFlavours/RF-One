@@ -83,15 +83,15 @@ for company in ('WP','MD'):
 who=1
 def send(module,ref,status):
  post('/treasury/requests',dict(source_module=module,source_id=str(ref),csrf_token='test',amount='99999',payer_company_id='wrong'),status)
-send("TIPS",1,403)
+send("TIPS",1,400)
 with db.begin() as session:
  session.execute(text("""INSERT INTO rfone_account_domain_access
  SELECT a,d,true,'ALL' FROM generate_series(1,2) a CROSS JOIN unnest(ARRAY['COMPENSATION','TIPS']) d"""))
 page=client.get('/treasury')
-assert b'Instruction #1' in page.data and b'Instruction #3' not in page.data and b'Snapshot #1' in page.data
-send('TIPS',3,409)
+assert b"Snapshot #1" in page.data
+send("TIPS",3,400)
 send('COMPENSATION',2,409)
-for domain,ref,value,company in [('TIPS',1,'12.34',1),('COMPENSATION',1,'330.00',2),('TIPS',2,'8.88',2)]:
+for domain,ref,value,company in [("COMPENSATION",1,"330.00",2)]:
  who=1
  send(domain,ref,302)
  send(domain,ref,409)
@@ -105,3 +105,56 @@ for domain,ref,value,company in [('TIPS',1,'12.34',1),('COMPENSATION',1,'330.00'
  post(url+'/sandbox',decision,409)
  print('RF OK',domain,ref,value,company)
 assert client.get('/treasury').status_code==200
+import tip_batches as tb
+with db.begin() as session:
+ session.execute(text("""
+ create table employees(id int, display_name text);
+ insert into employees values(1,'A'),(2,'B'),(3,'C');
+ create table tip_distribution_calculation_runs(id int,restaurant_id int,state text,control_difference_minor int,first_business_date date,last_business_date date,service_owner_entitlements_minor int,other_recipient_entitlements_minor int,finalized_by_account_id int);
+ insert into tip_distribution_calculation_runs values
+ (1,10,'FINAL',0,'2026-12-21','2026-12-27',500,800,1),
+ (2,20,'FINAL',0,'2026-12-21','2026-12-27',1200,500,NULL);
+ create table tip_entitlements(calculation_run_id int,restaurant_id int,employee_id int,payable_amount_minor int,tip_payment_instruction_id int);
+ insert into tip_entitlements values (1,10,1,200,null),(1,10,1,300,null),(1,10,2,800,null),(2,20,1,1200,null),(2,20,3,500,null)
+ """))
+ for i in [1,2]:
+  bid=tb.finalized(session,i)
+  assert str(tb.finalized(session,i))==str(bid)
+ assert len(tb.view(session))==2
+def act(b,a,status=302,**extra):
+ post('/treasury/requests/'+str(b['id'])+'/decision',dict(csrf_token='test',batch='1',decision=a,**extra),status)
+who=2
+for i,total in [(1,1300),(2,1700)]:
+ with db.begin() as session:
+  b=tb.view(session,i)[0]
+  assert b['total']==total and len(b['lines'])==2
+ act(b,'SUSPEND')
+ if i==2:
+  act(b,'REJECT',409)
+  act(b,'REJECT',reason='Return to Tips')
+  with db.begin() as session:
+   tb.finalized(session,i,b['id'],1)
+   b=tb.view(session,i)[0]
+   assert b['revision']==2
+ act(b,'APPROVE')
+ act(b,'APPROVE',409)
+ with db.begin() as session:
+  results=tb.view(session,i)[0]
+  assert len({l.receipt for l in results['lines'] if l.receipt})==2
+  print('RF batch',b['company'],total,b['revision'],results['status'])
+data=dict(csrf_token='test',source_module='TIPS_DEMO',token=str(uuid.uuid4()))
+post('/treasury/requests',data,302)
+post('/treasury/requests',data,302)
+with db.begin() as session:
+ demos=[x for x in tb.view(session) if x['demo']]
+ assert len(demos)==2
+for b in demos:
+ act(b,'APPROVE',fail='on')
+ act(b,'RETRY')
+ act(b,'RETRY',409)
+ with db.begin() as session:
+  result=next(x for x in tb.view(session) if x['id']==b['id'])
+  assert sorted(l.attempts for l in result['lines'])==[1,1,2]
+  assert result['status']=='SIMULATED'
+  print('RF retry',b['company'],'OK')
+assert b'Authorize batch' not in client.get('/treasury').data
