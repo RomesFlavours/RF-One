@@ -18,7 +18,6 @@ class AutoTrainer(unittest.TestCase):
         self.u=m.RFOneAccount(username='actor',display_name='Actor',password_hash='unused')
         self.db.add(self.u)
         self.db.flush()
-        self.addCleanup(p.company_context.reset,p.company_context.set(None))
 
     def grant(self,domain,role):
         a.set_domain_access(self.db,account_id=self.u.id,domain_code=domain,enabled=True,role_code=role)
@@ -29,6 +28,46 @@ class AutoTrainer(unittest.TestCase):
         ensure_management_identity(db,u)
         for t in (training_account_for_rf1(db,u),ti.check_training_authorization(db,u).training_account):
             self.assertEqual(getattr(t,'role',None),expected)
+
+    def test_registry_two_sites(self):
+        db = self.db
+        area = p.save_area(db, name='Operations')
+        sites = {}
+        for name, level in [('MD', 'viewer'), ('WP', 'admin')]:
+            site = p.CompanyContext(name=name)
+            employee = m.Employee(display_name=name)
+            db.add_all([site, employee])
+            db.flush()
+            role = p.save_role(db, name=name, area_ids=[area.id])
+            member = p.membership(db, f'account:{self.u.id}', site.id)
+            p.membership(db, f'employee:{employee.id}', site.id)
+            p.assign_role(db, membership_id=member.id, role_id=role.id, area_id=area.id)
+            permission = p.RolePermission(role_id=role.id, domain_code='EMPLOYEES', role_code=level)
+            db.add(permission)
+            sites[name] = site, employee, permission
+        db.flush()
+        md, first, read = sites['MD']
+        wp, second, write = sites['WP']
+        self.assertEqual(p.employee_scope_ids(db,self.u), {first.id, second.id})
+        self.assertEqual(p.employee_scope_ids(db,self.u,write=True), {second.id})
+        self.assertEqual(p.registry_companies(db,self.u,write=True), {wp.id})
+        self.assertNotEqual(p.module_permissions(db,self.u.id)['EMPLOYEES']['role_code'], 'admin')
+        db.add(p.RolePermission(role_id=write.role_id, domain_code='COMPENSATION'))
+        db.flush()
+        self.assertNotIn('COMPENSATION', p.module_permissions(db,self.u.id))
+        db.add(p.RolePermission(role_id=read.role_id, domain_code='COMPENSATION'))
+        db.flush()
+        self.assertIn('COMPENSATION', p.module_permissions(db,self.u.id))
+        db.delete(write)
+        db.flush()
+        self.assertEqual(p.employee_scope_ids(db,self.u), {first.id})
+        self.assertFalse(p.employee_scope_ids(db,self.u,write=True))
+        read.role_code = 'admin'
+        db.flush()
+        self.assertEqual(p.registry_companies(db,self.u,write=True), {md.id})
+        md.active = False
+        db.flush()
+        self.assertFalse(p.employee_scope_ids(db,self.u))
 
     def test_owner(self):
         self.u.is_owner=self.u.is_admin=True
@@ -61,12 +100,8 @@ class AutoTrainer(unittest.TestCase):
         row=p.RoleProfileAssignment(membership_id=mem.id,role_id=r.id,area_id=area.id)
         db.add(row)
         db.flush()
-        self.check(None)
-        p.company_context.set(c.id)
         self.check('trainer')
-        p.company_context.set(c.id+1)
-        self.check(None)
-        p.company_context.set(c.id)
+        self.assertNotIn('TRAINING', p.effective_permissions(db,self.u.id,company_id=c.id+1))
         row.valid_to=datetime.now(timezone.utc)-timedelta(seconds=1)
         self.check(None)
 

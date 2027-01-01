@@ -3,14 +3,12 @@
 No network, commits or employment/payroll changes. Caller owns transactions.
 """
 from collections import defaultdict
-from contextvars import ContextVar
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, JSON, String, UniqueConstraint, select, func, text
 from . import models as m
 from . import employee_directory as directory
 
-company_context = ContextVar('rfone_access_company', default=None)
 Index('uq_shared_profile_role_name',func.lower(m.RestaurantRole.name),unique=True,
       postgresql_where=text('restaurant_id IS NULL'),sqlite_where=text('restaurant_id IS NULL'))
 Index('uq_shared_profile_area_name',func.lower(m.OperationalArea.name),unique=True,
@@ -655,25 +653,72 @@ def effective_permissions(db,account_id,*,company_id):
     return result
 
 
+def company_permissions(db, account_id):
+    """Resolve live grants independently. Never trust a company from a cookie."""
+    return {cid: effective_permissions(db, account_id, company_id=cid)
+            for cid in company_ids_for_account(db, account_id)}
+
+
+def module_permissions(db, account_id):
+    """Module entry only. For mixed roles keep the common privileges.
+    Company-specific operations must check their own target separately.
+    """
+    by_site = company_permissions(db, account_id)
+    if not by_site:
+        return effective_permissions(db, account_id, company_id=None)
+    result = {}
+    for code in set().union(*by_site.values()):
+        grants = [site[code] for site in by_site.values() if code in site]
+        # Cross-company financial pages still query all legal entities.
+        # A site role alone cannot authorize an unfiltered global page.
+        if code in {'COMPENSATION', 'BANK', 'TREASURY'}:
+            direct = effective_permissions(db, account_id, company_id=None).get(code)
+            active = set(db.scalars(select(CompanyContext.id).where(
+                CompanyContext.active.is_(True), CompanyContext.kind == 'COMPANY')))
+            if not active.issubset({cid for cid, site in by_site.items() if code in site}):
+                if direct:
+                    result[code] = direct
+                continue
+        if len(grants) == 1:
+            result[code] = grants[0]
+            continue
+        selected = [g['items'] for g in grants if g['scope'] == 'SELECTED']
+        items = set.intersection(*selected) if selected else set()
+        if selected and not items:
+            continue
+        roles = {g['role_code'] for g in grants}
+        role = next(iter(roles)) if len(roles) == 1 else None
+        if code == 'TRAINING' and len(roles) > 1:
+            role = 'student' if 'student' in roles else 'trainer' if None not in roles else None
+        result[code] = dict(scope='SELECTED' if selected else 'ALL', items=items,
+                            role_code=role, implicit_trainer=all(g.get('implicit_trainer') for g in grants))
+    return result
+
+
+def registry_companies(db, account, *, write=False):
+    return {cid for cid, grants in company_permissions(db, account.id).items()
+            if 'EMPLOYEES' in grants and
+            (not write or grants['EMPLOYEES']['role_code'] == 'admin')}
+
+
 def effective_access_rows(db,account_id):
     return [SimpleNamespace(id=None,account_id=account_id,domain_code=code,enabled=True,scope=value['scope'],role_code=value['role_code'])
-            for code,value in effective_permissions(db,account_id,company_id=company_context.get()).items()]
+            for code,value in module_permissions(db,account_id).items()]
 
 
 def effective_item_rows(db,account_id):
-    return {code:set(value['items']) for code,value in effective_permissions(db,account_id,company_id=company_context.get()).items()}
+    return {code:set(value['items']) for code,value in module_permissions(db,account_id).items()}
 
 
-def employee_scope_ids(db,account):
+def employee_scope_ids(db,account,*,write=False):
     """Legacy explicit Directory grants stay global; profile-only access is company-scoped."""
     if account.is_admin or account.is_owner:return None
-    direct=db.scalar(select(m.RFOneAccountDomainAccess.id).where(m.RFOneAccountDomainAccess.account_id==account.id,
-        m.RFOneAccountDomainAccess.domain_code=='EMPLOYEES',m.RFOneAccountDomainAccess.enabled.is_(True)))
-    if direct:return None
-    company=company_context.get()
-    if company not in company_ids_for_account(db,account.id):return set()
+    direct = effective_permissions(db, account.id, company_id=None).get('EMPLOYEES')
+    if direct and (not write or direct['role_code'] == 'admin'):
+        return None
+    companies = registry_companies(db, account, write=write)
     now=datetime.now(timezone.utc)
-    return set(db.scalars(select(CompanyMembership.employee_id).where(CompanyMembership.company_id==company,
+    return set(db.scalars(select(CompanyMembership.employee_id).where(CompanyMembership.company_id.in_(companies),
         CompanyMembership.employee_id.is_not(None),CompanyMembership.valid_from<=now,
         (CompanyMembership.valid_to.is_(None)|(CompanyMembership.valid_to>now)))))
 

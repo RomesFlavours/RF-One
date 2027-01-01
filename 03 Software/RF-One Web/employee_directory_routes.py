@@ -65,19 +65,33 @@ def register_employee_directory_routes(app, *, require_domain_access, SessionFac
                     choices.append({"kind": kind, "kind_label": directory.CONTEXT_LABELS[kind], "id": target.id, "label": label})
         return records, choices
 
+    def can_edit(db, account, employee_id=None):
+        editable = profiles.employee_scope_ids(db, account, write=True)
+        if editable is None:
+            return shared_session.account_is_domain_admin(db, account, "EMPLOYEES")
+        if employee_id is None:
+            return bool(profiles.registry_companies(db, account, write=True))
+        return employee_id in editable
+
     @app.route("/administration/employees/new", methods=["POST"])
     @gate
     def employee_directory_create():
         require_csrf()
         with SessionFactory() as db:
             account = load_current_account(db)
-            if not shared_session.account_is_domain_admin(db, account, "EMPLOYEES"):
+            if not can_edit(db, account):
                 abort(403)
             try:
                 person = directory.create_person(db, display_name=request.form.get("display_name", ""),
                     email=request.form.get("email"), phone=request.form.get("phone"), account_id=account.id)
-                if profiles.employee_scope_ids(db,account) is not None:
-                    profiles.membership(db,f'employee:{person.id}',profiles.company_context.get(),account.id)
+                if profiles.employee_scope_ids(db,account,write=True) is not None:
+                    allowed = profiles.registry_companies(db, account, write=True)
+                    target = request.form.get("company_id", type=int)
+                    if target is None and len(allowed) == 1:
+                        target, = allowed
+                    if target not in allowed:
+                        abort(403)
+                    profiles.membership(db, f'employee:{person.id}', target, account.id)
                 db.commit()
                 return redirect(url_for("employee_directory_detail", employee_id=person.id))
             except ValueError as exc:
@@ -96,7 +110,7 @@ def register_employee_directory_routes(app, *, require_domain_access, SessionFac
                     account = load_current_account(db)
                     if account is None or not shared_session.account_is_domain_admin(db, account, "EMPLOYEES"):
                         return []
-                    if profiles.employee_scope_ids(db, account) is not None:
+                    if profiles.employee_scope_ids(db, account, write=True) is not None:
                         return []
                     links = [link for link in db.scalars(select(m.EmployeeCloverLink).where(
                         m.EmployeeCloverLink.employee_id.is_(None)).order_by(m.EmployeeCloverLink.id))
@@ -145,8 +159,11 @@ def register_employee_directory_routes(app, *, require_domain_access, SessionFac
             return render_template(
                 "employee_directory.html", active_groups=active_groups, dismissed=dismissed,
                 pending=pending, locations=locations,
-                employees=directory.employee_options(db, include_inactive=True), query=query,
-                can_manage=shared_session.account_is_domain_admin(db, account, "EMPLOYEES"),
+                employees=directory.employee_options(db, include_inactive=True) if scope_ids is None else [], query=query,
+                can_manage=can_edit(db, account),
+                destinations=list(db.scalars(select(profiles.CompanyContext).where(
+                    profiles.CompanyContext.id.in_(profiles.registry_companies(db, account, write=True))
+                ))) if profiles.employee_scope_ids(db,account,write=True) is not None else [],
             )
 
     @app.route("/administration/employees/<int:employee_id>", methods=["GET", "POST"])
@@ -165,7 +182,7 @@ def register_employee_directory_routes(app, *, require_domain_access, SessionFac
             scope_ids=profiles.employee_scope_ids(db,account)
             if scope_ids is not None and employee_id not in scope_ids:abort(403)
             if request.method == "POST":
-                if not shared_session.account_is_domain_admin(db, account, "EMPLOYEES"):
+                if not can_edit(db, account, employee_id):
                     abort(403)
                 require_csrf()
                 try:
@@ -208,6 +225,8 @@ def register_employee_directory_routes(app, *, require_domain_access, SessionFac
                         if request.form.get("confirm_identity") != "yes":
                             raise ValueError("Confirm explicitly that both records are the same person.")
                         target_id = int(request.form.get("target_employee_id", ""))
+                        if not can_edit(db, account, target_id):
+                            abort(403)
                         directory.consolidate(db, from_employee_id=employee_id,
                                               into_employee_id=target_id, account_id=account.id)
                         db.commit()
@@ -225,9 +244,9 @@ def register_employee_directory_routes(app, *, require_domain_access, SessionFac
                         from rfone_data_store import clover_role_sync
                         from clover_sync_routes import sync_person_after_save
                         company_ids = clover_role_sync.registry_company_ids(db, employee_id)
-                        if scope_ids is not None:
+                        if profiles.employee_scope_ids(db, account, write=True) is not None:
                             # A site-scoped administrator cannot write to another merchant.
-                            company_ids &= {profiles.company_context.get()}
+                            company_ids &= profiles.registry_companies(db, account, write=True)
                         if employee.active is False:
                             from clover_sync_routes import tr
                             flash(tr("Registry: person inactive. Clover unchanged: non-destructive deactivation not verified.",
@@ -253,6 +272,7 @@ def register_employee_directory_routes(app, *, require_domain_access, SessionFac
                 m.RFOneAccount.id.in_({e.account_id for e in events if e.account_id is not None})))}
             contexts, context_options = _context_view(db, employee_id, _context_permissions(db, account))
             from rfone_data_store.dismissed_history import history
+            editable = profiles.employee_scope_ids(db, account, write=True)
             last = history(db, {employee_id: None}) if employee.active is False and scope_ids is None else {}
             return render_template(
                 "employee_directory_detail.html", last_roles=last.get(employee_id), contexts=contexts, context_options=context_options, employee=employee, links=links, locations=locations,
@@ -261,8 +281,8 @@ def register_employee_directory_routes(app, *, require_domain_access, SessionFac
                 actors=actors, absence_link_ids=directory.source_absence_link_ids(links),
                 has_missing=bool(directory.source_absence_link_ids(links)),
                 other_employees=[option for option in directory.employee_options(db, include_inactive=True)
-                                 if option.id != employee_id],
-                can_manage=shared_session.account_is_domain_admin(db, account, "EMPLOYEES"),
+                                 if option.id != employee_id and (editable is None or option.id in editable)],
+                can_manage=can_edit(db, account, employee_id),
                 can_org=can_org, can_compensation=can_compensation,
             )
 
@@ -275,6 +295,8 @@ def register_employee_directory_routes(app, *, require_domain_access, SessionFac
             if not shared_session.account_is_domain_admin(db, account, "EMPLOYEES"):
                 abort(403)
             try:
+                if profiles.employee_scope_ids(db, account, write=True) is not None:
+                    abort(403)  # Unassigned links are global, hidden from scoped users.
                 raw_id = request.form.get("employee_id", "")
                 employee = directory.attach_link(
                     db, link_id=link_id, employee_id=int(raw_id) if raw_id else None,

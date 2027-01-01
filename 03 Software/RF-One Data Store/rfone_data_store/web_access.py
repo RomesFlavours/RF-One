@@ -1,10 +1,10 @@
 """Flask adapters for the shared Registry policy; no cached grants in cookies."""
-from flask import g, request, session as browser_session
+from flask import request, session as browser_session
 from . import access_profiles as profiles, rfone_web_session as shared
 
 
 def install_access_context(app, session_factory, account_loader=None):
-    """Resolve the validated company before every domain/blueprint gate."""
+    """Refresh training identity before every domain/blueprint gate."""
     if app.extensions.get("registry_access_context"):
         return
     app.extensions["registry_access_context"] = True
@@ -15,25 +15,15 @@ def install_access_context(app, session_factory, account_loader=None):
             response.headers["Cache-Control"] = "no-store"
         return response
 
-    def resolve_company():
+    def refresh_identity():
         with session_factory() as db:
             account = account_loader(db) if account_loader else shared.account_for_session(
                 db, account_id=browser_session.get(shared.SESSION_ACCOUNT_KEY),
                 session_version=browser_session.get(shared.SESSION_VERSION_KEY))
-            allowed = profiles.company_ids_for_account(db, account.id) if account else set()
-            chosen = browser_session.get("rfone_company_context")
-            if chosen not in allowed:
-                chosen = min(allowed) if allowed else None
-            g.registry_company_token = profiles.company_context.set(chosen)
             if account and request.path.startswith(('/admin/roles','/training')):
                 if ensure_management_identity(db,account):
                     db.commit()
-    app.before_request_funcs.setdefault(None, []).insert(0, resolve_company)
-    @app.teardown_request
-    def release_company(error):
-        token = g.pop("registry_company_token", None)
-        if token is not None:
-            profiles.company_context.reset(token)
+    app.before_request_funcs.setdefault(None, []).insert(0, refresh_identity)
 
 
 class AuthorizedTrainingAccount:
@@ -54,7 +44,7 @@ def ensure_management_identity(db, account):
     if account is None or account.status != "ACTIVE":
         return False
     def entitled():
-        grant=profiles.effective_permissions(db,account.id,company_id=profiles.company_context.get()).get('TRAINING',{})
+        grant=profiles.module_permissions(db,account.id).get('TRAINING',{})
         return grant.get('implicit_trainer',False)
     def linked():
         return db.query(m.RFOneTrainingIdentityLink).filter_by(rfone_account_id=account.id).first()
