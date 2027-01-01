@@ -1,0 +1,37 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RF-One · Legal Entities · Staging</title>
+<style>
+*{box-sizing:border-box}
+body{font:16px system-ui,sans-serif;color:#273a24;background:#f5f6f3;margin:0;min-height:100vh;display:grid;place-items:center}
+section{width:min(500px,92vw);background:white;border:1px solid #ccd5bf;border-radius:16px;padding:30px}
+h1{margin:0 0 8px;font-size:23px}
+p{color:#62715e;line-height:1.5}
+small{color:#6a7969}
+</style></head><body><section>
+<h1>RF-One / Legal Entities</h1>
+<p id="result">Apertura del collaudo staging…</p>
+<small>Accesso temporaneo limitato a Legal Entities e Workweek. Nessun accesso agli altri moduli.</small>
+</section><script>
+(async () => {
+  const token=window.location.hash.slice(1);
+  window.history.replaceState(null,'',window.location.pathname);
+  if (!token) {
+    document.getElementById("result").textContent="Collegamento incompleto.";
+    return;
+  }
+  try {
+    const response=await fetch('/uat/legal-entities/invite', {
+      method:'POST', credentials:'same-origin', cache:'no-store',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({token})
+    });
+    if (!response.ok) {
+      document.getElementById("result").textContent="Link non valido o scaduto ("+response.status+").";
+      return;
+    }
+    window.location.replace("/uat/legal-entities");
+  } catch (err) {
+    document.getElementById("result").textContent="Impossibile aprire il collaudo.";
+  }
+})();
+</script></body></html>
