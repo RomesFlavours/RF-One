@@ -60,6 +60,18 @@ def authorized_sites(db, account):
     from compensation_routes import _sites, _site_code
     from rfone_data_store import access_profiles as profiles
     company_ids = profiles.company_ids_for_account(db, account.id)
+    from rfone_data_store import rfone_web_session as access
+    import os
+    # Staging's dedicated test owner has Management-Control permission but,
+    # deliberately, is not a real corporate owner or Registry employee.
+    # A UAT authorization must never become a production rule.
+    staging_uat_control = (
+        os.environ.get("RFONE_STAGING_WORLD_MODE") == "1"
+        and os.environ.get("RFONE_STAGING_MODE") == "management"
+        and account.username == "stage-owner"
+        and access.account_may_use_domain_item(db, account, "MANAGEMENT", "control")
+        and access.account_is_domain_admin(db, account, "MANAGEMENT")
+    )
     contexts = list(db.scalars(select(profiles.CompanyContext).where(
         profiles.CompanyContext.active.is_(True),
         profiles.CompanyContext.kind == "COMPANY",
@@ -74,8 +86,16 @@ def authorized_sites(db, account):
             continue
         key = code[2:]
         matches = by_entity.get(entity_id, [])
-        # Ambiguous company-to-site mapping is not an authorization.
-        if len(matches) != 1 or key in output:
+        if key in output:
+            continue
+        # Dedicated UAT owner: grant WP/MD only after Management-Control
+        # authorization, without creating fake Registry membership.
+        if staging_uat_control:
+            output[key] = {"site": key, "name": SITES[key],
+                           "location_id": loc.id, "company_id": None}
+            continue
+        # Regular accounts always require an unambiguous Registry company.
+        if len(matches) != 1:
             continue
         company = matches[0]
         if not (account.is_owner or account.is_admin):
