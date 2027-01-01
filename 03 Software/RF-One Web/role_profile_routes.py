@@ -2,7 +2,7 @@
 import json
 import os
 from collections import defaultdict
-from flask import request, render_template, redirect, url_for, flash, abort, session as browser_session, g
+from flask import request, render_template, redirect, url_for, flash, abort, g
 from sqlalchemy import select, or_
 from sqlalchemy.exc import IntegrityError
 from rfone_data_store import models as m, employee_directory as directory
@@ -30,8 +30,6 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
         summaries=defaultdict(lambda:{'companies':set(),'roles':set()})
         with SessionFactory() as db:
             account=load_current_account(db)
-            available=profiles.company_ids_for_account(db,account.id) if account else set()
-            companies=list(db.scalars(select(profiles.CompanyContext).where(profiles.CompanyContext.id.in_(available)).order_by(profiles.CompanyContext.name)))
         summaries_loaded = False
         def person_summary(kind, identity):
             nonlocal summaries_loaded
@@ -59,20 +57,8 @@ def register_role_profile_routes(app,*,SessionFactory,require_admin,load_current
             return summaries[(kind, identity)]
         return {'registry_it':os.environ.get('RFONE_UI_LANGUAGE') == 'it',
                 'registry_ui':lambda text:({'How Registry works':'Come funziona Registry','How this page works':'Come funziona questa pagina','Close':'Chiudi'}.get(text,text) if os.environ.get('RFONE_UI_LANGUAGE') == 'it' else text),
-                'profile_companies':companies,'profile_company_id':profiles.company_context.get(),
                 'can_manage_profiles':bool(account and (account.is_admin or account.is_owner)),
                 'person_profile_summary':person_summary}
-
-    @app.route('/admin/access-company',methods=['POST'])
-    def switch_access_company():
-        require_csrf()
-        with SessionFactory() as db:
-            account=load_current_account(db)
-            try:identity=int(request.form.get('company_id',''))
-            except ValueError:abort(400)
-            if not account or identity not in profiles.company_ids_for_account(db,account.id):abort(403)
-        browser_session['rfone_company_context']=identity
-        return redirect(url_for('home'))
 
     def add_training_contacts(db, people_rows):
         """People entered in Training: when the Registry has no email or phone of its own, show the ones

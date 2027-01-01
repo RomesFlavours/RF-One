@@ -89,11 +89,7 @@ class EmployeeActions(unittest.TestCase):
             db.add(profiles.RolePermission(role_id=self.flow.roles['Host'], domain_code='TRAINING',
                                            role_code='student', scope='ALL'))
             db.commit()
-        context = profiles.company_context.set(self.flow.sites['WP']['company_id'])
-        try:
-            self.post('courses', course=self.ids[:2])
-        finally:
-            profiles.company_context.reset(context)
+        self.post('courses', course=self.ids[:2])
         self.assertEqual(len(self.flow.mails), 1)
         body = self.flow.mails[0]['text_body']
         student_client = self.flow.app.test_client()
@@ -271,11 +267,7 @@ class EmployeeActions(unittest.TestCase):
                                  area_id=self.flow.areas['FOH-Front of the House'], actor=self.actor)
             db.add(profiles.RolePermission(role_id=self.flow.roles['Server'], domain_code='BANK'))
             db.commit()
-        context = profiles.company_context.set(self.flow.sites['WP']['company_id'])
-        try:
-            self.assert_activation_blocked()
-        finally:
-            profiles.company_context.reset(context)
+        self.assert_activation_blocked()
 
     def test_inactive_login_with_inherited_trainer_access(self):
         with self.factory() as db:

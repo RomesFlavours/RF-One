@@ -23,7 +23,7 @@ with factory() as db:
   identity=training.create_account(db,display_name='Release policy test',username='release-test-training',password='Unused123!',role='student');db.add(m.RFOneTrainingIdentityLink(rfone_account_id=uid,training_account_id=identity.id));trainingid=identity.id
  db.commit()
 c=module.app.test_client()
-with c.session_transaction() as browser:browser['rfone_account_id']=uid;browser['rfone_session_version']=1;browser['rfone_company_context']=wpid
+with c.session_transaction() as browser:browser['rfone_account_id']=uid;browser['rfone_session_version']=1
 paths={'web':('/bank','/projects'), 'tips':('/','/roles'), 'selection':('/','/requirements'), 'kitchen':('/kitchen/dashboard',), 'training':('/training/manage/students','/training/manage/content')}[service];code={'web':'BANK'}.get(service,service.upper());checks=[]
 def verify(label,expected):
  for path in paths:
@@ -31,10 +31,13 @@ def verify(label,expected):
   response=c.get(path,follow_redirects=False);assert response.status_code in expected,(service,label,path,response.status_code);checks.append(label+' '+path)
 verify('No grant denied',{403,302})
 with factory() as db:db.add(p.RolePermission(role_id=rid,domain_code=code,scope='ALL',role_code='trainer' if service=='training' else None,items=[]));db.commit()
-verify('Company role opens',{200,302})
-with c.session_transaction() as browser:browser['rfone_company_context']=mdid
-verify('Other company denied',{403,302})
-with c.session_transaction() as browser:browser['rfone_company_context']=wpid
+if service == 'web':
+ verify('Unfiltered Bank denied to single-site role',{403,302})
+else:
+ verify('Company role opens',{200,302})
+with factory() as db:
+ assert code in p.effective_permissions(db,uid,company_id=wpid)
+ assert code not in p.effective_permissions(db,uid,company_id=mdid)
 with factory() as db:db.delete(db.query(p.RolePermission).filter_by(role_id=rid,domain_code=code).one());db.commit()
 verify('Role revoked in open session',{403,302})
 if service=='training':
