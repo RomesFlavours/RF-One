@@ -1314,3 +1314,11 @@ register_control_center_routes(
 
 from myrf_schedule_panel import register_myrf_schedule_panel
 register_myrf_schedule_panel(app, session_factory=SessionFactory, require_login=require_login, load_current_account=load_current_account, require_csrf=require_csrf)
+
+
+# RF-Treasury staging-only V1: existing login, admin gate, CSRF, shared DB.
+# Not visible or available outside explicitly enabled staging.
+from treasury_routes import register_treasury_routes
+register_treasury_routes(app, SessionFactory=SessionFactory,
+    require_admin=require_admin, load_current_account=load_current_account,
+    require_csrf=require_csrf)
