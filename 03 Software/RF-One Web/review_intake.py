@@ -16,7 +16,9 @@ from datetime import date, datetime, timezone
 
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError
-from flask import abort, jsonify, request, session, url_for
+from flask import abort, flash, jsonify, redirect, render_template, request, session, url_for
+from review_guidelines import guidance, update_guidance, history, DEFAULTS
+from review_insights import analyze_insights, normalize_insights
 
 MODEL_ID = "amazon.nova-lite-v1:0"
 DAILY_PREVIEW_LIMIT = 30
@@ -231,12 +233,21 @@ def register_review_intake_routes(app, *, gate, csrf, get_table, process_image,
             if not _charge_analysis(get_table()):
                 return jsonify(error="Daily preview analysis limit reached."), 429
             fields = analyze_image(image)
+            rules = guidance(get_table())
+            insight_error = ""
+            insights = {}
+            if fields.get("review_text"):
+                try:
+                    insights = analyze_insights(fields["review_text"], rules["sections"])
+                except (ValueError, ClientError, BotoCoreError, KeyError, json.JSONDecodeError):
+                    app.logger.exception("Review insights analysis failed (extraction still available)")
+                    insight_error = "Semantic analysis was incomplete. The extracted text can still be reviewed."
             nonce = uuid.uuid4().hex
             session["review_nonce"] = nonce
             session["review_image_digest"] = hashlib.sha256(image).hexdigest()
             session["review_nonce_exp"] = int(time.time()) + 1800
             session["reviews_analyzed"] = int(session.get("reviews_analyzed", 0)) + 1
-            return jsonify(analysis=fields, nonce=nonce, ai_model="Amazon Nova Lite", mode="synthetic UAT")
+            return jsonify(analysis=fields, insights=insights, insight_error=insight_error, guidelines_version=rules["version"], nonce=nonce, ai_model="Amazon Nova Lite", mode="synthetic UAT")
         except ValueError as exc:
             return jsonify(error=str(exc)), 422
         except (ClientError, BotoCoreError, KeyError, json.JSONDecodeError):
@@ -283,7 +294,19 @@ def register_review_intake_routes(app, *, gate, csrf, get_table, process_image,
             image_key="manual/" + uuid.uuid4().hex + ".jpg",
             sample=True, entry_method="screenshot_ai",
         )
+        raw_insights = request.form.get("insights_json", "")
+        if len(raw_insights) > 30000:
+            return jsonify(error="Insights are too large."), 400
+        try:
+            insights = normalize_insights(json.loads(raw_insights) if raw_insights else {}, text)
+        except (ValueError, TypeError, json.JSONDecodeError):
+            return jsonify(error="Check the insights before saving."), 400
+        version_text = str(request.form.get("guidelines_version", "0"))
+        if not version_text.isdecimal() or len(version_text) > 5:
+            return jsonify(error="Invalid instruction revision."), 400
         record.update({
+            "guidelines_version": int(version_text),
+            "review_insights": insights,
             "review_date": review_date,
             "responsibility_area": area,
             "responsibility_reason": str(request.form.get("responsibility_reason", ""))[:400],
@@ -313,3 +336,33 @@ def register_review_intake_routes(app, *, gate, csrf, get_table, process_image,
         session.pop("review_nonce", None)
         session.pop("review_image_digest", None)
         return jsonify(ok=True, review_id=record["id"], redirect=url_for("communications_home", site=site, conversation=record["id"]))
+
+
+    @app.get("/communications/review/instructions")
+    @gate
+    def communications_review_instructions():
+        data = guidance(get_table())
+        recent = history(get_table())
+        return render_template("review_instructions.html", guide=data, recent=recent,
+                               sections=DEFAULTS)
+
+    @app.post("/communications/review/instructions")
+    @gate
+    def communications_review_instructions_save():
+        csrf()
+        if os.getenv("RFONE_STAGING_WORLD_MODE") != "1":
+            abort(404)
+        if int(session.get("guidance_edits", 0)) >= 10:
+            flash("Demo instruction-edit limit reached for this browser session.", "error")
+            return redirect(url_for("communications_review_instructions"))
+        changes = {key: request.form.get(key, "") for key in DEFAULTS}
+        try:
+            rev = update_guidance(
+                get_table(), changes, request.form.get("version","-1"), actor_name())
+            session["guidance_edits"] = int(session.get("guidance_edits", 0)) + 1
+            flash(f"Analysis instructions saved as revision {rev['version']} (DEMO only).", "info")
+        except (ValueError, ClientError) as exc:
+            app.logger.info("Guidance change declined: %s", exc)
+            flash(str(exc) if isinstance(exc, ValueError) else
+                  "Instructions could not be saved.", "error")
+        return redirect(url_for("communications_review_instructions"))
