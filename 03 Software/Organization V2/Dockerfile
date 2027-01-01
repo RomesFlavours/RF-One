@@ -4,6 +4,7 @@ WORKDIR /app
 COPY ["03 Software/Organization V2/requirements.txt", "/app/requirements.txt"]
 RUN pip install --no-cache-dir -r /app/requirements.txt
 COPY ["03 Software/Organization V2/app.py", "/app/app.py"]
+COPY ["03 Software/Organization V2/test_app.py", "/app/test_app.py"]
 COPY ["03 Software/Organization V2/templates/", "/app/templates/"]
 COPY ["03 Software/Organization V2/static/", "/app/static/"]
 COPY ["07 Tasks/Proposals/RF_2027_PROCESS_CATALOG.json", "/app/catalog.json"]
