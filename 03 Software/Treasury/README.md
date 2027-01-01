@@ -1,6 +1,12 @@
 # RF-Treasury — Architecture and staging delivery contract (V1)
 
-Status: **development branch / NOT deployed**. No real or sandbox payment is triggered by this code.
+## Staging sandbox build 2026-12-31
+
+Open /treasury in staging. The first authorized visit checks the staging DB host and installs the packaged PostgreSQL schema if missing. Active admin or owner creates a manual WP or MD request. A different owner decides it. Only the approving owner can submit a separate sandbox ACH using a sandbox recipient UUID. DEMO-VENDOR is for internal workflow tests only.
+
+Inject MERCURY_SANDBOX_TOKEN via Secrets Manager and set MERCURY_SANDBOX_ACCOUNT_WP and MERCURY_SANDBOX_ACCOUNT_MD to verified sandbox source UUIDs. Never configure production credentials. Configuration indicators only check local settings. Verify connectivity and provider acceptance separately. Check Mercury before investigating EXECUTING or REVIEW_REQUIRED. Never automatically resubmit. SUBMITTED is not settlement.
+
+Still pending: automatic module intake, provider polling, recovery after interrupted dispatch, bank reconciliation and separate granular permissions. The following describes the target design.
 
 ## Product decision
 RF-Treasury is a cross-domain payment authorization and execution service.
@@ -75,10 +81,3 @@ Tabs:
   live payments via Treasury execution gate only.
 - V4: bidirectional Chase/Mercury transfers subject to each provider's capabilities.
 
-## Current boundaries
-Neither the presence of the payment connector on GitHub nor the running
-`rfone-tips` AWS App Runner service proves money movement is enabled.
-This branch does not include SQL migrations, authentication integration,
-a live API/UI, AWS deploy, or Stripe/Mercury write configuration.
-Do not merge this branch or expose it as an operational Treasury service
-until these are completed and independently tested.
