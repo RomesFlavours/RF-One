@@ -18,6 +18,14 @@ with patch("communications_routes.get_table", lambda: DummyTable()):
     inbox = c.get("/communications")
     assert b"AI Response" in inbox.data and b"placeholder" in inbox.data.lower()
     assert b"Winter Park" in inbox.data and b"Mount Dora" in inbox.data
+    # Review import must be outside the normal Inbox layout, hidden in
+    # a native accessible modal opened by a single button.
+    assert b'<dialog id="review-import-modal"' in inbox.data
+    assert b'id="open-review-import"' in inbox.data
+    assert b'id="close-review-import"' in inbox.data
+    assert b'importModal.showModal()' in inbox.data
+    assert b'if (!importModal.open) return;' in inbox.data
+    assert inbox.data.index(b'<dialog id="review-import-modal"') < inbox.data.index(b'class="cd-stats"')
     assert b"Click here and press Ctrl+V" in inbox.data
     assert b"review/analyze" in inbox.data
     settings = c.get("/communications?tab=settings")
