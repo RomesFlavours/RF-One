@@ -4,7 +4,7 @@ import unittest
 from sqlalchemy import create_engine, select, func
 from sqlalchemy.pool import StaticPool
 from app import (
-    _seed, create_app, metadata, people, processes, coverage, decisions,
+    _seed, create_app, metadata, people, processes, coverage, decisions, skills,
     site_coverage_status, review_metrics
 )
 
@@ -109,6 +109,8 @@ class OrganizationV2Tests(unittest.TestCase):
         with self.db.connect() as conn:
             entry = conn.execute(select(coverage)).mappings().one()
             roster = {r["key"]: dict(r) for r in conn.execute(select(people)).mappings()}
+            for skill in conn.execute(select(skills)).mappings():
+                roster[skill["person_key"]].setdefault("skill_levels", {})[skill["skill_key"]] = skill["level"]
             self.assertEqual(site_coverage_status(dict(entry), roster), [])
 
     def test_review_simulation_and_decision_record(self):
