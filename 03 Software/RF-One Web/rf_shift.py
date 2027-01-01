@@ -2,8 +2,8 @@
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 from pathlib import Path
-import json, re
-from flask import request, abort
+import json, re, os, time, hmac, hashlib
+from flask import request, abort, session as flask_session, jsonify
 from sqlalchemy import select, text
 from rfone_data_store import employee_directory as directory, models as m
 
@@ -131,7 +131,73 @@ def home_html(sites):
 
 
 def register(app, SessionFactory, require_admin, current_account_id):
-    from auth import require_login, load_current_account
+    from auth import require_login, load_current_account, log_in, log_out
+    from rfone_data_store import rfone_web_session as access
+
+    def _invite_scope():
+        return (os.environ.get("RFONE_STAGING_WORLD_MODE") == "1"
+                and os.environ.get("RFONE_STAGING_MODE") == "management"
+                and "staging" in os.environ.get("RFONE_STAGING_DB_HOST","").lower()
+                and os.environ.get("RFONE_SHIFT_INVITE_ENABLED") == "1")
+
+    @app.before_request
+    def _restrict_shift_invite_session():
+        """Invited browser can only read Shift, never other RF-One pages or methods."""
+        if not flask_session.get("rfone_shift_invited"):
+            return None
+        if not _invite_scope() or time.time() >= float(flask_session.get("rfone_shift_invite_until", 0)):
+            log_out()
+            abort(401)
+        if request.path not in {"/management/shift", "/logout"} or request.method not in {"GET","HEAD"}:
+            abort(403)
+        return None
+
+    @app.route('/management/shift/invite', methods=['GET','POST'])
+    def rf_shift_invite():
+        """Staging-only passwordless, expiring, isolated Shift preview link."""
+        if not _invite_scope():
+            abort(404)
+        expires = int(os.environ.get("RFONE_SHIFT_INVITE_EXPIRES", "0"))
+        if time.time() >= expires:
+            abort(410, "Il link temporaneo per Shift è scaduto.")
+        if request.method == "GET":
+            html = """<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RF-One Shift | Accesso staging</title>
+<style>body{font:16px system-ui;background:#f4f7f8;color:#143748;margin:0;display:grid;place-items:center;min-height:100vh}
+article{max-width:440px;border:1px solid #dbe5e7;border-radius:16px;background:white;padding:30px}
+h1{margin-top:0;font-size:26px}p{line-height:1.5;color:#516979}</style></head><body>
+<article><h1>RF-One / Shift</h1><p id="status">Accesso diretto allo staging...</p></article>
+<script>
+(async()=>{
+const token=decodeURIComponent(window.location.hash.slice(1));
+window.history.replaceState(null,'',window.location.pathname);
+if(!token){document.getElementById('status').textContent='Link incompleto.';return;}
+try{
+const res=await fetch('/management/shift/invite',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token}),credentials:'same-origin',cache:'no-store'});
+if(!res.ok){document.getElementById('status').textContent='Link non valido o scaduto ('+res.status+').';return;}
+window.location.replace('/management/shift');
+}catch(e){document.getElementById('status').textContent='Impossibile completare l’accesso.';}
+})();
+</script></body></html>"""
+            return html, 200, {"Cache-Control":"no-store", "Referrer-Policy":"no-referrer", "X-Content-Type-Options":"nosniff"}
+        data = request.get_json(silent=True) or {}
+        token = data.get("token","")
+        expected = os.environ.get("RFONE_SHIFT_INVITE_SHA256","")
+        if not isinstance(token,str) or len(token)>256 or not expected or not hmac.compare_digest(hashlib.sha256(token.encode()).hexdigest(), expected):
+            abort(403)
+        with SessionFactory() as db:
+            account = db.scalar(select(m.RFOneAccount).where(m.RFOneAccount.username == "stage-owner"))
+            if (account is None or account.status != "ACTIVE"
+                or not access.account_is_domain_admin(db, account, "MANAGEMENT")
+                or not access.account_may_use_domain_item(db, account, "MANAGEMENT", "control")
+                or not authorized_sites(db, account)):
+                abort(403)
+            account_id, version = account.id, account.session_version
+        log_in(account_id, version)
+        flask_session["rfone_shift_invited"] = True
+        flask_session["rfone_shift_invite_until"] = min(time.time()+60*60, expires+60*60)
+        return jsonify(ok=True), 200, {"Cache-Control":"no-store"}
+
 
     @app.get('/management/shift')
     @require_login
