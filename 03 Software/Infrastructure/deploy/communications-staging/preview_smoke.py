@@ -109,11 +109,53 @@ assert normalize_analysis({"review_date": "Dec 30", "stars": None, "review_text"
 class AnalysisTestTable(WritableTestTable):
     def update_item(self, **kwargs):
         return {}
+from review_guidelines import DEFAULTS, guidance, update_guidance
+from review_insights import normalize_insights
+review_about_portion = (
+    "The Fettuccine Alfredo was delicious and the staff were delightful. "
+    "I wish the pasta portion size was a little bigger."
+)
+sample_insights = normalize_insights({
+    "summary": "A happy guest who wants a larger pasta portion.",
+    "dish_mentions": [{"name": "Fettuccine Alfredo", "sentiment": "positive", "evidence": "Fettuccine Alfredo"}],
+    "praises": [{"topic": "Pasta flavor", "detail": "Liked the food", "evidence": "delicious"},
+                {"topic": "Service", "detail": "Liked the people", "evidence": "staff were delightful"}],
+    "criticisms": [{"topic": "Portion size", "detail": "Desired more pasta", "evidence": "pasta portion size was a little bigger"}],
+    "expectations": [{"expectation": "Larger pasta serving", "evidence": "I wish the pasta portion size was a little bigger"}],
+    "operational_implications": [], "educational_points": [
+        {"point": "Explain four-course Italian dining", "why_relevant": "Portion expectations"}],
+}, review_about_portion)
+assert sample_insights["dish_mentions"][0]["match_status"] == "DEMO_MAPPED"
+assert any(x["area"]=="BOH" and x["type"]=="portion_standard_check" for x in sample_insights["operational_implications"])
+assert any(x["area"]=="FOH" and x["type"]=="foh_educational_opportunity" and x["certainty"]=="hypothesis" for x in sample_insights["operational_implications"])
+assert sample_insights["kitchen_catalog_source"].startswith("DEMO")
+assert all("evidence" not in item or not item["evidence"] or item["evidence"] in review_about_portion
+           for item in sample_insights["criticisms"])
+class RulesTable:
+    def __init__(self):
+        self.items={}
+    def get_item(self, **kwargs):
+        row=self.items.get(kwargs["Key"]["id"])
+        return {"Item":row} if row else {}
+    def put_item(self, **kwargs):
+        self.items[kwargs["Item"]["id"]]=kwargs["Item"]
+    def scan(self, **kwargs):
+        return {"Items":[x for x in self.items.values() if x.get("kind")=="guidance_revision"]}
+
+rules_table=RulesTable()
+current=guidance(rules_table)
+assert current["version"] == 0 and "antipasto" in current["sections"]["italian_dining"].lower()
+revision=update_guidance(rules_table,DEFAULTS,0,"Test Manager")
+assert revision["version"]==1
+assert guidance(rules_table)["version"]==1
+print("PASS: versioned editable business guidance and portion BOH/FOH hypotheses")
 analysis_table = AnalysisTestTable()
 analysis_s3 = FakeS3()
 with patch("communications_routes.get_table", lambda: analysis_table), \
      patch("review_intake._charge_analysis", lambda table: True), \
      patch("review_intake.analyze_image", lambda image: sample_extraction), \
+     patch("review_intake.guidance", lambda table: {"version": 0, "sections": {"italian_dining": "Test only"}}), \
+     patch("review_intake.analyze_insights", lambda text, instructions: sample_insights), \
      patch("communications_routes.s3", lambda: analysis_s3):
     with c.session_transaction() as sess:
         csrf_value = sess["csrf"]
@@ -133,6 +175,7 @@ with patch("communications_routes.get_table", lambda: analysis_table), \
         "responsibility_reason": "cold pasta",
         "mentioned_names": "Giulia",
         "review_text": sample_extraction["review_text"],
+        "insights_json": __import__("json").dumps(sample_insights), "guidelines_version": "0",
     }, content_type="multipart/form-data")
     assert reviewed.status_code == 200, (reviewed.status_code, reviewed.data[:1000])
     assert reviewed.get_json()["ok"]
@@ -142,6 +185,8 @@ with patch("communications_routes.get_table", lambda: analysis_table), \
     assert saved[0]["responsibility_area"] == "BOH"
     assert saved[0]["mentioned_names"][0]["registry_id"] == "DEMO-FOH-001"
     assert saved[0]["outbound_status"] == "not_sent"
+    assert saved[0]["review_insights"]["summary"]
+    assert saved[0]["review_insights"]["educational_points"]
     assert len(analysis_s3.uploads) == 1
 print("PASS: extracted screenshot -> human review -> saved record, names DEMO Registry, no AI reply")
 
