@@ -262,7 +262,7 @@ def create_app(test_engine=None):
         return render_template(
             page + ".html", active=page, roster=roster(), categories=CATEGORIES,
             skills_list=SKILLS, csrf=session.get("csrf"),
-            now=date.today(), sites=SITES, **context
+            now=date.today(), sites=SITES, timedelta=timedelta, **context
         )
 
     @app.after_request
@@ -559,4 +559,5 @@ if __name__ == "__main__":
         app = create_app()
         app.run(host="127.0.0.1", port=8080, debug=False)
 else:
-    app = create_app()
+    # Importing the module in offline unit tests must not contact any AWS database.
+    app = create_app() if os.environ.get("RFONE_ORG_STAGING") == "1" else None
