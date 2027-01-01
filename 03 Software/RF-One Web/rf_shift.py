@@ -4,11 +4,214 @@ from zoneinfo import ZoneInfo
 from pathlib import Path
 import json, re, os, time, hmac, hashlib
 from flask import request, abort, session as flask_session, jsonify
-from sqlalchemy import select, text
+from sqlalchemy import select, text, func, or_
 from rfone_data_store import employee_directory as directory, models as m
 
 TZ = ZoneInfo("America/New_York")
 SITES = {"WP":"Winter Park", "MD":"Mount Dora"}
+
+AREAS = {"FOH": "Front of House", "BOH": "Back of House"}
+FOH_GRADES = ("Owner", "Manager", "Team Leader", "Server", "Help", "Host", "Altri ruoli FOH")
+BOH_GRADES = ("Owner", "Manager", "Team Leader", "Head Chef", "Chef / Cook", "Prep / Help", "Dishwasher", "Altri ruoli BOH")
+
+
+def _rank(role_name, area):
+    """Presentation rank, never employment authority. Preserve Registry's actual title."""
+    x = " ".join((role_name or "").casefold().replace("-", " ").split())
+    if x in {"owner", "proprietario", "proprietor"}:
+        return 0
+    if x in {"manager", "general manager", "gm", "restaurant manager", "assistant manager", "agm",
+             "foh manager", "boh manager", "kitchen manager"}:
+        return 1
+    if any(t in x for t in ("team leader", "team lead", "shift leader", "supervisor", "floor captain")):
+        return 2
+    if area == "FOH":
+        if any(t in x for t in ("server", "waiter", "waitress")) and "assistant" not in x:
+            return 3
+        if any(t in x for t in ("help", "busser", "assistant", "runner", "food runner", "bartender")):
+            return 4
+        if any(t in x for t in ("host", "hostess")):
+            return 5
+        return 6
+    if any(t in x for t in ("head chef", "executive chef", "chef de cuisine")):
+        return 3
+    if any(t in x for t in ("chef", "cook", "line cook", "pizzaiolo")):
+        return 4
+    if any(t in x for t in ("prep", "helper", "kitchen assistant", "help")):
+        return 5
+    if any(t in x for t in ("dishwash", "steward")):
+        return 6
+    return 7
+
+
+def _department(code, name, operational_name):
+    """Only classify from a canonical Registry department or explicit operational area."""
+    for value in (code, name, operational_name):
+        v = " ".join((value or "").upper().replace("-", " ").split())
+        if v in {"FOH", "FRONT OF HOUSE", "FRONT"}:
+            return "FOH"
+        if v in {"BOH", "BACK OF HOUSE", "BACK", "KITCHEN", "CUCINA"}:
+            return "BOH"
+    return None
+
+
+def _all_site_roles(db, site_info):
+    """Active Registry role assignments, plus older canonical assignments as fallback."""
+    from rfone_data_store import access_profiles as profiles
+    now = datetime.now(ZoneInfo("UTC"))
+    site_id = site_info["location_id"]
+    company_id = site_info.get("company_id")
+    matches = {}
+    if company_id is not None:
+        q = (select(profiles.CompanyMembership.employee_id,
+                    m.RestaurantRole.name, m.RegistryDepartment.code,
+                    m.RegistryDepartment.name, m.OperationalArea.name)
+             .join(profiles.RoleProfileAssignment,
+                   profiles.RoleProfileAssignment.membership_id == profiles.CompanyMembership.id)
+             .join(m.RestaurantRole, m.RestaurantRole.id == profiles.RoleProfileAssignment.role_id)
+             .outerjoin(m.RegistryRoleDepartment, (m.RegistryRoleDepartment.restaurant_role_id == m.RestaurantRole.id)
+                        & m.RegistryRoleDepartment.valid_to.is_(None))
+             .outerjoin(m.RegistryDepartment, (m.RegistryDepartment.id == m.RegistryRoleDepartment.department_id)
+                        & m.RegistryDepartment.active.is_(True))
+             .outerjoin(m.OperationalArea, m.OperationalArea.id == profiles.RoleProfileAssignment.area_id)
+             .where(profiles.CompanyMembership.company_id == company_id,
+                    profiles.CompanyMembership.employee_id.is_not(None),
+                    profiles.CompanyMembership.valid_from <= now,
+                    or_(profiles.CompanyMembership.valid_to.is_(None),
+                        profiles.CompanyMembership.valid_to > now),
+                    profiles.RoleProfileAssignment.valid_from <= now,
+                    or_(profiles.RoleProfileAssignment.valid_to.is_(None),
+                        profiles.RoleProfileAssignment.valid_to > now),
+                    m.RestaurantRole.active.is_not(False)))
+        for employee, title, dep_code, dep_name, area_name in db.execute(q):
+            area = _department(dep_code, dep_name, area_name)
+            if area is None and _rank(title, "FOH") in (0, 1):
+                area = "BOTH"
+            if area:
+                matches.setdefault(employee, []).append((title, area))
+    # When Registry profile is incomplete, an actual active EmployeeAssignment
+    # may still supply an authoritative canonical role / operational area.
+    q = (select(m.EmployeeAssignment.employee_id, m.RestaurantRole.name,
+                m.RegistryDepartment.code, m.RegistryDepartment.name,
+                m.OperationalArea.name)
+         .join(m.RestaurantRole, m.RestaurantRole.id == m.EmployeeAssignment.restaurant_role_id)
+         .join(m.OperationalArea, m.OperationalArea.id == m.EmployeeAssignment.operational_area_id)
+         .outerjoin(m.RegistryRoleDepartment, (m.RegistryRoleDepartment.restaurant_role_id == m.RestaurantRole.id)
+                    & m.RegistryRoleDepartment.valid_to.is_(None))
+         .outerjoin(m.RegistryDepartment, m.RegistryDepartment.id == m.RegistryRoleDepartment.department_id)
+         .where(m.EmployeeAssignment.valid_from <= now,
+                or_(m.EmployeeAssignment.valid_to.is_(None), m.EmployeeAssignment.valid_to > now),
+                or_(m.EmployeeAssignment.location_id == site_id,
+                    m.EmployeeAssignment.location_id.is_(None))))
+    for employee, title, dep_code, dep_name, area_name in db.execute(q):
+        if employee in matches:
+            continue
+        area = _department(dep_code, dep_name, area_name)
+        if area is None and _rank(title, "FOH") in (0, 1):
+            area = "BOTH"
+        if area:
+            matches.setdefault(employee, []).append((title, area))
+    return matches
+
+
+def _tenure_dates(db, employee_ids):
+    """Earliest RF employment evidence; missing dates sort after known dates."""
+    from rfone_data_store import access_profiles as profiles
+    ids = list(employee_ids)
+    if not ids:
+        return {}
+    result = {p.id: p.source_created_at for p in db.scalars(
+        select(m.Employee).where(m.Employee.id.in_(ids)))}
+    registered = db.execute(select(profiles.CompanyMembership.employee_id,
+                                   func.min(profiles.CompanyMembership.valid_from))
+                            .where(profiles.CompanyMembership.employee_id.in_(ids))
+                            .group_by(profiles.CompanyMembership.employee_id))
+    observed = db.execute(select(m.Shift.employee_id, func.min(m.Shift.clock_in))
+                          .where(m.Shift.employee_id.in_(ids),
+                                 m.Shift.clock_in.is_not(None))
+                          .group_by(m.Shift.employee_id))
+    for pairs in (registered, observed):
+        for identity, started in pairs:
+            if started is not None and (result.get(identity) is None or started < result[identity]):
+                result[identity] = started
+    return result
+
+
+def roster_for_area(db, site_info, area):
+    options = directory.employee_options(db, location_ids=[site_info["location_id"]])
+    role_map = _all_site_roles(db, site_info)
+    tenure = _tenure_dates(db, (p.id for p in options))
+    result = []
+    unknown = 0
+    groups = FOH_GRADES if area == "FOH" else BOH_GRADES
+    for employee in options:
+        role_candidates = [(title, _rank(title, area)) for title, department
+                           in role_map.get(employee.id, [])
+                           if department in (area, "BOTH")]
+        if not role_candidates:
+            unknown += 1
+            continue
+        title, rank = min(role_candidates, key=lambda row: (row[1], row[0].casefold()))
+        name = employee.display_name or f"Employee {employee.id}"
+        words = name.split()
+        initials = "".join(w[0] for w in (words[:1] + words[-1:] if len(words)>1 else words)).upper()
+        started = tenure.get(employee.id)
+        result.append(dict(id=employee.id, name=name, initials=initials,
+                           role=title, grade=groups[rank],
+                           rank=rank, seniority=started.date().isoformat() if started else None,
+                           sort_date=started.isoformat() if started else "9999"))
+    result.sort(key=lambda p: (p["rank"], p["sort_date"], p["name"].casefold(), p["id"]))
+    for p in result:
+        p.pop("sort_date")
+    return result, unknown
+
+
+def _allowed_areas_for_site(db, account, site_info, staging_uat_control):
+    """Scope each active creator to both, FOH or BOH from verified Registry roles."""
+    from rfone_data_store import access_profiles as profiles
+    from rfone_data_store import rfone_web_session as access
+    if account.is_owner or account.is_admin or staging_uat_control:
+        return list(AREAS)
+    company_id = site_info.get("company_id")
+    if company_id is None or company_id not in profiles.company_ids_for_account(db, account.id):
+        return []
+    # A role without organizational authority never gains shift-planning access.
+    if not (access.account_may_use_domain_item(db, account, "MANAGEMENT", "team") or
+            access.account_may_use_domain_item(db, account, "MANAGEMENT", "control")):
+        return []
+    who = directory.context_person_id(db, "RFONE_ACCOUNT", account.id)
+    from rfone_data_store.access_profiles import CompanyMembership, RoleProfileAssignment
+    now = datetime.now(ZoneInfo("UTC"))
+    condition = (CompanyMembership.account_id == account.id)
+    if who is not None:
+        condition = or_(condition, CompanyMembership.employee_id == who)
+    query = (select(m.RestaurantRole.name, m.RegistryDepartment.code,
+                    m.RegistryDepartment.name, m.OperationalArea.name)
+             .select_from(CompanyMembership)
+             .join(RoleProfileAssignment, RoleProfileAssignment.membership_id == CompanyMembership.id)
+             .join(m.RestaurantRole, m.RestaurantRole.id == RoleProfileAssignment.role_id)
+             .outerjoin(m.RegistryRoleDepartment, (m.RegistryRoleDepartment.restaurant_role_id == m.RestaurantRole.id)
+                        & m.RegistryRoleDepartment.valid_to.is_(None))
+             .outerjoin(m.RegistryDepartment, m.RegistryDepartment.id == m.RegistryRoleDepartment.department_id)
+             .outerjoin(m.OperationalArea, m.OperationalArea.id == RoleProfileAssignment.area_id)
+             .where(condition, CompanyMembership.company_id == company_id,
+                    CompanyMembership.valid_from <= now,
+                    or_(CompanyMembership.valid_to.is_(None), CompanyMembership.valid_to > now),
+                    RoleProfileAssignment.valid_from <= now,
+                    or_(RoleProfileAssignment.valid_to.is_(None), RoleProfileAssignment.valid_to > now)))
+    allowed = set()
+    for name, code, department, operational in db.execute(query):
+        if _rank(name, "FOH") not in (0,1,2):
+            continue
+        scope = _department(code, department, operational)
+        if scope is None and _rank(name,"FOH") in (0,1):
+            allowed.update(AREAS)
+        elif scope == "FOH":
+            allowed.add("FOH")
+        elif scope == "BOH":
+            allowed.add("BOH")
+    return sorted(allowed)
+
 
 
 def forecast(orders):
@@ -92,7 +295,7 @@ def authorized_sites(db, account):
         # authorization, without creating fake Registry membership.
         if staging_uat_control:
             output[key] = {"site": key, "name": SITES[key],
-                           "location_id": loc.id, "company_id": None}
+                           "location_id": loc.id, "company_id": matches[0].id if len(matches) == 1 else None}
             continue
         # Regular accounts always require an unambiguous Registry company.
         if len(matches) != 1:
@@ -107,7 +310,10 @@ def authorized_sites(db, account):
                 continue
         output[key] = {"site": key, "name": SITES[key],
                        "location_id": loc.id, "company_id": company.id}
-    return output
+    # Area visibility is derived server-side for each authorized location.
+    for item in output.values():
+        item["areas"] = _allowed_areas_for_site(db, account, item, staging_uat_control)
+    return {site: info for site, info in output.items() if info["areas"]}
 
 
 def home_html(sites):
@@ -118,11 +324,12 @@ def home_html(sites):
     for site in sites.values():
         code = quote(site["site"], safe="")
         label = escape(site["name"])
-        cards.append(
-            '<a class="site-card" href="/management/shift?site=' + code + '">'
-            '<span class="site-label">SEDE AUTORIZZATA</span><strong>' + label + '</strong>'
-            '<span class="site-detail">Pianifica la settimana · Gantt · previsione incassi e tips</span>'
-            '<span class="site-link">Apri turni →</span></a>')
+        for area in site["areas"]:
+            cards.append(
+                '<a class="site-card" href="/management/shift?site=' + code + '&area=' + area + '">'
+                '<span class="site-label">' + area + ' · SEDE AUTORIZZATA</span><strong>' + label + '</strong>'
+                '<span class="site-detail">Orari e Gantt · ' + escape(AREAS[area]) + '</span>'
+                '<span class="site-link">Apri ' + area + ' →</span></a>')
     picker = ''.join('<option value="' + escape(v["site"]) + '">' +
                      escape(v["name"]) + '</option>' for v in sites.values())
     page = Path(__file__).with_name("rf_shift_home.html").read_text(encoding="utf8")
@@ -220,6 +427,11 @@ window.location.replace('/management/shift');
                 abort(400)
             if site not in sites:
                 abort(403)
+            area = request.args.get("area", "FOH").upper()
+            if area not in AREAS:
+                abort(400)
+            if area not in sites[site]["areas"]:
+                abort(403)
             today = datetime.now(TZ).date()
             try:
                 start = (date.fromisoformat(request.args['start']) if 'start' in request.args
@@ -230,7 +442,11 @@ window.location.replace('/management/shift');
                 abort(400)
             data = load_site(db, site, start, location_id=sites[site]["location_id"])
             data['account'] = account.id
-            allowed = [{"code": val["site"], "name": val["name"]} for val in sites.values()]
+            data['area'] = area
+            data['area_name'] = AREAS[area]
+            data['roster'], data['unmapped_count'] = roster_for_area(db, sites[site], area)
+            allowed = [{"code": val["site"], "name": val["name"], "areas": val["areas"]}
+                       for val in sites.values()]
         html = Path(__file__).with_name('rf_shift.html').read_text(encoding='utf8')
         return (html.replace('SITE_TITLE', SITES[site])
                     .replace('ALLOWED_SITES_JSON', json.dumps(allowed).replace('<', '\\u003c'))
