@@ -25,7 +25,7 @@
         {% endif %}
       </p>
       {% if row.can_configure %}
-        <form method="post" action="{{ url_for('admin_workweek_set', restaurant_id=row.restaurant.id) }}">
+        <form method="post" action="{{ url_for('legal_workweek_preview_set', entity_id=entity.id, restaurant_id=row.restaurant.id) if preview else url_for('admin_workweek_set', restaurant_id=row.restaurant.id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <div class="field-row">
             <label for="start_weekday_{{ row.restaurant.id }}">New Workweek start day</label>
@@ -75,6 +75,7 @@
 {% block content %}
 {{ breadcrumb([('RF-One', url_for('home')), ('Legal Entities', url_for('admin_legal_entities')), ('New Legal Entity' if mode == 'create' else 'Edit Legal Entity', None)]) }}
 <h1>{{ "New Legal Entity" if mode == "create" else "Edit Legal Entity" }}</h1>
+{% if preview %}<p class="muted">STAGING / UAT · Accesso temporaneo alle sole configurazioni Legal Entity e Workweek.</p><p><a href="{{ url_for('legal_workweek_preview_index') }}">← Tutte le Legal Entities</a></p>{% endif %}
 
 <div class="card">
   <form method="post">
