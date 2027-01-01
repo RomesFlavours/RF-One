@@ -89,12 +89,12 @@ def _obvious_dual_issue(text):
     t = _norm(text)
     food_nouns = r"(?:food|pasta|carbonara|risotto|dish|meal|steak|meat|fish|pizza|plate|sauce|cibo|pasta|piatto|carne|pesce)"
     food_faults = r"(?:cold|raw|burnt|burned|undercooked|overcooked|inedible|stale|tasteless|inedibile|freddo|fredda|crudo|cruda|bruciato|bruciata|scotto|scotta)"
-    food = bool(re.search(r"\\b" + food_nouns + r"\\b.{0,50}\\b" + food_faults + r"\\b", t)
-                or re.search(r"\\b" + food_faults + r"\\b.{0,50}\\b" + food_nouns + r"\\b", t))
+    food = bool(re.search(r"\b" + food_nouns + r"\b.{0,50}\b" + food_faults + r"\b", t)
+                or re.search(r"\b" + food_faults + r"\b.{0,50}\b" + food_nouns + r"\b", t))
     service = bool(re.search(
-        r"\\b(?:waited too long|long wait|waited forever|slow service|service was slow|"
+        r"\b(?:waited too long|long wait|waited forever|slow service|service was slow|"
         r"rude waiter|rude server|rude staff|forgot our order|ignored us|"
-        r"attesa troppo lunga|servizio lento|cameriere scortese|cameriera scortese)\\b", t
+        r"attesa troppo lunga|servizio lento|cameriere scortese|cameriera scortese)\b", t
     ))
     return food and service
 
