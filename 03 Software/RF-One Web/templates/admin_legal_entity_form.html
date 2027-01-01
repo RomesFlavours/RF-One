@@ -204,7 +204,7 @@
  <p class="legal-entity-notice">Workweek requires exactly one active Location with timezone and operating-day cutoff configured. These settings are different from guest opening hours.</p>
  {% endif %}
  {% if row.history %}
- <details><summary>History ({{ row.history|length }})</summary>
+ <details><summary>Workweek history ({{ row.history|length }})</summary>
  <div class="table-scroll"><table><thead><tr><th>Start weekday</th><th>Valid from</th><th>Valid to</th></tr></thead><tbody>
  {% for d in row.history %}<tr><td>{{ weekday_names[d.start_weekday] }}</td><td>{{ d.valid_from.date() }}</td><td>{{ d.valid_to.date() if d.valid_to else '—' }}</td></tr>{% endfor %}
  </tbody></table></div></details>
