@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Supplier payments | RF Treasury</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#172e43;font:15px/1.5 system-ui}main{max-width:1330px;margin:auto;padding:24px}
+a{color:#135994}nav,header,.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header{justify-content:space-between}
+h1{font-size:28px;margin:12px 0}h2{font-size:19px;margin:4px 0}section,article{background:white;border:1px solid #dce4eb;padding:18px;border-radius:12px;margin:15px 0;overflow:auto}
+article{flex:1;min-width:170px;margin:0}strong{display:block;font-size:22px}small{display:block;color:#526679}table{border-collapse:collapse;width:100%;font-size:14px;text-align:left}td,th{padding:11px 9px;border-bottom:1px solid #e4eaf0;vertical-align:top}
+th{white-space:nowrap;color:#526679}button,input,select{font:inherit;border:1px solid #bad0db;padding:7px;border-radius:6px;margin:3px}
+button{background:#115870;color:white;cursor:pointer}button.alt{background:white;color:#115870}
+.notice{background:#fff2d5;padding:12px;border-radius:9px}summary{cursor:pointer}b{color:#106955}input[type=number]{width:110px}input[type=checkbox]{width:18px;height:18px}details{max-width:740px}
+@media print{button,nav,form,.notice{display:none}}
+</style><main>
+{% macro usd(n) %}{{ "$%.2f"|format(n/100) if n is not none else 'Pending' }}{% endmacro %}
+{% macro auth(op) %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="op" value="{{ op }}">{% endmacro %}
+<nav><a href="/treasury">RF Treasury</a><a href="?ap=1">Staging invoices</a><a href="?ap=1&demo=1">WP / MD test</a><a href="#orders">Remittances</a><a href="#bank">Bank</a></nav>
+<header><h1>Supplier payments</h1><small>{{ stamp }}</small></header>
+<p class="notice">{{ 'TEST · ' if demo else 'STAGING · ' }}No transfers or emails. Bank evidence settles an invoice. Approval alone does not.</p>
+<div class="row">
+<article>Forecast only<strong>{{ usd(invoices|selectattr('issues')|selectattr('currency','equalto','USD')|sum(attribute='open')) }}</strong><small>{{ invoices|rejectattr('currency','equalto','USD')|list|length }} pending currency or amount</small></article>
+<article>Ready to authorize<strong>{{ usd(invoices|selectattr('ready')|sum(attribute='available')) }}</strong></article>
+<article>Reserved<strong>{{ usd(invoices|sum(attribute='held')) }}</strong></article>
+<article>Reconciled<strong>{{ usd(invoices|sum(attribute='paid')) }}</strong></article></div>
+<section><h2>Purchasing · {{ invoices|length }} invoices</h2><p>Only verified invoices with an open balance can be selected. Edit the amount to pay part of an invoice.</p>
+<form method="post" id="pay">{{ auth('authorize') }}</form>
+<table><tr><th>Select</th><th>Supplier / invoice</th><th>Due</th><th>Original</th><th>Open</th><th>Stage / reason</th><th>Pay USD</th></tr>
+{% for r in invoices %}<tr>
+<td>{% if r.ready %}<input type="checkbox" aria-label="Select {{ r.number }}" form="pay" name="inv" value="{{ r.id }}"><input form="pay" type="hidden" name="ver_{{ r.id }}" value="{{ r.version }}">{% endif %}</td>
+<td>{{ r.supplier or 'Supplier pending' }}<small>{{ r.company or 'Company pending' }} · {{ r.number or r.id }}</small></td><td>{{ r.due or 'Pending' }}</td>
+<td>{{ usd(r.total) if r.currency=='USD' else ((r.total/100)|string if r.total else 'Pending') }}<small>{{ r.currency or 'Verify currency' }}</small></td>
+<td>{{ usd(r.open) if r.total and r.currency=='USD' else 'Pending' }}</td><td><b>{{ r.stage }}</b><small>{{ r.issues|join(' · ') }}</small>
+{% if demo and r.id in ['WP-3','MD-3'] and r.issues %}<form method="post">{{ auth('verify') }}<input type="hidden" name="uid" value="{{ r.id }}"><button>Verify in test</button></form>{% endif %}
+{% if r.ready %}<details><summary>Hold / return</summary><form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="uid" value="{{ r.id }}"><input required name="reason" placeholder="Reason"><button name="op" value="suspend">Suspend</button><button name="op" value="return">Return to Purchasing</button></form></details>
+{% elif state.flags.get(r.id,{}).get('action')=='SUSPEND' %}<form method="post">{{ auth('resume') }}<input type="hidden" name="uid" value="{{ r.id }}"><button>Resume</button></form>{% endif %}</td>
+<td>{% if r.ready %}<input form="pay" name="amt_{{ r.id }}" type="number" min=".01" step=".01" max="{{ r.available/100 }}" value="{{ '%.2f'|format(r.available/100) }}">{% else %}—{% endif %}</td></tr>
+{% endfor %}</table>
+<p>Payment date <input form="pay" type="date" name="day" value="{{ day }}" min="{{ day }}" required><button form="pay">Authorize selected · staging</button></p>
+<small>One order per company, supplier and date. Scheduled orders remain reserved until Bank confirms settlement.</small></section>
+<section id="orders"><h2>Treasury · Remittance advice</h2>
+{% for o in state.orders|reverse %}<article><b>{{ o.company }} · {{ o.supplier }} · {{ usd(o.total) }}</b> {{ o.status }} · {{ o.date }}<small>{{ o.id }} · {{ o.provider or 'No provider reference' }}</small>
+{% for p in o.parts %}<div>{{ p.number }} · {{ usd(p.cents) }}</div>{% endfor %}
+{% if o.status=='AWAITING BANK' %}<form method="post">{{ auth('post_test' if demo else 'evidence') }}<input type="hidden" name="order" value="{{ o.id }}">
+{% if demo %}<button>Simulate Bank posting</button>{% elif not o.provider %}<input required name="external" placeholder="Provider reference"><button>Record reference</button>{% endif %}</form>{% endif %}</article>
+{% else %}<p>No authorized payments.</p>{% endfor %}</section>
+<section id="bank"><h2>Bank · Reconciliation</h2><small>{{ count }} candidate movements in this view. Only confirmed debits with consistent payer, supplier, reference and amount count.</small>
+{% for r in invoices if r.links or r.choices %}<p>{{ r.company }} · {{ r.number }}</p>
+{% for id,n,dt,kind in r.links %}<b>{{ dt }} · {{ kind }} #{{ id }} · {{ usd(n) }}</b>{% endfor %}
+{% if r.choices %}<form method="post">{{ auth('match') }}<input type="hidden" name="uid" value="{{ r.id }}"><select name="movement" required><option value="">Choose confirmed movement</option>{% for m in r.choices %}<option value="{{ m.id }}">{{ m.id }} · {{ m.posted }} · {{ usd(m.cents) }}</option>{% endfor %}</select><input name="reason" required placeholder="Evidence checked"><button>Confirm allocation</button></form>{% endif %}
+{% else %}<p>No confirmed matches yet.</p>{% endfor %}</section>
+<section><details><summary>Decision log</summary>{% for e in state.events|reverse %}<p>{{ e|join(' · ') }}</p>{% endfor %}</details></section>
+{% if demo %}<form method="post">{{ auth('reset') }}<button class="alt">Reset my WP / MD test</button></form>{% endif %}
+</main></html>
