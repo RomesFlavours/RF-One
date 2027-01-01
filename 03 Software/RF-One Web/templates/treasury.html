@@ -28,10 +28,11 @@ th{background:#f2f5f9}small{color:#65748b}.scroll{overflow-x:auto}
   <div class="panel"><strong>{{ entries|selectattr('status','equalto','PENDING_APPROVAL')|list|length }}</strong><p>Waiting for approval</p></div>
   <div class="panel"><strong>{{ entries|selectattr('status','equalto','APPROVED')|list|length }}</strong><p>Approved (not sent)</p></div>
 </div>
+{% if 'TIPS' in inbox or tips_access %}{% include 'tip_list.html' %}{% endif %}
 <section class="panel" id="sources">
-<h2>Tips &amp; Compensation</h2>
+<h2>Compensation</h2>
 <p>Review source records before requesting approval. Staging never sends these requests to a bank or changes the source.</p>
-{% for code,label in [('TIPS','Tips'),('COMPENSATION','Compensation')] %}
+{% for code,label in [('COMPENSATION','Compensation')] %}
 <details open id="{{ code }}"><summary><strong>{{ label }}</strong></summary>
 {% if code not in inbox %}<p>Full {{ label }} access required.</p>
 {% else %}
@@ -83,7 +84,7 @@ th{background:#f2f5f9}small{color:#65748b}.scroll{overflow-x:auto}
 <form method="post" action="{{ url_for('treasury_sandbox',payment_id=r.id) }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 <button>Send sandbox ACH</button></form>
-{% elif r.status == 'PENDING_APPROVAL' and user.is_owner and r.requested_by_id != user.id %}
+{% elif r.source_module != 'TIPS' and r.status == 'PENDING_APPROVAL' and user.is_owner and r.requested_by_id != user.id %}
 <form method="post" action="{{ url_for('treasury_decision', payment_id=r.id) }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 <input type="hidden" name="decision" value="APPROVE"><button type="submit">Approve</button>
