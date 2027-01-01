@@ -1,6 +1,77 @@
 {% extends "base.html" %}
 {% from "_nav_macros.html" import breadcrumb %}
-{% block page_title %}{{ "New Legal Entity" if mode == "create" else "Edit Legal Entity" }} · RF-One{% endblock %}
+{% block page_title %}{{ "New Legal Entity" if mode == "create" else "Edit Legal Entity" }} · RF-One
+{% if mode == "edit" %}
+<section class="card" id="workweek">
+  <h2>Locations · Workweek</h2>
+  <p class="muted">Workweek is defined for each operating Restaurant, not for the Legal Entity itself. All linked Locations are shown below. A Workweek consists of seven Business Dates beginning at the Location's operating-day cutoff. A change takes effect only from the selected Business Date; historic Workweeks are preserved.</p>
+
+  {% for row in workweek_rows %}
+    <div class="card" style="margin-block:1rem">
+      <h3>{{ row.restaurant.name }}</h3>
+      <p class="muted">
+        Locations:
+        {% for location in row.locations %}
+          {{ location.name }}{% if not loop.last %}, {% endif %}
+        {% else %}
+          not linked
+        {% endfor %}
+      </p>
+      <p>Current start day:
+        {% if row.current %}
+          <strong>{{ weekday_names[row.current.start_weekday] }}</strong>
+        {% else %}
+          <span class="badge warn">Not configured</span>
+        {% endif %}
+      </p>
+      {% if row.can_configure %}
+        <form method="post" action="{{ url_for('admin_workweek_set', restaurant_id=row.restaurant.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="field-row">
+            <label for="start_weekday_{{ row.restaurant.id }}">New Workweek start day</label>
+            <select name="start_weekday" id="start_weekday_{{ row.restaurant.id }}" required>
+              {% for day in weekday_names %}
+                <option value="{{ loop.index0 }}" {% if row.current and row.current.start_weekday == loop.index0 %}selected{% endif %}>{{ day }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field-row">
+            <label for="effective_business_date_{{ row.restaurant.id }}">Effective Business Date (same weekday)</label>
+            <input type="date" name="effective_business_date" id="effective_business_date_{{ row.restaurant.id }}" required>
+          </div>
+          <button type="submit">Update Workweek</button>
+        </form>
+      {% else %}
+        <p class="muted">Workweek cannot be changed here until the Restaurant has exactly one active Location with a configured timezone and operating-day cutoff. This protects the existing Business Date rule.</p>
+      {% endif %}
+      {% if row.history %}
+        <details>
+          <summary>Workweek history ({{ row.history|length }})</summary>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>Start day</th><th>Valid from</th><th>Valid to</th><th>Note</th></tr></thead>
+              <tbody>
+              {% for definition in row.history %}
+                <tr>
+                  <td>{{ weekday_names[definition.start_weekday] }}</td>
+                  <td>{{ definition.valid_from.date() }}</td>
+                  <td>{{ definition.valid_to.date() if definition.valid_to else '—' }}</td>
+                  <td>{{ definition.notes or '' }}</td>
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      {% endif %}
+    </div>
+  {% else %}
+    <p class="muted">No Restaurant / Location is linked to this Legal Entity yet. Connect the operational Restaurant to manage its Workweek here.</p>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% endblock %}
 {% block content %}
 {{ breadcrumb([('RF-One', url_for('home')), ('Legal Entities', url_for('admin_legal_entities')), ('New Legal Entity' if mode == 'create' else 'Edit Legal Entity', None)]) }}
 <h1>{{ "New Legal Entity" if mode == "create" else "Edit Legal Entity" }}</h1>
