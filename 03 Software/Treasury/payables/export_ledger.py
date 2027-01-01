@@ -18,3 +18,19 @@ def export(db,store=None):
         payload=dict(mode='staging',state=public_state(state),revision=state.get('revision',0))
         store.put_object(Bucket='rfone-staging-build-418674484214-us-east-1',Key='treasury-uat/returns/state.json',
             Body=json.dumps(payload).encode(),ServerSideEncryption='AES256',ContentType='application/json')
+
+def boot(factory,logger):
+    if os.getenv('RFONE_STAGE_AP_RETURNS')!='1':
+        return
+    try:
+        with factory() as db:
+            if not os.getenv('RFONE_STAGING_DB_HOST') or db.get_bind().url.host!=os.getenv("RFONE_STAGING_DB_HOST"):
+                return
+            with db.begin():
+                db.execute(text('select pg_advisory_xact_lock(79123011)'))
+                db.execute(text('create table if not exists rf_ap_stage(mode text primary key,payload jsonb not null)'))
+                from payables import start
+                db.execute(text("insert into rf_ap_stage values('staging',cast(:p as jsonb)) on conflict(mode) do nothing"),dict(p=json.dumps(start())))
+            export(db)
+    except Exception:
+        logger.warning("Staging payment status export unavailable; retry on next Treasury refresh")
