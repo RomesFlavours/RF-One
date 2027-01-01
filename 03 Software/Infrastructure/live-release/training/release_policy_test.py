@@ -48,6 +48,64 @@ if service=='training':
  verify('Trainer downgrade denied',{403})
  assert c.get('/training').status_code==200
  checks.extend(['Stored Training identity role unchanged','Student page opens'])
+if service == 'training':
+    # Same signed-in browser, real Registry grants, disposable SQLite only.
+    from training_integration import check_training_authorization
+    def assert_student(label):
+        with factory() as db:
+            actor = db.get(m.RFOneAccount, uid)
+            assert check_training_authorization(db, actor).training_account.role == 'student'
+            assert db.get(m.TrainingAccount, trainingid).role == 'trainer'
+        with c.session_transaction() as browser:
+            browser['training_account_id'] = trainingid + 10000
+            browser['rfone_csrf_token'] = 'fixture-token'
+            browser['training_csrf_token'] = 'fixture-token'
+        assert c.get('/training').status_code == 200
+        for path in [*paths, '/training/trainer', '/training/trainer/students/new']:
+            response = c.get(path)
+            assert response.status_code == 403, (label, path, response.status_code)
+        for path in ['/training/manage/content/save', '/training/trainer/students/new']:
+            response = c.post(path, data={'csrf_token': 'fixture-token'})
+            assert response.status_code == 403, (label, path, response.status_code)
+        checks.append(label + ' student home allowed, 4 trainer reads and 2 writes denied')
+
+    with factory() as db:
+        db.get(m.TrainingAccount, trainingid).role = 'trainer'
+        db.commit()
+    assert_student('WP')
+    with factory() as db:
+        other = p.save_role(db, name='MD course role', area_ids=[area.id])
+        other_member = db.query(p.CompanyMembership).filter_by(account_id=uid, company_id=mdid).one()
+        p.assign_role(db, membership_id=other_member.id, role_id=other.id, area_id=area.id)
+        md_role = other.id
+        db.add(p.RolePermission(role_id=md_role, domain_code=code, scope='ALL', role_code='trainer', items=[]))
+        db.commit()
+    assert_student('WP student + MD trainer on shared pages')
+    with factory() as db:
+        db.query(p.RolePermission).filter_by(role_id=rid, domain_code=code).one().role_code = 'trainer'
+        db.query(p.RolePermission).filter_by(role_id=md_role, domain_code=code).one().role_code = 'student'
+        db.commit()
+    assert_student('WP trainer + MD student on shared pages')
+    with factory() as db:
+        db.query(p.RolePermission).filter_by(role_id=md_role, domain_code=code).one().role_code = 'trainer'
+        db.commit()
+    with factory() as db:
+        db.query(p.RolePermission).filter_by(role_id=rid, domain_code=code).delete()
+        db.commit()
+    for path in paths:
+        assert c.get(path).status_code == 200, path
+    checks.append('MD Registry trainer positive control')
+    with factory() as db:
+        db.query(p.RolePermission).filter_by(role_id=md_role, domain_code=code).one().role_code = 'student'
+        db.commit()
+    assert_student('MD after live downgrade')
+    with factory() as db:
+        db.query(p.RolePermission).filter_by(role_id=md_role, domain_code=code).delete()
+        db.commit()
+    verify('Revoked MD, stored trainer denied', {403, 302})
+    assert c.get('/training').status_code in (302, 403)
+    with c.session_transaction() as browser:
+        assert 'training_account_id' not in browser
 if service=='selection':
  assert any(rule.endpoint.startswith('positions.') for rule in module.app.url_map.iter_rules())
  checks.append('Current Selection workspace preserved')

@@ -7,7 +7,7 @@ database only — never AWS, never any production database.
 
 Covers the task's own "VERIFICHE MIRATE" list:
   - GET Training con ruoli coerenti: accesso corretto, nessuna scrittura
-  - GET Training con ruoli incoerenti: 403, ruoli invariati, sessione pulita
+  - GET Training con ruoli incoerenti: ruolo Registry effettivo, identità invariata
   - POST amministrativa di modifica ruolo: entrambi i ruoli aggiornati
   - POST che salva nuovamente lo stesso ruolo RF-One: incoerenza corretta
   - collegamento esplicito e creazione studente: ruoli coerenti
@@ -123,22 +123,21 @@ def main() -> int:
             check("coherent role still 'student' (unchanged)", after.role == "student")
 
         # -------------------------------------------------------------
-        # GET with incoherent roles: 403, roles left untouched, Training
-        # session key removed, no redirect loop.
-        # -------------------------------------------------------------
+        # Registry is authoritative even if Training still stores trainer.
         incoherent_client = web_app.app.test_client()
         login(incoherent_client, "incoherent1", "Pass123!")
-        resp = incoherent_client.get("/training")
-        check("incoherent GET /training -> 403", resp.status_code == 403)
-        check("403 response includes a human-readable message", "amministratore" in resp.data.decode().lower())
-        check("403 response is a direct response, not a redirect (no Location header)", "Location" not in resp.headers)
-
         with incoherent_client.session_transaction() as sess:
-            check(
-                "stray Training session key removed after mismatch denial",
-                ti.TRAINING_SESSION_ACCOUNT_KEY not in sess,
-            )
-            check("RF-One session itself remains intact (not logged out of RF-One)", "rfone_account_id" in sess)
+            sess[ti.TRAINING_SESSION_ACCOUNT_KEY] = incoherent_ta_id + 10000
+            sess["training_csrf_token"] = "fixture-token"
+        resp = incoherent_client.get("/training")
+        check("Registry student can study despite stored trainer", resp.status_code == 200)
+        for path in ("/training/trainer", "/training/trainer/students/new", "/training-trainer/students"):
+            check("Registry student denied " + path, incoherent_client.get(path).status_code == 403)
+        check("Registry student cannot create students", incoherent_client.post(
+            "/training/trainer/students/new", data={"csrf_token": "fixture-token"}).status_code == 403)
+        with incoherent_client.session_transaction() as sess:
+            check("Only the linked identity survives", sess.get(ti.TRAINING_SESSION_ACCOUNT_KEY) == incoherent_ta_id)
+            check("RF-One session remains intact", sess.get("rfone_account_id") == incoherent_id)
 
         with SessionFactory() as s:
             access = next(
