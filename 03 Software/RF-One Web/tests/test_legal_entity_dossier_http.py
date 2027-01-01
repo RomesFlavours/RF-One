@@ -25,6 +25,7 @@ os.environ["RFONE_LEGAL_WORKWEEK_PREVIEW_EXPIRES"]=str(int(time.time()+3600))
 from rfone_data_store.database import run_migrations_to_head
 run_migrations_to_head(os.environ["RFONE_DATABASE_URL"])
 import app as web
+web.app.testing=True  # prevent unrelated background Registry writes during this regression
 from db import SessionFactory
 from rfone_data_store import models as m,legal_entity_registry as reg
 
