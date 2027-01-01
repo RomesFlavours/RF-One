@@ -13,7 +13,7 @@ h1{font-size:24px;margin:0 0 4px}p{margin:4px 0 12px;color:#5b7181}
 .jump{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0}.jump button{background:#fff;border:1px solid #d1e0e1;padding:7px 10px;border-radius:7px;cursor:pointer}
 .day{background:white;margin:15px 0 25px;border:1px solid #dce6e8;border-radius:11px;overflow:hidden}
 .day h2{font-size:17px;margin:0;padding:12px 16px;background:#eaf1f2;display:flex;gap:14px;align-items:center}
-.day h2 small{font-size:12px;color:#55727a;font-weight:400}
+.day h2 small{font-size:12px;color:#55727a;font-weight:400}.day h2 small.warn{color:#995c17}.day .closed{padding:18px 16px;color:#647581}
 .scroller{overflow:auto}
 table{border-collapse:separate;border-spacing:0;min-width:max-content;width:100%;white-space:nowrap;font-size:12px;font-variant-numeric:tabular-nums}
 th,td{text-align:center;padding:4px 5px;border-bottom:1px solid #eaf0f1}
@@ -23,11 +23,11 @@ th.person{background:#f7fafb;z-index:5}
 th.timecol,td.timecol{position:sticky;left:174px;z-index:3;min-width:96px;width:96px;background:#fff}
 th.endcol,td.endcol{left:270px}th.timecol{background:#f7fafb;z-index:4}
 td.timecol select{width:87px;max-width:87px;font:inherit;color:#143747;border:1px solid #ccdce0;border-radius:6px;background:white;padding:5px 2px}
-th.slot-time,td.slot,td.empty,td.stat{width:56px;min-width:56px}
-td.slot{height:34px;background:#b7e3d5;color:#135e54;font-weight:800;letter-spacing:.02em;border-right:1px solid white}
+th.slot-time,td.slot,td.empty,td.stat{width:41px;min-width:41px;max-width:41px;padding:3px 2px;font-size:10px}
+td.slot{height:25px;background:#b7e3d5;color:#135e54;font-weight:800;letter-spacing:.02em;border-right:1px solid white}
 td.empty{background:#f7fafb;border-right:1px solid #eaf0f2}
 td.stat{background:#e5f0fa;color:#174b75;font-weight:700}
-tr.dollars td{background:#e5f0fa;height:37px;border-bottom:2px solid #b6d6e7}
+tr.dollars td{background:#e5f0fa;height:27px;border-bottom:2px solid #b6d6e7}
 tr.dollars th{background:#daeaf6;color:#144b73;font-weight:750}
 tr.group td{background:#eff3f3;color:#466773;text-align:left;font-weight:700;letter-spacing:.025em;padding:7px 13px}
 td.person .person-row{display:flex;align-items:center;gap:6px}
@@ -57,7 +57,7 @@ td.hours{background:#fff;color:#4c6875;font-weight:650}
 </header>
 <main>
 <h1 id="heading">Turni</h1>
-<p>Inserisci entrata e uscita: il Gantt si disegna automaticamente. Una sola riga in alto mostra i $ previsti per persona, ogni mezz'ora.</p>
+<p>Inserisci entrata e uscita: il Gantt si disegna automaticamente. Le mezz’ore seguono gli orari di apertura della sede, con 1 ora prima e 1 ora dopo. $/persona è in un’unica riga.</p>
 <div class="controls">
 <button type="button" onclick="moveWeek(-7)" aria-label="Settimana precedente">‹</button>
 <label>Settimana da venerdì <input id="week" type="date" onchange="changeWeek(this.value)"></label>
@@ -69,7 +69,7 @@ td.hours{background:#fff;color:#4c6875;font-weight:650}
 <div id="days"></div>
 <p class="note"><strong>Ordine:</strong> Owner → Manager → Team Leader → ruoli operativi, poi anzianità RF documentata all'interno di ciascun grado.
 Le celle verdi riportano le iniziali; la riga azzurra indica l'incasso previsto del ristorante diviso per le persone presenti <strong>in questo reparto</strong> in ciascuna mezz'ora.
-I dati restano una bozza locale di staging; nessuna email e nessuna modifica a Clover.</p>
+Gli orari provengono da Legal Entity → Locations (inclusa eventuale chiusura dopo mezzanotte). Se mancanti, la fascia provvisoria è chiaramente indicata. La bozza resta in questo browser: nessuna modifica a Clover.</p>
 </main>
 <script>
 const seed=SHIFT_JSON;
@@ -77,17 +77,26 @@ const sites=ALLOWED_SITES_JSON;
 const AREA_NAMES={FOH:'Front of House',BOH:'Back of House'};
 const DAYS=['Venerdì','Sabato','Domenica','Lunedì','Martedì','Mercoledì','Giovedì'];
 const roster=Array.isArray(seed.roster)?seed.roster:[];
-const START=20,END=48;
+const windows=Array.isArray(seed.windows)?seed.windows:[];
 const storageKey='rfshift-areas-v1:'+seed.account+':'+seed.site+':'+seed.area+':'+seed.start;
 let shifts=roster.map(()=>DAYS.map(()=>[]));
 const fmt=n=>String(n).padStart(2,'0');
-const timeLabel=k=>k===48?'24:00':fmt(Math.floor(k/2))+':'+(k%2?'30':'00');
+function timeLabel(k){
+ const dayOffset=Math.floor(k/48),local=((k%48)+48)%48;
+ const hour=fmt(Math.floor(local/2))+':'+(local%2?'30':'00');
+ return hour+(dayOffset===0?'':dayOffset>0?' +1g':' −1g');
+}
+function shortTime(k){
+ const local=((k%48)+48)%48;
+ return fmt(Math.floor(local/2))+':'+(local%2?'30':'00');
+}
+function windowFor(day){return windows[day]||{start:20,end:48,configured:false,closed:false,provisional:true};}
 const dateAt=d=>new Date(Date.parse(seed.start+'T12:00:00Z')+86400000*d).toISOString().slice(0,10);
 const label=d=>DAYS[d]+' '+dateAt(d).slice(8)+'/'+dateAt(d).slice(5,7);
 const esc=x=>String(x).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const dollar=n=>'$'+Math.round(n).toLocaleString('en-US');
-const valid=z=>Array.isArray(z)&&z.length===2&&z.every(Number.isInteger)&&z[0]>=0&&z[0]<z[1]&&z[1]<=48;
-const clean=z=>Array.isArray(z)&&z.length===2&&z.every(v=>v===null||Number.isInteger(v))&&z.every(v=>v===null||(v>=0&&v<=48));
+const valid=z=>Array.isArray(z)&&z.length===2&&z.every(Number.isInteger)&&z[0]>=-48&&z[0]<z[1]&&z[1]<=96;
+const clean=z=>Array.isArray(z)&&z.length===2&&z.every(v=>v===null||Number.isInteger(v))&&z.every(v=>v===null||(v>=-48&&v<=96));
 function load(){
  try{
  const stored=JSON.parse(localStorage.getItem(storageKey)||'null');
@@ -123,19 +132,41 @@ function changeSite(site){
  if(item)go(site,item.areas.includes(seed.area)?seed.area:item.areas[0],seed.start);
 }
 function changeArea(area){go(seed.site,area,seed.start);}
-function options(current,isEnd){
+function options(current,isEnd,day){
+ const w=windowFor(day);
  let result='<option value="">—</option>';
- for(let k=18;k<=48;k++){
- if(!isEnd&&k===48)continue;
- result+='<option value="'+k+'"'+(k===current?' selected':'')+'>'+timeLabel(k)+'</option>';
+ if(w.closed||!Number.isInteger(w.start)||!Number.isInteger(w.end))return result;
+ const min=w.start+(isEnd?1:0),max=w.end-(isEnd?0:1);
+ if(current!==null && (current<min||current>max)){
+   result+='<option value="'+current+'" selected>'+timeLabel(current)+' (fuori)</option>';
+ }
+ for(let k=min;k<=max;k++){
+   result+='<option value="'+k+'"'+(k===current?' selected':'')+'>'+timeLabel(k)+'</option>';
  }
  return result;
 }
 function setTime(person,day,i,part,value){
+ const w=windowFor(day);
+ if(w.closed)return;
  const n=value===''?null:Number(value);
- if(!shifts[person][day][i])shifts[person][day][i]=[null,null];
- shifts[person][day][i][part==='start'?0:1]=n;
- if(shifts[person][day][i].every(v=>v===null))shifts[person][day].splice(i,1);
+ const previous=shifts[person][day][i]||[null,null];
+ const next=previous.slice();
+ next[part==='start'?0:1]=n;
+ if(n!==null && (!Number.isInteger(n)||n<w.start||n>w.end||
+                  (part==='start'&&n===w.end)||(part==='end'&&n===w.start))){
+   document.getElementById('message').textContent='Orario fuori dalla finestra della sede.';
+   alert('Scegli un orario nella finestra del Gantt.');
+   draw();
+   return;
+ }
+ if(next[0]!==null&&next[1]!==null&&next[1]<=next[0]){
+   document.getElementById('message').textContent="L'uscita deve essere successiva all'entrata.";
+   alert("L'ora di fine deve essere successiva all'ora di inizio.");
+   draw();
+   return;
+ }
+ if(next.every(v=>v===null))shifts[person][day].splice(i,1);
+ else shifts[person][day][i]=next;
  save();draw();
 }
 function second(person,day){
@@ -145,18 +176,25 @@ function second(person,day){
 }
 function removeSecond(person,day,i){shifts[person][day].splice(i,1);save();draw();}
 function counts(day){
- const arr=Array(48).fill(0);
- for(let p=0;p<roster.length;p++){
- for(let k=START;k<END;k++){
- if(shifts[p][day].some(z=>valid(z)&&z[0]<=k&&k<z[1]))arr[k]++;
+ const w=windowFor(day),out={};
+ if(w.closed)return out;
+ for(let k=w.start;k<w.end;k++){
+   out[k]=0;
+   for(let p=0;p<roster.length;p++){
+     if(shifts[p][day].some(z=>valid(z)&&z[0]<=k&&k<z[1]))out[k]++;
+   }
  }
- }
- return arr;
+ return out;
+}
+function forecastAt(day,k){
+ if(k<0)return Number(((seed.f[(day+6)%7]||[])[k+48]||[0])[0])||0;
+ if(k>=48)return Number(((seed.f[(day+1)%7]||[])[k-48]||[0])[0])||0;
+ return Number(((seed.f[day]||[])[k]||[0])[0])||0;
 }
 function personRow(p,d,i,shift,count){
  const employee=roster[p],isSecond=i>0,a=shift[0],b=shift[1],okay=valid(shift);
- const cells=[];
- for(let k=START;k<END;k++){
+ const w=windowFor(d),cells=[];
+ for(let k=w.start;k<w.end;k++){
   const active=okay&&a<=k&&k<b;
   cells.push(active?'<td class="slot" title="'+esc(employee.name)+'">'+esc(employee.initials||'•')+'</td>':'<td class="empty"></td>');
  }
@@ -164,38 +202,50 @@ function personRow(p,d,i,shift,count){
  const explanation=isSecond?'':esc(employee.role)+(employee.seniority?' · dal '+esc(employee.seniority):' · anzianità non disponibile');
  const add=!isSecond&&shifts[p][d].length<2?'<button title="Secondo turno" aria-label="Aggiungi secondo turno" onclick="second('+p+','+d+')">+</button>':'';
  const del=isSecond?'<button title="Elimina secondo turno" aria-label="Elimina secondo turno" onclick="removeSecond('+p+','+d+','+i+')">×</button>':'';
- const start='<select aria-label="Entrata '+esc(employee.name)+'" onchange="setTime('+p+','+d+','+i+',\'start\',this.value)">'+options(a,false)+'</select>';
- const end='<select aria-label="Uscita '+esc(employee.name)+'" onchange="setTime('+p+','+d+','+i+',\'end\',this.value)">'+options(b,true)+'</select>';
+ const start='<select aria-label="Entrata '+esc(employee.name)+'" onchange="setTime('+p+','+d+','+i+',\'start\',this.value)">'+options(a,false,d)+'</select>';
+ const end='<select aria-label="Uscita '+esc(employee.name)+'" onchange="setTime('+p+','+d+','+i+',\'end\',this.value)">'+options(b,true,d)+'</select>';
  return '<tr'+(isSecond?' class="second"':'')+'><td class="person"><div class="person-row"><div class="person-data"><span class="name" title="'+esc(employee.name)+'">'+identity+'</span><small title="'+explanation+'">'+explanation+'</small></div>'+add+del+'</div></td>'+
  '<td class="timecol">'+start+'</td><td class="timecol endcol">'+end+'</td>'+cells.join('')+
  '<td class="hours">'+(okay?(b-a)/2:'')+'</td></tr>';
 }
 function displayDay(d){
- const count=counts(d),columns=[];
- for(let k=START;k<END;k++)columns.push('<th class="slot-time">'+timeLabel(k)+'</th>');
- const gross=seed.f[d]||[];
- const estimates=[];
- for(let k=START;k<END;k++){
- const total=Number((gross[k]||[0])[0])||0;
- estimates.push('<td class="stat" title="'+count[k]+' persone in turno">'+(count[k]?dollar(total/count[k]):'—')+'</td>');
+ const w=windowFor(d);
+ if(w.closed)return '<section class="day" id="day'+d+'"><h2>'+label(d)+
+   '<small>Chiuso secondo Legal Entity</small></h2><div class="closed">Nessuna finestra di apertura prevista per questa giornata.</div></section>';
+ const count=counts(d),columns=[],estimates=[];
+ for(let k=w.start;k<w.end;k++){
+   const isExtra=k<w.start+2||k>=w.end-2;
+   columns.push('<th class="slot-time" title="'+timeLabel(k)+'">'+shortTime(k)+'</th>');
+   const gross=forecastAt(d,k);
+   estimates.push('<td class="stat" title="'+timeLabel(k)+' · '+(count[k]||0)+' persone in turno">'+
+     (count[k]?dollar(gross/count[k]):'—')+'</td>');
  }
  const rows=[];
  let currentGrade=null;
+ const span=4+(w.end-w.start);
  for(let p=0;p<roster.length;p++){
- const person=roster[p];
- if(person.grade!==currentGrade){
-  currentGrade=person.grade;
-  rows.push('<tr class="group"><td colspan="'+(4+END-START)+'">'+esc(currentGrade)+'</td></tr>');
+   const person=roster[p];
+   if(person.grade!==currentGrade){
+     currentGrade=person.grade;
+     rows.push('<tr class="group"><td colspan="'+span+'">'+esc(currentGrade)+'</td></tr>');
+   }
+   const assigned=shifts[p][d];
+   if(!assigned.length)rows.push(personRow(p,d,0,[null,null],count));
+   else assigned.forEach((shift,i)=>rows.push(personRow(p,d,i,shift,count)));
  }
- const assigned=shifts[p][d];
- if(!assigned.length)rows.push(personRow(p,d,0,[null,null],count));
- else assigned.forEach((s,i)=>rows.push(personRow(p,d,i,s,count)));
- }
- if(!roster.length)rows.push('<tr><td colspan="'+(4+END-START)+'">Nessuna persona con ruolo e reparto confermati in Registry per questa sede.</td></tr>');
- return '<section class="day" id="day'+d+'"><h2>'+label(d)+'</h2><div class="scroller"><table><thead><tr><th class="person">Persona</th><th class="timecol">Da</th><th class="timecol endcol">A</th>'+
- columns.join('')+'<th>Ore</th></tr></thead><tbody>'+
- '<tr class="dollars"><th colspan="3">$ / persona</th>'+estimates.join('')+'<td></td></tr>'+
- rows.join('')+'</tbody></table></div></section>';
+ if(!roster.length)rows.push('<tr><td colspan="'+span+'">Nessuna persona con ruolo e reparto confermati in Registry per questa sede.</td></tr>');
+ const details=w.configured?
+   'Apre '+esc(w.open)+' · chiude '+esc(w.close)+(w.closes_next_day?' (+1 giorno)':'')+
+   ' · Gantt '+timeLabel(w.start)+' – '+timeLabel(w.end):
+   'Orari non configurati in Legal Entity: intervallo provvisorio '+timeLabel(w.start)+' – '+timeLabel(w.end);
+ const status=w.provisional?' class="warn"':'';
+ const misplaced=shifts.some(weekly=>(weekly[d]||[]).some(z=>valid(z)&&(z[0]<w.start||z[1]>w.end)));
+ const warning=misplaced?'<div class="note">Attenzione: alcuni orari già salvati sono fuori dalla nuova fascia configurata; correggili prima di consolidare.</div>':'';
+ return '<section class="day" id="day'+d+'"><h2>'+label(d)+'<small'+status+'>'+details+'</small></h2>'+
+ warning+'<div class="scroller"><table><thead><tr><th class="person">Persona</th>'+
+ '<th class="timecol">Da</th><th class="timecol endcol">A</th>'+columns.join('')+'<th>Ore</th>'+
+ '</tr></thead><tbody><tr class="dollars"><th colspan="3">$ / persona</th>'+
+ estimates.join('')+'<td></td></tr>'+rows.join('')+'</tbody></table></div></section>';
 }
 function draw(){
  document.getElementById('site').innerHTML=sites.map(s=>'<option value="'+esc(s.code)+'">'+esc(s.name)+'</option>').join('');
