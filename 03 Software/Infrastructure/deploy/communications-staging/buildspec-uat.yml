@@ -20,10 +20,17 @@ phases:
         COPY ["communications_stage_smoke.py", "/app/RF-One Web/communications_stage_smoke.py"]
         COPY ["communications_desk.html", "/app/RF-One Web/templates/communications_desk.html"]
         COPY overlay_staging.py /tmp/overlay_staging.py
+        USER root
         RUN python /tmp/overlay_staging.py && python -m py_compile "/app/RF-One Web/communications_routes.py" "/app/RF-One Web/app.py"
         ENV RFONE_COMMUNICATIONS_STAGE_TABLE=rfone-staging-communications-uat
         ENV RFONE_COMMUNICATIONS_STAGE_VERSION=2027-01-01-r1
         DOCKER
+        BASE_USER=$(docker image inspect --format '{{.Config.User}}' 418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-staging-foundation-web:tips-period-treasury-uat-20270101-r6 2>/dev/null || true)
+        if [ -z "$BASE_USER" ]; then
+          docker pull 418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-staging-foundation-web:tips-period-treasury-uat-20270101-r6
+          BASE_USER=$(docker image inspect --format '{{.Config.User}}' 418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-staging-foundation-web:tips-period-treasury-uat-20270101-r6)
+        fi
+        if [ -n "$BASE_USER" ]; then printf 'USER %s\n' "$BASE_USER" >> Dockerfile; fi
         docker build --pull=false -t 418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-staging-foundation-web:communications-uat-20270101-r1 .
         docker run --rm --entrypoint python 418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-staging-foundation-web:communications-uat-20270101-r1 "/app/RF-One Web/communications_stage_smoke.py"
         docker run --rm --entrypoint python 418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-staging-foundation-web:communications-uat-20270101-r1 -c "from jinja2 import Environment; Environment().parse(open('/app/RF-One Web/templates/communications_desk.html').read()); print('TEMPLATE_SYNTAX_OK')"
