@@ -7,6 +7,7 @@ Tables are provisioned explicitly using the Treasury SQL staging schema.
 from __future__ import annotations
 
 import os
+import tip_batches as batches
 import treasury_sources as sources
 from decimal import Decimal, InvalidOperation
 from uuid import uuid4
@@ -75,7 +76,7 @@ def register_treasury_routes(app, *, SessionFactory, require_login,
             except SQLAlchemyError:
                 app.logger.exception("Treasury schema not available")
                 abort(503, "Treasury staging schema not provisioned")
-            out = render_template("treasury.html", entries=rows, inbox=sources.inbox(db,domains), history=history, user=user,
+            out = render_template("treasury.html", entries=rows, treasury_view=True, tips_access="TIPS" in domains, demo_token=str(uuid4()), batches=batches.view(db) if "TIPS" in domains else [], inbox=sources.inbox(db,domains), history=history, user=user,
                 ready={k: bool(config(k)) for k in ("WP","MD")})
         from flask import make_response
         response = make_response(out)
@@ -91,6 +92,19 @@ def register_treasury_routes(app, *, SessionFactory, require_login,
         require_csrf()
         company = request.form.get("payer_company_id", "").strip()
         source = request.form.get("source_module", "").strip().upper()
+        if source == "TIPS_DEMO":
+            from uuid import UUID
+            with SessionFactory() as db:
+                actor = _scope(db)
+                if not actor.is_owner or "TIPS" not in sources.grants(db, actor):
+                    abort(403)
+                try:
+                    token=str(UUID(request.form.get("token","")))
+                except ValueError:
+                    abort(400)
+                batches.examples(db,token)
+                db.commit()
+            return redirect("/treasury#TIPS")
         if source in sources.QUERIES:
             with SessionFactory() as db:
                 sources.submit(db,_scope(db),source,request.form.get("source_id",""))
@@ -156,6 +170,21 @@ def register_treasury_routes(app, *, SessionFactory, require_login,
             abort(404)
         require_csrf()
         action = request.form.get("decision")
+        if request.form.get("batch") == "1":
+            with SessionFactory() as db:
+                actor=_scope(db)
+                if not actor.is_owner or "TIPS" not in sources.grants(db,actor):
+                    abort(403)
+                try:
+                    if action=="RESUBMIT" and not db.scalar(text("select demo from rf_tip_batches where id=:id"),dict(id=payment_id)):
+                        abort(403)
+                    batches.decide(db,payment_id,actor.id,action,request.form.get("reason",""),"fail" in request.form)
+                    db.commit()
+                except PermissionError:
+                    abort(403)
+                except ValueError as err:
+                    abort(409,str(err))
+            return redirect("/treasury#TIPS")
         if action not in ("APPROVE", "REJECT"):
             abort(400)
         reason = request.form.get("reason", "").strip()
@@ -175,6 +204,8 @@ def register_treasury_routes(app, *, SessionFactory, require_login,
                 abort(409, "Payment is no longer pending approval")
             if row["requested_by_id"] == account.id:
                 abort(403, "Cannot approve or reject your own request")
+            if row["source_module"]=="TIPS" and action=="APPROVE":
+                abort(409,"Use Tips batches")
             sources.check_source(db,account,row,action)
             newstatus = "APPROVED" if action == "APPROVE" else "REJECTED"
             db.execute(text("""
