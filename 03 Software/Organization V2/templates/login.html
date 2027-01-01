@@ -1,10 +1,44 @@
-<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Accedi · RF-One Organization V2</title><link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}"></head>
-<body class="loginbody"><div class="loginbox"><div class="brand-mark large">RF</div><div class="eyebrow">ROME'S FLAVOURS · STAGING</div>
-<h1>Organizzazione <em>V2</em></h1><p>Organizziamo le competenze, non le gerarchie.</p>
-{% with messages = get_flashed_messages(with_categories=true) %}{% for kind,msg in messages %}<div class="notice {{kind}}">{{msg}}</div>{%endfor%}{%endwith%}
-<form method="post"><label>Utente<input name="username" autocomplete="username" required autofocus></label>
-<label>Password<input name="password" type="password" autocomplete="current-password" required></label>
-<button class="button primary" type="submit">Entra nel modello <span>→</span></button></form>
-<div class="caption">Ambiente di test isolato · Nessuna modifica ai sistemi operativi di produzione.</div>
-</div></body></html>
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in · RF-One</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/rf-one.css') }}?v=28">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/organization-v2.css') }}?v=1">
+</head>
+<body>
+<div class="wrap">
+  <header class="site-header">
+    <a class="brand" href="{{ url_for('login') }}">
+      <span class="brand-name-group">
+        <span class="brand-wordmark">Rome's Flavours</span>
+        <span class="brand-suffix">RF-ONE</span>
+      </span>
+    </a>
+    <span class="badge warn">STAGING · Organization V2</span>
+  </header>
+  <div class="card" style="max-width: 360px; margin: 2rem auto;">
+    <h1>Log in</h1>
+    <p class="subtitle">Organization · Modello di competenze RF 2027</p>
+    {% with messages = get_flashed_messages(with_categories=True) %}
+      {% for category, message in messages %}
+        <div class="{{ 'error' if category == 'error' else 'info' }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+    <form method="post" action="{{ url_for('login') }}">
+      <div class="field-row">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" autocomplete="username" required autofocus>
+      </div>
+      <div class="field-row">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" autocomplete="current-password" required>
+      </div>
+      <button type="submit">Log in</button>
+    </form>
+    <p class="empty" style="font-size: .75rem; margin-top: 1rem;">Database di staging isolato. Nessun cambiamento ai dati operativi in produzione.</p>
+  </div>
+</div>
+</body>
+</html>
