@@ -18,6 +18,17 @@
 .cd-review-modal-body #review-drop{min-height:170px}
 @media(max-width:650px){.cd .cd-tabs{gap:4px}.cd .cd-import-trigger{margin-left:0;width:100%}.cd-review-modal{max-height:94vh}.cd-review-modal .cd-review-modal-header{padding:12px 15px}.cd-review-modal-body{padding:13px 15px}}
 
+.cd-semantic{margin:16px 0;padding:16px;border:1px solid #d8e6dc;border-radius:12px;background:#f9fbf8}
+.cd-semantic-group{margin:15px 0 0}
+.cd-semantic-group h4{margin:2px 0 7px;font-size:13px;color:#245c42}
+.cd-semantic-entry{padding:10px 12px;border:1px solid #e1e9e0;border-radius:8px;background:#fff;margin-top:7px}
+.cd-semantic-entry strong{display:block;font-size:12px;color:#314c3a;margin-bottom:3px}
+.cd-semantic-entry p{margin:4px 0;color:#475e4f;font-size:12px}
+.cd-semantic-entry small{color:#778778;font-size:11px;display:block}
+.cd-semantic-entry .ai-inferred{color:#99621e;font-weight:700}
+.cd-insight-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(max-width:650px){.cd-insight-grid{grid-template-columns:1fr}}
+
 </style>
 {% endblock %}
 {% block content %}
@@ -73,6 +84,20 @@
       <div id="review-registry-note" class="cd-status" style="margin-top:11px">Registry: fictional test names only; the real RF-One Registry is not connected to this public preview.</div>
       <div class="cd-field" style="margin-top:10px"><label for="ai-review-reason">Why BOH / FOH?</label><input id="ai-review-reason" maxlength="400" placeholder="Evidence-based reason, if any"></div>
       <div class="cd-field" style="margin-top:10px"><label for="ai-review-text">Full review text</label><textarea id="ai-review-text" rows="6" maxlength="8000" style="min-height:125px"></textarea></div>
+      <div id="review-semantic" class="cd-semantic" hidden aria-label="Business review analysis">
+        <div class="cd-row-head" style="margin:9px 0"><h3 style="margin:0">What the review really says</h3><span class="cd-tag">Business understanding</span></div>
+        <p class="cd-small">Dishes, praises, concerns, guest expectations and opportunities for BOH/FOH. Conclusions are hypotheses until verified.</p>
+        <div id="review-summary" class="cd-status"></div>
+        <div id="review-dishes" class="cd-semantic-group"></div>
+        <div id="review-praise" class="cd-semantic-group"></div>
+        <div id="review-criticism" class="cd-semantic-group"></div>
+        <div id="review-expectations" class="cd-semantic-group"></div>
+        <div id="review-implications" class="cd-semantic-group"></div>
+        <div id="review-education" class="cd-semantic-group"></div>
+        <div id="review-questions" class="cd-semantic-group"></div>
+        <p class="cd-small">Kitchen matches in this preview use an illustrative DEMO menu, <strong>not</strong> the live Kitchen database.</p>
+        <a class="cd-btn" href="{{ url_for('communications_review_instructions') }}" target="_blank" rel="noopener">Improve AI analysis instructions</a>
+      </div>
       <p class="cd-small">AI can misread screenshots. Correct any field before you save. No customer reply will be generated or sent.</p>
       <div class="cd-flex" style="margin-top:12px">
         <button id="review-save" type="button" class="cd-primary">Confirm &amp; save to Inbox</button>
@@ -121,6 +146,73 @@
       review_text: document.getElementById("ai-review-text"),
     };
     let file = null, url = null, nonce = "", analyzing = false;
+    const semantic = document.getElementById("review-semantic");
+    const insightTargets = {
+      dish_mentions: document.getElementById("review-dishes"),
+      praises: document.getElementById("review-praise"),
+      criticisms: document.getElementById("review-criticism"),
+      expectations: document.getElementById("review-expectations"),
+      operational_implications: document.getElementById("review-implications"),
+      educational_points: document.getElementById("review-education"),
+      questions_for_management: document.getElementById("review-questions"),
+    };
+    let lastInsights = {}, guidelinesVersion = 0;
+    const insightConfig = {
+      dish_mentions: {title:"Dishes named in the review",name:"name",detail:"sentiment"},
+      praises: {title:"What guests appreciated",name:"topic",detail:"detail"},
+      criticisms: {title:"What guests wanted improved",name:"topic",detail:"detail"},
+      expectations: {title:"Guest expectations",name:"expectation",detail:""},
+      operational_implications: {title:"BOH / FOH implications to verify",name:"finding",detail:"area"},
+      educational_points: {title:"Education for a future reply (not a reply)",name:"point",detail:"why_relevant"},
+      questions_for_management: {title:"Questions for management",name:"",detail:""},
+    };
+    function renderInsights(insights) {
+      lastInsights = insights && typeof insights === "object" ? insights : {};
+      const summary = document.getElementById("review-summary");
+      summary.textContent = lastInsights.summary || "Detailed semantic analysis is not available for this screenshot.";
+      for (const [key, container] of Object.entries(insightTargets)) {
+        container.replaceChildren();
+        const entries = Array.isArray(lastInsights[key]) ? lastInsights[key] : [];
+        if (!entries.length) continue;
+        const h = document.createElement("h4");
+        h.textContent = insightConfig[key].title;
+        container.append(h);
+        for (const item of entries) {
+          const obj = (typeof item==="object" && item) ? item : {};
+          const card=document.createElement("div");
+          card.className="cd-semantic-entry";
+          const title=document.createElement("strong");
+          title.textContent = typeof item==="string" ? item : (obj[insightConfig[key].name] || "Observation");
+          card.append(title);
+          if (insightConfig[key].detail && obj[insightConfig[key].detail]) {
+            const p=document.createElement("p");
+            p.textContent=String(obj[insightConfig[key].detail]);
+            card.append(p);
+          }
+          if (key==="dish_mentions") {
+            const p=document.createElement("small");
+            p.textContent=obj.match_status==="DEMO_MAPPED"
+              ? "DEMO Kitchen name: "+(obj.matched_name||"")+" (not verified live)"
+              : "Live Kitchen match not verified";
+            card.append(p);
+          }
+          if (obj.evidence) {
+            const quote=document.createElement("small");
+            quote.textContent='Guest evidence: “'+obj.evidence+'”';
+            card.append(quote);
+          }
+          if (obj.certainty === "hypothesis") {
+            const inf=document.createElement("small");
+            inf.className="ai-inferred";
+            inf.textContent="Hypothesis — requires verification";
+            card.append(inf);
+          }
+          container.append(card);
+        }
+      }
+      semantic.hidden=false;
+    }
+
     function notify(message, error=false) {
       status.textContent = message;
       status.style.color = error ? "#a52920" : "#42684e";
@@ -134,7 +226,7 @@
     }
     async function choose(f) {
       if (!validated(f)) return;
-      file = f; nonce = ""; panel.hidden=true;
+      file = f; nonce = ""; panel.hidden=true; semantic.hidden=true; lastInsights={};
       if (url) URL.revokeObjectURL(url);
       url = URL.createObjectURL(file);
       preview.src = url; preview.hidden = false;
@@ -161,13 +253,15 @@
         controls.mentioned_names.value = (r.mentioned_names || []).map(x=>x.mentioned).join(", ");
         controls.responsibility_reason.value = r.responsibility_reason || "";
         controls.review_text.value = r.review_text || "";
+        guidelinesVersion = Number(result.guidelines_version || 0);
+        renderInsights(result.insights || {});
         const matched = (r.mentioned_names || []).filter(x=>x.match_status==="demo_match");
         registry.textContent = matched.length
           ? "DEMO Registry matches (fictional people): " + matched.map(x=>x.mentioned+" → "+x.registry_name+" ("+x.registry_role+")").join("; ")
           : "No unique names matched the fictional DEMO Registry. Actual Registry is not accessible in this public preview.";
         readability.textContent = "Image readability: " + (r.readability || "unknown");
         panel.hidden=false;
-        notify("AI extraction completed. Verify or correct the fields, then save.");
+        notify(result.insight_error || "AI extraction and business analysis completed. Review the findings before saving.", !!result.insight_error);
       } catch(err) {
         panel.hidden=true;
         notify(err.message || "AI reading failed.",true);
@@ -184,6 +278,8 @@
       data.append("nonce",nonce);
       data.append("image",file,file.name||"review.png");
       Object.entries(controls).forEach(([key,control])=>data.append(key,control.value));
+      data.append("insights_json",JSON.stringify(lastInsights));
+      data.append("guidelines_version",String(guidelinesVersion));
       try{
         const resp=await fetch("/communications/review/save",{method:"POST",body:data,credentials:"same-origin"});
         const res=await resp.json();
@@ -253,6 +349,36 @@
       {% if selected.responsibility_reason %}<p class="cd-small"><strong>Reason:</strong> {{ selected.responsibility_reason }}</p>{% endif %}
       {% endif %}
       <div class="cd-detail-body">{{ selected.body or "Original screenshot attached. No text transcription has been entered." }}</div>
+      {% if selected.review_insights and selected.review_insights.summary %}
+      <section class="cd-semantic" aria-label="Saved review insights">
+        <h3>What the review really says</h3>
+        <div class="cd-status">{{ selected.review_insights.summary }}</div>
+        {% for label,key,primary,secondary in [
+          ('Dishes named','dish_mentions','name','sentiment'),
+          ('Appreciated','praises','topic','detail'),
+          ('Criticisms','criticisms','topic','detail'),
+          ('Guest expectations','expectations','expectation',''),
+          ('BOH / FOH implications','operational_implications','finding','area'),
+          ('Educational points for a response','educational_points','point','why_relevant')
+        ] %}
+          {% set entries = selected.review_insights.get(key,[]) %}
+          {% if entries %}
+          <div class="cd-semantic-group">
+            <h4>{{ label }}</h4>
+            {% for insight in entries %}
+            <div class="cd-semantic-entry">
+              <strong>{{ insight.get(primary, '') }}</strong>
+              {% if secondary and insight.get(secondary) %}<p>{{ insight.get(secondary) }}</p>{% endif %}
+              {% if insight.get('evidence') %}<small>Guest evidence: “{{ insight.get('evidence') }}”</small>{% endif %}
+              {% if insight.get('match_status') %}<small>{{ 'DEMO Kitchen match — not verified live' if insight.match_status=='DEMO_MAPPED' else 'Live Kitchen match not verified' }}</small>{% endif %}
+              {% if insight.get('certainty') == 'hypothesis' %}<small class="ai-inferred">Hypothesis — requires verification</small>{% endif %}
+            </div>
+            {% endfor %}
+          </div>{% endif %}
+        {% endfor %}
+        <p class="cd-small">Instruction revision: {{ selected.guidelines_version|default(0) }}. AI Response remains inactive.</p>
+      </section>
+      {% endif %}
       {% if selected.image_key %}
       <p class="cd-small"><strong>Original screenshot</strong> · JPG (private staging attachment)</p>
       <img class="cd-detail-image" loading="lazy" src="{{ url_for('communications_image', record_id=selected.id) }}" alt="Screenshot attached to this communication">
@@ -337,6 +463,9 @@
       {% endfor %}
     </section>
     <section class="cd-card">
+      <h2>Review AI learning</h2>
+      <p class="cd-small">Improve how the system analyzes dishes, positives and negatives, Italian dining expectations and FOH coaching opportunities. Instructions are versioned and only affect future analyses.</p>
+      <p><a class="cd-btn cd-primary" href="{{ url_for('communications_review_instructions') }}">Review Analysis Instructions</a></p>
       <h2>UAT tools</h2>
       <p class="cd-small">Insert three clearly labeled fictitious records covering Google Reviews/WP, Yelp/MD, and Email/MD. This does not contact any provider.</p>
       <form method="post" action="{{ url_for('communications_seed') }}">
