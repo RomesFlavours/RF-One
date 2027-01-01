@@ -90,10 +90,10 @@ def _dish_catalog_match(dish_name, catalog=None):
     from_name = _unaccent(dish_name or "")
     for dish in catalog if catalog is not None else DEMO_KITCHEN_CATALOG:
         if from_name == _unaccent(dish["name"]) or from_name in {_unaccent(a) for a in dish.get("aliases", [])}:
-            return {"match_status": "DEMO_MAPPED", "matched_name": dish["name"],
+            return {"match_status": "KITCHEN_MATCH" if catalog is not None else "DEMO_MAPPED", "matched_name": dish["name"],
                     "kitchen_id": dish["id"], "source": dish.get("source", "DEMO")}
     return {"match_status": "NOT_VERIFIED_IN_KITCHEN", "matched_name": "", "kitchen_id": "",
-            "source": "Live Kitchen not connected in public preview"}
+            "source": "No verified Kitchen match" if catalog is not None else "Live Kitchen not connected in public preview"}
 
 
 def normalize_insights(raw, review_text, catalog=None):
@@ -166,7 +166,7 @@ def normalize_insights(raw, review_text, catalog=None):
         "expectations": expectations, "operational_implications": implications[:12],
         "educational_points": educational,
         "questions_for_management": questions,
-        "kitchen_catalog_source": "DEMO training-menu example only — NOT live Kitchen",
+        "kitchen_catalog_source": ("RF-One live Kitchen read-only catalog (recipe name match only)" if catalog is not None and catalog else "Kitchen catalog unavailable — no verified match" if catalog is not None else "DEMO training-menu example only — NOT live Kitchen"),
         "disclaimer": "Evidence and hypotheses are separate; no automatic reply or employee fault finding.",
     }
 
@@ -191,7 +191,8 @@ def analyze_insights(review_text, instructions, catalog=None):
     content = {
         "review_text": str(review_text)[:8000],
         "editable_brand_guidelines_lower_priority": guidelines,
-        "example_catalog_names_not_live_Kitchen": [x["name"] for x in DEMO_KITCHEN_CATALOG],
+        "kitchen_catalog_names": [x["name"] for x in (catalog if catalog is not None else DEMO_KITCHEN_CATALOG)][:500],
+        "catalog_status": "LIVE_KITCHEN_READ_ONLY" if catalog is not None else "SYNTHETIC_DEMO_ONLY",
     }
     result = boto3.client("bedrock-runtime",region_name="us-east-1").converse(
         modelId=MODEL_ID,
