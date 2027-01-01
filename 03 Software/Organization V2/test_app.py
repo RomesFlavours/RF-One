@@ -55,7 +55,7 @@ class OrganizationV2Tests(unittest.TestCase):
     def test_all_four_pages(self):
         self.login()
         for path, marker in (
-            ("/processes", b"Process Map"), ("/people", b"People &amp; Skills"),
+            ("/processes", b"Process Map"), ("/people", b"People & Skills"),
             ("/coverage", b"Operational Coverage"), ("/review", b"Organization Review")
         ):
             response = self.client.get(path)
