@@ -1,0 +1,6 @@
+{% extends 'base.html' %}{% from "comparison_table.html" import comparison %}{% block content %}
+<div class="backline"><a href="{{url_for('management')}}">← Individual profiles</a></div>
+<h1>{{person.label}}</h1><p class="muted">{{person.username}} · {{person.role}} · {{'Active' if person.enabled else 'Disabled'}}</p>
+<section class="panel"><h2>Assessment history</h2><div class="attempt-list">{% for r in rows %}<a class="attempt" href="{{url_for('management_attempt',person_id=person.id,index=r.index)}}"><div><strong>Assessment {{r.index}}</strong><small>{{local_time(r.started_at)}} · {{r.answered}} answers{% if r.completed_at %} · Completed {{local_time(r.completed_at)}}{% endif %}</small></div><span class="pill {{'success' if r.phase=='complete' else ''}}">{{'Report ready' if r.phase=='complete' else 'In progress'}}</span><span>→</span></a>{% else %}<p>No assessments yet.</p>{% endfor %}</div></section>
+<section class="panel"><h2>Evidence over time</h2><p class="muted">Compare only within the same release; different paths and repeated exposure affect interpretation.</p>{% for release, actual in groups.items() %}<p>Release {{release[:12]}}</p>{{comparison(actual)}}{% else %}<p>No completed reports yet.</p>{% endfor %}</section>
+{% endblock %}

@@ -1,0 +1,7 @@
+{% macro comparison(rows) %}
+<div class="table-wrap"><table><thead><tr><th scope="col">Observation</th>{% for r in rows %}<th scope="col">{{r.title}}</th>{% endfor %}</tr></thead><tbody>
+{% for d in rows[0].dimensions %}{% set i=loop.index0 %}<tr><th scope="row">{{d.label}}</th>{% for r in rows %}{% set v=r.dimensions[i] %}<td>{% if v.answered %}<strong>{{v.correct}} / {{v.answered}}</strong>{% else %}<span class="muted">Not observed</span>{% endif %}<small>{{v.presented}} presented · {{v.skipped}} skipped</small></td>{% endfor %}</tr>{% endfor %}
+<tr><th scope="row">Initial errors followed by correct reformulation</th>{% for r in rows %}<td>{% if r.recovery.initial_errors %}<strong>{{r.recovery.correct}} / {{r.recovery.initial_errors}}</strong><small>{{r.recovery.not_observed}} not observed</small>{% else %}<span class="muted">No initial errors observed</span>{% endif %}</td>{% endfor %}</tr>
+<tr><th scope="row">Answered exercises</th>{% for r in rows %}<td><strong>{{r.coverage.answered}}</strong></td>{% endfor %}</tr>
+</tbody></table></div>
+{% endmacro %}

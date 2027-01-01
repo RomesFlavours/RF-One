@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block title %}Access the practice lab · RF Talent Profiling{% endblock %}
+{% block page_class %}login-page{% endblock %}
+{% block content %}
+<section class="login-panel">
+  <div class="login-hero">
+    <p class="overline">Rome’s Flavours · Management learning</p>
+    <h1>Practice management decisions.</h1>
+    <p>Work through realistic restaurant situations based on the company’s training materials. Get feedback and revisit the same rule in new situations.</p>
+    <div class="login-stats"><div><strong>8</strong><span>Instructions</span></div><div><strong>16–32</strong><span>Full path varies</span></div><div><strong>Untimed</strong><span>At your pace</span></div></div>
+  </div>
+  <div class="login-form">
+    <h2>Sign in</h2>
+    <p>Use your individual staging account provided by the Owner.</p>
+    <form method="post" action="{{url_for('login')}}">
+      <input type="hidden" name="csrf" value="{{csrf()}}">
+      <label for="username">Username</label><input id="username" name="username" type="text" required autocomplete="username" maxlength="40"><label for="password">Password</label><input id="password" type="password" name="password" required autocomplete="current-password" maxlength="128">
+      <button class="primary full" type="submit">Open practice lab</button>
+    </form>
+    <p class="small muted">Your answers, reports and discussions are saved to your individual account and may be reviewed by the Owner and explicitly authorized management. For voluntary training practice, not an employment assessment.</p>
+  </div>
+</section>
+{% endblock %}

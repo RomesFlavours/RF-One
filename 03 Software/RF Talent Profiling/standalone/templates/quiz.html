@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% block title %}Practice attempt {{index}} · RF Talent Profiling{% endblock %}
+{% macro hidden() %}
+<input type="hidden" name="csrf" value="{{csrf()}}">
+<input type="hidden" name="version" value="{{v.version}}">
+<input type="hidden" name="request_id" value="{{request_id}}">
+{% endmacro %}
+{% block page_class %}quiz-page{% endblock %}
+{% block content %}
+<div class="backline"><a href="{{url_for('home')}}">← My practice</a><span>Attempt {{index}} · Untimed</span></div>
+<div class="progress-label"><strong>{{'Feedback' if v.phase=='feedback' else 'Question '+v.presented|string}}</strong><span>{{v.answered}} responses · up to {{v.max_questions}} questions</span></div>
+<progress max="{{v.max_questions}}" value="{{v.answered}}" aria-label="Responses recorded">{{v.answered}}</progress>
+{% if v.phase=='question' %}
+{% set parts=v.question.prompt.split('\n\n') %}
+<section class="question-card">
+{% if parts|length==2 %}<div class="instruction"><span>NEW INSTRUCTION</span><p>{{parts[0]|replace('Practice instruction: ','')}}</p></div>{% endif %}
+  <h1>{{parts[-1]}}</h1>
+  <form method="post" action="{{url_for('action',index=index)}}">
+    {{hidden()}}
+    <input type="hidden" name="item_id" value="{{v.question.id}}">
+    <input type="hidden" name="action" value="answer">
+    <div class="options">
+    {% for o in v.question.options %}
+      <label class="option"><input type="radio" name="option_id" value="{{o.id}}" required><span class="option-letter">{{'ABCD'[loop.index0]}}</span><span>{{o.text}}</span></label>
+    {% endfor %}
+    </div>
+    <button class="primary full">Submit answer <span aria-hidden="true">→</span></button>
+  </form>
+  <form method="post" action="{{url_for('action',index=index)}}" class="skip-form">
+    {{hidden()}}<input type="hidden" name="item_id" value="{{v.question.id}}"><button class="plain" name="action" value="skip">Skip this question</button>
+  </form>
+</section>
+{% elif v.phase=='feedback' %}
+<section class="question-card"><div class="feedback-label">Learning feedback</div>
+  <h1>Review the instruction</h1>
+  <p class="muted">Your response was different from the expected answer. The next relevant scenario gives you a chance to practice this rule.</p>
+  <div class="instruction"><span>EXPECTED ANSWER</span><p>{{v.feedback.correct_text}}</p></div>
+  <p class="lesson">{{v.feedback.lesson}}</p>
+  <form method="post" action="{{url_for('action',index=index)}}">{{hidden()}}<input type="hidden" name="feedback_id" value="{{v.feedback.id}}"><button class="primary full" name="action" value="ack">Continue practice <span aria-hidden="true">→</span></button></form>
+</section>
+{% endif %}
+<form method="post" action="{{url_for('action',index=index)}}" class="finish-form">{{hidden()}}<button class="plain" name="action" value="finish">Finish now and see partial evidence</button></form>
+<p class="fineprint center">Skipped and unanswered questions are recorded as missing evidence, not incorrect answers. The path adapts, so the final number may be lower than the budget.</p>
+{% endblock %}

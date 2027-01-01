@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block title %}Manager case discussions · RF Talent Profiling{% endblock %}
+{% block content %}
+<div class="backline"><a href="{{url_for('home')}}">My practice</a> / <a href="{{url_for('report',index=index)}}">Attempt {{index}} report</a><span>Optional discussion</span></div>
+<section class="report-head"><div><p class="overline">Management Course · open reasoning</p><h1>Discuss the decision.</h1><p class="muted">Explain what you would do and why. There is no grade or automatic interpretation. A short answer, a question or “I don't know” is fine. Use only the fictional details below; don't enter names, actual personnel incidents or personal information.</p></div><a class="secondary" href="{{url_for('download',index=index)}}">Download my report</a></section>
+{% for case in cases %}
+{% set rec=records.get(case.id) %}
+<section class="panel">
+  <h2>{{case.title}}</h2><p>{{case.scenario}}</p><p><strong>{{case.prompts}}</strong></p>
+  {% if not rec %}
+    <form method="post" action="{{url_for('discussion',index=index)}}">
+      <input type="hidden" name="csrf" value="{{csrf()}}"><input type="hidden" name="request_nonce" value="{{nonce()}}"><input type="hidden" name="case_id" value="{{case.id}}"><input type="hidden" name="field" value="initial">
+      <label for="note-{{case.id}}">Your reasoning (any language)</label>
+      <textarea id="note-{{case.id}}" name="note" rows="5" maxlength="1600" required placeholder="What would you do, and why?"></textarea>
+      <button class="primary">Save and reveal reference reasoning</button>
+    </form>
+  {% else %}
+    <div class="instruction"><span>YOUR INITIAL RESPONSE · NOT GRADED</span><p class="preserve">{{rec.initial}}</p></div>
+    {% for n in notes if n.case_id==case.id and n.field=="revision" %}<div class="instruction"><span>FOLLOW-UP · {{local_time(n.recorded_at)}}</span><p class="preserve">{{n.note}}</p></div>{% endfor %}<h3>One sustainable approach</h3><p>{{case.reference}}</p><p class="small muted">{{case.source}}</p>
+    <form method="post" action="{{url_for('discussion',index=index)}}">
+      <input type="hidden" name="csrf" value="{{csrf()}}"><input type="hidden" name="request_nonce" value="{{nonce()}}"><input type="hidden" name="case_id" value="{{case.id}}"><input type="hidden" name="field" value="revision">
+      <label for="revision-{{case.id}}">What would you keep, change or clarify? (optional)</label>
+      <textarea id="revision-{{case.id}}" name="note" rows="4" maxlength="1600" required></textarea>
+      <button class="secondary">Save follow-up</button>
+    </form>
+  {% endif %}
+</section>
+{% endfor %}
+<p class="fineprint">Your reasoning is saved with the assessment and can be read by the Owner and authorized reviewers. Each follow-up is retained as a new historical entry.</p>
+<a class="primary" href="{{url_for('report',index=index)}}">Return to my report</a>
+{% endblock %}

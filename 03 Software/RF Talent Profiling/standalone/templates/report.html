@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block title %}Practice profile · Attempt {{index}}{% endblock %}
+{% block content %}
+<div class="backline">{% if reviewing %}<a href="{{url_for('management_person',person_id=person.id)}}">← {{person.label}} profile</a>{% else %}<a href="{{url_for('home')}}">← My practice</a>{% endif %}<span>Attempt {{index}} · {{ {'participant_stopped':'Stopped early','coverage_complete':'Practice path complete','spacing_unavailable':'Ended — spacing unavailable','question_budget':'Question budget reached'}.get(p.reason,'Practice ended') }}</span></div>
+<section class="report-head"><div><p class="overline">Training evidence · Practice only</p><h1>{{person.label ~ " · Practice report" if reviewing else "Your management practice report"}}</h1><p class="muted">What you answered in these specific exercises, and what remains unobserved. Not an overall rating.</p></div><div>{% if reviewing %}<a class="secondary" href="{{url_for('management_download',person_id=person.id,index=index)}}">Download report</a>{% else %}<a class="secondary" href="{{url_for('download',index=index)}}">Download my report</a> <a class="secondary" href="{{url_for('discussion',index=index)}}">Open case discussions →</a>{% endif %}</div></section>
+<div class="metric-grid">
+  <div class="metric"><span>Rules attempted</span><strong>{{p.coverage.rules_with_answered_baseline}}<small>/{{p.coverage.rules_in_release}}</small></strong><p>First question answered</p></div>
+  <div class="metric"><span>Answered exercises</span><strong>{{p.coverage.answered}}</strong><p>{{p.coverage.skipped}} skipped · {{p.coverage.presented_unanswered}} unanswered</p></div>
+  <div class="metric"><span>Initial errors followed by correct reformulation</span><strong>{% if p.recovery.initial_errors %}{{p.recovery.correct}}<small>/{{p.recovery.initial_errors}}</small>{% else %}—{% endif %}</strong><p>{{p.recovery.not_observed}} not observed</p></div>
+  <div class="metric"><span>Median elapsed time</span><strong>{% if p.elapsed.median_seconds is not none %}{{p.elapsed.median_seconds}}<small> sec</small>{% else %}—{% endif %}</strong><p>Wall clock · {{p.elapsed.answered}} answers · not scored</p></div>
+</div>
+<section class="panel">
+<h2>How the responses changed</h2>
+<div class="dimension-list">
+{% for d in p.dimensions %}
+  <article class="dimension"><div class="dim-text"><h3>{{d.label}}</h3><p>{{d.narrative}}</p><small>{{d.context}}</small></div><div class="dim-result">
+  {% if d.answered %}<strong>{{d.correct}}<small> / {{d.answered}}</small></strong><progress class="measure" max="{{d.answered}}" value="{{d.correct}}" aria-label="{{d.label}} correct answers"></progress>
+  {% else %}<span class="pill">Not observed</span>{% endif %}
+  <small>{{d.presented}} presented · {{d.skipped}} skipped</small></div></article>
+{% endfor %}
+</div>
+</section>
+<section class="panel">
+<h2>Consistency across paired scenarios</h2>
+<p class="muted">Pairs retain their actual feedback condition. This is task consistency, not a personality trait.</p>
+<div class="pair-grid">
+{% for key,label in [('uncoached_application','No acknowledged feedback'),('post_feedback_application','Same acknowledged feedback')] %}
+{% set row=p.pairs[key] %}<div><h3>{{label}}</h3><dl class="count-list"><div><dt>Both correct</dt><dd>{{row.correct_both}}</dd></div><div><dt>Mixed responses</dt><dd>{{row.mixed}}</dd></div><div><dt>Both incorrect</dt><dd>{{row.incorrect_both}}</dd></div></dl>
+{% if row.correct_both+row.mixed+row.incorrect_both==0 %}<small>No eligible answered pairs.</small>{% endif %}</div>
+{% endfor %}
+</div>
+</section>
+<section class="panel">
+<h2>Evidence by company rule</h2>
+<p class="muted">Review the original task, response, answer key, spacing, feedback condition and cited company material.</p>
+{% for f in p.details %}
+<details class="rule"><summary><strong>{{f.title}}</strong><div class="status-wrap">{% for s in f.slots %}<span class="pill {{'success' if s.status_code=='correct' else 'error' if s.status_code=='incorrect' else ''}}">{{s.status}}</span>{% endfor %}</div></summary>
+<p class="rule-text">{{f.rule}}</p><div class="source-list">{% for ref in f.sources %}<p><strong>{{ref.locator}}</strong><br><span class="muted">{{ref.quote}}</span></p>{% endfor %}</div>
+{% for s in f.slots %}
+<div class="evidence-row"><h3>{{s.label}} <span class="pill {{'success' if s.status_code=='correct' else 'error' if s.status_code=='incorrect' else ''}}">{{s.status}}</span></h3>
+{% if s.prompt is defined %}<p>{{s.prompt}}</p><dl class="detail-list"><div><dt>Recorded response</dt><dd>{{s.chosen}}</dd></div><div><dt>Expected answer</dt><dd>{{s.correct_answer}}</dd></div><div><dt>Elapsed</dt><dd>{{s.elapsed}} seconds (wall clock)</dd></div><div><dt>Intervening exercises</dt><dd>{{s.gap}} distinct other instructions</dd></div><div><dt>Prior acknowledged feedback</dt><dd>{{s.acknowledged_feedback}}</dd></div></dl>{% endif %}
+<small class="mono">Reference {{s.evidence_id}}</small></div>
+{% endfor %}
+</details>
+{% endfor %}
+</section>
+<section class="panel"><h2>Discussion history</h2><p>{{reflection_count}} of 2 initial responses saved. Optional hypothetical cases, not graded.</p>{% for n in notes %}<article class="evidence-row"><h3>{{cases[n.case_id].title}} · {{n.field}}</h3><small>{{local_time(n.recorded_at)}}</small><p class="preserve">{{n.note}}</p></article>{% else %}<p>No discussion responses saved.</p>{% endfor %}{% if not reviewing %}<a class="secondary" href="{{url_for('discussion',index=index)}}">Open manager cases →</a>{% endif %}</section>
+<section class="panel limits"><h2>Interpretation limits</h2><ul>{% for l in p.limitations %}<li>{{l}}</li>{% endfor %}</ul>
+<details><summary>Verified source &amp; trace references</summary><dl class="detail-list"><div><dt>Release</dt><dd class="mono">{{p.release}}</dd></div><div><dt>Profile fingerprint</dt><dd class="mono">{{p.profile_sha}}</dd></div><div><dt>Trace head</dt><dd class="mono">{{p.trace_head}}</dd></div></dl><p>Native replay verified: {{'Yes' if p.verified else 'No'}}</p></details></section>
+{% endblock %}
