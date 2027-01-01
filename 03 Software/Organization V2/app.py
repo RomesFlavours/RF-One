@@ -104,7 +104,7 @@ def stage_database_url():
     if not raw:
         raise RuntimeError("RFONE_ORG_DB_SECRET must be configured for isolated staging")
     value = json.loads(raw)
-    host = value.get("host", "")
+    host = value.get("host") or os.environ.get("RFONE_ORG_DB_HOST", "")
     if not host.startswith("rfone-organization-staging-") or not host.endswith(".rds.amazonaws.com"):
         raise RuntimeError("Refusing DB connection outside isolated Organization staging RDS")
     return URL.create(
