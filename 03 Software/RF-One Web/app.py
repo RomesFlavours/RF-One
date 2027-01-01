@@ -1324,3 +1324,8 @@ register_control_center_routes(
 
 from myrf_schedule_panel import register_myrf_schedule_panel
 register_myrf_schedule_panel(app, session_factory=SessionFactory, require_login=require_login, load_current_account=load_current_account, require_csrf=require_csrf)
+
+
+# Isolated staging-only acceptance preview. No production login or admin bypass.
+from legal_workweek_uat_preview import register as register_legal_workweek_uat
+register_legal_workweek_uat(app, SessionFactory=SessionFactory, require_csrf=require_csrf)
