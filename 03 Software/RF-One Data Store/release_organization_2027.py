@@ -528,7 +528,10 @@ EXPECTED_POSITIONS = 11
 
 def one_location(db: Session, token: str):
     locations = list(db.scalars(select(m.Location)))
-    matches = [loc for loc in locations if token.lower() in loc.name.lower()]
+    # Verified production names: "Rome's Flavours - WP" / "- MD".
+    aliases = {"Winter Park": ("winter park", " - wp"), "Mount Dora": ("mount dora", " - md")}
+    terms = aliases.get(token, (token.lower(),))
+    matches = [loc for loc in locations if any(loc.name.lower().endswith(t) or t in loc.name.lower() for t in terms)]
     if len(matches) != 1:
         raise RuntimeError(f"Expected exactly one {token} location; found {len(matches)}")
     return matches[0]
