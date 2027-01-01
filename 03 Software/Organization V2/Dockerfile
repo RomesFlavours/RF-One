@@ -7,6 +7,7 @@ COPY ["03 Software/Organization V2/app.py", "/app/app.py"]
 COPY ["03 Software/Organization V2/test_app.py", "/app/test_app.py"]
 COPY ["03 Software/Organization V2/templates/", "/app/templates/"]
 COPY ["03 Software/Organization V2/static/", "/app/static/"]
+COPY ["03 Software/Shared UI/brand/logos/rf-one.png", "/app/static/rf-one.png"]
 COPY ["07 Tasks/Proposals/RF_2027_PROCESS_CATALOG.json", "/app/catalog.json"]
 RUN python -m py_compile /app/app.py && groupadd -r orgapp && useradd -r -g orgapp orgapp && chown -R orgapp:orgapp /app
 USER orgapp
