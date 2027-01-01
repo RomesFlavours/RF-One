@@ -23,7 +23,8 @@ page = opener.open(BASE + "/communications", timeout=30).read().decode("utf-8")
 assert "Click here and press Ctrl+V" in page, "New screenshot paste UI isn't deployed"
 match = re.search(r'<meta name="csrf-token" content="([^"]+)"', page)
 if not match:
-    match = re.search(r'name="csrf_token" value="([^"]+)"', page)
+    match = re.search(r'const token\s*=\s*"([^"]+)"', page)
+assert match, "CSRF token not found in rendered preview page"
 token = html.unescape(match.group(1))
 print("UAT direct open no login: PASS")
 
