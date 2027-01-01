@@ -1,0 +1,10 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accedi · RF-One Organization V2</title><link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}"></head>
+<body class="loginbody"><div class="loginbox"><div class="brand-mark large">RF</div><div class="eyebrow">ROME'S FLAVOURS · STAGING</div>
+<h1>Organizzazione <em>V2</em></h1><p>Organizziamo le competenze, non le gerarchie.</p>
+{% with messages = get_flashed_messages(with_categories=true) %}{% for kind,msg in messages %}<div class="notice {{kind}}">{{msg}}</div>{%endfor%}{%endwith%}
+<form method="post"><label>Utente<input name="username" autocomplete="username" required autofocus></label>
+<label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+<button class="button primary" type="submit">Entra nel modello <span>→</span></button></form>
+<div class="caption">Ambiente di test isolato · Nessuna modifica ai sistemi operativi di produzione.</div>
+</div></body></html>
