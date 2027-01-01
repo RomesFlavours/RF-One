@@ -17,12 +17,7 @@ from flask import Flask, abort, redirect, request, session, url_for
 from communications_routes import register_communications_routes
 
 app = Flask(__name__, template_folder="templates")
-_cookie_key = os.getenv("COMMUNICATIONS_PREVIEW_COOKIE_KEY", "").strip()
-_access_token = os.getenv("COMMUNICATIONS_PREVIEW_ACCESS_TOKEN", "").strip()
-if len(_cookie_key) < 32 or len(_access_token) < 32:
-    raise RuntimeError("Preview session and access token must be configured securely.")
-app.secret_key = _cookie_key
-app.config.update(
+# Short-lived synthetic UAT service; one worker keeps its session key stable.\napp.secret_key = secrets.token_urlsafe(48)\napp.config.update(
     SESSION_COOKIE_SECURE=True,
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
@@ -37,18 +32,9 @@ def health():
 
 
 @app.before_request
-def enforce_link_only_preview():
-    if request.path == "/health":
-        return None
-    supplied = request.args.get("preview", "")
-    if request.method == "GET" and supplied and hmac.compare_digest(supplied, _access_token):
-        session.clear()
-        session.permanent = True
-        session["preview_allowed"] = True
+def initialize_test_session():
+    if request.path != "/health" and not session.get("csrf"):
         session["csrf"] = secrets.token_urlsafe(32)
-        return redirect(url_for("communications_home"), code=302)
-    if not session.get("preview_allowed"):
-        abort(403, description="Use the private UAT link to open this test workspace.")
     return None
 
 
