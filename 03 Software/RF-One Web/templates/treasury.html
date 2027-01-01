@@ -28,6 +28,30 @@ th{background:#f2f5f9}small{color:#65748b}.scroll{overflow-x:auto}
   <div class="panel"><strong>{{ entries|selectattr('status','equalto','PENDING_APPROVAL')|list|length }}</strong><p>Waiting for approval</p></div>
   <div class="panel"><strong>{{ entries|selectattr('status','equalto','APPROVED')|list|length }}</strong><p>Approved (not sent)</p></div>
 </div>
+<section class="panel" id="sources">
+<h2>Tips &amp; Compensation</h2>
+<p>Review source records before requesting approval. Staging never sends these requests to a bank or changes the source.</p>
+{% for code,label in [('TIPS','Tips'),('COMPENSATION','Compensation')] %}
+<details open id="{{ code }}"><summary><strong>{{ label }}</strong></summary>
+{% if code not in inbox %}<p>Full {{ label }} access required.</p>
+{% else %}
+<p>{{ 'Open cycles · ready instructions only. Each row is one employee payment.' if code=='TIPS' else 'Approved payroll before handoff. Gross forecast only. Do not add it to tip payments or pay it as net wages.' }} Up to 100 records, new requests first.</p>
+<div class="scroll"><table><thead><tr><th>Source</th><th>Company</th><th>Period</th><th>Details</th><th>USD</th><th>Treasury</th></tr></thead>
+<tbody>{% for item in inbox[code] %}<tr>
+<td>{% if code=='COMPENSATION' %}<a href="/compensation/snapshots/{{ item.id }}">Snapshot #{{ item.id }}</a>{% else %}Instruction #{{ item.id }}{% endif %}</td>
+<td>{{ item.legal_name }}<br><small>LE:{{ item.entity }}</small></td>
+<td>{{ item.period_start.date() }} – {{ item.period_end.date() }}</td>
+<td>{{ item.beneficiary }}<br><small>{{ item.purpose }}</small></td>
+<td>{{ "%.2f"|format(item.amount) }}</td>
+<td>{% if item.status %}{{ item.status }}{% else %}
+<form action="{{ url_for('treasury_create_request') }}" method="post">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="source_module" value="{{ code }}">
+<input type="hidden" name="source_id" value="{{ item.id }}">
+<button>{{ 'Request payment' if code=='TIPS' else 'Request budget review' }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6">No eligible records.</td></tr>{% endfor %}</tbody></table></div>
+{% endif %}</details>
+{% endfor %}</section>
 <section class="panel">
 <h2>New manual test request</h2>
 <p><small>Use a Mercury sandbox recipient UUID for ACH or DEMO-VENDOR for approval tests only. Requesters cannot approve their own requests.</small></p>
@@ -55,7 +79,7 @@ th{background:#f2f5f9}small{color:#65748b}.scroll{overflow-x:auto}
 <td><strong>{{ r.status }}</strong><br><small>{{ r.created_at }}</small><details><summary>History</summary>
 {% for e in history if e.request_id == r.id %}<p>{{ e.occurred_at }} · #{{ e.actor_account_id }} · {{ e.to_status }}<br>{{ e.notes }}</p>{% endfor %}</details></td>
 <td class="actions">
-{% if r.status == 'APPROVED' and user.is_owner and user.id == r.approved_by_id and ready[r.payer_company_id] %}
+{% if r.source_module == 'MANUAL' and r.status == 'APPROVED' and user.is_owner and user.id == r.approved_by_id and ready[r.payer_company_id] %}
 <form method="post" action="{{ url_for('treasury_sandbox',payment_id=r.id) }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 <button>Send sandbox ACH</button></form>
