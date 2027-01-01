@@ -101,7 +101,7 @@ def _obvious_dual_issue(text):
     return food and service
 
 
-def normalize_analysis(raw):
+def normalize_analysis(raw, registry_matcher=None):
     if not isinstance(raw, dict):
         raise ValueError("AI result is not an object.")
     text = str(raw.get("review_text") or "").strip()[:8000]
@@ -135,13 +135,13 @@ def normalize_analysis(raw):
         "review_date": valid_iso_date(raw.get("review_date")),
         "stars": stars,
         "review_text": text,
-        "mentioned_names": demo_registry_matches(names, text),
+        "mentioned_names": registry_matcher(names, text, location) if registry_matcher else demo_registry_matches(names, text),
         "responsibility_area": area,
         "responsibility_reason": str(raw.get("responsibility_reason") or "").strip()[:400],
         "source_channel": channel,
         "location": location,
         "readability": readability,
-        "registry_source": "DEMO ONLY — fictional Registry, not RF-One Registry",
+        "registry_source": "RF-One Registry (name match only; not proof of identity)" if registry_matcher else "DEMO ONLY — fictional Registry, not RF-One Registry",
     }
 
 
@@ -171,7 +171,7 @@ responsibility_reason, source_channel, location, readability.
 Never invent review text, names, a date, a rating or a location."""
 
 
-def analyze_image(clean_jpeg):
+def analyze_image(clean_jpeg, registry_matcher=None):
     result = boto3.client("bedrock-runtime", region_name="us-east-1").converse(
         modelId=MODEL_ID,
         messages=[{"role": "user", "content": [
@@ -192,7 +192,7 @@ def analyze_image(clean_jpeg):
         if a < 0 or b < a:
             raise ValueError("AI did not return structured review fields.")
         output = json.loads(candidate[a:b+1])
-    return normalize_analysis(output)
+    return normalize_analysis(output, registry_matcher=registry_matcher)
 
 
 def _charge_analysis(table):
@@ -217,14 +217,14 @@ def _charge_analysis(table):
 
 def register_review_intake_routes(app, *, gate, csrf, get_table, process_image,
                                   make_conversation, s3, image_bucket_name,
-                                  write_event, actor_name):
+                                  write_event, actor_name, registry_matcher=None, kitchen_loader=None):
     @app.post("/communications/review/analyze")
     @gate
     def communications_review_analyze():
         csrf()
         if os.getenv("RFONE_COMMUNICATIONS_AI_INTAKE") != "1":
             return jsonify(error="AI screenshot intake not enabled in this environment."), 503
-        if int(session.get("reviews_analyzed", 0)) >= 5:
+        if int(session.get("reviews_analyzed", 0)) >= (25 if kitchen_loader else 5):
             return jsonify(error="This preview session has reached its analysis limit."), 429
         try:
             image = process_image(request.files.get("image"))
@@ -232,13 +232,22 @@ def register_review_intake_routes(app, *, gate, csrf, get_table, process_image,
                 return jsonify(error="Paste a review screenshot first."), 400
             if not _charge_analysis(get_table()):
                 return jsonify(error="Daily preview analysis limit reached."), 429
-            fields = analyze_image(image)
+            if registry_matcher:
+                # Do not send the staff roster to the AI. Match only names the
+                # AI extracted from the review text locally, post-extraction.
+                fields = analyze_image(image, registry_matcher=registry_matcher)
+            else:
+                fields = analyze_image(image)
             rules = guidance(get_table())
             insight_error = ""
             insights = {}
             if fields.get("review_text"):
                 try:
-                    insights = analyze_insights(fields["review_text"], rules["sections"])
+                    live_catalog = kitchen_loader() if kitchen_loader else None
+                    if kitchen_loader:
+                        insights = analyze_insights(fields["review_text"], rules["sections"], catalog=live_catalog)
+                    else:
+                        insights = analyze_insights(fields["review_text"], rules["sections"])
                 except (ValueError, ClientError, BotoCoreError, KeyError, json.JSONDecodeError):
                     app.logger.exception("Review insights analysis failed (extraction still available)")
                     insight_error = "Semantic analysis was incomplete. The extracted text can still be reviewed."
@@ -285,14 +294,14 @@ def register_review_intake_routes(app, *, gate, csrf, get_table, process_image,
         if channel not in ALLOWED_SOURCES:
             channel = "other"
         mentioned = [x.strip() for x in request.form.get("mentioned_names", "").split(",") if x.strip()][:12]
-        matching = demo_registry_matches(mentioned, text)
+        matching = registry_matcher(mentioned, text, site) if registry_matcher else demo_registry_matches(mentioned, text)
         from werkzeug.exceptions import BadRequest
         record = make_conversation(
             location=site, channel=channel, sender="Screenshot review (UAT)",
             body=text, subject="Review · AI screenshot extraction",
             rating=int(stars) if stars else None,
             image_key="manual/" + uuid.uuid4().hex + ".jpg",
-            sample=True, entry_method="screenshot_ai",
+            sample=not bool(kitchen_loader), entry_method="screenshot_ai",
         )
         raw_insights = request.form.get("insights_json", "")
         if len(raw_insights) > 30000:
@@ -311,7 +320,7 @@ def register_review_intake_routes(app, *, gate, csrf, get_table, process_image,
             "responsibility_area": area,
             "responsibility_reason": str(request.form.get("responsibility_reason", ""))[:400],
             "mentioned_names": matching,
-            "registry_source": "DEMO ONLY — fictional Registry",
+            "registry_source": "RF-One Registry (name match only)" if registry_matcher else "DEMO ONLY — fictional Registry",
             "image_text_status": "extracted_by_ai_reviewed",
             "extraction_model": MODEL_ID,
         })
@@ -344,15 +353,15 @@ def register_review_intake_routes(app, *, gate, csrf, get_table, process_image,
         data = guidance(get_table())
         recent = history(get_table())
         return render_template("review_instructions.html", guide=data, recent=recent,
-                               sections=DEFAULTS)
+                               sections=DEFAULTS, production_mode=bool(kitchen_loader))
 
     @app.post("/communications/review/instructions")
     @gate
     def communications_review_instructions_save():
         csrf()
-        if os.getenv("RFONE_STAGING_WORLD_MODE") != "1":
+        if os.getenv("RFONE_STAGING_WORLD_MODE") != "1" and os.getenv("RFONE_COMMUNICATIONS_PRODUCTION_ENABLED") != "1":
             abort(404)
-        if int(session.get("guidance_edits", 0)) >= 10:
+        if int(session.get("guidance_edits", 0)) >= (50 if kitchen_loader else 10):
             flash("Demo instruction-edit limit reached for this browser session.", "error")
             return redirect(url_for("communications_review_instructions"))
         changes = {key: request.form.get(key, "") for key in DEFAULTS}
