@@ -1,0 +1,21 @@
+{# All HTML pages in Compensation; the existing shared RF-One dialog is reused. #}
+{% set sections = {
+  'compensation_home': 'compensation_home',
+  'compensation_terms': 'compensation_terms',
+  'compensation_wages': 'compensation_wages',
+  'compensation_terms_legacy': 'compensation_terms_legacy',
+  'compensation_incentive_terms': 'compensation_incentive_terms',
+  'compensation_period_summary': 'compensation_period_summary',
+  'compensation_run_new': 'compensation_run_new',
+  'compensation_run_detail': 'compensation_run_detail',
+  'compensation_snapshot_detail': 'compensation_snapshot_detail',
+  'compensation_reconciliation_detail': 'compensation_reconciliation_detail',
+  'cost_adp': 'compensation_payroll',
+  'compensation_ai_rules': 'compensation_ai_rules',
+  'management_bonus': 'compensation_management_bonus'
+} %}
+{% with help_section=sections.get(request.endpoint, 'compensation_general'), help_title='How Works' %}
+  <div class="compensation-how-works" style="display:flex;justify-content:flex-end;align-items:center">
+    {% include '_how_works.html' %}
+  </div>
+{% endwith %}

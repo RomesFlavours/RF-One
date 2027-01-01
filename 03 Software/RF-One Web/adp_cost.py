@@ -215,7 +215,7 @@ def install(app):
                     except Exception:
                         db.rollback()
                         app.logger.exception('COMP_ADP_BANK_PUBLICATION_FAILED')
-                        flash('Report acquisito in Compensation. Pubblicazione verso Bank non riuscita; ripeti la pubblicazione.', 'error')
+                        flash('Report conservato in Compensation. Sincronizzazione automatica con Bank non riuscita. Riprova importando lo stesso file: il report non verrà duplicato.', 'error')
                     flash('Report importato.' if added else 'Report già acquisito.', 'success')
                 except Exception:
                     db.rollback()

@@ -8,17 +8,16 @@
 <a href="/compensation">← Compensation</a>
 <h1>Payroll</h1>
 <div class="btn-row" aria-label="Compensation">
-  <a class="btn btn-secondary" href="{{ url_for('compensation_terms') }}">Compensation Terms</a>
   <a class="btn btn-secondary" href="{{ url_for('compensation_run_new') }}">New preparation run</a>
   <a class="btn btn-secondary" href="{{ url_for('compensation_period_summary') }}">Period Summary</a>
   <a class="btn" href="/compensation/adp" aria-current="page">Payroll</a>
+  <a class="btn btn-secondary" href="{{ url_for('compensation_terms') }}">Compensation Terms</a>
 </div>
 <h2>Costo aziendale · ADP</h2>
 <p>Importi in USD per data di paga. Il costo include il lordo e gli oneri aziendali dichiarati da ADP. Le trattenute sono già comprese nel lordo.</p>
 <div class="card">
 <h2>Importa il payroll ADP</h2><p>Scarica il Payroll Summary originale da ADP a ogni payroll. Compensation conserva il file; Bank consulta i dati in sola lettura.</p>
 <form method="post" enctype="multipart/form-data" class="card"><input type="hidden" name="csrf_token" value="{{csrf_token()}}"><label>ADP Payroll Summary · Excel<input type="file" name="report" accept=".xlsx" required></label><button class="btn">Importa report</button></form>
-<form method="post"><input type="hidden" name="csrf_token" value="{{csrf_token()}}"><input type="hidden" name="action" value="publish"><button class="btn">Aggiorna disponibilità in Bank</button></form>
 <details open><summary>Archivio report ADP · {{ archive|length }}</summary><div class="scroll"><table><thead><tr><th>File originale</th><th>Società</th><th>Dal</th><th>Al</th><th>Righe</th></tr></thead><tbody>{% for a in archive %}<tr><td>{{ a.filename or 'Originale da recuperare' }}</td><td>{{ a.company }}</td><td>{{ a.first_day }}</td><td>{{ a.last_day }}</td><td>{{ a.line_count }}</td></tr>{% endfor %}</tbody></table></div></details></div>
 {% set labels={'company':'Società pagante','site':'Sede','area':'Reparto','name':'Dipendente / beneficiario'} %}
 <form class="card" method="get">

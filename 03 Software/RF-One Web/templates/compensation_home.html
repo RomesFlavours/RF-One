@@ -7,10 +7,10 @@
 <p class="muted">Prepare, review and approve compensation, then communicate it to the Payroll Provider and record its result — manual handoff in both directions (V1).</p>
 
 <div class="btn-row">
-  <a class="btn btn-secondary" href="{{ url_for('compensation_terms') }}">Compensation Terms</a>
   <a class="btn" href="{{ url_for('compensation_run_new') }}">New preparation run</a>
   <a class="btn btn-secondary" href="{{ url_for('compensation_period_summary') }}">Period Summary</a>
   <a class="btn btn-secondary" href="/compensation/adp">Payroll</a>
+  <a class="btn btn-secondary" href="{{ url_for('compensation_terms') }}">Compensation Terms</a>
 </div>
 
 <div class="card">
@@ -50,3 +50,4 @@
   {% endif %}
 </div>
 {% endblock %}
+
