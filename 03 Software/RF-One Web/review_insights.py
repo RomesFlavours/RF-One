@@ -17,7 +17,7 @@ DEMO_KITCHEN_CATALOG = [
     {"id": "DEMO-KITCHEN-001", "name": "Fettuccine Alfredo",
      "aliases": ["fettuccine alfredo"], "source": "DEMO (training-menu example)"},
     {"id": "DEMO-KITCHEN-002", "name": "Via Napoli (Margherita)",
-     "aliases": ["via napoli", "pizza via napoli"], "source": "DEMO (training-menu example)"},
+     "aliases": ["via napoli", "pizza via napoli", "via napoli pizza"], "source": "DEMO (training-menu example)"},
     {"id": "DEMO-KITCHEN-003", "name": "Bruschetta Trio",
      "aliases": ["bruschetta trio"], "source": "DEMO (training-menu example)"},
 ]
@@ -123,6 +123,20 @@ def normalize_insights(raw, review_text, catalog=None):
     if any(p in _unaccent(text) for p in portion_phrases) and any(
         p in _unaccent(text) for p in ("bigger","larger","small","little","piccol","abbondant")
     ):
+        # Map AI's synonymous implications onto the two approved checks,
+        # avoiding duplicated cards in the manager's review.
+        for item in implications:
+            topic = _unaccent(item["type"] + " " + item["finding"])
+            if item["area"] == "BOH" and ("portion" in topic or "serving" in topic):
+                item["type"] = "portion_standard_check"
+                if "approved" not in item["finding"].casefold() and "standard" not in item["finding"].casefold():
+                    item["finding"] += " Compare with the current approved Kitchen recipe standard, not a guessed weight."
+                item["certainty"] = "hypothesis"
+            elif item["area"] == "FOH" and ("portion" in topic or "explain" in topic or "italian" in topic):
+                item["type"] = "foh_educational_opportunity"
+                if "review does not" not in item["finding"].casefold():
+                    item["finding"] += " The review does not prove the server omitted the explanation."
+                item["certainty"] = "hypothesis"
         types = {i["type"] for i in implications}
         if "portion_standard_check" not in types:
             implications.append({
