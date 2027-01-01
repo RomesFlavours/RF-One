@@ -133,6 +133,18 @@ sample_insights = normalize_insights({
         {"point": "Explain four-course Italian dining", "why_relevant": "Portion expectations"}],
 }, review_about_portion)
 assert sample_insights["dish_mentions"][0]["match_status"] == "DEMO_MAPPED"
+alias_review = "The Via Napoli pizza was great but I wish the pasta portion size was a little bigger."
+alias_insights = normalize_insights({
+    "dish_mentions": [{"name": "Via Napoli pizza","sentiment": "positive","evidence":"Via Napoli pizza"}],
+    "operational_implications": [
+        {"area":"BOH","type":"portion size","finding":"Check pasta portion size","certainty":"hypothesis"},
+        {"area":"FOH","type":"portion expectations","finding":"Explain Italian portions","certainty":"hypothesis"}
+    ]
+},alias_review)
+assert alias_insights["dish_mentions"][0]["match_status"] == "DEMO_MAPPED"
+assert len(alias_insights["operational_implications"]) == 2
+assert {x["type"] for x in alias_insights["operational_implications"]} == {
+    "portion_standard_check","foh_educational_opportunity"}
 assert any(x["area"]=="BOH" and x["type"]=="portion_standard_check" for x in sample_insights["operational_implications"])
 assert any(x["area"]=="FOH" and x["type"]=="foh_educational_opportunity" and x["certainty"]=="hypothesis" for x in sample_insights["operational_implications"])
 assert sample_insights["kitchen_catalog_source"].startswith("DEMO")
