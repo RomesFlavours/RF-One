@@ -37,6 +37,14 @@ STATUSES = {
 TABLE_ENV = "RFONE_COMMUNICATIONS_STAGE_TABLE"
 IMAGE_BUCKET_ENV = "RFONE_COMMUNICATIONS_STAGE_IMAGE_BUCKET"
 MAX_UPLOAD_BYTES = 4 * 1024 * 1024
+
+def is_production():
+    return (os.getenv("RFONE_COMMUNICATIONS_PRODUCTION_ENABLED") == "1"
+            and os.getenv("RFONE_STAGING_WORLD_MODE") != "1")
+
+def communications_enabled():
+    return is_production() or os.getenv("RFONE_STAGING_WORLD_MODE") == "1"
+
 MAX_ITEMS = 600
 
 
@@ -76,7 +84,10 @@ def validate_input(location, channel, body, has_image=False):
 
 def get_table():
     name = os.getenv(TABLE_ENV, "").strip()
-    if not name or not name.startswith("rfone-staging-"):
+    if is_production():
+        if name != "rfone-communications-production":
+            raise RuntimeError("Production communications table configuration is invalid.")
+    elif not name.startswith("rfone-staging-"):
         raise RuntimeError("Staging communications storage is not configured.")
     return boto3.resource("dynamodb", region_name=os.getenv("AWS_REGION", "us-east-1")).Table(name)
 
@@ -84,7 +95,10 @@ def get_table():
 
 def image_bucket_name():
     name = os.getenv(IMAGE_BUCKET_ENV, "").strip()
-    if not name.startswith("rfone-staging-communications-images-"):
+    if is_production():
+        if name != "rfone-communications-production-images-418674484214-us-east-1":
+            raise RuntimeError("Production screenshot storage configuration is invalid.")
+    elif not name.startswith("rfone-staging-communications-images-"):
         raise RuntimeError("A separate private staging image bucket is required.")
     return name
 
@@ -183,7 +197,7 @@ def register_communications_routes(app, *, require_login, load_current_account, 
         @wraps(func)
         @require_login
         def wrapped(*args, **kwargs):
-            if os.getenv("RFONE_STAGING_WORLD_MODE") != "1":
+            if not communications_enabled():
                 abort(404)
             with SessionFactory() as db:
                 account = load_current_account(db)
@@ -249,7 +263,7 @@ def register_communications_routes(app, *, require_login, load_current_account, 
             channel=channel, search=request.args.get("q", ""),
             customers=list(customers.values()), analytics=aggregate(with_table),
             counts=Counter(r.get("status") for r in with_table),
-            error_count=0, sample_only=True,
+            error_count=0, sample_only=not is_production(),
         )
 
     @app.post("/communications/new")
@@ -277,7 +291,7 @@ def register_communications_routes(app, *, require_login, load_current_account, 
             body=body, subject=request.form.get("subject", ""),
             contact_ref=request.form.get("contact_ref", ""), rating=rating_value,
             source_url=request.form.get("source_url", ""), entry_method="manual",
-            image_key=image_key, sample=True,
+            image_key=image_key, sample=not is_production(),
         )
         uploaded = False
         try:
@@ -374,6 +388,8 @@ def register_communications_routes(app, *, require_login, load_current_account, 
     @gate
     def communications_seed():
         require_csrf()
+        if is_production():
+            abort(404)
         table = get_table()
         samples = [
             dict(record_id="CONV#STAGE-WP-GOOGLE", location="WP", channel="google",
@@ -399,6 +415,16 @@ def register_communications_routes(app, *, require_login, load_current_account, 
         flash(f"{created} sample communications loaded; existing samples were preserved.", "info")
         return redirect(url_for("communications_home"))
 
+    # Production-only database adapters: never load actual employee or recipe
+    # records in the passwordless synthetic-only preview.
+    registry_matcher = None
+    kitchen_loader = None
+    if is_production():
+        from communications_production_adapters import live_registry_matches, live_kitchen_catalog
+        registry_matcher = lambda names, review, location=None: live_registry_matches(
+            SessionFactory, names, review, location)
+        kitchen_loader = lambda: live_kitchen_catalog(SessionFactory)
+
     # One-field screenshot OCR/metadata analysis is distinct from AI Response.
     from review_intake import register_review_intake_routes
     register_review_intake_routes(
@@ -406,4 +432,5 @@ def register_communications_routes(app, *, require_login, load_current_account, 
         process_image=process_image, make_conversation=make_conversation,
         s3=lambda: s3(), image_bucket_name=image_bucket_name,
         write_event=write_event, actor_name=actor_name,
+        registry_matcher=registry_matcher, kitchen_loader=kitchen_loader,
     )
