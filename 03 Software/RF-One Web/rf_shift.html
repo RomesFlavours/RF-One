@@ -2,10 +2,10 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f5f6;color:#183447;font:14px system-ui;font-variant-numeric:tabular-nums}header,section,nav,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{background:#103349;color:white;padding:18px 3%}strong{font-size:21px}main{margin:20px 3%}article,details{background:white;border:1px solid #dae3e6;border-radius:12px;padding:16px;margin:12px 0}button,input,select,.btn{font:inherit;border:1px solid #ccdadd;border-radius:6px;background:white;color:#183447;padding:7px;cursor:pointer}button:hover,.on{background:#076f65;color:white}input[type=number]{width:76px}section>div{flex:1;padding:12px;background:#e3efed;border-radius:9px;min-width:125px}b{display:block;font-size:21px}table{border-collapse:separate;border-spacing:0;white-space:nowrap;width:100%;font-size:13px}td,th{padding:5px 9px;text-align:right;border-bottom:1px solid #edf1f2}th,small{color:#527080;font-weight:500}td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:white;z-index:1}summary{cursor:pointer;font-weight:600}.scroll{overflow:auto}nav button{flex:1;white-space:nowrap}td.slot{background:#c9ede3;border-right:1px solid white;text-align:center;min-width:55px;font-size:12px;padding:4px}td.warn,.warn{background:#ffe5cc;color:#90431a}td.gap{background:#ffe3e2;color:#ac3131}td.off{background:#f5f8fa;border-right:1px solid white}h3{margin:5px 0 12px}footer{justify-content:space-between}a{color:#067466}dialog{border:0;border-radius:12px;width:min(640px,96%)}dialog::backdrop{background:#132d40aa}p{line-height:1.5}#status{margin-left:auto}select{padding:5px}tr:hover td:first-child{background:#edf5fa}@media print{button,.btn,nav{display:none}.scroll{overflow:visible}body{zoom:.55}}
 </style>
-<header><strong>RF-One　/　Shift</strong> SITE_TITLE · Staging <button onclick="go('WP',x.start)">WP</button><button onclick="go('MD',x.start)">MD</button> <span id=status></span><button onclick="backup()">Esporta</button><label class=btn>Importa<input hidden type=file accept=".json" onchange="restore(this)"></label><button class=on onclick="review()">Consolida e simula</button></header>
+<header><strong>RF-One　/　Shift</strong> SITE_TITLE · Staging <a class=btn href="/management/shift" style="color:#123">Home</a> <label style="white-space:nowrap">Sede <select id="sitePicker" onchange="go(this.value,x.start)" aria-label="Sede autorizzata"></select></label> <span id=status></span><button onclick="backup()">Esporta</button><label class=btn>Importa<input hidden type=file accept=".json" onchange="restore(this)"></label><button class=on onclick="review()">Consolida e simula</button></header>
 <main id=root></main><dialog id=modal></dialog>
 <script>
-const seed=SHIFT_JSON,key='rfshift3:'+seed.account+':'+seed.site+':'+seed.start,days=['Ven','Sab','Dom','Lun','Mar','Mer','Gio']
+const authorizedSites=ALLOWED_SITES_JSON,seed=SHIFT_JSON,key='rfshift3:'+seed.account+':'+seed.site+':'+seed.start,days=['Ven','Sab','Dom','Lun','Mar','Mer','Gio']
 let x=structuredClone(seed),d=1,all=false
 try{
  const old=JSON.parse(sessionStorage.getItem(key))
@@ -81,5 +81,7 @@ if(errors.length||!ps.length)return alert('Completa i turni ed elimina le sovrap
 modal.innerHTML='<h3>SITE_TITLE · '+date(0)+' → '+date(6)+'</h3><p>Simulazione staging · nessuna email inviata. Scoperto '+money(gap)+' · '+hot+' fasce oltre soglia.</p>'+ps.map(({name,i})=>'<p>'+esc(name)+' · '+esc(x.mail[i]||'Email mancante in Registry')+'</p><pre>'+esc(message(i))+'</pre>').join('')+'<button onclick="modal.close()">Chiudi</button> <button class=on onclick="x.lock=!x.lock;draw();modal.close()">'+(x.lock?'Riapri bozza':'Consolida settimana')+'</button>'
 modal.showModal()
 }
+document.getElementById('sitePicker').innerHTML=authorizedSites.map(v=>'<option value="'+esc(v.code)+'">'+esc(v.name)+'</option>').join('');
+document.getElementById('sitePicker').value=seed.site;
 draw()
 </script></html>
