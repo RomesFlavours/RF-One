@@ -63,3 +63,10 @@ Connector-specific permissions and provider agreements (especially Yelp), real d
 - The screenshot is sent to Bedrock for extraction only after paste/selection, and remains private in the isolated staging image bucket when the user confirms. No reply generation or publication is enabled; the AI Response placeholder remains unchanged.
 - Extraction model permission is scoped to `bedrock:InvokeModel` for `arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-lite-v1:0`, attached only to the dedicated preview role. Provider connections remain disabled.
 - User acceptance: paste screenshot → automatic AI extraction → optional corrections → Confirm & Save → unified Inbox, retaining screenshot, analysis, and demo Registry matches. Live synthetic OCR test and backend tests are tracked separately from deployment status.
+
+### Live AI verification (2027-01-01)
+- **Build:** `rfone-staging-image-build:6955284e-61d7-48a8-971a-536753ab30cc` — SUCCEEDED.
+- **Staging service:** `rfone-staging-communications-preview` RUNNING, image `communications-direct-uat-20270101-r5`.
+- Real Bedrock Nova Lite inference on a fully synthetic screenshot correctly extracted `2026-12-30`, `2 stars`, all guest review sentences, source Google, Mount Dora and mentioned name Giulia. Synthetic Registry matching found fictional `Giulia Rossi` (DEMO); dual-issue safeguard correctly yielded BOTH for cold carbonara and slow table service.
+- Confirm & Save persisted the reviewed fields in the synthetic staging Inbox and retained the private screenshot; outbound status remained Not sent.
+- **Not yet connected:** real Registry data, provider imports, production customer records, AI reply generation or outbound replies. The no-login URL must remain synthetic-only.
