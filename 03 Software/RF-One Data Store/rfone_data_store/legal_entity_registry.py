@@ -186,8 +186,10 @@ def save_location(db, loc_id, values):
             raise ValueError(f"{WEEKDAYS[day]}: enter both opening and closing hours.")
         if not closed and not nextday and opening>=closing:
             raise ValueError(f"{WEEKDAYS[day]}: closing must be later than opening.")
-        if closed and (opening is not None or closing is not None or nextday):
-            raise ValueError(f"{WEEKDAYS[day]}: a closed day must not have operating hours.")
+        # A checked Closed box clears previously entered times. Disabled
+        # browser controls may still submit old values; never resurrect them.
+        if closed:
+            opening, closing, nextday = None, None, False
         changes[day] = (closed,opening,closing,nextday)
     db.add(o)
     for day,(closed,opening,closing,nextday) in changes.items():
