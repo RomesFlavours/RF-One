@@ -7,6 +7,7 @@ Tables are provisioned explicitly using the Treasury SQL staging schema.
 from __future__ import annotations
 
 import os
+import treasury_sources as sources
 from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 from flask import abort, flash, redirect, render_template, request, url_for
@@ -37,6 +38,16 @@ def register_treasury_routes(app, *, SessionFactory, require_login,
             db.commit()
         return account
 
+    @app.context_processor
+    def treasury_link():
+        if not _enabled() or not request.path.startswith(("/compensation/snapshots/", "/tips")):
+            return {}
+        with SessionFactory() as db:
+            actor = load_current_account(db)
+            domain = "TIPS" if request.path.startswith("/tips") else "COMPENSATION"
+            return dict(treasury_module_access=bool(actor and actor.status=="ACTIVE" and
+                (actor.is_admin or actor.is_owner) and domain in sources.grants(db,actor)))
+
     @app.get("/treasury")
     @require_login
     def treasury_home():
@@ -44,22 +55,27 @@ def register_treasury_routes(app, *, SessionFactory, require_login,
             abort(404)
         with SessionFactory() as db:
             user = _scope(db)
+            domains = sources.grants(db,user)
             history = db.execute(text("""
                 SELECT * FROM treasury_payment_events WHERE request_id IN
-                (SELECT id FROM treasury_payment_requests ORDER BY created_at DESC LIMIT 100)
+                (SELECT id FROM treasury_payment_requests
+                    WHERE source_module='MANUAL' OR source_module=ANY(:domains)
+                    ORDER BY created_at DESC LIMIT 100)
                 ORDER BY occurred_at DESC
-            """)).mappings().all()
+            """),dict(domains=domains)).mappings().all()
             try:
                 rows = db.execute(text("""
                     SELECT id, payer_company_id, source_module, source_reference,
                            beneficiary_reference, purpose, amount, currency, status,
                            requested_by_id, approved_by_id, created_at
-                    FROM treasury_payment_requests ORDER BY created_at DESC LIMIT 100
-                """)).mappings().all()
+                    FROM treasury_payment_requests
+                    WHERE source_module='MANUAL' OR source_module=ANY(:domains)
+                    ORDER BY created_at DESC LIMIT 100
+                """),dict(domains=domains)).mappings().all()
             except SQLAlchemyError:
                 app.logger.exception("Treasury schema not available")
                 abort(503, "Treasury staging schema not provisioned")
-            out = render_template("treasury.html", entries=rows, history=history, user=user,
+            out = render_template("treasury.html", entries=rows, inbox=sources.inbox(db,domains), history=history, user=user,
                 ready={k: bool(config(k)) for k in ("WP","MD")})
         from flask import make_response
         response = make_response(out)
@@ -75,6 +91,10 @@ def register_treasury_routes(app, *, SessionFactory, require_login,
         require_csrf()
         company = request.form.get("payer_company_id", "").strip()
         source = request.form.get("source_module", "").strip().upper()
+        if source in sources.QUERIES:
+            with SessionFactory() as db:
+                sources.submit(db,_scope(db),source,request.form.get("source_id",""))
+            return redirect(url_for("treasury_home"))
         reference = request.form.get("source_reference", "").strip()
         beneficiary = request.form.get("beneficiary_reference", "").strip()
         purpose = request.form.get("purpose", "").strip()
@@ -146,7 +166,7 @@ def register_treasury_routes(app, *, SessionFactory, require_login,
             if not account.is_owner:
                 abort(403, "Only Owner may authorize staging Treasury requests")
             row = db.execute(text("""
-                SELECT id,status,requested_by_id FROM treasury_payment_requests
+                SELECT * FROM treasury_payment_requests
                 WHERE id=:id FOR UPDATE
             """), {"id":str(payment_id)}).mappings().first()
             if not row:
@@ -155,6 +175,7 @@ def register_treasury_routes(app, *, SessionFactory, require_login,
                 abort(409, "Payment is no longer pending approval")
             if row["requested_by_id"] == account.id:
                 abort(403, "Cannot approve or reject your own request")
+            sources.check_source(db,account,row,action)
             newstatus = "APPROVED" if action == "APPROVE" else "REJECTED"
             db.execute(text("""
                 UPDATE treasury_payment_requests SET status=:status, approved_by_id=:actor,
@@ -200,6 +221,8 @@ def register_treasury_routes(app, *, SessionFactory, require_login,
                              {"id":pid}).mappings().one_or_none()
             if not row or row["status"] != "APPROVED" or row["approved_by_id"] != actor or row["requested_by_id"] == actor:
                 abort(409)
+            if row["source_module"] != "MANUAL":
+                abort(409,"Module requests are review-only in staging")
             settings = config(row["payer_company_id"])
             if not settings:
                 abort(503)
