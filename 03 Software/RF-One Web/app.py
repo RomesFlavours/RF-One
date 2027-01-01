@@ -381,6 +381,10 @@ def home():
             # follows this, never a per-Domain choice in the template.
             work_in_progress_codes=_HOME_WORK_IN_PROGRESS_CODES,
             bank_available="BANK" in enabled_codes,
+            treasury_stage_available=(bool(os.environ.get("RFONE_STAGING_MODE"))
+                and bool(os.environ.get("RFONE_STAGING_DB_HOST"))
+                and os.environ.get("RFONE_TREASURY_ENABLED") == "1"
+                and (account.is_admin or account.is_owner)),
             clover_acquisition_available="CLOVER_ACQUISITION" in enabled_codes,
             dev_journal_available="DEV_JOURNAL" in enabled_codes,
             employees_available="EMPLOYEES" in enabled_codes,
@@ -1314,3 +1318,11 @@ register_control_center_routes(
 
 from myrf_schedule_panel import register_myrf_schedule_panel
 register_myrf_schedule_panel(app, session_factory=SessionFactory, require_login=require_login, load_current_account=load_current_account, require_csrf=require_csrf)
+
+
+# RF-Treasury staging-only V1: existing login, admin gate, CSRF, shared DB.
+# Not visible or available outside explicitly enabled staging.
+from treasury_routes import register_treasury_routes
+register_treasury_routes(app, SessionFactory=SessionFactory,
+    require_login=require_login, load_current_account=load_current_account,
+    require_csrf=require_csrf)

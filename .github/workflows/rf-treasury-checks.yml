@@ -1,0 +1,16 @@
+name: RF-Treasury staging checks
+on:
+  push:
+    branches: [feature/rf-treasury-mvp]
+  workflow_dispatch:
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python syntax
+        run: |
+          python -m py_compile "03 Software/Treasury/treasury_core.py" "03 Software/Treasury/tests/test_treasury_core.py" "03 Software/RF-One Web/treasury_routes.py"
+      - name: Treasury domain tests
+        run: |
+          python -m unittest discover -s "03 Software/Treasury/tests" -v
