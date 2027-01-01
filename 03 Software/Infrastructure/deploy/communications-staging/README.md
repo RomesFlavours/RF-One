@@ -47,3 +47,10 @@ Connector-specific permissions and provider agreements (especially Yelp), real d
 - No login required. Non-staging production features must **never** inherit this bypass. The normal authenticated staging application remains separate for data-bearing collaudo.
 - Verified with a live browser: Inbox, Customers, Analytics, Settings, WP/MD filters, Google review detail, AI placeholder and saving an internal-only test draft; no login prompt or external sending.
 - This service is a temporary UI/flow UAT instance: stop/delete the service after the Product Owner's trial to avoid continued running cost.
+
+## Manual intake: paste or screenshot (v1.1 UAT)
+- **Inbox > Add communication manually** is a first-class intake alongside future automatic connector imports. Choose WP/MD and a source channel. Provide pasted text, a JPG/PNG/WebP screenshot (including Ctrl+V from the clipboard), or both. Add fictional sender, title, optional rating and reference.
+- Image-only submissions are supported and preserve the original screenshot, but **OCR/text extraction is not active in this UAT**. Image text is not silently invented and requires a separately approved transcription capability.
+- Images are validated and re-encoded by Pillow to sanitized JPEG without metadata (4 MB input cap, 12 MP pixel cap, max 1800 px dimension). Private S3 with public access blocked, server-side AES256, and 14-day image expiration. The staging-specific App Runner task role only accesses the /manual/* prefix in the dedicated bucket. Images are served through the preview application, not through public S3 URLs.
+- Source and intake method are stored separately so manually entered communications can coexist with future automatic ingestion without pretending to be provider-authenticated.
+- **Synthetic-only/no-login preview:** do not enter real guest names, private conversations or confidential images. Real data intake must use the authenticated RF-One environment with authorization policies; this preview is for testing the interface only. No AI generation or external publication has been activated.
