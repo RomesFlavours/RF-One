@@ -156,7 +156,7 @@ def write_event(table, record_id, action, actor, description):
     })
 
 
-def make_conversation(*, location, channel, sender, body, subject="", contact_ref="", rating=None, sample=True, record_id=None, image_key="", source_url="", entry_method="manual"):
+def make_conversation(*, location, channel, sender, body, subject="", contact_ref="", rating=None, sample=True, record_id=None, image_key="", source_url="", entry_method="test_fixture"):
     err = validate_input(location, channel, body, has_image=bool(image_key))
     if err:
         raise ValueError(err)
