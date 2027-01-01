@@ -3,6 +3,9 @@
 <div class="pageheading"><div><div class="eyebrow">02 / CHI SA FARE COSA</div><h1>People & Skills</h1>
 <p>Competenze dimostrate, disponibilità, potenziale e contributi trasversali. Nessuna posizione è un territorio esclusivo.</p></div><div class="headingmetric"><span>{{rows|length}}</span><small>persone e funzioni</small></div></div>
 <div class="principle"><span class="principle-icon">↗</span><div><strong>Competenza ≠ autorità gerarchica</strong><p>Una buona decisione può nascere dal cuoco più giovane come dal CEO. La responsabilità finale resta a chi deve decidere.</p></div></div>
+<div class="panel onboarding"><form method="post" action="{{url_for('create_simulated_person')}}"><input type="hidden" name="csrf" value="{{csrf}}">
+<div><strong>Aggiungi un collaboratore alla simulazione</strong><p>Per assegnare competenze anche ai Team Leader e agli altri collaboratori, senza duplicare Registry.</p></div>
+<input name="name" required minlength="2" maxlength="100" placeholder="Nome del collaboratore"><button type="submit" class="button secondary">Aggiungi →</button></form></div>
 <div class="people-grid">
 {% for p in rows %}<a class="person-card" href="{{url_for('person_detail',key=p.key)}}">
 <div class="person-top"><span class="avatar">{{p.name[:2]|upper}}</span><span class="status {{'good' if p.trusted else 'neutral'}}">{{'Occhio del padrone' if p.trusted else ('Funzione' if p.is_placeholder else 'Collaboratore')}}</span></div>
