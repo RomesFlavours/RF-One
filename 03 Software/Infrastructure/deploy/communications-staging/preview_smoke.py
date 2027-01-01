@@ -3,6 +3,8 @@ from unittest.mock import patch
 from preview_app import app
 
 class DummyTable:
+    def get_item(self, **kw):
+        return {}
     def scan(self, **kw):
         return {"Items": []}
 
