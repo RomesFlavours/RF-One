@@ -1,0 +1,11 @@
+FROM 418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-staging-foundation-web:legal-entity-workweek-20270101-uat-r1
+COPY ["app.py", "/app/RF-One Web/app.py"]
+COPY ["legal_workweek_uat_preview.py", "/app/RF-One Web/legal_workweek_uat_preview.py"]
+COPY ["home.html", "/app/RF-One Web/templates/home.html"]
+COPY ["admin_legal_entities.html", "/app/RF-One Web/templates/admin_legal_entities.html"]
+COPY ["admin_legal_entity_form.html", "/app/RF-One Web/templates/admin_legal_entity_form.html"]
+COPY ["legal_workweek_uat_invite.html", "/app/RF-One Web/templates/legal_workweek_uat_invite.html"]
+COPY ["test_legal_workweek_uat_preview.py", "/app/RF-One Web/tests/test_legal_workweek_uat_preview.py"]
+WORKDIR "/app/RF-One Web"
+ENTRYPOINT []
+CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "2", "--threads", "8", "--timeout", "60", "app:app"]
