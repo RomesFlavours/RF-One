@@ -24,7 +24,10 @@ def read(module):
 def mount(app,module,authorized,loader=read):
     """authorized() must check the host's active session and financial view permission."""
     if module not in ('purchasing','bank'):raise ValueError()
-    path='/bank/payment-links' if module=='bank' else '/purchasing/payment-status'
+    from jinja2 import ChoiceLoader, FileSystemLoader
+    from pathlib import Path
+    app.jinja_loader=ChoiceLoader([app.jinja_loader,FileSystemLoader(str(Path(__file__).parent/'templates'))])
+    path='/bank/payment-links'  if module=='bank' else '/purchasing/payment-status'
     is_bank=module=='bank'
     def snapshot():
         from flask import g
@@ -57,4 +60,20 @@ def mount(app,module,authorized,loader=read):
             caption=row['status']+' · '+('Balance not verified' if row['balance'] is None else 'Due $%.2f'%(row['balance']/100))
         return Markup('<a class="rf-payment" href="{}?{}">{}</a>').format(path,urlencode({'record':str(record)}),escape(caption))
     app.jinja_env.globals['rf_'+module+'_payment']=badge
+    if is_bank:
+        @app.after_request
+        def link_from_bank(resp):
+            if (request.path not in ('/bank/movimenti','/bank/review') or request.method!='GET'
+                or resp.status_code!=200 or resp.mimetype!='text/html' or resp.direct_passthrough
+                or resp.headers.get('Content-Encoding') or not authorized()):
+                return resp
+            import re
+            html=resp.get_data(as_text=True)
+            nav='<div style="padding:10px 16px;background:#ecf4fa"><a href="/bank/payment-links">Treasury · Payment orders and invoices</a></div>'
+            html=re.sub(r'(<body\b[^>]*>)',lambda m:m[1]+nav,html,count=1,flags=re.I)
+            def inline(m):
+                return m[0]+'<div>'+str(escape(badge(m[1])))+'</div>'
+            html=re.sub(r'<tr\b[^>]*data-(?:transaction|movement|tx)-id="([0-9]+)"[^>]*>\s*<td\b[^>]*>',inline,html)
+            resp.set_data(html)
+            return resp
     return path
