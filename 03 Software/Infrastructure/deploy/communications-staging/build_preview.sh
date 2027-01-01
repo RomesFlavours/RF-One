@@ -2,7 +2,7 @@
 set -eu
 REPO=/tmp/communications-feature
 OUT=/tmp/communications-preview
-IMAGE=418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-staging-foundation-web:communications-direct-uat-20270101-r1
+IMAGE=418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-staging-foundation-web:communications-direct-uat-20270101-r2
 mkdir -p "$OUT/templates"
 cp "$REPO/03 Software/RF-One Web/communications_routes.py" "$OUT/"
 cp "$REPO/03 Software/RF-One Web/templates/communications_desk.html" "$OUT/templates/"
