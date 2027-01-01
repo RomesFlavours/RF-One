@@ -8,6 +8,7 @@ from collections import Counter
 from sqlalchemy import text
 from flask import request,abort,redirect,render_template,make_response
 from bank_projection import key
+import returns
 
 def today():
     return datetime.now(ZoneInfo('America/New_York')).date()
@@ -68,6 +69,8 @@ def build(rows,moves,state):
         used.add(m['id'])
         r['paid']+=amt
         r['links'].append((m['id'],amt,m['posted'],m['kind']))
+    # Do not let a changed order claim an old movement or a second allocation.
+    claimed=Counter(key(o['provider']) for o in state['orders'] if o.get('provider'))
     for order in state['orders']:
         items=[data.get(p['id']) for p in order['parts']]
         good=all(r and r['version']==p['version'] and r['entity']==order['entity'] and r['vendor']==order['vendor']
@@ -75,7 +78,7 @@ def build(rows,moves,state):
         hits=[m for m in moves if good and m['id'] not in used and m['definite'] and
             matches(items[0],m) and m['kind']=='BANK_ACCOUNT' and m['cents']==order['total'] and
             m['posted']>=order['date'] and order.get('provider') and key(order['provider']) in (m['provider'],m['ref'])]
-        if len(hits)==1:
+        if len(hits)==1 and claimed[key(order['provider'])]==1 and order.get('bank',hits[0]['id'])==hits[0]['id']:
             order['status']='RECONCILED'
             order['bank']=hits[0]['id']
             for r,p in zip(items,order['parts']):link(r,hits[0],p['cents'])
@@ -96,7 +99,8 @@ def build(rows,moves,state):
             if choice:
                 hits=[m for m in hits if m['id']==choice and m['definite']]
                 if not hits:r['issues'].append('Selected evidence missing')
-            if exact and len(hits)==1 and hits[0]['cents']<=total-r['paid'] and not r['held']:
+            if exact and len(hits)==1 and hits[0]['cents']<=total-r['paid'] and (
+                    not r['held'] or hits[0]['id'] in state['evidence'].get(uid,[])):
                 link(r,hits[0],hits[0]['cents'])
             else:
                 r['issues'].append('Bank review required')
@@ -203,17 +207,33 @@ def screen(db,user):
         except Exception:
             db.rollback()
             return make_response('Purchasing or Bank unavailable. Authorization suspended. Refresh in five minutes.',503)
+    view=request.args.get('view')
+    if view and (view not in ('purchasing','bank') or request.method!='GET'):
+        abort(400)
     data=build(rows,moves,state)
     if request.method=='POST' and not (demo and request.form.get('op')=='reset'):
         try:operate(state,data,request.form,user.id,demo)
         except (ValueError,KeyError) as exc:
             db.rollback()
             return make_response('Check the selection, amount, date, and current invoice status. Reload before trying again.',409)
+    if not demo:
+        state['revision']=state.get('revision',0)+1
     db.execute(text("""insert into rf_ap_stage values(:m,cast(:p as jsonb))
         on conflict(mode) do update set payload=excluded.payload"""),dict(m=mode,p=json.dumps(state)))
     db.commit()
+    delayed=False
+    if not demo and os.getenv('RFONE_STAGE_AP_RETURNS')=='1':
+        from export_ledger import export
+        try:export(db)
+        except Exception:
+            delayed=True
+            if request.method=='POST':
+                return redirect('/treasury?ap=1&sync_pending=1')
     if request.method=='POST':return redirect('/treasury?ap=1'+('&demo=1' if demo else ''))
-    resp=make_response(render_template('payables.html',invoices=list(data.values()),state=state,stamp=stamp,
+    if view:
+        result=returns.project(data,moves,state,time.time() if demo else when)
+        return returns.render_view(view,result[view],request.args.get('record'),demo)
+    resp=make_response(render_template('payables.html',delayed=delayed,invoices=list(data.values()),state=state,stamp=stamp,
         demo=demo,day=str(today()),count=len(moves)))
     resp.headers['Cache-Control']='private, no-store'
     return resp
