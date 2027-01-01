@@ -116,18 +116,24 @@ def stage_database_url():
 
 
 def site_coverage_status(row, roster):
+    """A named person alone does not establish qualified, actual shift coverage."""
     missing = []
-    if not row or not row.get("foh") or row["foh"] not in roster:
-        missing.append("FOH")
-    if not row or not row.get("boh") or row["boh"] not in roster:
-        missing.append("BOH")
-    if not row or not row.get("eye") or row["eye"] not in roster or not roster[row["eye"]]["trusted"]:
+    for role, skill, label in (("foh", "foh", "FOH"), ("boh", "boh", "BOH")):
+        person = roster.get(row.get(role)) if row else None
+        if not person:
+            missing.append(label)
+        elif person.get("is_placeholder"):
+            missing.append(label + " (serve persona reale)")
+        elif person.get("skill_levels", {}).get(skill, 0) < 2:
+            missing.append(label + " (competenza da verificare)")
+    eye = roster.get(row.get("eye")) if row else None
+    if not eye or not eye.get("trusted") or eye.get("is_placeholder"):
         missing.append("Occhio del padrone")
     return missing
 
 
-def review_metrics(proc_rows, person_rows, cov_rows):
-    roster = {p["key"]: p for p in person_rows}
+def review_metrics(proc_rows, person_rows, cov_rows, roster_override=None):
+    roster = roster_override if roster_override is not None else {p["key"]: p for p in person_rows}
     owners = {k: 0 for k in roster}
     missing_owner, missing_backup, missing_kpi = [], [], []
     for p in proc_rows:
@@ -238,7 +244,11 @@ def create_app(test_engine=None):
             return [dict(r) for r in c.execute(stmt).mappings()]
 
     def roster():
-        return {p["key"]: p for p in read_rows(select(people).order_by(people.c.name))}
+        out = {p["key"]: p for p in read_rows(select(people).order_by(people.c.name))}
+        for item in read_rows(select(skills)):
+            if item["person_key"] in out:
+                out[item["person_key"]].setdefault("skill_levels", {})[item["skill_key"]] = item["level"]
+        return out
 
     def protected(fn):
         @wraps(fn)
@@ -376,6 +386,22 @@ def create_app(test_engine=None):
             by_owner[p["owner"]] = by_owner.get(p["owner"], 0) + 1
         return render("people", rows=rows, person_skills=map_skills, by_owner=by_owner)
 
+    @app.post("/people/create")
+    @protected
+    def create_simulated_person():
+        require_admin()
+        name = request.form.get("name", "").strip()[:100]
+        if len(name) < 2:
+            abort(400)
+        key = "SIM_" + secrets.token_hex(6).upper()
+        with engine.begin() as c:
+            c.execute(people.insert().values(
+                key=key, name=name,
+                strengths="Nuova persona in simulazione: competenze da documentare.",
+                availability="Da verificare", trusted=False, is_placeholder=False))
+        flash("Persona aggiunta alla simulazione. Registry non è stato modificato.", "success")
+        return redirect(url_for("person_detail", key=key))
+
     @app.get("/person/<key>")
     @protected
     def person_detail(key):
@@ -495,7 +521,7 @@ def create_app(test_engine=None):
         week_rows = [cov_key.get((today+timedelta(days=i), site, slot), dict(
             day=today+timedelta(days=i), site=site, slot=slot, foh=None, boh=None, eye=None))
             for i in range(7) for site in SITES for slot in SLOTS]
-        metrics = review_metrics(p, folks, week_rows)
+        metrics = review_metrics(p, folks, week_rows, roster_override=roster())
         logs = read_rows(select(decisions).order_by(decisions.c.id.desc()).limit(12))
         candidate_code = request.args.get("process", "")
         candidate_person = request.args.get("candidate", "")
