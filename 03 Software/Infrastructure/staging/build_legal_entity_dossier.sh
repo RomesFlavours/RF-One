@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 REG=418674484214.dkr.ecr.us-east-1.amazonaws.com
-IMAGE="$REG/rfone-staging-foundation-web:legal-entity-dossier-20270101-r2"
-ROOT='https://raw.githubusercontent.com/RomesFlavours/RF-One/feature/legal-entity-workweek-20270101'
+IMAGE="$REG/rfone-staging-foundation-web:${RFONE_DOSSIER_IMAGE_TAG:-legal-entity-dossier-20270101-r3}"
+ROOT="https://raw.githubusercontent.com/RomesFlavours/RF-One/${RFONE_DOSSIER_SOURCE_SHA:-feature/legal-entity-workweek-20270101}"
 D=/tmp/rfone-legal-dossier-release
 mkdir -p "$D"
 cd "$D"
