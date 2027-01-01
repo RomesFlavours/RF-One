@@ -39,9 +39,13 @@
       <h1 class="cd-title">Communications Desk</h1>
       <div class="cd-small">One place for Rome's Flavours guest conversations · Winter Park &amp; Mount Dora</div>
     </div>
-    <span class="cd-pill">STAGING · UAT</span>
+    <span class="cd-pill">{{ "STAGING · UAT" if sample_only else "PRODUCTION" }}</span>
   </div>
+  {% if sample_only %}
   <div class="cd-banner" role="note"><strong>Test workspace.</strong> Connections are not active. Entries are synthetic or created manually for testing. Saving a draft or marking something completed does <strong>not</strong> send a reply to any customer.</div>
+  {% else %}
+  <div class="cd-banner" role="note"><strong>RF-One secure Communications Desk.</strong> External providers are not connected. A manual review is recorded internally only; it never sends or publishes a customer reply.</div>
+  {% endif %}
   <nav class="cd-tabs" aria-label="Communications sections">
     {% for label,code in [('Inbox','inbox'),('Customers','customers'),('History & Analytics','analytics'),('Settings','settings')] %}
     <a href="{{ url_for('communications_home', tab=code, site=site) }}" {% if tab==code %}aria-current="page"{% endif %}>{{ label }}</a>
@@ -62,7 +66,7 @@
     </div>
   <section id="manual-entry" class="cd-card cd-review-modal-body">
     <div class="cd-row-head"><span class="cd-tag">AI · Screenshot reading</span></div>
-    <p class="cd-small" style="margin:0 0 10px">Paste a screenshot here. AI extracts the review text, date, stars, mentioned names and BOH/FOH topic. Verify before saving. <strong>Synthetic tests only in this no-login preview.</strong></p>
+    <p class="cd-small" style="margin:0 0 10px">Paste a screenshot here. AI extracts the review text, date, stars, mentioned names and BOH/FOH topic. Verify before saving. {% if sample_only %}<strong>Synthetic tests only in this no-login preview.</strong>{% else %}<strong>Only authorized RF-One users can access this workspace.</strong>{% endif %}</p>
     <div id="review-drop" role="button" tabindex="0" aria-label="Paste a screenshot using Control V, or choose a screenshot file" style="border:2px dashed #a8c5b1;border-radius:12px;min-height:128px;background:#f6faf6;padding:20px;text-align:center;cursor:pointer">
       <strong style="font-size:16px;color:#236746">📋 Click here and press Ctrl+V</strong>
       <p class="cd-small" style="margin:5px 0">Paste a screenshot directly, or click to choose an image (JPG, PNG, WebP · max 4 MB).</p>
@@ -81,7 +85,7 @@
         <div class="cd-field"><label for="ai-review-area">Area of concern</label><select id="ai-review-area"><option value="UNKNOWN">Unclear</option><option value="BOH">BOH — Kitchen</option><option value="FOH">FOH — Service</option><option value="BOTH">Both BOH + FOH</option><option value="NONE">No issue identified</option></select></div>
         <div class="cd-field"><label for="ai-review-names">Names mentioned (comma-separated)</label><input id="ai-review-names" placeholder="None detected" maxlength="500"></div>
       </div>
-      <div id="review-registry-note" class="cd-status" style="margin-top:11px">Registry: fictional test names only; the real RF-One Registry is not connected to this public preview.</div>
+      <div id="review-registry-note" class="cd-status" style="margin-top:11px">{{ "Registry: fictional test names only; real employees are not connected to this preview." if sample_only else "Registry: name matching is tentative and never establishes responsibility." }}</div>
       <div class="cd-field" style="margin-top:10px"><label for="ai-review-reason">Why BOH / FOH?</label><input id="ai-review-reason" maxlength="400" placeholder="Evidence-based reason, if any"></div>
       <div class="cd-field" style="margin-top:10px"><label for="ai-review-text">Full review text</label><textarea id="ai-review-text" rows="6" maxlength="8000" style="min-height:125px"></textarea></div>
       <div id="review-semantic" class="cd-semantic" hidden aria-label="Business review analysis">
@@ -95,7 +99,7 @@
         <div id="review-implications" class="cd-semantic-group"></div>
         <div id="review-education" class="cd-semantic-group"></div>
         <div id="review-questions" class="cd-semantic-group"></div>
-        <p class="cd-small">Kitchen matches in this preview use an illustrative DEMO menu, <strong>not</strong> the live Kitchen database.</p>
+        <p class="cd-small">{{ "Kitchen matches in this preview use an illustrative DEMO menu, not the real Kitchen database." if sample_only else "Kitchen references are matched read-only to RF-One Kitchen recipes when a unique name is found; menu availability and portion standard still require confirmation." }}</p>
         <a class="cd-btn" href="{{ url_for('communications_review_instructions') }}" target="_blank" rel="noopener">Improve AI analysis instructions</a>
       </div>
       <p class="cd-small">AI can misread screenshots. Correct any field before you save. No customer reply will be generated or sent.</p>
@@ -126,6 +130,7 @@
       openImport();
     }
     const token = {{ csrf_token()|tojson }};
+    const sampleOnly = {{ sample_only|tojson }};
     const drop = document.getElementById("review-drop");
     const input = document.getElementById("review-file");
     const preview = document.getElementById("review-preview");
@@ -191,9 +196,11 @@
           }
           if (key==="dish_mentions") {
             const p=document.createElement("small");
-            p.textContent=obj.match_status==="DEMO_MAPPED"
+            p.textContent=obj.match_status==="KITCHEN_MATCH"
+              ? "RF-One Kitchen recipe name match: "+(obj.matched_name||"")
+              : obj.match_status==="DEMO_MAPPED"
               ? "DEMO Kitchen name: "+(obj.matched_name||"")+" (not verified live)"
-              : "Live Kitchen match not verified";
+              : "Kitchen match not confirmed";
             card.append(p);
           }
           if (obj.evidence) {
@@ -255,10 +262,12 @@
         controls.review_text.value = r.review_text || "";
         guidelinesVersion = Number(result.guidelines_version || 0);
         renderInsights(result.insights || {});
-        const matched = (r.mentioned_names || []).filter(x=>x.match_status==="demo_match");
+        const matches = r.mentioned_names || [];
+        const matched = matches.filter(x=>x.match_status === (sampleOnly ? "demo_match" : "registry_name_match"));
         registry.textContent = matched.length
-          ? "DEMO Registry matches (fictional people): " + matched.map(x=>x.mentioned+" → "+x.registry_name+" ("+x.registry_role+")").join("; ")
-          : "No unique names matched the fictional DEMO Registry. Actual Registry is not accessible in this public preview.";
+          ? (sampleOnly ? "DEMO Registry names (fictional): " : "RF-One Registry name matches (NOT proof of responsibility): ")
+            + matched.map(x=>x.mentioned+" → "+x.registry_name+(x.registry_role?" ("+x.registry_role+")":"")).join("; ")
+          : (sampleOnly ? "No unique match in the fictional DEMO Registry." : "No unique Registry name match. No employee has been identified as responsible.");
         readability.textContent = "Image readability: " + (r.readability || "unknown");
         panel.hidden=false;
         notify(result.insight_error || "AI extraction and business analysis completed. Review the findings before saving.", !!result.insight_error);
@@ -336,7 +345,7 @@
     <section class="cd-card" aria-label="Conversation detail">
     {% if selected %}
       <div class="cd-row-head"><h2>{{ selected.subject or 'Guest communication' }}</h2><span class="cd-tag">{{ statuses.get(selected.status) }}</span></div>
-      <div class="cd-meta"><span class="cd-tag">{{ sites.get(selected.location) }}</span><span class="cd-tag">{{ dict(channels).get(selected.channel) }}</span><span class="cd-tag">TEST</span></div>
+      <div class="cd-meta"><span class="cd-tag">{{ sites.get(selected.location) }}</span><span class="cd-tag">{{ dict(channels).get(selected.channel) }}</span>{% if selected.sample %}<span class="cd-tag">TEST</span>{% endif %}</div>
       <p class="cd-small" style="margin:14px 0 0"><strong>From:</strong> {{ selected.sender }} {% if selected.contact_ref %}· Ref: {{ selected.contact_ref }}{% endif %}</p>
       {% if selected.review_date or selected.responsibility_area or selected.mentioned_names %}
       <div class="cd-grid" style="margin-top:14px">
@@ -344,7 +353,7 @@
         <div class="cd-status"><strong>Area:</strong> {{ selected.responsibility_area|default("UNKNOWN")|replace("BOTH","BOH + FOH") }}</div>
       </div>
       {% if selected.mentioned_names %}
-      <p class="cd-small"><strong>Names mentioned:</strong> {% for person in selected.mentioned_names %}{{ person.mentioned }}{% if person.match_status == 'demo_match' %} (synthetic Registry: {{ person.registry_name }}){% else %} (not in demo Registry){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</p>
+      <p class="cd-small"><strong>Names mentioned:</strong> {% for person in selected.mentioned_names %}{{ person.mentioned }}{% if person.match_status == 'demo_match' %} (Registry name match: {{ person.registry_name }}){% else %} (unconfirmed Registry match){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</p>
       {% endif %}
       {% if selected.responsibility_reason %}<p class="cd-small"><strong>Reason:</strong> {{ selected.responsibility_reason }}</p>{% endif %}
       {% endif %}
@@ -370,7 +379,7 @@
               <strong>{{ insight.get(primary, '') }}</strong>
               {% if secondary and insight.get(secondary) %}<p>{{ insight.get(secondary) }}</p>{% endif %}
               {% if insight.get('evidence') %}<small>Guest evidence: “{{ insight.get('evidence') }}”</small>{% endif %}
-              {% if insight.get('match_status') %}<small>{{ 'DEMO Kitchen match — not verified live' if insight.match_status=='DEMO_MAPPED' else 'Live Kitchen match not verified' }}</small>{% endif %}
+              {% if insight.get('match_status') %}<small>{{ 'Live RF-One Kitchen name match' if insight.match_status == 'KITCHEN_MATCH' else 'DEMO Kitchen only' if insight.match_status == 'DEMO_MAPPED' else 'Kitchen match not confirmed' }}</small>{% endif %}
               {% if insight.get('certainty') == 'hypothesis' %}<small class="ai-inferred">Hypothesis — requires verification</small>{% endif %}
             </div>
             {% endfor %}
@@ -466,6 +475,7 @@
       <h2>Review AI learning</h2>
       <p class="cd-small">Improve how the system analyzes dishes, positives and negatives, Italian dining expectations and FOH coaching opportunities. Instructions are versioned and only affect future analyses.</p>
       <p><a class="cd-btn cd-primary" href="{{ url_for('communications_review_instructions') }}">Review Analysis Instructions</a></p>
+      {% if sample_only %}
       <h2>UAT tools</h2>
       <p class="cd-small">Insert three clearly labeled fictitious records covering Google Reviews/WP, Yelp/MD, and Email/MD. This does not contact any provider.</p>
       <form method="post" action="{{ url_for('communications_seed') }}">
@@ -473,10 +483,11 @@
         <button class="cd-primary" type="submit">Load WP + MD test conversations</button>
       </form>
       <p><a class="cd-btn" href="{{ url_for('communications_home',tab='inbox') }}#manual-entry">＋ Open manual entry in Inbox</a></p>
+      {% endif %}
       <div class="cd-disabled"><strong>AI Response · Placeholder only</strong><p class="cd-small">Design to be reviewed separately. No API calls, suggestions or automatic sends.</p></div>
     </section>
   </div>
   {% endif %}
-  <p class="cd-footer">RF-One Communications Desk · Dedicated staging storage · No external messages sent · No production changes.</p>
+  <p class="cd-footer">{{ "RF-One Communications Desk · Isolated staging data · No real external messages." if sample_only else "RF-One Communications Desk · Authenticated access · No external messages sent automatically." }}</p>
 </div>
 {% endblock %}
