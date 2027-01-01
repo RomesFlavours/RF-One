@@ -6,6 +6,7 @@ import json, re, os, time, hmac, hashlib
 from flask import request, abort, session as flask_session, jsonify
 from sqlalchemy import select, text, func, or_
 from rfone_data_store import employee_directory as directory, models as m
+from rf_shift_schedule import site_day_windows
 
 TZ = ZoneInfo("America/New_York")
 SITES = {"WP":"Winter Park", "MD":"Mount Dora"}
@@ -453,6 +454,9 @@ window.location.replace('/management/shift');
             data['account'] = account.id
             data['area'] = area
             data['area_name'] = AREAS[area]
+            # Single authoritative schedule shared by FOH and BOH.
+            # The canonical hours belong to Legal Entity > Locations, not Shift.
+            data['windows'] = site_day_windows(db, sites[site]['location_id'])
             data['roster'], data['unmapped_count'] = roster_for_area(db, sites[site], area)
             allowed = [{"code": val["site"], "name": val["name"], "areas": val["areas"]}
                        for val in sites.values()]
@@ -488,5 +492,10 @@ def staging_check(SessionFactory):
                         roster, missing = roster_for_area(db, info, area)
                         logging.warning('SHIFT_AREA_CHECK %s %s mapped=%d incomplete=%d',
                                         site, area, len(roster), missing)
+                    day_windows=site_day_windows(db, location.id)
+                    logging.warning('SHIFT_LOCATION_HOURS %s configured=%d provisional=%d closed=%d',
+                                    site, sum(bool(x["configured"]) for x in day_windows),
+                                    sum(bool(x["provisional"]) for x in day_windows),
+                                    sum(bool(x["closed"]) for x in day_windows))
         except Exception as exc:
             logging.warning('SHIFT_CHECK %s failed %s',site,type(exc).__name__)
