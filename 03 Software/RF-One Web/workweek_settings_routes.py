@@ -22,6 +22,47 @@ from rfone_data_store.payroll_calculation import workweek as workweek_service
 from rfone_data_store.tips.distribution_engine import business_date_window_utc
 
 
+def workweek_rows_for_legal_entity(db, entity_id):
+    """Read the canonical Restaurant Workweek definitions linked to one entity.
+
+    The WorkweekDefinition is a Restaurant-level fact, not a new Legal
+    Entity or Location value. Linked locations are display context only.
+    """
+    now = datetime.now(workweek_service.UTC)
+    restaurants = db.scalars(
+        select(m.Restaurant).where(m.Restaurant.legal_entity_id == entity_id)
+        .order_by(m.Restaurant.name, m.Restaurant.id)
+    ).all()
+    rows = []
+    for restaurant in restaurants:
+        locations = db.scalars(
+            select(m.Location)
+            .join(m.RestaurantLocation, m.RestaurantLocation.location_id == m.Location.id)
+            .where(m.RestaurantLocation.restaurant_id == restaurant.id,
+                   m.RestaurantLocation.valid_to.is_(None))
+            .order_by(m.Location.name, m.Location.id)
+        ).unique().all()
+        rows.append({
+            "restaurant": restaurant,
+            "locations": locations,
+            "current": workweek_service.effective_workweek_definition(db, restaurant.id, now),
+            "history": workweek_service.workweek_definitions_for(db, restaurant.id),
+            "can_configure": bool(
+                len(locations) == 1 and locations[0].timezone
+                and locations[0].operating_day_cutoff_time is not None
+            ),
+        })
+    return rows
+
+
+def _workweek_destination(restaurant):
+    # Keep the legacy Workweek page URL working for old bookmarks. Prefer
+    # the owning Legal Entity's edit page after a change or validation error.
+    if restaurant is not None and restaurant.legal_entity_id is not None:
+        return url_for("admin_legal_entity_edit", entity_id=restaurant.legal_entity_id)
+    return url_for("admin_workweek")
+
+
 def register_workweek_settings_routes(app, *, require_admin, SessionFactory, require_csrf, load_current_account):
 
     @app.route("/admin/workweek")
@@ -50,28 +91,31 @@ def register_workweek_settings_routes(app, *, require_admin, SessionFactory, req
         effective_raw = request.form.get("effective_business_date", "")
         with SessionFactory() as db:
             restaurant = db.get(m.Restaurant, restaurant_id)
+            return_to = _workweek_destination(restaurant)
             if restaurant is None or start_weekday is None:
                 flash("Restaurant and start day are required.", "error")
-                return redirect(url_for("admin_workweek"))
+                return redirect(return_to)
             try:
                 effective_date = datetime.strptime(effective_raw, "%Y-%m-%d").date()
             except ValueError:
                 flash("An effective Business Date is required.", "error")
-                return redirect(url_for("admin_workweek"))
+                return redirect(return_to)
             if effective_date.weekday() != start_weekday:
                 flash("The effective Business Date must fall on the new start day, so no week is cut in two.", "error")
-                return redirect(url_for("admin_workweek"))
+                return redirect(return_to)
 
             # The new week begins at that Business Date's cutoff, in the
             # Location's own timezone — the same instant every Business Date
             # starts at. Without a configured Location nothing is assumed.
-            location = db.scalars(
+            locations = db.scalars(
                 select(m.Location).join(m.RestaurantLocation, m.RestaurantLocation.location_id == m.Location.id)
-                .where(m.RestaurantLocation.restaurant_id == restaurant.id)
-            ).first()
-            if location is None or not location.timezone or location.operating_day_cutoff_time is None:
-                flash("The Restaurant's Location has no timezone/cutoff configured; the week start instant cannot be set.", "error")
-                return redirect(url_for("admin_workweek"))
+                .where(m.RestaurantLocation.restaurant_id == restaurant.id,
+                       m.RestaurantLocation.valid_to.is_(None))
+            ).unique().all()
+            if len(locations) != 1 or not locations[0].timezone or locations[0].operating_day_cutoff_time is None:
+                flash("Exactly one active Location with timezone and operating-day cutoff is required for this Restaurant's Workweek.", "error")
+                return redirect(return_to)
+            location = locations[0]
             effective_from, _ = business_date_window_utc(location, effective_date, effective_date)
 
             account = load_current_account(db)
@@ -80,15 +124,15 @@ def register_workweek_settings_routes(app, *, require_admin, SessionFactory, req
                 workweek_service.set_workweek_start(
                     db, restaurant_id=restaurant.id, start_weekday=start_weekday,
                     effective_from=effective_from,
-                    notes=f"Set in Settings > Workweek by {who}",
+                    notes=f"Set in Legal Entity > Workweek by {who}",
                 )
                 db.commit()
             except ValueError as exc:
                 db.rollback()
                 flash(str(exc), "error")
-                return redirect(url_for("admin_workweek"))
+                return redirect(return_to)
             flash(
                 f"Workweek for {restaurant.name} starts on {workweek_service.WEEKDAY_NAMES[start_weekday]} "
                 f"from Business Date {effective_date}.", "info",
             )
-            return redirect(url_for("admin_workweek"))
+            return redirect(return_to)

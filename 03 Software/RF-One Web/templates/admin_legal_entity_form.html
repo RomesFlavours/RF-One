@@ -1,29 +1,210 @@
 {% extends "base.html" %}
 {% from "_nav_macros.html" import breadcrumb %}
-{% block page_title %}{{ "New Legal Entity" if mode == "create" else "Edit Legal Entity" }} · RF-One{% endblock %}
+{% block page_title %}{{ "New Legal Entity" if mode == "create" else entity.legal_name }} · RF-One{% endblock %}
+{% block head_extra %}
+<style>
+.legal-nav{display:flex;gap:.55rem;flex-wrap:wrap;margin:.8rem 0 1.2rem}
+.legal-nav a{display:inline-block;padding:.65rem .9rem;border:1px solid #b6c3a3;border-radius:7px;text-decoration:none;color:#485c2d;font-weight:650}
+.legal-section{margin:1.4rem 0;padding:1.2rem 1.45rem;border:1px solid #d7dec9;border-radius:12px;background:#fff}
+.legal-section h2{margin:0 0 .5rem}
+.legal-section h3{margin:1.15rem 0 .5rem}
+.legal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem}
+.legal-grid .field-row{margin:0;display:flex;flex-direction:column;gap:.3rem}
+.legal-grid input,.legal-grid select,.legal-grid textarea{width:100%;max-width:100%}
+.legal-grid .full{grid-column:1/-1}
+.legal-hours{overflow:auto}
+.legal-hours input[type=time]{min-width:100px;width:120px}
+.legal-hours td,.legal-hours th{white-space:nowrap}
+.legal-entry{border:1px solid #e0e6d8;border-radius:9px;padding:1rem;margin:1rem 0}
+.legal-muted{font-size:.92rem;color:#65715e}
+.legal-chip{display:inline-block;padding:.3rem .65rem;background:#edf2e8;border-radius:8px;margin:.2rem 0}
+.legal-nav a:hover{background:#eef1e8}
+.legal-entity-notice{border-left:4px solid #c8984d;padding:.7rem 1rem;background:#faf4e8;margin:.75rem 0}
+</style>
+{% endblock %}
 {% block content %}
 {{ breadcrumb([('RF-One', url_for('home')), ('Legal Entities', url_for('admin_legal_entities')), ('New Legal Entity' if mode == 'create' else 'Edit Legal Entity', None)]) }}
-<h1>{{ "New Legal Entity" if mode == "create" else "Edit Legal Entity" }}</h1>
 
-<div class="card">
-  <form method="post">
+<h1>{{ 'New Legal Entity' if mode == 'create' else entity.legal_name }}</h1>
+
+
+{% if mode == 'create' %}
+<div class="card"><form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="field-row"><label for="legal_name">Legal name</label><input id="legal_name" name="legal_name" required autofocus></div>
+  <div class="field-row"><label for="status">Status</label><select id="status" name="status"><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></div>
+  <button type="submit">Create Legal Entity</button>
+</form></div>
+{% else %}
+
+<nav class="legal-nav" aria-label="Legal Entity dossier sections">
+ <a href="#company">Company</a>
+ <a href="#locations">Locations &amp; Hours</a>
+ <a href="#licenses">Licenses</a>
+ <a href="#insurance">Insurance</a>
+ <a href="#documents">Documents</a>
+ <a href="#workweek">Workweek</a>
+</nav>
+
+<section class="legal-section" id="company">
+ <h2>Company · Legal details</h2>
+ <p class="legal-muted">La persona giuridica: dati di costituzione, registrazioni, recapiti e Registered Agent. I dati mancanti non vengono inventati.</p>
+ <form method="post" action="{{ url_for('admin_legal_entity_edit',entity_id=entity.id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="legal-grid">
+    <div class="field-row full"><label>Legal name</label><input name="legal_name" value="{{ entity.legal_name }}" required></div>
+    <div class="field-row"><label>Status</label><select name="status"><option value="ACTIVE" {% if entity.status=='ACTIVE' %}selected{% endif %}>Active</option><option value="INACTIVE" {% if entity.status=='INACTIVE' %}selected{% endif %}>Inactive</option></select></div>
+    <div class="field-row"><label>Legal form</label><input name="legal_form" placeholder="LLC / Corporation" value="{{ company_profile.legal_form or '' if company_profile else '' }}"></div>
+    <div class="field-row"><label>Incorporation state</label><input name="incorporation_state" placeholder="Florida" value="{{ company_profile.incorporation_state or '' if company_profile else '' }}"></div>
+    <div class="field-row"><label>Formation date</label><input type="date" name="incorporation_date" value="{{ company_profile.incorporation_date.isoformat() if company_profile and company_profile.incorporation_date else '' }}"></div>
+    <div class="field-row"><label>Sunbiz document number</label><input name="sunbiz_document_number" value="{{ company_profile.sunbiz_document_number or '' if company_profile else '' }}"></div>
+    <div class="field-row"><label>EIN / FEIN</label><input name="ein" autocomplete="off" placeholder="{{ '••-•••'+company_profile.ein_last4 if company_profile and company_profile.ein_last4 else 'Enter EIN' }}"><small>Unchanged if blank. Restricted to admin/UAT dossier access.</small></div>
+    <div class="field-row"><label>Registered Agent</label><input name="registered_agent_name" value="{{ company_profile.registered_agent_name or '' if company_profile else '' }}"></div>
+    <div class="field-row full"><label>Registered Agent address</label><input name="registered_agent_address" value="{{ company_profile.registered_agent_address or '' if company_profile else '' }}"></div>
+    <div class="field-row full"><label>Principal business address</label><input name="principal_address" value="{{ company_profile.principal_address or '' if company_profile else '' }}"></div>
+    <div class="field-row full"><label>Mailing address</label><input name="mailing_address" value="{{ company_profile.mailing_address or '' if company_profile else '' }}"></div>
+    <div class="field-row"><label>Business phone</label><input name="phone" value="{{ company_profile.phone or '' if company_profile else '' }}"></div>
+    <div class="field-row"><label>Official email</label><input type="email" name="email" value="{{ company_profile.email or '' if company_profile else '' }}"></div>
+    <div class="field-row"><label>Website</label><input type="url" name="website" value="{{ company_profile.website or '' if company_profile else '' }}"></div>
+    <div class="field-row"><label>Administrative contact</label><input name="contact_person" value="{{ company_profile.contact_person or '' if company_profile else '' }}"></div>
+    <div class="field-row full"><label>Company notes</label><textarea name="notes" rows="2">{{ company_profile.notes or '' if company_profile else '' }}</textarea></div>
+  </div>
+  <p><button type="submit">Save Company</button></p>
+ </form>
+</section>
+
+<section class="legal-section" id="locations">
+ <h2>Locations &amp; Opening Hours</h2>
+ <p class="legal-muted">Gli orari sono dati della Location, riutilizzabili da Shift, prenotazioni, Voice e altri moduli; non fanno parte del calcolo Workweek.</p>
+ {% for entry in site_profiles %}
+ <div class="legal-entry">
+   <h3>{{ entry.location.name }}</h3>
+   <p class="legal-muted">Location #{{ entry.location.id }} · Restaurant: {{ entry.restaurant.name }}</p>
+   <form method="post" action="{{ url_for('admin_legal_entity_location',entity_id=entity.id,location_id=entry.location.id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-
-    <div class="field-row">
-      <label for="legal_name">Legal name</label>
-      <input type="text" id="legal_name" name="legal_name"
-             value="{{ entity.legal_name if entity else '' }}" required autofocus>
+    {% set lp=entry.profile %}
+    <div class="legal-grid">
+      <div class="field-row"><label>Trading name / DBA</label><input name="trade_name" value="{{ lp.trade_name or '' if lp else '' }}"></div>
+      <div class="field-row"><label>Street address</label><input name="street_address" value="{{ lp.street_address or '' if lp else '' }}"></div>
+      <div class="field-row"><label>Address line 2</label><input name="address_line_2" value="{{ lp.address_line_2 or '' if lp else '' }}"></div>
+      <div class="field-row"><label>City</label><input name="city" value="{{ lp.city or '' if lp else '' }}"></div>
+      <div class="field-row"><label>State</label><input name="state" value="{{ lp.state or '' if lp else '' }}"></div>
+      <div class="field-row"><label>ZIP</label><input name="postal_code" value="{{ lp.postal_code or '' if lp else '' }}"></div>
+      <div class="field-row"><label>Country</label><input name="country" value="{{ lp.country or '' if lp else '' }}"></div>
+      <div class="field-row"><label>Phone</label><input name="phone" value="{{ lp.phone or '' if lp else '' }}"></div>
+      <div class="field-row"><label>Email</label><input name="email" type="email" value="{{ lp.email or '' if lp else '' }}"></div>
+      <div class="field-row"><label>Website</label><input name="website" type="url" value="{{ lp.website or '' if lp else '' }}"></div>
+      <div class="field-row"><label>Indoor seats</label><input name="seats_indoor" type="number" min="0" value="{{ lp.seats_indoor if lp and lp.seats_indoor is not none else '' }}"></div>
+      <div class="field-row"><label>Outdoor seats</label><input name="seats_outdoor" type="number" min="0" value="{{ lp.seats_outdoor if lp and lp.seats_outdoor is not none else '' }}"></div>
+      <div class="field-row full"><label>Location notes</label><textarea rows="2" name="public_notes">{{ lp.public_notes or '' if lp else '' }}</textarea></div>
     </div>
-
-    <div class="field-row">
-      <label for="status">Status</label>
-      <select id="status" name="status">
-        <option value="ACTIVE" {{ "selected" if not entity or entity.status == "ACTIVE" }}>Active</option>
-        <option value="INACTIVE" {{ "selected" if entity and entity.status == "INACTIVE" }}>Inactive</option>
-      </select>
-    </div>
-
-    <button type="submit">{{ "Create Legal Entity" if mode == "create" else "Save changes" }}</button>
+    <h4>Regular weekly opening hours</h4>
+    <div class="legal-hours"><table><thead><tr><th>Day</th><th>Closed</th><th>Opens</th><th>Closes</th><th>Next day</th></tr></thead><tbody>
+    {% for day in weekdays %}
+      {% set hr=entry.hours.get(loop.index0) %}
+      <tr>
+        <td>{{ day }}</td>
+        <td><input type="checkbox" name="closed_{{ loop.index0 }}" value="1" {% if not hr or hr.closed %}checked{% endif %}></td>
+        <td><input type="time" name="open_{{ loop.index0 }}" value="{{ hr.opening_time.strftime('%H:%M') if hr and hr.opening_time else '' }}"></td>
+        <td><input type="time" name="close_{{ loop.index0 }}" value="{{ hr.closing_time.strftime('%H:%M') if hr and hr.closing_time else '' }}"></td>
+        <td><input type="checkbox" name="next_day_{{ loop.index0 }}" value="1" {% if hr and hr.closes_next_day %}checked{% endif %}></td>
+      </tr>
+    {% endfor %}
+    </tbody></table></div>
+    <p class="legal-muted">Per una giornata chiusa lascia selezionato Closed e vuoti gli orari. Next day significa chiusura dopo mezzanotte.</p>
+    <p><button type="submit">Save Location &amp; Hours</button></p>
+   </form>
+ </div>
+ {% else %}
+ <p class="legal-entity-notice">Nessuna Location risulta collegata a questa Legal Entity tramite Restaurant → Location. Non è corretto inventare il collegamento: va verificato in Registry/organizzazione.</p>
+ {% endfor %}
+ {% if unlinked_restaurants %}
+ <div class="legal-entry">
+  <h3>Restaurants without a Legal Entity</h3>
+  <p class="legal-muted">Collega soltanto il Restaurant corretto. Non vengono spostati automaticamente ristoranti già assegnati ad altre società.</p>
+  <form method="post" action="{{ url_for('admin_legal_entity_link_restaurant',entity_id=entity.id) }}">
+   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+   <label>Unassigned Restaurant</label>
+   <select name="restaurant_id" required>
+   <option value="">Select restaurant...</option>
+   {% for restaurant in unlinked_restaurants %}
+    <option value="{{ restaurant.id }}">{{ restaurant.name }} (#{{ restaurant.id }})</option>
+   {% endfor %}
+   </select>
+   <label><input type="checkbox" name="confirm_link" value="yes" required> I have verified this Restaurant belongs to this Legal Entity.</label>
+   <button type="submit">Link Restaurant in staging</button>
   </form>
+ </div>
+ {% endif %}
+
+</section>
+
+{% for kind, heading, description in [
+ ("LICENSE", "Licenses", "DBPR Food Service, Sales Tax, BTR, alcoholic beverages and other licenses as applicable."),
+ ("INSURANCE", "Insurance", "General Liability, Workers Compensation, Property and other policies."),
+ ("CONTRACT", "Contracts", "Operating leases, vendors, services and other contracts."),
+ ("DOCUMENT", "Documents", "Articles, Operating Agreement, Annual Reports and evidence references.")
+] %}
+<section class="legal-section" id="{{ {'LICENSE':'licenses','INSURANCE':'insurance','CONTRACT':'contracts','DOCUMENT':'documents'}[kind] }}">
+ <h2>{{ heading }}</h2>
+ <p class="legal-muted">{{ description }}</p>
+ {% for record in compliance_records if record.kind==kind %}
+ <details class="legal-entry">
+  <summary><strong>{{ record.name }}</strong> · {{ record.status or 'Status not set' }}{% if record.expiration_date %} · Expires {{ record.expiration_date }}{% endif %}</summary>
+  <form method="post" action="{{ url_for('admin_legal_entity_compliance',entity_id=entity.id) }}">
+   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+   <input type="hidden" name="record_id" value="{{ record.id }}">
+   <input type="hidden" name="kind" value="{{ kind }}">
+   {% set item=record %}
+   {% include "_legal_compliance_fields.html" %}
+   <p><button type="submit">Save {{ heading }} record</button></p>
+  </form>
+ </details>
+ {% else %}<p class="legal-muted">Nessun dato registrato. Aggiungi il primo record.</p>{% endfor %}
+ <details class="legal-entry">
+  <summary><strong>+ Add {{ heading }} record</strong></summary>
+  <form method="post" action="{{ url_for('admin_legal_entity_compliance',entity_id=entity.id) }}">
+   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+   <input type="hidden" name="kind" value="{{ kind }}">
+   {% set item=none %}
+   {% include "_legal_compliance_fields.html" %}
+   <p><button type="submit">Add record</button></p>
+  </form>
+ </details>
+</section>
+{% endfor %}
+
+<section class="legal-section" id="workweek">
+<h2>Workweek</h2>
+<p class="legal-muted">Il Workweek resta configurato sul Restaurant con data di decorrenza e storico. Non cambia né il calcolo di Payroll né la regola del Business Date.</p>
+{% for row in workweek_rows %}
+<div class="legal-entry">
+ <h3>{{ row.restaurant.name }}</h3>
+ <p class="legal-muted">Locations: {% for location in row.locations %}{{ location.name }}{% if not loop.last %}, {% endif %}{% else %}not linked{% endfor %}</p>
+ <p>Current start day: {% if row.current %}<strong>{{ weekday_names[row.current.start_weekday] }}</strong>{% else %}<strong>Not configured</strong>{% endif %}</p>
+ {% if row.can_configure %}
+ <form method="post" action="{{ url_for('admin_workweek_set',restaurant_id=row.restaurant.id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="legal-grid">
+   <div class="field-row"><label>New start day</label>
+    <select name="start_weekday" required>{% for day in weekday_names %}<option value="{{ loop.index0 }}" {% if row.current and row.current.start_weekday==loop.index0 %}selected{% endif %}>{{ day }}</option>{% endfor %}</select>
+   </div>
+   <div class="field-row"><label>Effective Business Date</label><input type="date" name="effective_business_date" required></div>
+  </div>
+  <p><button type="submit">Save Workweek</button></p>
+ </form>
+ {% else %}
+ <p class="legal-entity-notice">Workweek requires exactly one active Location with timezone and operating-day cutoff configured. These settings are different from guest opening hours.</p>
+ {% endif %}
+ {% if row.history %}
+ <details><summary>Workweek history ({{ row.history|length }})</summary>
+ <div class="table-scroll"><table><thead><tr><th>Start weekday</th><th>Valid from</th><th>Valid to</th></tr></thead><tbody>
+ {% for d in row.history %}<tr><td>{{ weekday_names[d.start_weekday] }}</td><td>{{ d.valid_from.date() }}</td><td>{{ d.valid_to.date() if d.valid_to else '—' }}</td></tr>{% endfor %}
+ </tbody></table></div></details>
+ {% endif %}
 </div>
+{% else %}<p class="legal-entity-notice">Nessun Restaurant collegato alla società. Verifica il collegamento in Locations.</p>{% endfor %}
+</section>
+
+{% endif %}
 {% endblock %}
