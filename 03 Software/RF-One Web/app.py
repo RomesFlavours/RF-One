@@ -381,6 +381,10 @@ def home():
             # follows this, never a per-Domain choice in the template.
             work_in_progress_codes=_HOME_WORK_IN_PROGRESS_CODES,
             bank_available="BANK" in enabled_codes,
+            treasury_stage_available=(bool(os.environ.get("RFONE_STAGING_MODE"))
+                and bool(os.environ.get("RFONE_STAGING_DB_HOST"))
+                and os.environ.get("RFONE_TREASURY_ENABLED") == "1"
+                and (account.is_admin or account.is_owner)),
             clover_acquisition_available="CLOVER_ACQUISITION" in enabled_codes,
             dev_journal_available="DEV_JOURNAL" in enabled_codes,
             employees_available="EMPLOYEES" in enabled_codes,
