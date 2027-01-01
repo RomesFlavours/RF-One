@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="welcome">
+  <div>
+    <p class="overline">Management learning pilot</p>
+    <h1>Your practice profile · {{g.actor.label}}</h1>
+    <p>Work through restaurant situations based on Rome’s Flavours Company Policies, Legacy, Management Course, Server Course and Communication Course. See the decisions you practiced, what changed after feedback, and what remains unobserved.</p>
+    <form action="{{url_for('start')}}" method="post"><input type="hidden" name="csrf" value="{{csrf()}}"><input type="hidden" name="start_nonce" value="{{nonce()}}"><button class="primary">Start a new quiz <span aria-hidden="true">→</span></button></form>
+  </div>
+  <aside class="welcome-info">
+    <h2>What happens next</h2>
+    <ol class="steps">
+      <li><span>1</span><div><strong>Make a decision</strong><small>Answer the first scenario before seeing the rule or feedback.</small></div></li>
+      <li><span>2</span><div><strong>Learn through feedback</strong><small>An error triggers an explanation and later practice.</small></div></li>
+      <li><span>3</span><div><strong>Review and discuss</strong><small>Review your evidence and try optional open manager cases.</small></div></li>
+    </ol>
+  </aside>
+</section>
+<section class="section-head"><div><h2>Your practice attempts</h2><p class="muted">Resume an unfinished quiz or open a completed report.</p></div><a class="secondary" href="{{url_for('compare')}}">Compare my attempts →</a></section>
+{% if rows %}
+<div class="attempt-list">
+{% for r in rows %}
+  <a class="attempt" href="{{url_for('quiz',index=r.index)}}"><div><strong>Attempt {{r.index}}</strong><small>{{r.answered}} responses recorded · Started {{local_time(r.started_at)}}{% if r.completed_at %} · Completed {{local_time(r.completed_at)}}{% endif %}</small></div><span class="pill {{'success' if r.phase=='complete' else ''}}">{{'Report ready' if r.phase=='complete' else 'In progress'}}</span><span aria-hidden="true">→</span></a>
+{% endfor %}
+</div>
+{% else %}<div class="empty">No attempts yet. Start a quiz to generate your first practice profile.</div>{% endif %}
+<p class="fineprint">The scenarios are hypothetical and grounded in real company documents. Training practice only: no ranking or employment recommendation. Keep actual personnel details out of free-text responses. Your history is saved to your account and remains available after sign-out or restart. The Owner and explicitly authorized reviewers can consult it. Required company training is paid time.</p>
+{% endblock %}

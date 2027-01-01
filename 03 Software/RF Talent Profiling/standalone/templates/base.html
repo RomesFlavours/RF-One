@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}RF Talent Profiling{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <div class="topinner">
+    <a class="wordmark" href="{{url_for('home')}}"><span class="mark">RF</span><span>Talent Profiling<small>Management learning</small></span></a>
+    {% if g.actor %}
+    <nav aria-label="Main navigation">
+      <a href="{{url_for('home')}}">My practice</a>
+      <a href="{{url_for('compare')}}">My history</a>{% if g.actor.role in ("owner","reviewer") %}<a href="{{url_for('management')}}">Management</a>{% endif %}<a href="{{url_for('password')}}">Password</a>
+      <form method="post" action="{{url_for('logout')}}"><input type="hidden" name="csrf" value="{{csrf()}}"><button class="plain" type="submit">Sign out</button></form>
+    </nav>
+    {% endif %}
+    <span class="revision">Staging · Rev. {{revision}}</span>
+  </div>
+</header>
+<main class="main {% block page_class %}{% endblock %}">
+  {% for m in get_flashed_messages() %}<div role="status" class="notice">{{m}}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+<footer><div>RF Talent Profiling · Rev. {{revision}} <span>Company-source practice · Not an employment assessment</span></div></footer>
+</body>
+</html>

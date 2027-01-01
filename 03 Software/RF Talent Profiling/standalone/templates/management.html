@@ -1,0 +1,5 @@
+{% extends 'base.html' %}{% block content %}
+<section class="section-head"><div><p class="overline">Authorized management</p><h1>Individual profiles</h1><p>Open a person's saved assessments and chronological history.</p></div>{% if owner %}<div><a class="secondary" href="{{url_for('accounts')}}">Manage accounts & access</a> <a class="secondary" href="{{url_for('audit_page')}}">Access log</a></div>{% endif %}</section>
+<div class="table-wrap"><table><thead><tr><th>Name</th><th>Account</th><th>Assessments</th><th>Status</th></tr></thead><tbody>{% for p in people %}<tr><th><a href="{{url_for('management_person',person_id=p.id)}}">{{p.label}} →</a></th><td>{{p.username}} · {{p.role}}</td><td>{{p.attempts}}</td><td>{{'Active' if p.enabled else 'Disabled'}}</td></tr>{% else %}<tr><td colspan="4">No profiles have been shared with you.</td></tr>{% endfor %}</tbody></table></div>
+<p class="fineprint">Training evidence, not a personality diagnosis or an employment decision. Access is logged.</p>
+{% endblock %}

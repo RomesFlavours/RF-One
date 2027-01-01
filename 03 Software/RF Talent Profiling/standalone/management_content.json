@@ -1,0 +1,508 @@
+{
+  "families": [
+    {
+      "title": "Safety: allergy verification",
+      "lesson": "Record the allergy in Clover, alert the kitchen verbally and obtain chef or manager confirmation before the dish leaves. If safety cannot be assured, do not serve it.",
+      "refs": [
+        {
+          "document": "Rome’s Flavours Company Policies, Rev. 0.4 (2026-12-23)",
+          "locator": "§2 Safety Policies, p. 1",
+          "quote": "Mark the allergy on the Clover order, verbally alert the kitchen, and obtain chef or manager confirmation before the dish leaves the kitchen. If safety cannot be assured, do not serve the dish.",
+          "origin": "Library libfile_f1caa9ee0e6481919e1e2f2ec425aea2",
+          "sha256": "582fd56ddcaed32a1d3a9c12129e10f9c00e49355d725bf2840154d47e728360"
+        },
+        {
+          "document": "Server Course master v1",
+          "locator": "Guest requests and verification",
+          "quote": "an allergy requires the procedure and verification with the kitchen: a menu description is insufficient;",
+          "origin": "Git 068ae3339334, Management Course/content/courses",
+          "sha256": "0e23e16a56a0ab8aa888c67205cc0664f75eda8df6c9bf2f90d55ba1167b9800"
+        }
+      ],
+      "items": [
+        {
+          "prompt": "A guest reports a tree nut allergy. Clover is marked, but the kitchen has not confirmed the dish is safe. What should the lead do?",
+          "options": [
+            "Hold the dish, alert the kitchen verbally and obtain the required confirmation before serving.",
+            "Serve it because Clover has the allergy note.",
+            "Ask the runner to remove visible nuts and send it.",
+            "Serve after the guest reads the menu description."
+          ],
+          "correct_index": 0
+        },
+        {
+          "prompt": "A server says a guest's allergy is already entered in Clover. The plate is about to leave the pass; nobody has verified safety. What is the next action?",
+          "options": [
+            "Have the server decide based on the dish name.",
+            "Hold the plate and follow verbal alert and confirmation procedure.",
+            "Send the dish with a verbal warning to the guest.",
+            "Remove the allergy note if the chef is busy."
+          ],
+          "correct_index": 1
+        },
+        {
+          "prompt": "During a full service, a substitute ingredient has been used in an allergy order and the kitchen cannot confirm its safety. What is appropriate?",
+          "options": [
+            "Send a smaller portion while the kitchen checks.",
+            "Ask the guest to accept the uncertainty and deliver the dish.",
+            "Do not serve it; follow the allergy procedure and seek a verified safe option.",
+            "Let the usual recipe description settle the question."
+          ],
+          "correct_index": 2
+        },
+        {
+          "prompt": "A runner has an allergy-marked order at a second location. There is a verbal kitchen alert but no chef or manager confirmation. What must happen before the dish leaves?",
+          "options": [
+            "The runner may rely on previous experience.",
+            "A menu photo is sufficient assurance.",
+            "Confirm only if the guest asks again.",
+            "Hold it until required confirmation; if safety cannot be assured, do not serve."
+          ],
+          "correct_index": 3
+        }
+      ]
+    },
+    {
+      "title": "Working time: record required work",
+      "lesson": "All actual work, including setup and mandatory meetings or training, must be recorded. Personal preparation is not authorization for off-the-clock work.",
+      "refs": [
+        {
+          "document": "Rome’s Flavours Company Policies, Rev. 0.4 (2026-12-23)",
+          "locator": "§7 Attendance & Punctuality, p. 3",
+          "quote": "No work may be performed without recording the corresponding working time, including setup, rolling silverware or pre-shift meetings before the scheduled start. The ten-minute preparation period is for personal preparations only.",
+          "origin": "Library libfile_f1caa9ee0e6481919e1e2f2ec425aea2",
+          "sha256": "582fd56ddcaed32a1d3a9c12129e10f9c00e49355d725bf2840154d47e728360"
+        },
+        {
+          "document": "Rome’s Flavours Company Policies, Rev. 0.4 (2026-12-23)",
+          "locator": "Appendix A Manager, p. 21",
+          "quote": "Ensure all working and mandatory training time is recorded and paid; document time edits.",
+          "origin": "Library libfile_f1caa9ee0e6481919e1e2f2ec425aea2",
+          "sha256": "582fd56ddcaed32a1d3a9c12129e10f9c00e49355d725bf2840154d47e728360"
+        }
+      ],
+      "items": [
+        {
+          "prompt": "A lead requests a mandatory ten-minute pre-shift briefing before the scheduled start. How should the time be handled?",
+          "options": [
+            "Treat all ten minutes as unpaid preparation.",
+            "Record the actual briefing time as working time.",
+            "Record time only if a guest is already present.",
+            "Ask employees to clock in at the scheduled start and omit the briefing."
+          ],
+          "correct_index": 1
+        },
+        {
+          "prompt": "Before opening, the manager asks staff to roll silverware eight minutes early. Which action matches policy?",
+          "options": [
+            "Record the actual work from when rolling begins.",
+            "Count it as personal preparation even though directed.",
+            "Record it only if the task is unfinished at shift start.",
+            "Let staff choose whether to record those minutes."
+          ],
+          "correct_index": 0
+        },
+        {
+          "prompt": "A required online training session is assigned outside a server's normal shift. What should the manager arrange?",
+          "options": [
+            "Treat it as optional personal learning while still requiring completion.",
+            "Pay only if the server passes.",
+            "Ensure actual required training time is recorded and paid.",
+            "Record only the minutes spent answering questions correctly."
+          ],
+          "correct_index": 2
+        },
+        {
+          "prompt": "A team member completed directed setup before clocking in. The lead discovers it during the shift. What follows company policy?",
+          "options": [
+            "Ignore the setup if the employee volunteered.",
+            "Leave the timesheet as it is because it was before the schedule.",
+            "Deduct the time from the next break.",
+            "Arrange an accurate documented time correction so the work is recorded."
+          ],
+          "correct_index": 3
+        }
+      ]
+    },
+    {
+      "title": "Authority: concessions to guests",
+      "lesson": "Do not promise or issue concessions without authorization. Refer requests to the authorized approver; if unavailable, do not promise or issue a concession.",
+      "refs": [
+        {
+          "document": "Rome’s Flavours Company Policies, Rev. 0.4 (2026-12-23)",
+          "locator": "§10 Discounts & Complimentary Items, p. 4",
+          "quote": "It is prohibited to promise customers unauthorized benefits.",
+          "origin": "Library libfile_f1caa9ee0e6481919e1e2f2ec425aea2",
+          "sha256": "582fd56ddcaed32a1d3a9c12129e10f9c00e49355d725bf2840154d47e728360"
+        },
+        {
+          "document": "Rome’s Flavours Company Policies, Rev. 0.4 (2026-12-23)",
+          "locator": "§10 Discounts & Complimentary Items, p. 4",
+          "quote": "Refer requests to the person with authorization under section 21. If no authorized approver is available, do not promise or issue a concession.",
+          "origin": "Library libfile_f1caa9ee0e6481919e1e2f2ec425aea2",
+          "sha256": "582fd56ddcaed32a1d3a9c12129e10f9c00e49355d725bf2840154d47e728360"
+        }
+      ],
+      "items": [
+        {
+          "prompt": "A server with no delegated discount authority wants to promise a free appetizer for a delay. The approver is not available. What should the lead advise?",
+          "options": [
+            "Promise it now and ask for approval later.",
+            "Offer it without recording it if the value is small.",
+            "Explain the delay without promising a concession; seek the authorized approver.",
+            "Ask the kitchen to add it as a larger portion."
+          ],
+          "correct_index": 2
+        },
+        {
+          "prompt": "A guest asks a team member without discount authority to waive an item. No approver is available. Which response follows policy?",
+          "options": [
+            "Offer the waiver as long as the guest agrees not to complain.",
+            "Do not promise the waiver; refer the request to the authorized person.",
+            "Promise it and record approval as pending.",
+            "Remove the item from the check immediately."
+          ],
+          "correct_index": 1
+        },
+        {
+          "prompt": "A manager outside their delegated limit receives a request for a large concession. The authorized person is unreachable. What is appropriate?",
+          "options": [
+            "Do not promise or issue it; raise the request with the authorized approver.",
+            "Split the concession into smaller discounts to stay within the limit.",
+            "Promise it because the customer is upset.",
+            "Approve it because a manager is present."
+          ],
+          "correct_index": 0
+        },
+        {
+          "prompt": "During a phone complaint, an employee without authorization is asked to guarantee a complimentary dinner next visit. What should they do?",
+          "options": [
+            "Offer the dinner if the guest has a receipt.",
+            "Give a verbal promise and avoid a written record.",
+            "Promise a credit instead of a dinner without approval.",
+            "Listen and refer the request; make no unauthorized promise."
+          ],
+          "correct_index": 3
+        }
+      ]
+    },
+    {
+      "title": "Reliability: raise obstacles early",
+      "lesson": "Report difficulties before they compromise the expected result, while there is time to address the obstacle.",
+      "refs": [
+        {
+          "document": "Rome’s Flavours Company Policies, Rev. 0.4 (2026-12-23)",
+          "locator": "§4 Management & Responsibilities, p. 2",
+          "quote": "Difficulties must be reported before they compromise the expected result.",
+          "origin": "Library libfile_f1caa9ee0e6481919e1e2f2ec425aea2",
+          "sha256": "582fd56ddcaed32a1d3a9c12129e10f9c00e49355d725bf2840154d47e728360"
+        },
+        {
+          "document": "Management Course v0.2 (2026-11-06)",
+          "locator": "W3 Asking someone to do something",
+          "quote": "You gave someone a task due Friday. On Wednesday they tell you they're stuck. Good news or bad news, and why?",
+          "origin": "Git 068ae3339334, Management Course/content/courses",
+          "sha256": "41794655e4349c559885c35d984ed73289bff9f76d4d571398e56e800a945e1d"
+        }
+      ],
+      "items": [
+        {
+          "prompt": "A task is due Friday. On Wednesday the person assigned discovers a supply problem that may prevent completion. What response should the lead encourage?",
+          "options": [
+            "Wait until Friday to determine whether the deadline was missed.",
+            "Raise the obstacle now so it can be addressed before the deadline.",
+            "Close the task because some work was completed.",
+            "Keep the obstacle private until another person notices."
+          ],
+          "correct_index": 1
+        },
+        {
+          "prompt": "A prep lead sees that a missing delivery may put tomorrow's preparation at risk. What should happen?",
+          "options": [
+            "Report the risk promptly, before tomorrow's required result is compromised.",
+            "Wait until opening and see if the issue disappears.",
+            "Replace the item without informing anyone.",
+            "Mark the preparation complete based on the plan."
+          ],
+          "correct_index": 0
+        },
+        {
+          "prompt": "A manager notices an equipment issue could delay a scheduled setup, although the deadline has not passed. What is the first appropriate communication?",
+          "options": [
+            "Wait until the due date to avoid distracting the team.",
+            "Say the setup is done since work has started.",
+            "Report the obstacle now and explain the possible effect on the expected result.",
+            "Mention it only at the next weekly meeting after the deadline."
+          ],
+          "correct_index": 2
+        },
+        {
+          "prompt": "A person assigned an inventory count runs into a locked storage area before the checkpoint. What should they do?",
+          "options": [
+            "Estimate the hidden stock and mark the count complete.",
+            "Wait until the final report is due.",
+            "Skip this area without telling anyone.",
+            "Notify the responsible manager of the obstacle before the result is at risk."
+          ],
+          "correct_index": 3
+        }
+      ]
+    },
+    {
+      "title": "Delegation: define the result",
+      "lesson": "Use the assignment standard: state the outcome and what done looks like, owner, due date, checkpoint, and ask how the person plans to do it.",
+      "refs": [
+        {
+          "document": "Management Course v0.2 (2026-11-06)",
+          "locator": "§3 Tools from the Manager Model",
+          "quote": "**The assignment standard:** the outcome, what done looks like, the owner, the date, the checkpoint, and \"how will you do it?\"",
+          "origin": "Git 068ae3339334, Management Course/content/courses",
+          "sha256": "41794655e4349c559885c35d984ed73289bff9f76d4d571398e56e800a945e1d"
+        }
+      ],
+      "items": [
+        {
+          "prompt": "Which instruction best follows the management course's assignment standard?",
+          "options": [
+            "Please reorganize storage soon.",
+            "Reorganize the shelves by Saturday; everyone can help.",
+            "The shift lead owns making the labeled shelves accessible by Saturday; check progress Thursday and ask for the plan.",
+            "Please spend two hours in storage on Friday."
+          ],
+          "correct_index": 2
+        },
+        {
+          "prompt": "The goal is to have a reliable opening checklist at both sites by Tuesday. Which delegation is most complete?",
+          "options": [
+            "Ask both teams to think about checklists.",
+            "Assign one owner, define the verified usable checklist, set Tuesday, review a draft Monday, ask for the approach.",
+            "Tell someone to make a checklist with no checkpoint.",
+            "Set a Tuesday deadline but leave ownership and acceptance unstated."
+          ],
+          "correct_index": 1
+        },
+        {
+          "prompt": "A lead needs the wine display ready before an event. Which assignment best sets up the result?",
+          "options": [
+            "One named role owner will deliver the approved display by 4 PM; specify labels and check condition, review at 2 PM, ask for the proposed plan.",
+            "Have the team work on wine whenever possible.",
+            "Make the display beautiful by the event.",
+            "Give an hour of labor to the display and inspect only if there is a complaint."
+          ],
+          "correct_index": 0
+        },
+        {
+          "prompt": "Which instruction for updating a supplier contact list is most aligned with the assignment standard?",
+          "options": [
+            "Update the list when time allows.",
+            "Tell everyone to search for missing contacts.",
+            "Ask one owner to spend an hour without defining a result.",
+            "Assign an owner to verify every active contact by Friday, agree the acceptance criteria, check Wednesday and ask for their plan."
+          ],
+          "correct_index": 3
+        }
+      ]
+    },
+    {
+      "title": "Decision boundaries: consult affected owners",
+      "lesson": "The Manager Model's yellow card means a decision affecting another owner or area calls for consultation before deciding.",
+      "refs": [
+        {
+          "document": "Management Course v0.2 (2026-11-06)",
+          "locator": "§3 Tools from the Manager Model",
+          "quote": "Yellow: it affects someone else, I consult them first.",
+          "origin": "Git 068ae3339334, Management Course/content/courses",
+          "sha256": "41794655e4349c559885c35d984ed73289bff9f76d4d571398e56e800a945e1d"
+        },
+        {
+          "document": "Management Course v0.2 (2026-11-06)",
+          "locator": "W1 Money and stock",
+          "quote": "The stock belongs to the other location, so you agree it with them before moving it.",
+          "origin": "Git 068ae3339334, Management Course/content/courses",
+          "sha256": "41794655e4349c559885c35d984ed73289bff9f76d4d571398e56e800a945e1d"
+        }
+      ],
+      "items": [
+        {
+          "prompt": "You own a local stock decision, but your plan uses stock controlled by the other location. It is not a safety emergency or a shared mandatory decision. What does the yellow card require?",
+          "options": [
+            "Move it immediately and inform them afterwards.",
+            "Send every detail to ownership without consulting the stock owner.",
+            "Consult the other location's responsible person before deciding.",
+            "Treat their stock as yours because both locations share a brand."
+          ],
+          "correct_index": 2
+        },
+        {
+          "prompt": "A lead can change their own preparation schedule, but the proposed change affects another lead's planned setup. The decision remains in the first lead's scope. What is expected?",
+          "options": [
+            "Consult the affected lead before deciding.",
+            "Implement it first and let the affected lead adapt.",
+            "Let the other lead discover it during service.",
+            "Treat every local decision as requiring owner approval."
+          ],
+          "correct_index": 0
+        },
+        {
+          "prompt": "Your team can rearrange its own work in an area used later by another department. The planned change affects that department's access. Whose input is needed before deciding?",
+          "options": [
+            "Only your team, since you own the rearrangement.",
+            "The affected department's responsible person.",
+            "No one, provided the work is eventually completed.",
+            "Only whoever notices the problem later."
+          ],
+          "correct_index": 1
+        },
+        {
+          "prompt": "A manager owns a decision about a local task, but it would draw on another team's reserved equipment. What does the decision framework suggest?",
+          "options": [
+            "Borrow first and explain later.",
+            "Cancel without discussing the issue.",
+            "Transfer the decision automatically to ownership.",
+            "Consult the team responsible for the equipment before deciding."
+          ],
+          "correct_index": 3
+        }
+      ]
+    },
+    {
+      "title": "Resource stewardship: evaluate need before price",
+      "lesson": "Before buying, examine actual need, current stock, usage and alternatives; a low price alone is not evidence of value.",
+      "refs": [
+        {
+          "document": "Management Course v0.2 (2026-11-06)",
+          "locator": "§3 Tools from the Manager Model",
+          "quote": "do we need it, how much do we have, how much do we use, when will we need it, can we move what we already own, is it the right priority?",
+          "origin": "Git 068ae3339334, Management Course/content/courses",
+          "sha256": "41794655e4349c559885c35d984ed73289bff9f76d4d571398e56e800a945e1d"
+        },
+        {
+          "document": "Legacy 1.0 Rev. 2",
+          "locator": "§5 Evaluation",
+          "quote": "Evaluation is the comparison of expected value, required resources, risks, and alternatives.",
+          "origin": "Git 068ae3339334, Management Course/content/courses",
+          "sha256": "fd782e84dff58641c152268c9cff43863c82d66ec6d532d74a3552d9253fc1f9"
+        }
+      ],
+      "items": [
+        {
+          "prompt": "A supplier offers a deep discount on a product already in stock for several months. Before requesting approval, what should the manager establish?",
+          "options": [
+            "How much the discount saves compared with list price only.",
+            "Actual need, current stock, usage, alternatives and competing priorities.",
+            "Whether the supplier can deliver extra units immediately.",
+            "Whether another manager likes the offer."
+          ],
+          "correct_index": 1
+        },
+        {
+          "prompt": "A location has enough packaging for four weeks and another site has surplus. A new supplier offers a limited-time sale. What is the most relevant next check?",
+          "options": [
+            "Buy the largest discounted quantity before the offer ends.",
+            "Choose the supplier with the strongest sales pitch.",
+            "Evaluate need and usage, stock already available and timing before buying.",
+            "Assume the sale proves economic value."
+          ],
+          "correct_index": 2
+        },
+        {
+          "prompt": "The team proposes purchasing more serving equipment. Current stock and consumption are unknown. What should the manager do before deciding whether to request the purchase?",
+          "options": [
+            "Count usable stock, estimate actual usage, check alternatives and establish priority.",
+            "Request purchase immediately to avoid the time needed to check.",
+            "Choose the lowest unit price independently of need.",
+            "Measure success by number of units purchased."
+          ],
+          "correct_index": 0
+        },
+        {
+          "prompt": "An attractive bulk offer would occupy storage needed for another project. Which evaluation best reflects Legacy and the Management Course?",
+          "options": [
+            "Focus on the percentage discount; ignore storage.",
+            "Buy now because unused stock has no downside.",
+            "Treat the supplier's forecast as proof of benefit.",
+            "Compare actual required quantities, timing, existing stock, storage trade-offs and alternatives."
+          ],
+          "correct_index": 3
+        }
+      ]
+    },
+    {
+      "title": "Communication: concrete, respectful feedback",
+      "lesson": "When correcting or making a request, communicate directly and concretely about facts, remain respectful, and actively listen for feedback.",
+      "refs": [
+        {
+          "document": "Communication Course (2024-11-23)",
+          "locator": "Course p. 8, Aspects of Verbal Communication",
+          "quote": "When communicating, state what you want to communicate in simple sentences, not too many words, in a direct and concrete way, referring to real and circumscribed facts.",
+          "origin": "Library libfile_01c5c0dd94a08191a544eb9e78631dd9",
+          "sha256": "51087e0765fa638ac7fe9814f0612f307f67c6d5e0746864b50de6a5a4f5f2a2"
+        },
+        {
+          "document": "Communication Course (2024-11-23)",
+          "locator": "Course p. 8, Aspects of Verbal Communication",
+          "quote": "Stay calm and respect others.",
+          "origin": "Library libfile_01c5c0dd94a08191a544eb9e78631dd9",
+          "sha256": "51087e0765fa638ac7fe9814f0612f307f67c6d5e0746864b50de6a5a4f5f2a2"
+        },
+        {
+          "document": "Communication Course (2024-11-23)",
+          "locator": "Course p. 8, Aspects of Verbal Communication",
+          "quote": "Actively listen and get feedback",
+          "origin": "Library libfile_01c5c0dd94a08191a544eb9e78631dd9",
+          "sha256": "51087e0765fa638ac7fe9814f0612f307f67c6d5e0746864b50de6a5a4f5f2a2"
+        },
+        {
+          "document": "Rome’s Flavours Company Policies, Rev. 0.4 (2026-12-23)",
+          "locator": "§3 Professional Conduct, p. 2",
+          "quote": "Communication must be constructive and, whenever possible, supported by useful information and proposed solutions.",
+          "origin": "Library libfile_f1caa9ee0e6481919e1e2f2ec425aea2",
+          "sha256": "582fd56ddcaed32a1d3a9c12129e10f9c00e49355d725bf2840154d47e728360"
+        }
+      ],
+      "items": [
+        {
+          "prompt": "A handoff missed a required detail. Which way of addressing it reflects the communication course?",
+          "options": [
+            "You're careless and never listen.",
+            "Everything is fine; do not mention the omission.",
+            "The table number was missing from this handoff. Please include it next time; what would help you do that?",
+            "Repeat the criticism loudly until the person agrees."
+          ],
+          "correct_index": 2
+        },
+        {
+          "prompt": "A checklist has two incomplete rows. Which reply is concrete, respectful and checks understanding?",
+          "options": [
+            "The two temperature rows are blank; let's check what prevented recording them and agree the next step.",
+            "You obviously do not care about quality.",
+            "Fix everything you did wrong. Don't ask questions.",
+            "Pretend the checklist is finished to avoid discomfort."
+          ],
+          "correct_index": 0
+        },
+        {
+          "prompt": "A colleague misunderstood which station to prepare. Which response best uses constructive communication?",
+          "options": [
+            "You always misunderstand; I cannot trust you.",
+            "I needed station B prepared by 4. What did you understand, and how can we align the next step?",
+            "Assume they intentionally ignored you and stop speaking to them.",
+            "Tell everybody else about their error instead of clarifying it."
+          ],
+          "correct_index": 1
+        },
+        {
+          "prompt": "A person proposes a process change you believe will obstruct service. Which reply best follows the communication course?",
+          "options": [
+            "That idea is stupid.",
+            "Agree outwardly and ignore it later.",
+            "Use your title to end the discussion without explanation.",
+            "I am concerned about this specific handoff delay. Can we compare the expected timing and consider another approach?"
+          ],
+          "correct_index": 3
+        }
+      ]
+    }
+  ],
+  "revision": "rftp25-management-20261231"
+}
