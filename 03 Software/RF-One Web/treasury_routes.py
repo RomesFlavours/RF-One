@@ -21,8 +21,10 @@ def register_treasury_routes(app, *, SessionFactory, require_login,
 
     def _scope(db):
         account = load_current_account(db)
+        app.logger.warning("treasury_scope active=%s admin=%s owner=%s",
+            bool(account and account.status == "ACTIVE"), bool(account and account.is_admin), bool(account and account.is_owner))
         if account is None or account.status != "ACTIVE" or not (account.is_admin or account.is_owner):
-            abort(403)
+            abort(403, "Treasury requires an active Admin or Owner account.")
         if db.get_bind().url.host != os.environ["RFONE_STAGING_DB_HOST"]:
             abort(503, "Staging database mismatch")
         if db.execute(text("SELECT to_regclass('treasury_payment_events')")).scalar() is None:
@@ -173,7 +175,7 @@ def register_treasury_routes(app, *, SessionFactory, require_login,
         from uuid import UUID
         if company not in ("WP","MD"):
             return None
-        token = os.getenv("MERCURY_SANDBOX_TOKEN")
+        token = os.getenv("MERCURY_SANDBOX_API_TOKEN") or os.getenv("MERCURY_SANDBOX_TOKEN")
         try:
             source = str(UUID(os.getenv("MERCURY_SANDBOX_ACCOUNT_" + company, "")))
         except ValueError:
