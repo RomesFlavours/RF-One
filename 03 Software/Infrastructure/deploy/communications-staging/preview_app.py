@@ -1,6 +1,6 @@
 """Isolated, no-password UAT preview for Communications Desk.
 
-An unguessable link authorizes a browser session without a login screen.
+This short-lived preview opens directly without a login screen.
 This service does NOT import RF-One's general app, connect to its database,
 or expose any other RF-One route. Only staging-only synthetic data is used.
 """
@@ -17,7 +17,9 @@ from flask import Flask, abort, redirect, request, session, url_for
 from communications_routes import register_communications_routes
 
 app = Flask(__name__, template_folder="templates")
-# Short-lived synthetic UAT service; one worker keeps its session key stable.\napp.secret_key = secrets.token_urlsafe(48)\napp.config.update(
+# Short-lived synthetic UAT service; one worker keeps its session key stable.
+app.secret_key = secrets.token_urlsafe(48)
+app.config.update(
     SESSION_COOKIE_SECURE=True,
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
