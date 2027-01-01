@@ -5,6 +5,8 @@ Flask secret. Only checks startup, anonymous access restrictions and model
 boundaries; never signs in, writes AWS data or contacts guest providers.
 """
 import os
+import sys
+sys.path.insert(0, "/app/RF-One Web")
 assert os.getenv("RFONE_COMMUNICATIONS_PRODUCTION_ENABLED")=="1"
 assert os.getenv("RFONE_STAGING_WORLD_MODE")!="1"
 import app
