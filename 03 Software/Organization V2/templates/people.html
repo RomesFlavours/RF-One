@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block title %}People & Skills{% endblock %}{% block crumb %}People & Skills{% endblock %}
+{% block content %}
+<div class="pageheading"><div><div class="eyebrow">02 / CHI SA FARE COSA</div><h1>People & Skills</h1>
+<p>Competenze dimostrate, disponibilità, potenziale e contributi trasversali. Nessuna posizione è un territorio esclusivo.</p></div><div class="headingmetric"><span>{{rows|length}}</span><small>persone e funzioni</small></div></div>
+<div class="principle"><span class="principle-icon">↗</span><div><strong>Competenza ≠ autorità gerarchica</strong><p>Una buona decisione può nascere dal cuoco più giovane come dal CEO. La responsabilità finale resta a chi deve decidere.</p></div></div>
+<div class="people-grid">
+{% for p in rows %}<a class="person-card" href="{{url_for('person_detail',key=p.key)}}">
+<div class="person-top"><span class="avatar">{{p.name[:2]|upper}}</span><span class="status {{'good' if p.trusted else 'neutral'}}">{{'Occhio del padrone' if p.trusted else ('Funzione' if p.is_placeholder else 'Collaboratore')}}</span></div>
+<h2>{{p.name}}</h2><p>{{p.strengths[:165]}}{% if p.strengths|length >165 %}…{%endif%}</p>
+<div class="skill-row">{%for s in person_skills.get(p.key,[])|sort(attribute='level',reverse=true)%}{%if loop.index<=3%}<span class="skill">{{skills_list.get(s.skill_key,s.skill_key)}} <b>{{s.level}}/4</b></span>{%endif%}{%endfor%}</div>
+<div class="person-bottom"><span>{{by_owner.get(p.key,0)}} processi assegnati</span><span>Esamina →</span></div>
+</a>{% endfor %}
+</div><div class="callout-text">I livelli delle competenze sono ipotesi iniziali, non valutazioni automatiche del personale. Devono essere corroborati da evidenze e risultati osservabili.</div>
+{% endblock %}
