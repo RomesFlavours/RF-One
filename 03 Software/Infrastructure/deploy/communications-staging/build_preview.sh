@@ -19,7 +19,7 @@ RUN python -m py_compile /app/communications_routes.py /app/preview_app.py /app/
 ENV PYTHONUNBUFFERED=1 RFONE_STAGING_WORLD_MODE=1 RFONE_COMMUNICATIONS_STAGE_TABLE=rfone-staging-communications-preview AWS_REGION=us-east-1
 EXPOSE 8080
 USER 10001
-CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "2", "--threads", "4", "--timeout", "50", "preview_app:app"]
+CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "1", "--threads", "4", "--timeout", "50", "preview_app:app"]
 DOCKER
 cd "$OUT"
 aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin 418674484214.dkr.ecr.us-east-1.amazonaws.com
