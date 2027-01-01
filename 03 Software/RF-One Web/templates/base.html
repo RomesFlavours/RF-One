@@ -72,7 +72,11 @@
     {% endfor %}
   {% endwith %}
 
+  {% if request.path == '/compensation' or request.path.startswith('/compensation/') %}
+    {% include '_compensation_how_works.html' %}
+  {% endif %}
   {% block content %}{% endblock %}
 </div>
 </body>
 </html>
+

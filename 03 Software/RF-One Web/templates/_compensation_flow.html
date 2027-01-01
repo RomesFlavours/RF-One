@@ -1,0 +1,45 @@
+<section class="card comp-flow" aria-labelledby="comp-flow-title">
+<style>
+.comp-flow {margin:1rem 0 1.25rem}
+.comp-flow h2 {margin:0 0 .8rem}
+.comp-flow .cf-inputs {display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+.comp-flow .cf-node {border:1px solid #c7d1b1;background:#f7f9f3;border-radius:8px;padding:.75rem .9rem;min-width:0}
+.comp-flow .cf-node h3 {font-size:1rem;margin:0 0 .3rem;color:#394b24}
+.comp-flow .cf-node p {font-size:.88rem;line-height:1.4;margin:0;color:inherit}
+.comp-flow .cf-source {background:#f0f4e8}
+.comp-flow .cf-provider {background:#faf7ef;border-color:#d9c7a0}
+.comp-flow .cf-result {background:#fff}
+.comp-flow .cf-arrow {font-weight:700;text-align:center;color:#637c42;font-size:1.3rem;line-height:1.3;padding:.2rem}
+.comp-flow .cf-process {display:grid;grid-template-columns:minmax(0,1fr) 1.5rem minmax(0,1fr) 1.5rem minmax(0,1fr);align-items:stretch;gap:.25rem}
+.comp-flow .cf-process .cf-arrow {align-self:center}
+.comp-flow .cf-output {display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+.comp-flow .cf-bank {margin-top:.45rem;border-left:3px solid #80985e;padding:.5rem .65rem;background:#eef3e6;border-radius:4px}
+.comp-flow .cf-bank p {margin:0}
+@media (max-width:700px){
+.comp-flow .cf-inputs,.comp-flow .cf-output {grid-template-columns:1fr}
+.comp-flow .cf-process {grid-template-columns:1fr}
+.comp-flow .cf-process .cf-arrow {transform:rotate(90deg)}
+}
+</style>
+<h2 id="comp-flow-title">Compensation workflow</h2>
+<div class="cf-inputs">
+  <div class="cf-node cf-source"><h3>Compensation Terms</h3><p>Hourly pay and approved AI incentive rules, with effective dates.</p></div>
+  <div class="cf-node cf-source"><h3>Registry · Clover · Tips</h3><p>Employees and assignments, worked hours, finalized tips. Check Period Summary.</p></div>
+</div>
+<div class="cf-arrow" aria-hidden="true">↓</div>
+<div class="cf-process">
+  <div class="cf-node"><h3>Prepare</h3><p>Create the payroll period and calculate each employee.</p></div>
+  <div class="cf-arrow" aria-hidden="true">→</div>
+  <div class="cf-node"><h3>Review &amp; approve</h3><p>Resolve exceptions and approve an immutable snapshot.</p></div>
+  <div class="cf-arrow" aria-hidden="true">→</div>
+  <div class="cf-node cf-provider"><h3>Payroll provider (ADP)</h3><p>Export approved figures, communicate and confirm the handoff. ADP processes payroll.</p></div>
+</div>
+<div class="cf-arrow" aria-hidden="true">↓</div>
+<div class="cf-output">
+  <div class="cf-node cf-result"><h3>Provider result &amp; reconciliation</h3><p>Record the outcome and compare it against the approved snapshot. Resolve differences.</p></div>
+  <div class="cf-node cf-result"><h3>Payroll — ADP archive</h3><p>Import the original ADP Payroll Summary; verify and retain the source report.</p>
+    <div class="cf-arrow" aria-hidden="true">↓</div>
+    <div class="cf-bank"><strong>Bank</strong><p>Read-only ADP evidence for bank-movement reconciliation.</p></div>
+  </div>
+</div>
+</section>
