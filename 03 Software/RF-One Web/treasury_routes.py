@@ -17,7 +17,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 def register_treasury_routes(app, *, SessionFactory, require_admin,
                              load_current_account, require_csrf):
     def _enabled():
-        return os.environ.get("RFONE_STAGING") == "1" and os.environ.get("RFONE_TREASURY_ENABLED") == "1"
+        return os.environ.get("RFONE_STAGING_MODE") == "1" and os.environ.get("RFONE_TREASURY_ENABLED") == "1"
 
     def _scope(db):
         account = load_current_account(db)
