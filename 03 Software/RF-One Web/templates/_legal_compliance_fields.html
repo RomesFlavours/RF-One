@@ -1,0 +1,26 @@
+<div class="legal-grid">
+ <div class="field-row full">
+  <label>Record name</label>
+  <input name="name" required maxlength="255" placeholder="{{ 'e.g. DBPR Food Service License' if kind=='LICENSE' else 'Record title' }}" value="{{ item.name if item else '' }}">
+ </div>
+ <div class="field-row"><label>Location</label>
+  <select name="location_id">
+   <option value="">Legal Entity (all locations)</option>
+   {% for row in site_profiles %}<option value="{{ row.location.id }}" {% if item and item.location_id==row.location.id %}selected{% endif %}>{{ row.location.name }}</option>{% endfor %}
+  </select>
+ </div>
+ <div class="field-row"><label>Issuing authority / Insurer / Counterparty</label><input name="issuing_authority" maxlength="255" value="{{ item.issuing_authority or '' if item else '' }}"></div>
+ <div class="field-row"><label>License / Policy / Document number</label><input name="registration_number" maxlength="140" value="{{ item.registration_number or '' if item else '' }}"></div>
+ <div class="field-row"><label>Status</label>
+  <select name="status">
+   {% for status in ['','ACTIVE','PENDING','EXPIRED','SUSPENDED','ARCHIVED'] %}
+    <option value="{{ status }}" {% if item and item.status==status %}selected{% endif %}>{{ status or 'Select status...' }}</option>
+   {% endfor %}
+  </select>
+ </div>
+ <div class="field-row"><label>Effective / issue date</label><input type="date" name="effective_date" value="{{ item.effective_date.isoformat() if item and item.effective_date else '' }}"></div>
+ <div class="field-row"><label>Expiration / renewal date</label><input type="date" name="expiration_date" value="{{ item.expiration_date.isoformat() if item and item.expiration_date else '' }}"></div>
+ <div class="field-row"><label>Responsible contact</label><input name="contact" maxlength="160" value="{{ item.contact or '' if item else '' }}"></div>
+ <div class="field-row"><label>Secure document reference URL</label><input type="url" name="document_url" maxlength="500" value="{{ item.document_url or '' if item else '' }}"></div>
+ <div class="field-row full"><label>Notes / renewal details</label><textarea name="notes" rows="2">{{ item.notes or '' if item else '' }}</textarea></div>
+</div>
