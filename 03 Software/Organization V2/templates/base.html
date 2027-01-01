@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Organization{% endblock %} · RF-One</title>
+<link rel="icon" type="image/png" href="{{ url_for('static', filename='rf-one.png') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/rf-one.css') }}?v=28">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/organization-v2.css') }}?v=1">
 </head>
@@ -16,6 +17,7 @@
         <span class="brand-suffix">RF-ONE</span>
       </span>
     </a>
+    <img class="brand-logo" src="{{ url_for('static', filename='rf-one.png') }}" alt="RF-One">
     <div class="org-header-actions">
       <span class="badge warn">STAGING · Organization V2</span>
       <form method="post" action="{{ url_for('logout') }}">
