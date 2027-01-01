@@ -4,20 +4,6 @@ from flask import abort
 from uuid import uuid4
 
 QUERIES = {
-    "TIPS": """
-        SELECT i.id, l.id entity, l.legal_name, c.period_start, c.period_end,
-               i.amount_minor::numeric / 100 amount,
-               'Employee #' || i.employee_id beneficiary,
-               'Tips cycle #' || c.id purpose
-        FROM tip_payment_instructions i
-        JOIN tip_payment_cycles c ON c.id=i.payment_cycle_id
-        JOIN restaurants r ON r.id=c.restaurant_id
-        JOIN legal_entities l ON l.id=r.legal_entity_id
-        WHERE c.status='OPEN' AND i.status='READY' AND i.amount_minor>0
-          AND i.provider IS NULL AND i.provider_transaction_id IS NULL
-          AND i.idempotency_key IS NULL AND l.status='ACTIVE'
-          AND r.default_currency IS NOT DISTINCT FROM 'USD'
-    """,
     "COMPENSATION": """
         SELECT s.id,l.id entity,l.legal_name,s.period_start,s.period_end,
                totals.gross amount, 'Payroll budget only' beneficiary,
@@ -42,6 +28,8 @@ def grants(db, account):
 def inbox(db, domains):
     out = {}
     for domain in domains:
+        if domain not in QUERIES:
+            continue
         sql = """SELECT src.*,q.status FROM (""" + QUERIES[domain] + """) src
             LEFT JOIN treasury_payment_requests q ON q.source_module=:domain
                 AND q.source_reference=CAST(src.id AS text)
