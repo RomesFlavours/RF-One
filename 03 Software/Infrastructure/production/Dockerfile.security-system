@@ -7,6 +7,7 @@ COPY ["security-system.js", "/app/RF-One Web/static/js/security-system.js"]
 COPY ["security-system.css", "/app/RF-One Web/static/css/security-system.css"]
 COPY ["login.html", "/app/RF-One Web/templates/login.html"]
 COPY ["security_passkeys.html", "/app/RF-One Web/templates/security_passkeys.html"]
+COPY ["test_security_system_release.py", "/app/RF-One Web/tests/test_security_system_release.py"]
 COPY ["app.py", "/app/RF-One Web/app.py"]
 COPY ["home.html", "/app/RF-One Web/templates/home.html"]
 WORKDIR "/app/RF-One Web"
