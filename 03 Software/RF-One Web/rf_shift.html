@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RF-One / Shift</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif;font-size:14px;color:#17394b;background:#f3f6f6}
+*{box-sizing:border-box}body{margin:0}header{background:#103349;color:white;padding:14px 22px;display:flex;align-items:center;flex-wrap:wrap;gap:15px}
+header strong{font-size:20px}header a{color:#c6f1e7;text-decoration:none}header select{border:0;border-radius:6px;background:#fff;color:#12364b;padding:8px}
+main{padding:22px 19px 45px;max-width:1600px;margin:0 auto}
+h1{font-size:24px;margin:0 0 4px}p{margin:4px 0 12px;color:#5b7181}
+.controls{display:flex;align-items:center;flex-wrap:wrap;gap:9px;border:1px solid #d9e5e7;padding:12px 15px;background:#fff;border-radius:10px}
+.controls button,.controls input{padding:8px;border:1px solid #ccdadd;border-radius:7px;background:white;color:#234452;font:inherit}
+.controls button{cursor:pointer}.controls button.shift-print{background:#087866;color:white;border-color:#087866;font-weight:750}.controls .message{margin-left:auto;font-size:12px;color:#59757d}
+.jump{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0}.jump button{background:#fff;border:1px solid #d1e0e1;padding:7px 10px;border-radius:7px;cursor:pointer}
+.day{background:white;margin:15px 0 25px;border:1px solid #dce6e8;border-radius:11px;overflow:hidden}
+.day h2{font-size:17px;margin:0;padding:12px 16px;background:#eaf1f2;display:flex;gap:14px;align-items:center}
+.day h2 small{font-size:12px;color:#55727a;font-weight:400}.day h2 small.warn{color:#995c17}.day .closed{padding:18px 16px;color:#647581}
+.scroller{overflow:auto}
+table{border-collapse:separate;border-spacing:0;min-width:max-content;width:100%;white-space:nowrap;font-size:12px;font-variant-numeric:tabular-nums}
+th,td{text-align:center;padding:4px 5px;border-bottom:1px solid #eaf0f1}
+thead th{background:#f7fafb;color:#50707b;font-weight:650;height:34px}
+th.person,td.person{position:sticky;left:0;z-index:3;min-width:174px;width:174px;max-width:174px;text-align:left;background:#fff;padding-left:12px}
+th.person{background:#f7fafb;z-index:5}
+th.timecol,td.timecol{position:sticky;left:174px;z-index:3;min-width:96px;width:96px;background:#fff}
+th.endcol,td.endcol{left:270px}th.timecol{background:#f7fafb;z-index:4}
+td.timecol select{width:87px;max-width:87px;font:inherit;color:#143747;border:1px solid #ccdce0;border-radius:6px;background:white;padding:5px 2px}
+th.slot-time,td.slot,td.empty,td.stat{width:41px;min-width:41px;max-width:41px;padding:3px 2px;font-size:10px}
+td.slot{height:25px;background:#b7e3d5;color:#135e54;font-weight:800;letter-spacing:.02em;border-right:1px solid white}
+td.empty{background:#f7fafb;border-right:1px solid #eaf0f2}
+td.stat{background:#e5f0fa;color:#174b75;font-weight:700}
+tr.dollars td{background:#e5f0fa;height:27px;border-bottom:2px solid #b6d6e7}
+tr.dollars th{background:#daeaf6;color:#144b73;font-weight:750}
+tr.group td{background:#eff3f3;color:#466773;text-align:left;font-weight:700;letter-spacing:.025em;padding:7px 13px}
+td.person .person-row{display:flex;align-items:center;gap:6px}
+.person-data{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.person-data .name{overflow:hidden;text-overflow:ellipsis;max-width:128px}
+.person-data small{font-size:10px;color:#66818b;overflow:hidden;text-overflow:ellipsis;max-width:128px}
+td.person button{padding:0;border:1px solid #ccdce0;background:#fff;color:#117263;border-radius:4px;width:23px;height:23px;cursor:pointer;font-size:15px;flex-shrink:0}
+tr.second .person-data .name{color:#6a8691;font-size:11px}
+td.hours{background:#fff;color:#4c6875;font-weight:650}
+.note{font-size:12px;color:#5a7480;margin:9px 3px 17px;line-height:1.55}.note strong{color:#2e5962}
+#unmapped{font-size:12px;color:#91612b}
+@media(max-width:720px){
+ main{padding:12px 8px 30px}header{padding:10px}
+ th.person,td.person{width:118px;min-width:118px;max-width:118px}
+ th.timecol,td.timecol{left:118px;width:82px;min-width:82px}
+ th.endcol,td.endcol{left:200px}
+ td.timecol select{width:75px}
+ .person-data .name,.person-data small{max-width:77px}
+}
+
+/* One sheet: all seven days, one compact weekly Gantt per person.
+   Letter landscape PDF, no paginated day-by-day tables. */
+.print-sheet{display:none}
+@page{size:letter landscape;margin:5mm}
+@media print{
+ html,body{width:100%;margin:0;background:#fff!important;color:#14394a;
+   -webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+ body>header,main{display:none!important}
+ .print-sheet{display:block!important;position:relative;width:100%;height:199mm;max-height:199mm;
+   margin:0;padding:0;overflow:hidden;break-inside:avoid;page-break-inside:avoid}
+ .print-sheet,.print-sheet *{box-sizing:border-box}
+ .print-sheet .p-title{display:flex;justify-content:space-between;align-items:flex-start;
+   border-bottom:1.2mm solid #168474;padding-bottom:2.5mm;margin:0 0 2mm;gap:4mm}
+ .print-sheet .p-brand{font-size:8pt;font-weight:850;letter-spacing:.06em;color:#197b70}
+ .print-sheet h1{font-size:15pt;margin:1mm 0 .5mm;color:#153b4d;line-height:1.1}
+ .print-sheet .p-sub{font-size:8pt;color:#435e67}
+ .print-sheet .p-period{text-align:right;white-space:nowrap;font-size:9pt;font-weight:750}
+ .print-sheet .p-period small{display:block;color:#73848c;font-size:7pt;font-weight:500}
+ .print-sheet .p-summary{display:flex;justify-content:space-between;align-items:center;
+   gap:3mm;margin:0 0 2mm;padding:1.3mm 2mm;background:#e9f2f0;font-size:7.2pt}
+ .print-sheet .p-summary b{font-weight:800;color:#075f54}
+ .print-sheet .p-summary .draft{color:#975915;font-weight:800}
+ .print-sheet table{border-collapse:collapse;width:100%;table-layout:fixed;margin:0;
+   min-width:0!important;font-variant-numeric:tabular-nums}
+ .print-sheet th,.print-sheet td{position:static!important;left:auto!important;
+   border:.22mm solid #cfdddf!important;padding:.35mm 1mm!important;
+   vertical-align:middle;min-width:0!important;max-width:none!important;
+   overflow:hidden;white-space:nowrap}
+ .print-sheet thead th{background:#dcebec!important;color:#234c56;font-size:7pt;
+   height:8mm!important;text-align:center;font-weight:800}
+ .print-sheet thead th small{display:block;font-size:6pt;font-weight:500;color:#55727b}
+ .print-sheet th.p-name,.print-sheet td.p-name{width:16%!important;text-align:left!important}
+ .print-sheet th.p-hours,.print-sheet td.p-hours{width:5.5%!important;text-align:center!important}
+ .print-sheet thead th.p-day{width:11.21%!important}
+ .print-sheet tr.p-employee{height:var(--p-row-height,6mm)!important;max-height:var(--p-row-height,6mm)!important}
+ .print-sheet tr.p-employee td{height:var(--p-row-height,6mm)!important;max-height:var(--p-row-height,6mm)!important;
+   font-size:var(--p-font,7pt)!important}
+ .print-sheet td.p-name{font-weight:700;text-overflow:ellipsis;font-size:var(--p-font,7pt)!important}
+ .print-sheet td.p-day{padding:0 .9mm!important;font-size:var(--p-font,7pt)!important}
+ .print-sheet .p-intervals{min-height:2.4mm;line-height:1.15;text-align:center;
+   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .print-sheet .p-bars{position:relative;height:1.5mm;margin:.4mm .4mm 0;
+   background:repeating-linear-gradient(to right,#edf2f3,#edf2f3 24%,#cbdcde 25%)!important;
+   border-radius:.5mm}
+ .print-sheet .p-bar{position:absolute;top:0;height:100%;background:#39a692!important;border-radius:.35mm}
+ .print-sheet .p-bar.p-partial{background:#e5a65d!important}
+ .print-sheet tr.p-grade{height:var(--p-group-height,4mm)!important}
+ .print-sheet tr.p-grade td{height:var(--p-group-height,4mm)!important;
+   background:#e0edeb!important;color:#256b63;font-size:6.4pt;font-weight:800;
+   text-align:left!important;letter-spacing:.02em}
+ .print-sheet .p-no-shift{color:#a4b0b6;text-align:center!important}
+ .print-sheet .p-closed{color:#9a6850;text-align:center!important;font-size:6.1pt!important}
+ .print-sheet .p-incomplete{color:#a05e13!important;font-weight:700}
+ .print-sheet .p-no-data{padding:15mm 0!important;text-align:center!important;
+   font-size:10pt!important;color:#6b7f87}
+ .print-sheet .p-foot{display:flex;justify-content:space-between;margin-top:2mm;
+   border-top:.2mm solid #d3dddd;padding-top:1mm;font-size:6.5pt;color:#617783}
+}
+</style></head>
+<body>
+<header>
+<strong>RF-One / Shift</strong>
+<label>Sede <select id="site" onchange="changeSite(this.value)" aria-label="Sede autorizzata"></select></label>
+<label>Reparto <select id="area" onchange="changeArea(this.value)" aria-label="Reparto autorizzato"></select></label>
+<a href="/management/shift">Home Shift</a>
+</header>
+<main>
+<h1 id="heading">Turni</h1>
+<p>Inserisci entrata e uscita: il Gantt si disegna automaticamente. Le mezz’ore seguono gli orari di apertura della sede, con 1 ora prima e 1 ora dopo. $/persona è in un’unica riga.</p>
+<div class="controls">
+<button type="button" onclick="moveWeek(-7)" aria-label="Settimana precedente">‹</button>
+<label>Settimana da venerdì <input id="week" type="date" onchange="changeWeek(this.value)"></label>
+<button type="button" onclick="moveWeek(7)" aria-label="Settimana successiva">›</button>
+<button type="button" class="shift-print" onclick="printShiftOnePage()" title="Unico foglio landscape con tutti e sette i giorni">Anteprima / Stampa PDF</button>
+<span id="unmapped"></span>
+<span class="message" id="message">Bozza in questo browser</span>
+</div>
+<div class="jump" id="jump"></div>
+<div id="days"></div>
+<p class="note"><strong>PDF:</strong> clicca <strong>Anteprima / Stampa PDF</strong> per vedere i turni salvati in questa sede, reparto e settimana. La stampa è <strong>Letter landscape in un’unica pagina con tutta la settimana</strong> e comprende <strong>tutte le persone del reparto</strong>, anche senza turni assegnati. Scegli <strong>Salva come PDF</strong> nella finestra di stampa. Nessun turno viene inviato al server.</p>
+<p class="note"><strong>Ordine:</strong> Owner → Manager → Team Leader → ruoli operativi, poi prima data <code>Shift.clock_in</code> registrata in RF; a parità di giorno, ordine alfabetico. Senza timbrature, in fondo al rispettivo grado.
+Le celle verdi riportano le iniziali; la riga azzurra indica l'incasso previsto del ristorante diviso per le persone presenti <strong>in questo reparto</strong> in ciascuna mezz'ora.
+Gli orari provengono da Legal Entity → Locations (inclusa eventuale chiusura dopo mezzanotte). Se mancanti, la fascia provvisoria è chiaramente indicata. La bozza resta in questo browser: nessuna modifica a Clover.</p>
+</main>
+<section id="printSheet" class="print-sheet" aria-label="Stampa settimanale landscape"></section>
+<script>
+const seed=SHIFT_JSON;
+const sites=ALLOWED_SITES_JSON;
+const AREA_NAMES={FOH:'Front of House',BOH:'Back of House'};
+const DAYS=['Venerdì','Sabato','Domenica','Lunedì','Martedì','Mercoledì','Giovedì'];
+const roster=Array.isArray(seed.roster)?seed.roster:[];
+const windows=Array.isArray(seed.windows)?seed.windows:[];
+const storageKey='rfshift-areas-v1:'+seed.account+':'+seed.site+':'+seed.area+':'+seed.start;
+let shifts=roster.map(()=>DAYS.map(()=>[]));
+const fmt=n=>String(n).padStart(2,'0');
+function timeLabel(k){
+ const dayOffset=Math.floor(k/48),local=((k%48)+48)%48;
+ const hour=fmt(Math.floor(local/2))+':'+(local%2?'30':'00');
+ return hour+(dayOffset===0?'':dayOffset>0?' +1g':' −1g');
+}
+function shortTime(k){
+ const local=((k%48)+48)%48;
+ return fmt(Math.floor(local/2))+':'+(local%2?'30':'00');
+}
+function windowFor(day){return windows[day]||{start:20,end:48,configured:false,closed:false,provisional:true};}
+const dateAt=d=>new Date(Date.parse(seed.start+'T12:00:00Z')+86400000*d).toISOString().slice(0,10);
+const label=d=>DAYS[d]+' '+dateAt(d).slice(8)+'/'+dateAt(d).slice(5,7);
+const esc=x=>String(x).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const dollar=n=>'$'+Math.round(n).toLocaleString('en-US');
+const valid=z=>Array.isArray(z)&&z.length===2&&z.every(Number.isInteger)&&z[0]>=-48&&z[0]<z[1]&&z[1]<=96;
+const clean=z=>Array.isArray(z)&&z.length===2&&z.every(v=>v===null||Number.isInteger(v))&&z.every(v=>v===null||(v>=-48&&v<=96));
+function load(){
+ try{
+ const stored=JSON.parse(localStorage.getItem(storageKey)||'null');
+ if(stored&&Array.isArray(stored.ids)&&Array.isArray(stored.shifts)){
+  const idx=new Map(stored.ids.map((id,i)=>[id,i]));
+  shifts=roster.map(p=>DAYS.map((_,d)=>{
+   const prev=idx.get(p.id),weekly=prev===undefined?null:stored.shifts[prev];
+   return Array.isArray(weekly)&&Array.isArray(weekly[d])?weekly[d].filter(clean).slice(0,2):[];
+  }));
+ }
+ }catch(e){}
+}
+function save(){
+ try{localStorage.setItem(storageKey,JSON.stringify({ids:roster.map(p=>p.id),shifts}));document.getElementById('message').textContent='Bozza salvata in questo browser';}
+ catch(e){document.getElementById('message').textContent='Salvataggio locale non disponibile';}
+}
+function moveWeek(offset){
+ const value=new Date(Date.parse(seed.start+'T12:00:00Z')+86400000*offset).toISOString().slice(0,10);
+ changeWeek(value);
+}
+function changeWeek(value){
+ if(!value||new Date(value+'T12:00:00Z').getUTCDay()!==5){
+ alert('Seleziona un venerdì.');document.getElementById('week').value=seed.start;return;
+ }
+ go(seed.site,seed.area,value);
+}
+function go(site,area,start){
+ if(!sites.some(s=>s.code===site&&s.areas.includes(area)))return;
+ location.href='/management/shift?site='+encodeURIComponent(site)+'&area='+encodeURIComponent(area)+'&start='+encodeURIComponent(start);
+}
+function changeSite(site){
+ const item=sites.find(s=>s.code===site);
+ if(item)go(site,item.areas.includes(seed.area)?seed.area:item.areas[0],seed.start);
+}
+function changeArea(area){go(seed.site,area,seed.start);}
+function options(current,isEnd,day){
+ const w=windowFor(day);
+ let result='<option value="">—</option>';
+ if(w.closed||!Number.isInteger(w.start)||!Number.isInteger(w.end))return result;
+ const min=w.start+(isEnd?1:0),max=w.end-(isEnd?0:1);
+ if(current!==null && (current<min||current>max)){
+   result+='<option value="'+current+'" selected>'+timeLabel(current)+' (fuori)</option>';
+ }
+ for(let k=min;k<=max;k++){
+   result+='<option value="'+k+'"'+(k===current?' selected':'')+'>'+timeLabel(k)+'</option>';
+ }
+ return result;
+}
+function setTime(person,day,i,part,value){
+ const w=windowFor(day);
+ if(w.closed)return;
+ const n=value===''?null:Number(value);
+ const previous=shifts[person][day][i]||[null,null];
+ const next=previous.slice();
+ next[part==='start'?0:1]=n;
+ if(n!==null && (!Number.isInteger(n)||n<w.start||n>w.end||
+                  (part==='start'&&n===w.end)||(part==='end'&&n===w.start))){
+   document.getElementById('message').textContent='Orario fuori dalla finestra della sede.';
+   alert('Scegli un orario nella finestra del Gantt.');
+   draw();
+   return;
+ }
+ if(next[0]!==null&&next[1]!==null&&next[1]<=next[0]){
+   document.getElementById('message').textContent="L'uscita deve essere successiva all'entrata.";
+   alert("L'ora di fine deve essere successiva all'ora di inizio.");
+   draw();
+   return;
+ }
+ if(next.every(v=>v===null))shifts[person][day].splice(i,1);
+ else shifts[person][day][i]=next;
+ save();draw();
+}
+function second(person,day){
+ if(shifts[person][day].length>=2)return;
+ if(!shifts[person][day].length)shifts[person][day].push([null,null]);
+ shifts[person][day].push([null,null]);save();draw();
+}
+function removeSecond(person,day,i){shifts[person][day].splice(i,1);save();draw();}
+function counts(day){
+ const w=windowFor(day),out={};
+ if(w.closed)return out;
+ for(let k=w.start;k<w.end;k++){
+   out[k]=0;
+   for(let p=0;p<roster.length;p++){
+     if(shifts[p][day].some(z=>valid(z)&&z[0]<=k&&k<z[1]))out[k]++;
+   }
+ }
+ return out;
+}
+function forecastAt(day,k){
+ if(k<0)return Number(((seed.f[(day+6)%7]||[])[k+48]||[0])[0])||0;
+ if(k>=48)return Number(((seed.f[(day+1)%7]||[])[k-48]||[0])[0])||0;
+ return Number(((seed.f[day]||[])[k]||[0])[0])||0;
+}
+function personRow(p,d,i,shift,count){
+ const employee=roster[p],isSecond=i>0,a=shift[0],b=shift[1],okay=valid(shift);
+ const w=windowFor(d),cells=[];
+ for(let k=w.start;k<w.end;k++){
+  const active=okay&&a<=k&&k<b;
+  cells.push(active?'<td class="slot" title="'+esc(employee.name)+'">'+esc(employee.initials||'•')+'</td>':'<td class="empty"></td>');
+ }
+ const identity=isSecond?'Secondo turno':esc(employee.name);
+ const explanation=isSecond?'':esc(employee.role)+(employee.seniority?' · prima timbratura '+esc(employee.seniority):' · prima timbratura non disponibile');
+ const add=!isSecond&&shifts[p][d].length<2?'<button title="Secondo turno" aria-label="Aggiungi secondo turno" onclick="second('+p+','+d+')">+</button>':'';
+ const del=isSecond?'<button title="Elimina secondo turno" aria-label="Elimina secondo turno" onclick="removeSecond('+p+','+d+','+i+')">×</button>':'';
+ const start='<select aria-label="Entrata '+esc(employee.name)+'" onchange="setTime('+p+','+d+','+i+',\'start\',this.value)">'+options(a,false,d)+'</select>';
+ const end='<select aria-label="Uscita '+esc(employee.name)+'" onchange="setTime('+p+','+d+','+i+',\'end\',this.value)">'+options(b,true,d)+'</select>';
+ return '<tr'+(isSecond?' class="second"':'')+'><td class="person"><div class="person-row"><div class="person-data"><span class="name" title="'+esc(employee.name)+'">'+identity+'</span><small title="'+explanation+'">'+explanation+'</small></div>'+add+del+'</div></td>'+
+ '<td class="timecol">'+start+'</td><td class="timecol endcol">'+end+'</td>'+cells.join('')+
+ '<td class="hours">'+(okay?(b-a)/2:'')+'</td></tr>';
+}
+function displayDay(d){
+ const w=windowFor(d);
+ if(w.closed)return '<section class="day" id="day'+d+'"><h2>'+label(d)+
+   '<small>'+esc(seed.site)+' · '+esc(seed.area)+'</small><small>Chiuso secondo Legal Entity</small></h2><div class="closed">Nessuna finestra di apertura prevista per questa giornata.</div></section>';
+ const count=counts(d),columns=[],estimates=[];
+ for(let k=w.start;k<w.end;k++){
+   const isExtra=k<w.start+2||k>=w.end-2;
+   columns.push('<th class="slot-time" title="'+timeLabel(k)+'">'+shortTime(k)+'</th>');
+   const gross=forecastAt(d,k);
+   estimates.push('<td class="stat" title="'+timeLabel(k)+' · '+(count[k]||0)+' persone in turno">'+
+     (count[k]?dollar(gross/count[k]):'—')+'</td>');
+ }
+ const rows=[];
+ let currentGrade=null;
+ const span=4+(w.end-w.start);
+ for(let p=0;p<roster.length;p++){
+   const person=roster[p];
+   if(person.grade!==currentGrade){
+     currentGrade=person.grade;
+     rows.push('<tr class="group"><td colspan="'+span+'">'+esc(currentGrade)+'</td></tr>');
+   }
+   const assigned=shifts[p][d];
+   if(!assigned.length)rows.push(personRow(p,d,0,[null,null],count));
+   else assigned.forEach((shift,i)=>rows.push(personRow(p,d,i,shift,count)));
+ }
+ if(!roster.length)rows.push('<tr><td colspan="'+span+'">Nessuna persona con ruolo e reparto confermati in Registry per questa sede.</td></tr>');
+ const details=w.configured?
+   'Apre '+esc(w.open)+' · chiude '+esc(w.close)+(w.closes_next_day?' (+1 giorno)':'')+
+   ' · Gantt '+timeLabel(w.start)+' – '+timeLabel(w.end):
+   'Orari non configurati in Legal Entity: intervallo provvisorio '+timeLabel(w.start)+' – '+timeLabel(w.end);
+ const status=w.provisional?' class="warn"':'';
+ const misplaced=shifts.some(weekly=>(weekly[d]||[]).some(z=>valid(z)&&(z[0]<w.start||z[1]>w.end)));
+ const warning=misplaced?'<div class="note">Attenzione: alcuni orari già salvati sono fuori dalla nuova fascia configurata; correggili prima di consolidare.</div>':'';
+ return '<section class="day" id="day'+d+'"><h2>'+label(d)+'<small>'+esc(seed.site)+' · '+esc(seed.area)+'</small><small'+status+'>'+details+'</small></h2>'+
+ warning+'<div class="scroller"><table><thead><tr><th class="person">Persona</th>'+
+ '<th class="timecol">Da</th><th class="timecol endcol">A</th>'+columns.join('')+'<th>Ore</th>'+
+ '</tr></thead><tbody><tr class="dollars"><th colspan="3">$ / persona</th>'+
+ estimates.join('')+'<td></td></tr>'+rows.join('')+'</tbody></table></div></section>';
+}
+function draw(){
+ document.getElementById('site').innerHTML=sites.map(s=>'<option value="'+esc(s.code)+'">'+esc(s.name)+'</option>').join('');
+ document.getElementById('site').value=seed.site;
+ document.getElementById('area').innerHTML=(sites.find(s=>s.code===seed.site)?.areas||[]).map(a=>'<option value="'+a+'">'+AREA_NAMES[a]+'</option>').join('');
+ document.getElementById('area').value=seed.area;
+ document.getElementById('week').value=seed.start;
+ document.getElementById('heading').textContent='Shift '+seed.area+' · '+(sites.find(s=>s.code===seed.site)?.name||seed.site);
+ document.getElementById('unmapped').textContent=seed.unmapped_count?'Persone non inserite (ruolo/reparto non confermato): '+seed.unmapped_count:'';
+ document.getElementById('jump').innerHTML=DAYS.map((_,d)=>'<button onclick="document.getElementById(\'day'+d+'\').scrollIntoView({behavior:\'smooth\'})">'+label(d)+'</button>').join('');
+ document.getElementById('days').innerHTML=DAYS.map((_,d)=>displayDay(d)).join('');
+}
+
+/* Print only. Uses live in-memory shifts loaded from this browser's localStorage.
+   Does not change the working Gantt, call an API, or commit schedules. */
+function printSegments(p,d){
+ const saved=shifts[p]&&Array.isArray(shifts[p][d])?shifts[p][d]:[];
+ return saved.filter(z=>Array.isArray(z)&&z.length===2&&z.some(v=>v!==null));
+}
+function printedTime(k){
+ if(k===null||!Number.isInteger(k))return '—';
+ return shortTime(k)+(k>=48?' +1g':k<0?' −1g':'');
+}
+function printDayCell(p,d){
+ const intervals=printSegments(p,d),w=windowFor(d);
+ if(!intervals.length)return '<td class="'+(w.closed?'p-closed':'p-no-shift')+'">'+(w.closed?'Chiuso':'—')+'</td>';
+ const scheduled=intervals.map(z=>{
+    const complete=valid(z);
+    const range=printedTime(z[0])+'–'+printedTime(z[1]);
+    return '<span class="'+(complete?'':'p-incomplete')+'">'+esc(range)+(complete?'':' (?)')+'</span>';
+ }).join(' / ');
+ // Each mini-Gantt uses that day's location window. Keep shifts outside newly
+ // changed opening hours visible rather than cutting them out of print.
+ const starts=intervals.flatMap(z=>Number.isInteger(z[0])?[z[0]]:[]);
+ const ends=intervals.flatMap(z=>Number.isInteger(z[1])?[z[1]]:[]);
+ const left=Math.min(Number.isInteger(w.start)?w.start:20,...starts);
+ const right=Math.max(Number.isInteger(w.end)?w.end:48,...ends);
+ const duration=Math.max(right-left,1);
+ const bars=intervals.filter(valid).map(z=>{
+    const x=Math.max(0,Math.min(100,100*(z[0]-left)/duration));
+    const width=Math.max(0,Math.min(100-x,100*(z[1]-z[0])/duration));
+    return '<span class="p-bar" style="left:'+x.toFixed(2)+'%;width:'+width.toFixed(2)+'%"></span>';
+ }).join('');
+ return '<td class="p-day"><div class="p-intervals">'+scheduled+'</div>'+
+   '<div class="p-bars">'+bars+'</div></td>';
+}
+function buildShiftPrintSheet(){
+ const node=document.getElementById('printSheet');
+ if(!node)return;
+ const site=sites.find(x=>x.code===seed.site);
+ const labelSite=(site&&site.name)||seed.site;
+ // Include EVERY employee in the authorized site's selected department,
+ // including those without any assigned hours. Preserve Registry grade/order.
+ const people=roster.map((person,p)=>({person,p,work:DAYS.map((_,d)=>printSegments(p,d))}));
+ const grades=[...new Set(people.map(x=>x.person.grade))];
+ const density=people.length+grades.length*.65;
+ const rowMM=Math.max(3.6,Math.min(7,164/Math.max(1,density)));
+ const groupMM=Math.max(2.7,Math.min(4.2,rowMM*.65));
+ const fontPT=people.length>32?5.4:people.length>22?6.2:7;
+ node.style.setProperty('--p-row-height',rowMM.toFixed(2)+'mm');
+ node.style.setProperty('--p-group-height',groupMM.toFixed(2)+'mm');
+ node.style.setProperty('--p-font',fontPT+'pt');
+ const total=people.reduce((sum,item)=>sum+item.work.reduce((daySum,segments)=>
+   daySum+segments.reduce((x,z)=>x+(valid(z)?(z[1]-z[0])/2:0),0),0),0);
+ const incomplete=people.reduce((sum,item)=>sum+item.work.reduce((daySum,segs)=>daySum+segs.filter(z=>!valid(z)).length,0),0);
+ const cols=DAYS.map((day,d)=>'<th class="p-day">'+esc(day)+'<small>'+dateAt(d).slice(8)+'/'+dateAt(d).slice(5,7)+'</small></th>').join('');
+ let body='',prev=null;
+ for(const item of people){
+    if(item.person.grade!==prev){
+      prev=item.person.grade;
+      body+='<tr class="p-grade"><td colspan="9">'+esc(prev)+'</td></tr>';
+    }
+    const hours=item.work.reduce((sum,segs)=>sum+segs.reduce((x,z)=>x+(valid(z)?(z[1]-z[0])/2:0),0),0);
+    body+='<tr class="p-employee"><td class="p-name" title="'+esc(item.person.role)+'">'+
+      esc(item.person.name)+'</td>'+
+      DAYS.map((_,d)=>printDayCell(item.p,d)).join('')+
+      '<td class="p-hours">'+(Math.round(hours*10)/10).toLocaleString('it-IT')+'</td></tr>';
+ }
+ if(!people.length)body='<tr><td colspan="9" class="p-no-data">Nessun dipendente assegnato a questo reparto in Registry.</td></tr>';
+ const without=people.filter(item=>item.work.every(day=>day.length===0)).length;
+ const warning=incomplete?'<span class="p-incomplete"> · '+incomplete+' orari incompleti</span>':'';
+ node.innerHTML='<div class="p-title"><div><div class="p-brand">ROME’S FLAVOURS · RF-ONE</div>'+
+   '<h1>Shift · '+esc(labelSite)+' · '+esc(seed.area)+'</h1>'+
+   '<div class="p-sub">Turni settimanali · sette giorni su un unico foglio</div></div>'+
+   '<div class="p-period"><small>SETTIMANA</small>'+esc(dateAt(0))+' — '+esc(dateAt(6))+'</div></div>'+
+   '<div class="p-summary"><div><b>'+people.length+'</b> persone nel reparto (incluse '+without+' senza turni) · <b>'+total.toLocaleString('it-IT',{maximumFractionDigits:1})+
+   '</b> ore assegnate'+warning+'</div><span class="draft">BOZZA LOCALE · NON PUBBLICATA</span></div>'+
+   '<table class="p-week"><thead><tr><th class="p-name">Persona</th>'+cols+'<th class="p-hours">Ore</th></tr></thead>'+
+   '<tbody>'+body+'</tbody></table>'+
+   '<div class="p-foot"><span>Orari e barre verdi sono quelli della bozza salvata in questo browser.</span>'+
+   '<span>RF-One · '+esc(seed.site)+' · '+esc(seed.area)+' · un foglio Letter landscape</span></div>';
+}
+function printShiftOnePage(){
+ buildShiftPrintSheet();
+ window.print();
+}
+if(typeof window!=='undefined'&&window.addEventListener){
+ window.addEventListener('beforeprint',buildShiftPrintSheet);
+}
+
+load();draw();
+</script></body></html>
