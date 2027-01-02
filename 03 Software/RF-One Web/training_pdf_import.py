@@ -32,7 +32,8 @@ def parse_pdf(file_bytes, filename='training.pdf'):
         reader = PdfReader(io.BytesIO(file_bytes), strict=False)
         if reader.is_encrypted or not (1 <= len(reader.pages) <= MAX_PAGES):
             raise ValueError('Use an unencrypted PDF containing 1 to 80 pages.')
-        pages = [_clean_page(page.extract_text() or '') for page in reader.pages]
+        raw_pages = [page.extract_text() or '' for page in reader.pages]
+        pages = [_clean_page(text) for text in raw_pages]
     except ValueError:
         raise
     except Exception as exc:
@@ -42,7 +43,7 @@ def parse_pdf(file_bytes, filename='training.pdf'):
     if sum(len(p) for p in pages) < 100:
         raise ValueError('No searchable text was found. Run an OCR conversion before importing.')
     filename_stem = Path(filename).stem.replace('_', ' ').strip() or 'Imported PDF course'
-    is_reference = len(pages) >= 2 and 'SERVER REFERENCE' in pages[0].upper() and 'MOUNT DORA' in pages[0].upper()
+    is_reference = len(pages) >= 2 and 'SERVER REFERENCE' in raw_pages[0].upper() and 'MOUNT DORA' in raw_pages[0].upper()
     lessons = []
     if is_reference:
         title = 'Server Reference Guide — Mount Dora'
