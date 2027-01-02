@@ -449,7 +449,7 @@ function buildShiftPrintSheet(){
  }
  if(!people.length)body='<tr><td colspan="8" class="p-no-data">No employees assigned to this department in Registry.</td></tr>';
  const without=people.filter(item=>item.work.every(day=>day.length===0)).length;
- const warning=incomplete?'<span class="p-incomplete"> · '+incomplete+' orari incompleti</span>':'';
+ const warning=incomplete?'<span class="p-incomplete"> · '+incomplete+' incomplete shifts</span>':'';
  node.innerHTML='<div class="p-title"><div><div class="p-brand">ROME’S FLAVOURS · RF-ONE</div>'+
    '<h1>Shift · '+esc(labelSite)+' · '+esc(seed.area)+'</h1>'+
    '<div class="p-sub">Weekly schedules · seven days on one page</div></div>'+
