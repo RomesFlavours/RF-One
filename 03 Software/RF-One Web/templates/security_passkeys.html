@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block page_title %}Security System · MyRF{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/security-system.css') }}?v=1">
+<script defer src="{{ url_for('static', filename='js/security-system.js') }}?v=1"></script>
+{% endblock %}
+{% block content %}
+<section id="security-passkeys">
+  <h1>Security System</h1>
+  <p>Register a passkey for faster access using Face ID, fingerprint or your device's secure unlock.</p>
+  <p>For security, sign in with an email code or your username and password before registering a new passkey.</p>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button type="button" id="rfadd">Register passkey</button>
+  <button type="button" id="rfremove">Revoke my passkeys</button>
+  <p id="signmsg" role="status" aria-live="polite"></p>
+  <p><a href="{{ url_for('home') }}">Return to MyRF</a></p>
+</section>
+{% endblock %}

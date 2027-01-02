@@ -1,0 +1,15 @@
+ARG RFONE_BASE
+FROM ${RFONE_BASE}
+ENV PYTHONPATH="/app/RF-One Data Store:/app/RF-One Web"
+RUN python -m pip install --no-cache-dir "webauthn==2.7.0"
+COPY ["security_system.py", "/app/RF-One Web/security_system.py"]
+COPY ["security-system.js", "/app/RF-One Web/static/js/security-system.js"]
+COPY ["security-system.css", "/app/RF-One Web/static/css/security-system.css"]
+COPY ["login.html", "/app/RF-One Web/templates/login.html"]
+COPY ["security_passkeys.html", "/app/RF-One Web/templates/security_passkeys.html"]
+COPY ["test_security_system_release.py", "/app/RF-One Web/tests/test_security_system_release.py"]
+COPY ["app.py", "/app/RF-One Web/app.py"]
+COPY ["home.html", "/app/RF-One Web/templates/home.html"]
+WORKDIR "/app/RF-One Web"
+ENTRYPOINT []
+CMD ["gunicorn","--bind","0.0.0.0:8080","--workers","2","--threads","8","--timeout","60","shift_production_wsgi:app"]

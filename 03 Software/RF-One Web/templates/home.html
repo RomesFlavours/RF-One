@@ -23,6 +23,9 @@
 </div>
 {% endif %}
 
+{% if request.args.get('enroll') == '1' %}
+<div class="info" role="status">Your email sign-in was verified. You may <a href="{{ url_for('security_passkeys') }}">register a passkey</a> for next time, or continue to MyRF.</div>
+{% endif %}
 <header class="myrf-heading">
   <div class="myrf-identity"><h1>MyRF - {{ dashboard.profile }}</h1><p>Welcome, {{ account.display_name }}</p></div>
   <div class="myrf-heading-actions">
@@ -175,6 +178,7 @@
     {% endif %}
     {#- Organization is no longer here: it is a Domain card above, granted
         account by account (ACCOUNT_ITEM_ACCESS_001). #}
+    <a class="home-row" href="{{ url_for('security_passkeys') }}"><strong>Security System</strong> &mdash; Passkeys and secure sign-in settings.</a>
     <a class="home-row" href="{{ url_for('profile') }}"><strong>Profile</strong> &mdash; Manage your personal account information.</a>
 
   </div>

@@ -23,6 +23,7 @@ never repeated per Gunicorn worker.
 from __future__ import annotations
 
 import os
+from time import time as _security_time
 import sys
 from functools import wraps
 
@@ -31,7 +32,7 @@ _DATA_STORE_DIR = os.path.normpath(os.path.join(BASE_DIR, "..", "RF-One Data Sto
 if _DATA_STORE_DIR not in sys.path:
     sys.path.insert(0, _DATA_STORE_DIR)
 
-from flask import Flask, abort, flash, g, redirect, render_template, request, send_from_directory, url_for  # noqa: E402
+from flask import Flask, abort, flash, g, redirect, render_template, request, send_from_directory, url_for, session  # noqa: E402
 
 import auth  # noqa: E402
 from auth import (  # noqa: E402
@@ -322,6 +323,9 @@ def login():
             flash(result.error or "Invalid username or password.", "error")
             return render_template("login.html", next_target=next_target), 401
         log_in(result.account.id, result.account.session_version)
+        # Verified password is a fresh authentication for passkey enrollment.
+        session['rf_fresh'] = result.account.id
+        session['rf_time'] = _security_time()
         return redirect(next_target or url_for("home"))
 
     return render_template("login.html", next_target=next_target)
@@ -1351,3 +1355,8 @@ register_shift_production(
     require_login=shift_require_login,
     load_current_account=shift_current_account,
 )
+
+# Canonical Security System. Registration is read-only at startup;
+# its three PostgreSQL tables are initialized in a separate migration task.
+from security_system import attach2 as attach_security_system
+attach_security_system(app, SessionFactory, auth)
