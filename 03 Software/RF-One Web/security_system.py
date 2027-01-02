@@ -22,11 +22,11 @@ def surname(name,last):
 def linked(db, a):
     """RF-One authenticated account, independently of incomplete staff directory links.
 
-    The one-time code confirms control of its *existing* account email.
+    The one-time code confirms control of its *existing* account email.\n    A verified password session may enroll a passkey even without an email.
     Employee/Company/Location authority remains with Registry after sign-in.
     """
     return a if (a is not None and a.status == 'ACTIVE'
-                 and a.email and a.display_name) else None
+                 and a.display_name) else None
 
 
 def lookup(db, email, last):
