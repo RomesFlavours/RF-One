@@ -19,3 +19,8 @@ from training_cloud import app
 import staging_seed_course  # noqa: F401
 from training_pdf_db_smoke import run as verify_staging_course
 verify_staging_course()
+
+from db import SessionFactory
+import auth as _training_auth
+from training_pdf_staging_access import install as _install_stage_invite
+_install_stage_invite(app, SessionFactory, _training_auth)
