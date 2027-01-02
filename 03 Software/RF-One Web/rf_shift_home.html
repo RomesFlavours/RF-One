@@ -24,6 +24,7 @@
  {{ breadcrumb([('RF-One', url_for('home')), ('Shift', None)]) }}
  <h1>Shift</h1>
  <p class="shift-intro">Staff scheduling for Winter Park and Mount Dora, with separate Front of House and Back of House plans. Choose an authorized location and department.</p>
+ <p><a href="{{ url_for('rf_shift_copy_week') }}" class="btn">Copy a saved week</a></p>
  <div class="shift-grid">AUTHORIZED_SITES_CARDS</div>
  <div class="shift-footnote">Available locations and departments depend on Registry permissions. Draft schedules are saved in this browser; the weekly printout fits on a single US Letter landscape page.</div>
 </div>
