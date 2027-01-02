@@ -1,61 +1,103 @@
-<!doctype html>
-<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RF-One / Shift</title>
+{% extends "base.html" %}
+{% from "_nav_macros.html" import breadcrumb %}
+{% block page_title %}Shift · RF-One{% endblock %}
+{% block wrap_class %}wrap-wide{% endblock %}
+{% block head_extra %}
 <style>
-:root{font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif;font-size:14px;color:#17394b;background:#f3f6f6}
-*{box-sizing:border-box}body{margin:0}header{background:#103349;color:white;padding:14px 22px;display:flex;align-items:center;flex-wrap:wrap;gap:15px}
-header strong{font-size:20px}header a{color:#c6f1e7;text-decoration:none}header select{border:0;border-radius:6px;background:#fff;color:#12364b;padding:8px}
-main{padding:22px 19px 45px;max-width:1600px;margin:0 auto}
-h1{font-size:24px;margin:0 0 4px}p{margin:4px 0 12px;color:#5b7181}
-.controls{display:flex;align-items:center;flex-wrap:wrap;gap:9px;border:1px solid #d9e5e7;padding:12px 15px;background:#fff;border-radius:10px}
-.controls button,.controls input{padding:8px;border:1px solid #ccdadd;border-radius:7px;background:white;color:#234452;font:inherit}
-.controls button{cursor:pointer}.controls button.shift-print{background:#087866;color:white;border-color:#087866;font-weight:750}.controls .message{margin-left:auto;font-size:12px;color:#59757d}
-.jump{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0}.jump button{background:#fff;border:1px solid #d1e0e1;padding:7px 10px;border-radius:7px;cursor:pointer}
-.day{background:white;margin:15px 0 25px;border:1px solid #dce6e8;border-radius:11px;overflow:hidden}
-.day h2{font-size:17px;margin:0;padding:12px 16px;background:#eaf1f2;display:flex;gap:14px;align-items:center}
-.day h2 small{font-size:12px;color:#55727a;font-weight:400}.day h2 small.warn{color:#995c17}.day .closed{padding:18px 16px;color:#647581}
-.scroller{overflow:auto}
-table{border-collapse:separate;border-spacing:0;min-width:max-content;width:100%;white-space:nowrap;font-size:12px;font-variant-numeric:tabular-nums}
-th,td{text-align:center;padding:4px 5px;border-bottom:1px solid #eaf0f1}
-thead th{background:#f7fafb;color:#50707b;font-weight:650;height:34px}
-th.person,td.person{position:sticky;left:0;z-index:3;min-width:174px;width:174px;max-width:174px;text-align:left;background:#fff;padding-left:12px}
-th.person{background:#f7fafb;z-index:5}
-th.timecol,td.timecol{position:sticky;left:174px;z-index:3;min-width:96px;width:96px;background:#fff}
-th.endcol,td.endcol{left:270px}th.timecol{background:#f7fafb;z-index:4}
-td.timecol select{width:87px;max-width:87px;font:inherit;color:#143747;border:1px solid #ccdce0;border-radius:6px;background:white;padding:5px 2px}
-th.slot-time,td.slot,td.empty,td.stat{width:41px;min-width:41px;max-width:41px;padding:3px 2px;font-size:10px}
-td.slot{height:25px;background:#b7e3d5;color:#135e54;font-weight:800;letter-spacing:.02em;border-right:1px solid white}
-td.empty{background:#f7fafb;border-right:1px solid #eaf0f2}
-td.stat{background:#e5f0fa;color:#174b75;font-weight:700}
-tr.dollars td{background:#e5f0fa;height:27px;border-bottom:2px solid #b6d6e7}
-tr.dollars th{background:#daeaf6;color:#144b73;font-weight:750}
-tr.group td{background:#eff3f3;color:#466773;text-align:left;font-weight:700;letter-spacing:.025em;padding:7px 13px}
-td.person .person-row{display:flex;align-items:center;gap:6px}
-.person-data{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
-.person-data .name{overflow:hidden;text-overflow:ellipsis;max-width:128px}
-.person-data small{font-size:10px;color:#66818b;overflow:hidden;text-overflow:ellipsis;max-width:128px}
-td.person button{padding:0;border:1px solid #ccdce0;background:#fff;color:#117263;border-radius:4px;width:23px;height:23px;cursor:pointer;font-size:15px;flex-shrink:0}
-tr.second .person-data .name{color:#6a8691;font-size:11px}
-td.hours{background:#fff;color:#4c6875;font-weight:650}
-.note{font-size:12px;color:#5a7480;margin:9px 3px 17px;line-height:1.55}.note strong{color:#2e5962}
-#unmapped{font-size:12px;color:#91612b}
+
+/* RF-One shared shell governs typography, branding, navigation and actions.
+   Only the Shift-specific half-hour Gantt is styled locally. */
+.shift-page{color:var(--ink);font-family:inherit}
+.shift-page .shift-topbar{display:flex;align-items:center;justify-content:space-between;
+ flex-wrap:wrap;gap:1rem;margin:.3rem 0 1rem}
+.shift-page .shift-topbar h1{margin:0;color:var(--olive-900)}
+.shift-page .shift-topbar p{font-size:.86rem;color:var(--muted);margin:.3rem 0 0}
+.shift-page .shift-filter{display:flex;align-items:end;flex-wrap:wrap;gap:.8rem;
+ border:1px solid var(--olive-300);border-radius:var(--radius);
+ padding:.9rem 1rem;background:var(--olive-050);margin-bottom:.85rem}
+.shift-page .shift-filter label{min-width:150px;display:flex;flex-direction:column;gap:.2rem;margin:0}
+.shift-page .shift-filter select{margin:0;max-width:240px;width:auto;min-width:170px}
+.shift-page .shift-filter .shift-back{margin-left:auto;align-self:center}
+.shift-page .shift-description{color:var(--muted);font-size:.84rem;margin:0 0 1rem}
+.shift-page .controls{display:flex;align-items:end;gap:.65rem;flex-wrap:wrap;
+ border:1px solid var(--olive-300);background:var(--surface);
+ padding:.8rem 1rem;border-radius:var(--radius)}
+.shift-page .controls button,.shift-page .jump button{padding:.5rem .8rem}
+.shift-page .controls label{display:flex;flex-direction:column;gap:.2rem;margin:0}
+.shift-page .controls input[type=date]{margin:0;max-width:180px;min-width:145px}
+.shift-page .controls .shift-print{background:var(--olive-700);color:#fff;font-weight:700}
+.shift-page .controls .message{margin-left:auto;font-size:.77rem;color:var(--muted);align-self:center}
+.shift-page #unmapped{font-size:.77rem;color:#935d19;align-self:center}
+.shift-page .jump{display:flex;gap:.5rem;flex-wrap:wrap;margin:.9rem 0}
+.shift-page .jump button{background:var(--olive-150);color:var(--olive-900);
+ border:1px solid var(--olive-300);font-size:.8rem}
+.shift-page .jump button:hover{background:var(--olive-300)}
+.shift-page .day{border:1px solid var(--olive-300);background:var(--surface);
+ border-radius:var(--radius);margin:1rem 0 1.35rem;overflow:hidden;box-shadow:var(--shadow-card)}
+.shift-page .day h2{font-size:1rem;color:var(--olive-900);background:var(--olive-150);
+ margin:0;padding:.72rem .9rem;display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+.shift-page .day h2 small{font-size:.75rem;color:var(--muted);font-weight:400}
+.shift-page .day h2 small.warn{color:#915c19}
+.shift-page .day .closed{padding:1rem;color:var(--muted)}
+.shift-page .scroller{overflow:auto}
+.shift-page table{width:100%;min-width:max-content;border-collapse:separate;border-spacing:0;
+ white-space:nowrap;font-size:11px;font-variant-numeric:tabular-nums}
+.shift-page th,.shift-page td{text-transform:none;letter-spacing:normal;text-align:center;
+ padding:3px 4px;border-bottom:1px solid var(--olive-150);font-size:11px}
+.shift-page thead th{background:var(--olive-050);color:var(--olive-900);
+ font-weight:700;height:30px}
+.shift-page th.person,.shift-page td.person{position:sticky;left:0;z-index:3;
+ min-width:178px;width:178px;max-width:178px;text-align:left;background:#fff;padding-left:.7rem}
+.shift-page th.person{z-index:5;background:var(--olive-050)}
+.shift-page th.timecol,.shift-page td.timecol{position:sticky;left:178px;z-index:3;
+ min-width:92px;width:92px;background:#fff}
+.shift-page th.endcol,.shift-page td.endcol{left:270px}
+.shift-page th.timecol{z-index:4;background:var(--olive-050)}
+.shift-page td.timecol select{width:84px;max-width:84px;font:inherit;
+ color:var(--olive-900);border:1px solid var(--olive-300);border-radius:5px;
+ margin:0;padding:4px 1px;background:#fff}
+.shift-page th.slot-time,.shift-page td.slot,.shift-page td.empty,.shift-page td.stat{
+ width:39px;min-width:39px;max-width:39px;padding:2px 1px;font-size:9px}
+.shift-page td.slot{height:25px;background:#e0eddc;color:#365c34;
+ font-weight:800;letter-spacing:.01em;border-right:1px solid #fff}
+.shift-page td.empty{background:#fafbf7;border-right:1px solid #e2e8d4}
+.shift-page td.stat{background:#eaf0da;color:var(--olive-700);font-weight:700}
+.shift-page tr.dollars td{background:#eaf0da;height:26px;
+ border-bottom:2px solid var(--olive-300)}
+.shift-page tr.dollars th{background:#dce5c8;color:var(--olive-900);font-weight:750}
+.shift-page tr.group td{background:var(--olive-150);color:var(--olive-700);
+ text-align:left;font-weight:700;padding:6px .85rem}
+.shift-page td.person .person-row{display:flex;align-items:center;gap:6px}
+.shift-page .person-data{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+.shift-page .person-data .name{overflow:hidden;text-overflow:ellipsis;max-width:130px}
+.shift-page .person-data small{font-size:9px;color:var(--muted);overflow:hidden;
+ text-overflow:ellipsis;max-width:130px}
+.shift-page td.person button{padding:0;border:1px solid var(--olive-300);
+ color:var(--olive-700);background:var(--olive-050);border-radius:4px;
+ width:23px;height:23px;cursor:pointer;font-size:15px;flex-shrink:0}
+.shift-page tr.second .person-data .name{color:var(--muted);font-size:11px}
+.shift-page td.hours{color:var(--olive-700);font-weight:650;background:#fff}
+.shift-page .note{color:var(--muted);font-size:.78rem;line-height:1.5;margin:.75rem 0}
+.shift-page .note strong{color:var(--olive-900)}
 @media(max-width:720px){
- main{padding:12px 8px 30px}header{padding:10px}
- th.person,td.person{width:118px;min-width:118px;max-width:118px}
- th.timecol,td.timecol{left:118px;width:82px;min-width:82px}
- th.endcol,td.endcol{left:200px}
- td.timecol select{width:75px}
- .person-data .name,.person-data small{max-width:77px}
+ .shift-page .shift-filter select{min-width:130px}
+ .shift-page th.person,.shift-page td.person{min-width:125px;width:125px;max-width:125px}
+ .shift-page th.timecol,.shift-page td.timecol{left:125px;min-width:82px;width:82px}
+ .shift-page th.endcol,.shift-page td.endcol{left:207px}
+ .shift-page td.timecol select{width:77px;max-width:77px}
+ .shift-page .person-data .name,.shift-page .person-data small{max-width:85px}
 }
+.print-sheet{display:none}
 
 /* One sheet: all seven days, one compact weekly Gantt per person.
    Letter landscape PDF, no paginated day-by-day tables. */
-.print-sheet{display:none}
+
 @page{size:letter landscape;margin:5mm}
 @media print{
- html,body{width:100%;margin:0;background:#fff!important;color:#14394a;
+ html,body{width:100%;margin:0!important;padding:0!important;background:#fff!important;color:#14394a;
    -webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
- body>header,main{display:none!important}
+ .wrap{max-width:none!important;width:100%!important;margin:0!important;padding:0!important}
+ .wrap > :not(.print-sheet){display:none!important}
  .print-sheet{display:block!important;position:relative;width:100%;height:199mm;max-height:199mm;
    margin:0;padding:0;overflow:hidden;break-inside:avoid;page-break-inside:avoid}
  .print-sheet,.print-sheet *{box-sizing:border-box}
@@ -79,9 +121,9 @@ td.hours{background:#fff;color:#4c6875;font-weight:650}
  .print-sheet thead th{background:#dcebec!important;color:#234c56;font-size:7pt;
    height:8mm!important;text-align:center;font-weight:800}
  .print-sheet thead th small{display:block;font-size:6pt;font-weight:500;color:#55727b}
- .print-sheet th.p-name,.print-sheet td.p-name{width:16%!important;text-align:left!important}
- .print-sheet th.p-hours,.print-sheet td.p-hours{width:5.5%!important;text-align:center!important}
- .print-sheet thead th.p-day{width:11.21%!important}
+ .print-sheet th.p-name,.print-sheet td.p-name{width:18%!important;text-align:left!important}
+
+ .print-sheet thead th.p-day{width:11.7%!important}
  .print-sheet tr.p-employee{height:var(--p-row-height,6mm)!important;max-height:var(--p-row-height,6mm)!important}
  .print-sheet tr.p-employee td{height:var(--p-row-height,6mm)!important;max-height:var(--p-row-height,6mm)!important;
    font-size:var(--p-font,7pt)!important}
@@ -106,16 +148,27 @@ td.hours{background:#fff;color:#4c6875;font-weight:650}
  .print-sheet .p-foot{display:flex;justify-content:space-between;margin-top:2mm;
    border-top:.2mm solid #d3dddd;padding-top:1mm;font-size:6.5pt;color:#617783}
 }
-</style></head>
-<body>
-<header>
-<strong>RF-One / Shift</strong>
-<label>Sede <select id="site" onchange="changeSite(this.value)" aria-label="Sede autorizzata"></select></label>
-<label>Reparto <select id="area" onchange="changeArea(this.value)" aria-label="Reparto autorizzato"></select></label>
-<a href="/management/shift">Home Shift</a>
-</header>
-<main>
-<h1 id="heading">Turni</h1>
+
+</style>
+{% endblock %}
+{% block content %}
+<div class="shift-page">
+ {{ breadcrumb([('RF-One', url_for('home')), ('Shift', url_for('rf_shift')), ('Pianificazione', None)]) }}
+ <div class="shift-topbar">
+  <div><h1>Shift</h1><p>Programmazione del personale · Winter Park / Mount Dora · Front of House / Back of House</p></div>
+  <a href="{{ url_for('rf_shift') }}" class="btn btn-secondary">Scegli sede e reparto</a>
+ </div>
+ <div class="shift-filter" aria-label="Filtri pianificazione">
+  <label>Sede
+   <select id="site" onchange="changeSite(this.value)" aria-label="Sede autorizzata"></select>
+  </label>
+  <label>Reparto
+   <select id="area" onchange="changeArea(this.value)" aria-label="Reparto autorizzato"></select>
+  </label>
+ </div>
+ <main class="shift-main">
+
+<h2 id="heading">Turni</h2>
 <p>Inserisci entrata e uscita: il Gantt si disegna automaticamente. Le mezz’ore seguono gli orari di apertura della sede, con 1 ora prima e 1 ora dopo. $/persona è in un’unica riga.</p>
 <div class="controls">
 <button type="button" onclick="moveWeek(-7)" aria-label="Settimana precedente">‹</button>
@@ -131,7 +184,9 @@ td.hours{background:#fff;color:#4c6875;font-weight:650}
 <p class="note"><strong>Ordine:</strong> Owner → Manager → Team Leader → ruoli operativi, poi prima data <code>Shift.clock_in</code> registrata in RF; a parità di giorno, ordine alfabetico. Senza timbrature, in fondo al rispettivo grado.
 Le celle verdi riportano le iniziali; la riga azzurra indica l'incasso previsto del ristorante diviso per le persone presenti <strong>in questo reparto</strong> in ciascuna mezz'ora.
 Gli orari provengono da Legal Entity → Locations (inclusa eventuale chiusura dopo mezzanotte). Se mancanti, la fascia provvisoria è chiaramente indicata. La bozza resta in questo browser: nessuna modifica a Clover.</p>
-</main>
+
+ </main>
+</div>
 <section id="printSheet" class="print-sheet" aria-label="Stampa settimanale landscape"></section>
 <script>
 const seed=SHIFT_JSON;
@@ -370,32 +425,27 @@ function buildShiftPrintSheet(){
  node.style.setProperty('--p-row-height',rowMM.toFixed(2)+'mm');
  node.style.setProperty('--p-group-height',groupMM.toFixed(2)+'mm');
  node.style.setProperty('--p-font',fontPT+'pt');
- const total=people.reduce((sum,item)=>sum+item.work.reduce((daySum,segments)=>
-   daySum+segments.reduce((x,z)=>x+(valid(z)?(z[1]-z[0])/2:0),0),0),0);
  const incomplete=people.reduce((sum,item)=>sum+item.work.reduce((daySum,segs)=>daySum+segs.filter(z=>!valid(z)).length,0),0);
  const cols=DAYS.map((day,d)=>'<th class="p-day">'+esc(day)+'<small>'+dateAt(d).slice(8)+'/'+dateAt(d).slice(5,7)+'</small></th>').join('');
  let body='',prev=null;
  for(const item of people){
     if(item.person.grade!==prev){
       prev=item.person.grade;
-      body+='<tr class="p-grade"><td colspan="9">'+esc(prev)+'</td></tr>';
+      body+='<tr class="p-grade"><td colspan="8">'+esc(prev)+'</td></tr>';
     }
-    const hours=item.work.reduce((sum,segs)=>sum+segs.reduce((x,z)=>x+(valid(z)?(z[1]-z[0])/2:0),0),0);
-    body+='<tr class="p-employee"><td class="p-name" title="'+esc(item.person.role)+'">'+
+   body+='<tr class="p-employee"><td class="p-name" title="'+esc(item.person.role)+'">'+
       esc(item.person.name)+'</td>'+
-      DAYS.map((_,d)=>printDayCell(item.p,d)).join('')+
-      '<td class="p-hours">'+(Math.round(hours*10)/10).toLocaleString('it-IT')+'</td></tr>';
+      DAYS.map((_,d)=>printDayCell(item.p,d)).join('')+'</tr>';
  }
- if(!people.length)body='<tr><td colspan="9" class="p-no-data">Nessun dipendente assegnato a questo reparto in Registry.</td></tr>';
+ if(!people.length)body='<tr><td colspan="8" class="p-no-data">Nessun dipendente assegnato a questo reparto in Registry.</td></tr>';
  const without=people.filter(item=>item.work.every(day=>day.length===0)).length;
  const warning=incomplete?'<span class="p-incomplete"> · '+incomplete+' orari incompleti</span>':'';
  node.innerHTML='<div class="p-title"><div><div class="p-brand">ROME’S FLAVOURS · RF-ONE</div>'+
    '<h1>Shift · '+esc(labelSite)+' · '+esc(seed.area)+'</h1>'+
    '<div class="p-sub">Turni settimanali · sette giorni su un unico foglio</div></div>'+
    '<div class="p-period"><small>SETTIMANA</small>'+esc(dateAt(0))+' — '+esc(dateAt(6))+'</div></div>'+
-   '<div class="p-summary"><div><b>'+people.length+'</b> persone nel reparto (incluse '+without+' senza turni) · <b>'+total.toLocaleString('it-IT',{maximumFractionDigits:1})+
-   '</b> ore assegnate'+warning+'</div><span class="draft">BOZZA LOCALE · NON PUBBLICATA</span></div>'+
-   '<table class="p-week"><thead><tr><th class="p-name">Persona</th>'+cols+'<th class="p-hours">Ore</th></tr></thead>'+
+   '<div class="p-summary"><div><b>'+people.length+'</b> persone nel reparto (incluse '+without+' senza turni)'+warning+'</div><span class="draft">BOZZA LOCALE · NON PUBBLICATA</span></div>'+
+   '<table class="p-week"><thead><tr><th class="p-name">Persona</th>'+cols+'</tr></thead>'+
    '<tbody>'+body+'</tbody></table>'+
    '<div class="p-foot"><span>Orari e barre verdi sono quelli della bozza salvata in questo browser.</span>'+
    '<span>RF-One · '+esc(seed.site)+' · '+esc(seed.area)+' · un foglio Letter landscape</span></div>';
@@ -409,4 +459,5 @@ if(typeof window!=='undefined'&&window.addEventListener){
 }
 
 load();draw();
-</script></body></html>
+</script>
+{% endblock %}
