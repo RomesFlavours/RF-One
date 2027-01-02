@@ -72,14 +72,18 @@ def issue_once(factory):
             print("STAGING_TRAINING_INVITE_NOT_ISSUED no linked trainer in staging", flush=True)
             db.rollback()
             return
-        token = secrets.token_urlsafe(32)
         expiry = datetime.now(timezone.utc) + timedelta(minutes=INVITE_TTL_MINUTES)
-        db.execute(text("""insert into training_stage_course_invitations
-            (token_hash,account_id,course_id,expires_at)
-            values (:hash,:account,:course,:expires)"""),
-            {"hash":digest(token),"account":trainer.id,"course":pill.id,"expires":expiry})
+        links = {}
+        for purpose in ("TEST","USER"):
+            token = secrets.token_urlsafe(32)
+            db.execute(text("""insert into training_stage_course_invitations
+                (token_hash,account_id,course_id,expires_at)
+                values (:hash,:account,:course,:expires)"""),
+                {"hash":digest(token),"account":trainer.id,"course":pill.id,"expires":expiry})
+            links[purpose] = BASE + PATH + "#" + token
         db.commit()
-        print("STAGING_TRAINING_INVITE_READY " + BASE + PATH + "#" + token, flush=True)
+        for purpose,link in links.items():
+            print("STAGING_TRAINING_INVITE_"+purpose+" " + link, flush=True)
 
 
 def landing():
