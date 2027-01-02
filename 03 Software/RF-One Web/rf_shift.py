@@ -280,7 +280,19 @@ def _historical_site_forecast(db, location_id, end_date):
         "from_instant": start_local.astimezone(timezone.utc),
         "to_instant": end_local.astimezone(timezone.utc),
     })
-    return forecast((stamp, gross, tips) for stamp, gross, tips in rows if stamp is not None)
+    def valid_rows():
+        for stamp, gross, tips in rows:
+            if stamp is None:
+                continue
+            # Raw SQL timestamps are datetime in PostgreSQL. Disposable
+            # SQLite test fixtures may return ISO-formatted strings.
+            if isinstance(stamp, str):
+                stamp = datetime.fromisoformat(stamp)
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=timezone.utc)
+            yield stamp, gross, tips
+
+    return forecast(valid_rows())
 
 
 def load_site(db, site, start, audit=False, *, location_id=None):
