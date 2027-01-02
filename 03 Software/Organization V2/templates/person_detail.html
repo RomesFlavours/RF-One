@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block title %}{{p.name}} · Competenze{% endblock %}{% block crumb %}{{p.name}}{% endblock %}
+{% block content %}
+<a class="backlink" href="{{url_for('people_page')}}">← Tutte le persone</a>
+<div class="pageheading"><div><div class="eyebrow">PROFILO DI COMPETENZA · {{p.key}}</div><h1>{{p.name}}</h1>
+<p>Il profilo serve a scegliere i contributi migliori, non a conferire autorità o emettere giudizi automatici sulla persona.</p></div><span class="status {{'good' if p.trusted else 'neutral'}}">{{'Abilitato: occhio del padrone' if p.trusted else 'Profilo funzionale'}}</span></div>
+<div class="content-layout"><div>
+<div class="panel formpanel"><div class="panel-head"><h2>Attitudini e disponibilità</h2></div>
+<form method="post"><input type="hidden" name="csrf" value="{{csrf}}">
+<label>Contributi e punti di forza<textarea name="strengths" rows="4">{{p.strengths}}</textarea></label>
+<label>Disponibilità e presenza operativa<input name="availability" value="{{p.availability}}"></label>
+<label>Osservazioni professionali, solo verificabili<textarea name="notes" rows="2">{{p.notes}}</textarea></label>
+<div class="formactions"><button class="button primary">Salva la scheda →</button></div></form></div>
+<div class="panel formpanel"><div class="panel-head"><h2>Mappa competenze</h2><span class="muted">0 = da sviluppare · 4 = elevata</span></div>
+<div class="skillcards">
+{%for key,label in skills_list.items()%}{%set item=ranked.get(key)%}
+<form method="post" action="{{url_for('save_skill',key=p.key)}}" class="skillform"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="skill_key" value="{{key}}">
+<div class="skillcardhead"><strong>{{label}}</strong><select name="level" aria-label="Livello {{label}}">{%for v in range(5)%}<option value="{{v}}" {{'selected' if item and item.level==v or not item and v==0 else ''}}>{{v}} / 4</option>{%endfor%}</select></div>
+<input name="evidence" placeholder="Evidenza o risultato osservabile" value="{{item.evidence if item else ''}}">
+<button type="submit" class="small-save">Salva</button></form>
+{%endfor%}</div></div>
+</div><aside class="insight"><h3>Processi di riferimento</h3>
+{%for item in assigned %}<a class="aside-link" href="{{url_for('process_detail',code=item.code)}}"><span>{{item.code}}</span>{{item.name}}</a>{%else%}<p>Nessun processo assegnato.</p>{%endfor%}
+<hr><p class="muted">Non inserire informazioni mediche, diagnosi o dettagli personali nel profilo delle competenze.</p></aside></div>
+{% endblock %}

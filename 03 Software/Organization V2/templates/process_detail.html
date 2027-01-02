@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% block title %}{{p.code}} · Processi{% endblock %}{% block crumb %}Processo {{p.code}}{% endblock %}
+{% block content %}
+<a class="backlink" href="{{url_for('process_map')}}">← Tutti i processi</a>
+<div class="pageheading"><div><div class="eyebrow">{{p.code}} · {{categories.get(p.category,(p.category,''))[0]}} · {{'WP + MD' if p.scope=='BOTH' else p.scope}}</div>
+<h1>{{p.name}}</h1><p>Definizione del risultato, persone da consultare e responsabilità verificabile.</p></div><span class="status neutral">{{p.status.replace('_',' ').title()}}</span></div>
+<div class="content-layout"><div class="panel formpanel">
+<form method="post">
+<input type="hidden" name="csrf" value="{{csrf}}">
+<div class="panel-head"><h2>Responsabilità del processo</h2><span class="muted">Simulazione modificabile</span></div>
+<div class="fields two">
+<label>Responsabile del risultato<select name="owner"><option value="">Da assegnare</option>{%for key, person in roster.items()%}<option value="{{key}}" {{'selected' if p.owner==key else ''}}>{{person.name}}</option>{%endfor%}</select></label>
+<label>Sostituto / backup<select name="backup"><option value="">Non assegnato</option>{%for key,person in roster.items()%}<option value="{{key}}" {{'selected' if p.backup==key else ''}}>{{person.name}}</option>{%endfor%}</select></label>
+</div>
+<label>Risultato atteso<textarea name="objective" rows="3">{{p.objective}}</textarea></label>
+<label>Competenze e persone da consultare<textarea name="consulted" rows="3">{{p.consulted}}</textarea></label>
+<label>Come misuriamo il risultato? (KPI / evidenza)<textarea name="kpi" rows="2" placeholder="Indicatore, frequenza, soglia, fonte…">{{p.kpi}}</textarea></label>
+<div class="fields two">
+<label>Automazione RF-One<select name="automation">{%for code,label in [('DA_VALUTARE','Da valutare'),('UMANO','Prevalentemente umano'),('ASSISTITO','Assistito da RF-One'),('AUTOMATICO','Automatizzabile')]%}<option value="{{code}}" {{'selected' if p.automation==code else ''}}>{{label}}</option>{%endfor%}</select></label>
+<label>Validazione<select name="status">{%for code,label in [('DA_VALIDARE','Da validare'),('IN_VERIFICA','In verifica'),('CONFERMATO','Confermato nella simulazione')]%}<option value="{{code}}" {{'selected' if p.status==code else ''}}>{{label}}</option>{%endfor%}</select></label>
+</div>
+<div class="formactions"><button class="button primary" type="submit">Salva la simulazione →</button></div>
+</form></div>
+</div><aside class="insight"><h3>Prima di decidere</h3><p><b>1.</b> Che cosa potrei non sapere?</p><p><b>2.</b> Chi conosce meglio questo problema?</p><p><b>3.</b> Come verificherò il risultato?</p>
+<hr><p class="muted">Cambiare il responsabile nella simulazione non modifica la gerarchia, i permessi o le assegnazioni dei dipendenti.</p>
+</aside></div>
+{% endblock %}

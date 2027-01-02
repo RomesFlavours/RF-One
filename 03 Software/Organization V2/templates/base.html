@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Organization{% endblock %} · RF-One</title>
+<link rel="icon" type="image/png" href="{{ url_for('static', filename='rf-one.png') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/rf-one.css') }}?v=28">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/organization-v2.css') }}?v=1">
+</head>
+<body>
+<div class="wrap wrap-wide org-v2">
+  <header class="site-header">
+    <a href="https://ztfr9wqfvq.us-east-1.awsapprunner.com/" class="brand" title="RF-One — Staging Home">
+      <span class="brand-name-group">
+        <span class="brand-wordmark">Rome's Flavours</span>
+        <span class="brand-suffix">RF-ONE</span>
+      </span>
+    </a>
+    <div class="org-header-actions">
+      <span class="badge warn">STAGING · Organization V2</span>
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button type="submit" class="btn btn-secondary">Esci</button>
+      </form>
+      <img class="brand-logo" src="{{ url_for('static', filename='rf-one.png') }}" alt="RF-One">
+    </div>
+  </header>
+
+  {% from "_nav_macros.html" import breadcrumb %}
+  {% set labels = {'processes':'Process Map', 'process_detail':'Process Map',
+                   'people':'People & Skills', 'person_detail':'People & Skills',
+                   'coverage':'Operational Coverage', 'review':'Organization Review'} %}
+  {% if active == 'processes' %}
+    {{ breadcrumb([('RF-One', 'https://ztfr9wqfvq.us-east-1.awsapprunner.com/'), ('Organization', None)]) }}
+  {% else %}
+    {{ breadcrumb([('RF-One', 'https://ztfr9wqfvq.us-east-1.awsapprunner.com/'), ('Organization', url_for('process_map')), (labels.get(active, 'Organization'), None)]) }}
+  {% endif %}
+  <div class="org-module-heading">
+    <h1>Organization</h1>
+    <p class="empty">Processi, competenze, responsabilità e copertura operativa per Winter Park e Mount Dora.</p>
+  </div>
+
+  <nav class="btn-row org-navigation" aria-label="Sezioni Organizzazione">
+    <a class="btn {{ '' if active in ('processes', 'process_detail') else 'btn-secondary' }}" {% if active in ('processes','process_detail') %}aria-current="page"{% endif %} href="{{ url_for('process_map') }}">Process Map</a>
+    <a class="btn {{ '' if active in ('people', 'person_detail') else 'btn-secondary' }}" {% if active in ('people','person_detail') %}aria-current="page"{% endif %} href="{{ url_for('people_page') }}">People &amp; Skills</a>
+    <a class="btn {{ '' if active == 'coverage' else 'btn-secondary' }}" {% if active == 'coverage' %}aria-current="page"{% endif %} href="{{ url_for('coverage_page') }}">Operational Coverage</a>
+    <a class="btn {{ '' if active == 'review' else 'btn-secondary' }}" {% if active == 'review' %}aria-current="page"{% endif %} href="{{ url_for('review_page') }}">Organization Review</a>
+  </nav>
+
+  {% with messages = get_flashed_messages(with_categories=True) %}
+  {% for category, message in messages %}
+    <div role="status" class="{{ 'error' if category == 'error' else 'info' }}">{{ message }}</div>
+  {% endfor %}
+  {% endwith %}
+
+  <div class="org-page">
+    {% block content %}{% endblock %}
+  </div>
+
+  <p class="org-footer empty">Organization V2 · Ambiente di collaudo isolato. Le modifiche qui non cambiano Registry, Shift, Treasury o la produzione.</p>
+</div>
+</body>
+</html>

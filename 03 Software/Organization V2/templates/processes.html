@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% block title %}Process Map{% endblock %}{% block crumb %}Process Map{% endblock %}
+{% block content %}
+<div class="pageheading"><div><div class="eyebrow">01 / COSA DEVE ESSERE FATTO</div><h1>Process Map</h1>
+<p>Partiamo dai processi, non dalle persone. Ogni risultato ha un responsabile, contributori e un sostituto.</p></div><div class="headingmetric"><span>{{ count }}</span><small>processi mappati</small></div></div>
+<div class="principle"><span class="principle-icon">?</span><div><strong>Il principio socratico</strong><p>Che cosa potrei non sapere? Chi dovrei ascoltare? Poi decido e rispondo del risultato.</p></div></div>
+<div class="content-layout"><div>
+<div class="panel">
+<div class="panel-head"><h2>Mappa delle funzioni</h2><span class="muted">{{ rows|length }} risultati</span></div>
+<div class="chiprow">
+<a class="chip {{ 'selected' if not area else '' }}" href="{{ url_for('process_map') }}">Tutti · {{ count }}</a>
+{% for key,(label,description) in categories.items() %}<a class="chip {{ 'selected' if key == area else '' }}" href="{{url_for('process_map',area=key)}}">{{label}} <span>{{totals[key]}}</span></a>{% endfor %}
+</div>
+<form class="search" method="get"><input name="q" value="{{q}}" placeholder="Cerca processi, competenze, attività…"><input type="hidden" name="area" value="{{area}}"><button class="button secondary">Cerca</button></form>
+<div class="tablewrap"><table><thead><tr><th>Processo</th><th>Responsabilità</th><th>Ambito</th><th>Stato</th><th></th></tr></thead><tbody>
+{% for p in rows %}<tr><td><span class="id">{{p.code}}</span><div class="primary-text">{{p.name}}</div><small>{{categories.get(p.category, (p.category,''))[0]}}</small></td>
+<td><strong>{{roster[p.owner].name if p.owner in roster else 'Da assegnare'}}</strong><div class="micro">Backup: {{roster[p.backup].name if p.backup in roster else 'da definire'}}</div></td>
+<td><span class="scope">{{'WP + MD' if p.scope=='BOTH' else p.scope}}</span></td>
+<td><span class="status {{'good' if p.status=='CONFERMATO' else 'neutral'}}">{{p.status.replace('_',' ').title()}}</span></td>
+<td><a class="textlink" href="{{url_for('process_detail',code=p.code)}}">Apri →</a></td></tr>
+{% else %}<tr><td colspan="5" class="muted">Nessun processo corrispondente ai filtri.</td></tr>{% endfor %}
+</tbody></table></div>
+</div></div><aside class="insight">
+<h3>Cosa cambia</h3><p>Non esiste una proprietà permanente di Winter Park o Mount Dora. Le responsabilità seguono i processi e le competenze.</p>
+<hr><h3>Regola di responsabilità</h3><p>Una persona risponde del risultato. Tutti possono contribuire, ma nessuno può nascondersi dietro gli altri.</p>
+<hr><h3>Da completare</h3><p>Per ciascun processo documenteremo KPI, backup e informazioni necessarie prima di validarlo.</p>
+<a href="{{url_for('review_page')}}" class="button linkbutton">Apri la revisione →</a>
+</aside></div>
+{% endblock %}

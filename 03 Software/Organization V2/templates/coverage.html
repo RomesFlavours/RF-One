@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block title %}Operational Coverage{% endblock %}{% block crumb %}Operational Coverage{% endblock %}
+{% block content %}
+<div class="pageheading"><div><div class="eyebrow">03 / DOVE SERVE ESSERE PRESENTI</div><h1>Operational Coverage</h1>
+<p>Ogni servizio richiede competenza FOH, competenza BOH e un referente fiduciario sempre presente.</p></div><div class="headingmetric {{'warn' if gaps else ''}}"><span>{{gaps}}</span><small>turni senza copertura completa</small></div></div>
+<div class="principle"><span class="principle-icon">◉</span><div><strong>“L'occhio del padrone” è una funzione, non una gerarchia.</strong>
+<p>Persone autorizzate: Pino, Anthony, Tatiana, Giovanna, Matteo. Shelbi eventualmente in futuro, dopo conferma.</p></div></div>
+<div class="toolbar"><div><a class="button secondary" href="{{url_for('coverage_page',start=(start - timedelta(days=7)).isoformat())}}">← Settimana precedente</a><span class="date-range">{{start.strftime('%d/%m')}} – {{end.strftime('%d/%m/%Y')}}</span><a class="button secondary" href="{{url_for('coverage_page',start=(start + timedelta(days=7)).isoformat())}}">Settimana successiva →</a></div>
+<p>Simulazione manuale · non legge o modifica gli Shift reali</p></div>
+{%for day in days%}
+<div class="coverage-day"><div class="coverage-day-head"><strong>{{day.date.strftime('%d/%m/%Y')}}</strong><span>{{['Lunedì','Martedì','Mercoledì','Giovedì','Venerdì','Sabato','Domenica'][day.date.weekday()]}}</span></div>
+<div class="coverage-grid">
+{%for slot in day.slots%}<div class="coverage-card"><div class="coverage-top"><div><span class="location">{{slot.site}}</span><strong>{{sites[slot.site]}}</strong><span class="small-muted">{{slot.slot}}</span></div>
+<span class="status {{'good' if not slot.missing else 'bad'}}">{{'Coperto' if not slot.missing else 'Scoperto'}}</span></div>
+{%if slot.missing%}<div class="missing">Manca: {{slot.missing|join(', ')}}</div>{%endif%}
+<form method="post"><input type="hidden" name="csrf" value="{{csrf}}">
+<input type="hidden" name="day" value="{{day.date.isoformat()}}"><input type="hidden" name="site" value="{{slot.site}}"><input type="hidden" name="slot" value="{{slot.slot}}">
+<label>FOH<select name="foh"><option value="">Da assegnare</option>{%for key,p in roster.items()%}<option value="{{key}}" {{'selected' if slot.row and slot.row.foh==key else ''}}>{{p.name}}</option>{%endfor%}</select></label>
+<label>BOH<select name="boh"><option value="">Da assegnare</option>{%for key,p in roster.items()%}<option value="{{key}}" {{'selected' if slot.row and slot.row.boh==key else ''}}>{{p.name}}</option>{%endfor%}</select></label>
+<label>L'occhio del padrone<select name="eye"><option value="">Da assegnare</option>{%for key,p in roster.items()%}{%if p.trusted%}<option value="{{key}}" {{'selected' if slot.row and slot.row.eye==key else ''}}>{{p.name}}</option>{%endif%}{%endfor%}</select></label>
+<button class="button secondary full" type="submit">Aggiorna simulazione</button></form></div>
+{%endfor%}</div></div>
+{%endfor%}
+{% endblock %}
