@@ -57,7 +57,7 @@ def attach2(app,S,auth):
         session.update(rf_fresh=a.id,rf_time=time.time())
         return jsonify(ok=True)
 
-    @app.post('/security/code')
+    @app.post('/security/code', endpoint='security_issue')
     def issue():
         check()
         if auth.current_account_id() is not None:abort(409)
@@ -96,7 +96,7 @@ def attach2(app,S,auth):
         return jsonify(ok=True,retry=30)
 
 
-    @app.post('/security/confirm')
+    @app.post('/security/confirm', endpoint='security_confirm')
     def confirm():
         check()
         token=session.get('rf_code','')
@@ -112,7 +112,7 @@ def attach2(app,S,auth):
             db.commit()
             abort(400)
 
-    @app.post('/security/options')
+    @app.post('/security/options', endpoint='security_options')
     def options():
         check()
         enroll=request.form.get('kind')=='register'
@@ -133,7 +133,7 @@ def attach2(app,S,auth):
         session['rf_pk']=t
         return app.response_class(options_to_json(opts),mimetype='application/json')
 
-    @app.post('/security/finish')
+    @app.post('/security/finish', endpoint='security_finish')
     def finish():
         check()
         with S() as db:
@@ -161,7 +161,7 @@ def attach2(app,S,auth):
                 db.commit()
                 return enter(a)
             except (WebAuthnException,ValueError,KeyError,TypeError):abort(400)
-    @app.post('/security/revoke')
+    @app.post('/security/revoke', endpoint='security_revoke')
     @auth.require_login
     def revoke():
         check()
