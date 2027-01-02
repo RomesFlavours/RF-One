@@ -59,7 +59,7 @@ assert(printedHtml.includes('p-incomplete'));
 assert(printedHtml.includes('p-bar'));
 assert(printedHtml.includes('Venerdì'));
 assert(printedHtml.includes('Giovedì'));
-assert.strictEqual((printedHtml.match(/class="p-day"/g)||[]).length,7); // seven day headers
+assert.strictEqual((printedHtml.match(/<th class="p-day"/g)||[]).length,7); // seven day headers
 assert.strictEqual((printedHtml.match(/class="p-employee"/g)||[]).length,2);
 assert(printedHtml.includes('colspan="9"'));
 assert.strictEqual(typeof eventHandlers.beforeprint,'function');
