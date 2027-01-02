@@ -18,6 +18,7 @@ UV=UserVerificationRequirement.REQUIRED
 def norm(x):return ' '.join(unicodedata.normalize('NFKC',x or '').casefold().split())
 def surname(name,last):
     name=norm(name)
+    last=norm(last)
     return len(last)>0 and (name==last or name.endswith(' '+last) or (',' in name and name.split(',')[0].strip()==last))
 def linked(db, a):
     """RF-One authenticated account, independently of incomplete staff directory links.
