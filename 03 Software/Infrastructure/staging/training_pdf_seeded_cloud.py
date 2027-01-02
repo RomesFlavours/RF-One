@@ -17,3 +17,5 @@ from training_cloud import app
 # The seed is idempotent and creates an UNPUBLISHED Training draft only.
 # Initial deployment uses a single Gunicorn worker to avoid a seed race.
 import staging_seed_course  # noqa: F401
+from training_pdf_db_smoke import run as verify_staging_course
+verify_staging_course()
