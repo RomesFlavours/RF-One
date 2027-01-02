@@ -14,7 +14,7 @@ const seed={site:'WP',account:71,area:'FOH',start:'2027-01-01',server_version:nu
 const site=[{code:'WP',name:'Winter Park',areas:['FOH']}];
 const state=new Map();
 const key='rfshift-areas-v1:71:WP:FOH:2027-01-01';
-state.set(key,JSON.stringify({ids:[10],shifts:[[[24,38]],[],[],[],[],[],[]]}));
+state.set(key,JSON.stringify({ids:[10],shifts:[[[[24,38]],[],[],[],[],[],[]]]}));
 const els={};
 const requests=[];
 let confirmed=0;
