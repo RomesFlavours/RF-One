@@ -58,6 +58,12 @@ with tempfile.TemporaryDirectory(prefix="shift-registry-permissions-") as t:
         server=m.RestaurantRole(name="Server",code="SERVER",active=True)
         cook=m.RestaurantRole(name="Cook",code="COOK",active=True)
         db.add_all([foh,boh,server,cook]);db.flush()
+        # Registry effective_permissions requires the explicit role↔area
+        # mapping, just as production Registry maintains it.
+        db.add_all([
+            m.OperationalAreaRole(restaurant_role_id=server.id,operational_area_id=foh.id),
+            m.OperationalAreaRole(restaurant_role_id=cook.id,operational_area_id=boh.id),
+        ]);db.flush()
         t0=datetime(2026,12,1,tzinfo=timezone.utc)
         for comp,role,area in ((wp_comp,server,foh),(md_comp,cook,boh)):
             member=profiles.CompanyMembership(account_id=user.id,
