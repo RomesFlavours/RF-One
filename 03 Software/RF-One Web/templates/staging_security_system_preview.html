@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block page_title %}Security System · Canonical preview{% endblock %}
+{% block content %}
+<div class="stage-security-review">
+  <p><a href="/staging">← Staging Home</a></p>
+  <h1>Security System</h1>
+  <p>Unica versione approvata per MyRF e RF-One: Passkey, codice email a 6 cifre, oppure username/password.</p>
+  <p class="muted">Anteprima visiva: qui non vengono inviati codici e non si cambia sessione.</p>
+  <section class="security-panel">
+    <small>MYRF · SIGN IN</small>
+    <h2>Welcome back</h2>
+    <button type="button" disabled>Sign in with passkey</button>
+    <div class="security-or">or</div>
+    <p>First time here? Get a code by email.</p>
+    <label>Email<input type="email" disabled placeholder="name@example.com"></label>
+    <label>Last name<input type="text" disabled placeholder="Your last name"></label>
+    <button type="button" class="outline" disabled>Send code</button>
+    <details>
+      <summary>Use username and password</summary>
+      <label>Username<input disabled placeholder="Username"></label>
+      <label>Password<input type="password" disabled placeholder="Password"></label>
+      <button type="button" disabled>Log in</button>
+    </details>
+  </section>
+  <p><a href="https://rfone.romesflavours.com/login" target="_blank" rel="noopener noreferrer">Open production Security System</a></p>
+  <p><a href="/login">Open staging login (sign out first, if already authenticated)</a></p>
+</div>
+<style>
+.stage-security-review{max-width:520px;margin:0 auto 2rem}
+.security-panel{background:#fff;border:1px solid #c7d1a8;border-radius:10px;padding:26px 28px;margin:15px 0}
+.security-panel small{color:#55642f;letter-spacing:.14em;font-weight:700}
+.security-panel h2{font-size:26px;color:#2f3a1f;margin:11px 0 22px}
+.security-panel label{display:block;font-size:13px;font-weight:600;color:#2f3a1f;margin:13px 0}
+.security-panel input{display:block;width:100%;border:1px solid #b7c4a0;padding:12px;border-radius:7px;margin-top:6px}
+.security-panel button{width:100%;padding:13px;border-radius:8px;background:#55642f;color:#fff;border:1px solid #55642f}
+.security-panel button.outline{background:white;color:#55642f}
+.security-panel button:disabled{opacity:.8;cursor:default}
+.security-or{display:flex;align-items:center;gap:12px;color:#6e735e;font-size:12px;margin:22px 0}
+.security-or::before,.security-or::after{content:"";height:1px;background:#dfe3d5;flex:1}
+.security-panel details{margin-top:22px;border-top:1px solid #c7d1a8;padding-top:15px}
+.security-panel summary{color:#55642f;font-weight:600;cursor:pointer}
+</style>
+{% endblock %}
