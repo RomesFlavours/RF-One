@@ -32,7 +32,7 @@ mkdir -p /tmp/rfone-crane
 tar -xzf /tmp/rfone-crane.tar.gz -C /tmp/rfone-crane crane
 chmod +x /tmp/rfone-crane/crane
 test "$(/tmp/rfone-crane/crane digest "$BASE")" = 'sha256:1bc5371c3099a4b6d1badf02bb1361cfcaaad914fb0b7000068c821429b04507'
-/tmp/rfone-crane/crane export "$BASE" - | docker import --change 'ENV PYTHONPATH=/app/RF-One Data Store:/app/RF-One Web' - "$FLAT"
+/tmp/rfone-crane/crane export "$BASE" - | docker import - "$FLAT"
 docker build --build-arg SHIFT_BASE_IMAGE="$FLAT" -t "$IMAGE" .
 docker run --rm -e 'PYTHONPATH=/app/RF-One Data Store:/app/RF-One Web' --entrypoint python "$IMAGE" tests/test_shift_clock_in_seniority.py
 docker run --rm -e 'PYTHONPATH=/app/RF-One Data Store:/app/RF-One Web' --entrypoint python "$IMAGE" tests/test_shift_location_hours.py
