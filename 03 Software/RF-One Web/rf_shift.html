@@ -67,7 +67,7 @@ td.hours{background:#fff;color:#4c6875;font-weight:650}
 </div>
 <div class="jump" id="jump"></div>
 <div id="days"></div>
-<p class="note"><strong>Ordine:</strong> Owner → Manager → Team Leader → ruoli operativi, poi anzianità RF documentata all'interno di ciascun grado.
+<p class="note"><strong>Ordine:</strong> Owner → Manager → Team Leader → ruoli operativi, poi prima data <code>Shift.clock_in</code> registrata in RF; a parità di giorno, ordine alfabetico. Senza timbrature, in fondo al rispettivo grado.
 Le celle verdi riportano le iniziali; la riga azzurra indica l'incasso previsto del ristorante diviso per le persone presenti <strong>in questo reparto</strong> in ciascuna mezz'ora.
 Gli orari provengono da Legal Entity → Locations (inclusa eventuale chiusura dopo mezzanotte). Se mancanti, la fascia provvisoria è chiaramente indicata. La bozza resta in questo browser: nessuna modifica a Clover.</p>
 </main>
@@ -199,7 +199,7 @@ function personRow(p,d,i,shift,count){
   cells.push(active?'<td class="slot" title="'+esc(employee.name)+'">'+esc(employee.initials||'•')+'</td>':'<td class="empty"></td>');
  }
  const identity=isSecond?'Secondo turno':esc(employee.name);
- const explanation=isSecond?'':esc(employee.role)+(employee.seniority?' · dal '+esc(employee.seniority):' · anzianità non disponibile');
+ const explanation=isSecond?'':esc(employee.role)+(employee.seniority?' · prima timbratura '+esc(employee.seniority):' · prima timbratura non disponibile');
  const add=!isSecond&&shifts[p][d].length<2?'<button title="Secondo turno" aria-label="Aggiungi secondo turno" onclick="second('+p+','+d+')">+</button>':'';
  const del=isSecond?'<button title="Elimina secondo turno" aria-label="Elimina secondo turno" onclick="removeSecond('+p+','+d+','+i+')">×</button>':'';
  const start='<select aria-label="Entrata '+esc(employee.name)+'" onchange="setTime('+p+','+d+','+i+',\'start\',this.value)">'+options(a,false,d)+'</select>';
