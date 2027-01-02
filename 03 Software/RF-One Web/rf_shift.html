@@ -153,41 +153,41 @@
 {% endblock %}
 {% block content %}
 <div class="shift-page">
- {{ breadcrumb([('RF-One', url_for('home')), ('Shift', url_for('rf_shift')), ('Pianificazione', None)]) }}
+ {{ breadcrumb([('RF-One', url_for('home')), ('Shift', url_for('rf_shift')), ('Schedule', None)]) }}
  <div class="shift-topbar">
-  <div><h1>Shift</h1><p>Programmazione del personale · Winter Park / Mount Dora · Front of House / Back of House</p></div>
-  <a href="{{ url_for('rf_shift') }}" class="btn btn-secondary">Scegli sede e reparto</a>
+  <div><h1>Shift</h1><p>Staff scheduling · Winter Park / Mount Dora · Front of House / Back of House</p></div>
+  <a href="{{ url_for('rf_shift') }}" class="btn btn-secondary">Choose location and department</a>
  </div>
- <div class="shift-filter" aria-label="Filtri pianificazione">
-  <label>Sede
-   <select id="site" onchange="changeSite(this.value)" aria-label="Sede autorizzata"></select>
+ <div class="shift-filter" aria-label="Schedule filters">
+  <label>Location
+   <select id="site" onchange="changeSite(this.value)" aria-label="Authorized location"></select>
   </label>
-  <label>Reparto
-   <select id="area" onchange="changeArea(this.value)" aria-label="Reparto autorizzato"></select>
+  <label>Department
+   <select id="area" onchange="changeArea(this.value)" aria-label="Authorized department"></select>
   </label>
  </div>
  <main class="shift-main">
 
-<h2 id="heading">Turni</h2>
-<p>Inserisci entrata e uscita: il Gantt si disegna automaticamente. Le mezz’ore seguono gli orari di apertura della sede, con 1 ora prima e 1 ora dopo. $/persona è in un’unica riga.</p>
+<h2 id="heading">Work schedules</h2>
+<p>Choose start and end times to update the Gantt automatically. Each half-hour column follows the location's opening hours, starting one hour before opening and ending one hour after closing. Estimated sales per employee appear in one row.</p>
 <div class="controls">
-<button type="button" onclick="moveWeek(-7)" aria-label="Settimana precedente">‹</button>
-<label>Settimana da venerdì <input id="week" type="date" onchange="changeWeek(this.value)"></label>
-<button type="button" onclick="moveWeek(7)" aria-label="Settimana successiva">›</button>
-<button type="button" class="shift-print" onclick="printShiftOnePage()" title="Unico foglio landscape con tutti e sette i giorni">Anteprima / Stampa PDF</button>
+<button type="button" onclick="moveWeek(-7)" aria-label="Previous week">‹</button>
+<label>Week starting Friday <input id="week" type="date" onchange="changeWeek(this.value)"></label>
+<button type="button" onclick="moveWeek(7)" aria-label="Next week">›</button>
+<button type="button" class="shift-print" onclick="printShiftOnePage()" title="Single landscape page covering all seven days">Preview / Print PDF</button>
 <span id="unmapped"></span>
-<span class="message" id="message">Bozza in questo browser</span>
+<span class="message" id="message">Draft in this browser</span>
 </div>
 <div class="jump" id="jump"></div>
 <div id="days"></div>
-<p class="note"><strong>PDF:</strong> clicca <strong>Anteprima / Stampa PDF</strong> per vedere i turni salvati in questa sede, reparto e settimana. La stampa è <strong>Letter landscape in un’unica pagina con tutta la settimana</strong> e comprende <strong>tutte le persone del reparto</strong>, anche senza turni assegnati. Scegli <strong>Salva come PDF</strong> nella finestra di stampa. Nessun turno viene inviato al server.</p>
-<p class="note"><strong>Ordine:</strong> Owner → Manager → Team Leader → ruoli operativi, poi prima data <code>Shift.clock_in</code> registrata in RF; a parità di giorno, ordine alfabetico. Senza timbrature, in fondo al rispettivo grado.
-Le celle verdi riportano le iniziali; la riga azzurra indica l'incasso previsto del ristorante diviso per le persone presenti <strong>in questo reparto</strong> in ciascuna mezz'ora.
-Gli orari provengono da Legal Entity → Locations (inclusa eventuale chiusura dopo mezzanotte). Se mancanti, la fascia provvisoria è chiaramente indicata. La bozza resta in questo browser: nessuna modifica a Clover.</p>
+<p class="note"><strong>PDF:</strong> Select <strong>Preview / Print PDF</strong> to print the schedule saved for this location, department and week. The entire week, including unscheduled employees, fits on <strong>one US Letter landscape page</strong>. Select <strong>Save as PDF</strong> in the print dialog. No schedule data is sent to the server.</p>
+<p class="note"><strong>Order:</strong> Owner → Manager → Team Leader → operational roles, then earliest recorded <code>Shift.clock_in</code> date; alphabetical order for ties. Employees without clock-ins appear last in their role group.
+Green cells show employee initials. The highlighted row shows estimated restaurant sales per employee on duty <strong>in this department</strong> for each half hour.
+Opening hours come from Legal Entity → Locations, including overnight closing times. An unconfigured location uses a clearly labeled provisional window. Drafts stay in this browser; no changes are made to Clover.</p>
 
  </main>
 </div>
-<section id="printSheet" class="print-sheet" aria-label="Stampa settimanale landscape"></section>
+<section id="printSheet" class="print-sheet" aria-label="Weekly landscape print"></section>
 <script>
 const seed=SHIFT_JSON;
 const sites=ALLOWED_SITES_JSON;
