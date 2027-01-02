@@ -48,48 +48,63 @@ td.hours{background:#fff;color:#4c6875;font-weight:650}
  .person-data .name,.person-data small{max-width:77px}
 }
 
-/* Print real shifts from the in-memory view populated by browser localStorage. */
-@page{size:letter landscape;margin:7mm}
+/* One sheet: all seven days, one compact weekly Gantt per person.
+   Letter landscape PDF, no paginated day-by-day tables. */
+.print-sheet{display:none}
+@page{size:letter landscape;margin:5mm}
 @media print{
- html,body{width:100%;background:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
- body{margin:0;padding:0}
- header,.controls,.jump,.note{display:none!important}
- main{max-width:none!important;width:100%;padding:0;margin:0}
- main>h1,main>p{display:none!important}
- .day{width:100%;height:auto;min-height:0;margin:0!important;padding:0;border:none;box-shadow:none;overflow:visible!important;
-      page-break-after:always;break-after:page;page-break-inside:avoid;break-inside:avoid}
- .day:last-child{page-break-after:auto;break-after:auto}
- .day h2{font-size:11pt!important;margin:0 0 5mm;padding:3mm 1mm;
-         background:#eaf1f2!important;color:#1f4549;display:flex;flex-wrap:wrap;justify-content:space-between}
- .day h2 small{font-size:6.5pt;line-height:1.2}
- .day .scroller{overflow:visible!important}
- .day .closed{padding:8mm;font-size:11pt}
- table{table-layout:fixed!important;min-width:0!important;width:100%!important;white-space:nowrap;font-size:6.5pt!important;border-collapse:collapse}
- thead th{font-size:6pt;height:6mm!important;padding:1px 0}
- th,td{padding:1px!important;border:0.4px solid #d9e5e6!important;overflow:hidden}
- th.person,td.person{position:static!important;left:auto!important;min-width:0!important;width:15%!important;max-width:15%!important;
-                     text-align:left!important;padding-left:2mm!important;white-space:nowrap;background:#fff!important}
- th.person{background:#e9f0f2!important}
- th.timecol,td.timecol{position:static!important;left:auto!important;min-width:0!important;width:5.3%!important;max-width:5.3%!important}
- th.timecol{background:#e9f0f2!important}
- th.endcol,td.endcol{left:auto!important}
- td.timecol select{display:block;width:100%!important;max-width:100%!important;height:5mm;font-size:5.5pt;
-                    padding:0;margin:0;border:none;background:transparent!important;color:#17394b;appearance:none;-webkit-appearance:none}
- th.slot-time,td.slot,td.empty,td.stat{width:auto!important;min-width:0!important;max-width:none!important;padding:0!important;font-size:5pt!important}
- th.slot-time{height:6mm!important;letter-spacing:-.02em}
- td.slot,td.empty,td.stat{height:5mm!important;line-height:4.4mm}
- td.slot{background:#b7e3d5!important;color:#135e54!important;font-weight:800}
- td.empty{background:#f7fafb!important}
- td.stat{background:#e5f0fa!important;color:#174b75!important}
- tr.dollars td,tr.dollars th{height:5mm!important;background:#d9eaf5!important;color:#174b75!important;font-size:5pt!important}
- tr.group td{background:#e6f0ef!important;text-align:left!important;color:#3c696a!important;
-              padding:1.1mm 2mm!important;font-size:6pt}
- td.person .person-row{gap:0!important}
- td.person button{display:none!important}
- .person-data .name,.person-data small{max-width:none!important;font-size:5.8pt!important;overflow:hidden;text-overflow:ellipsis}
- .person-data small{font-size:4.8pt!important}
- td.hours{font-size:5.8pt;min-width:0!important;width:3.5%!important;max-width:3.5%!important}
- .day .note{display:none!important}
+ html,body{width:100%;margin:0;background:#fff!important;color:#14394a;
+   -webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+ body>header,main{display:none!important}
+ .print-sheet{display:block!important;position:relative;width:100%;height:199mm;max-height:199mm;
+   margin:0;padding:0;overflow:hidden;break-inside:avoid;page-break-inside:avoid}
+ .print-sheet,.print-sheet *{box-sizing:border-box}
+ .print-sheet .p-title{display:flex;justify-content:space-between;align-items:flex-start;
+   border-bottom:1.2mm solid #168474;padding-bottom:2.5mm;margin:0 0 2mm;gap:4mm}
+ .print-sheet .p-brand{font-size:8pt;font-weight:850;letter-spacing:.06em;color:#197b70}
+ .print-sheet h1{font-size:15pt;margin:1mm 0 .5mm;color:#153b4d;line-height:1.1}
+ .print-sheet .p-sub{font-size:8pt;color:#435e67}
+ .print-sheet .p-period{text-align:right;white-space:nowrap;font-size:9pt;font-weight:750}
+ .print-sheet .p-period small{display:block;color:#73848c;font-size:7pt;font-weight:500}
+ .print-sheet .p-summary{display:flex;justify-content:space-between;align-items:center;
+   gap:3mm;margin:0 0 2mm;padding:1.3mm 2mm;background:#e9f2f0;font-size:7.2pt}
+ .print-sheet .p-summary b{font-weight:800;color:#075f54}
+ .print-sheet .p-summary .draft{color:#975915;font-weight:800}
+ .print-sheet table{border-collapse:collapse;width:100%;table-layout:fixed;margin:0;
+   min-width:0!important;font-variant-numeric:tabular-nums}
+ .print-sheet th,.print-sheet td{position:static!important;left:auto!important;
+   border:.22mm solid #cfdddf!important;padding:.35mm 1mm!important;
+   vertical-align:middle;min-width:0!important;max-width:none!important;
+   overflow:hidden;white-space:nowrap}
+ .print-sheet thead th{background:#dcebec!important;color:#234c56;font-size:7pt;
+   height:8mm!important;text-align:center;font-weight:800}
+ .print-sheet thead th small{display:block;font-size:6pt;font-weight:500;color:#55727b}
+ .print-sheet th.p-name,.print-sheet td.p-name{width:16%!important;text-align:left!important}
+ .print-sheet th.p-hours,.print-sheet td.p-hours{width:5.5%!important;text-align:center!important}
+ .print-sheet thead th.p-day{width:11.21%!important}
+ .print-sheet tr.p-employee{height:var(--p-row-height,6mm)!important;max-height:var(--p-row-height,6mm)!important}
+ .print-sheet tr.p-employee td{height:var(--p-row-height,6mm)!important;max-height:var(--p-row-height,6mm)!important;
+   font-size:var(--p-font,7pt)!important}
+ .print-sheet td.p-name{font-weight:700;text-overflow:ellipsis;font-size:var(--p-font,7pt)!important}
+ .print-sheet td.p-day{padding:0 .9mm!important;font-size:var(--p-font,7pt)!important}
+ .print-sheet .p-intervals{min-height:2.4mm;line-height:1.15;text-align:center;
+   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .print-sheet .p-bars{position:relative;height:1.5mm;margin:.4mm .4mm 0;
+   background:repeating-linear-gradient(to right,#edf2f3,#edf2f3 24%,#cbdcde 25%)!important;
+   border-radius:.5mm}
+ .print-sheet .p-bar{position:absolute;top:0;height:100%;background:#39a692!important;border-radius:.35mm}
+ .print-sheet .p-bar.p-partial{background:#e5a65d!important}
+ .print-sheet tr.p-grade{height:var(--p-group-height,4mm)!important}
+ .print-sheet tr.p-grade td{height:var(--p-group-height,4mm)!important;
+   background:#e0edeb!important;color:#256b63;font-size:6.4pt;font-weight:800;
+   text-align:left!important;letter-spacing:.02em}
+ .print-sheet .p-no-shift{color:#a4b0b6;text-align:center!important}
+ .print-sheet .p-closed{color:#9a6850;text-align:center!important;font-size:6.1pt!important}
+ .print-sheet .p-incomplete{color:#a05e13!important;font-weight:700}
+ .print-sheet .p-no-data{padding:15mm 0!important;text-align:center!important;
+   font-size:10pt!important;color:#6b7f87}
+ .print-sheet .p-foot{display:flex;justify-content:space-between;margin-top:2mm;
+   border-top:.2mm solid #d3dddd;padding-top:1mm;font-size:6.5pt;color:#617783}
 }
 </style></head>
 <body>
@@ -106,17 +121,18 @@ td.hours{background:#fff;color:#4c6875;font-weight:650}
 <button type="button" onclick="moveWeek(-7)" aria-label="Settimana precedente">‹</button>
 <label>Settimana da venerdì <input id="week" type="date" onchange="changeWeek(this.value)"></label>
 <button type="button" onclick="moveWeek(7)" aria-label="Settimana successiva">›</button>
-<button type="button" class="shift-print" onclick="window.print()" title="Stampa i turni salvati in questo browser">Anteprima / Stampa PDF</button>
+<button type="button" class="shift-print" onclick="printShiftOnePage()" title="Unico foglio landscape con tutti e sette i giorni">Anteprima / Stampa PDF</button>
 <span id="unmapped"></span>
 <span class="message" id="message">Bozza in questo browser</span>
 </div>
 <div class="jump" id="jump"></div>
 <div id="days"></div>
-<p class="note"><strong>PDF:</strong> clicca <strong>Anteprima / Stampa PDF</strong> per vedere i turni salvati in questa sede, reparto e settimana. La stampa è landscape, un giorno per pagina. Scegli <strong>Salva come PDF</strong> nella finestra di stampa. Nessun turno viene inviato al server.</p>
+<p class="note"><strong>PDF:</strong> clicca <strong>Anteprima / Stampa PDF</strong> per vedere i turni salvati in questa sede, reparto e settimana. La stampa è <strong>Letter landscape in un’unica pagina con tutta la settimana</strong>. Scegli <strong>Salva come PDF</strong> nella finestra di stampa. Nessun turno viene inviato al server.</p>
 <p class="note"><strong>Ordine:</strong> Owner → Manager → Team Leader → ruoli operativi, poi prima data <code>Shift.clock_in</code> registrata in RF; a parità di giorno, ordine alfabetico. Senza timbrature, in fondo al rispettivo grado.
 Le celle verdi riportano le iniziali; la riga azzurra indica l'incasso previsto del ristorante diviso per le persone presenti <strong>in questo reparto</strong> in ciascuna mezz'ora.
 Gli orari provengono da Legal Entity → Locations (inclusa eventuale chiusura dopo mezzanotte). Se mancanti, la fascia provvisoria è chiaramente indicata. La bozza resta in questo browser: nessuna modifica a Clover.</p>
 </main>
+<section id="printSheet" class="print-sheet" aria-label="Stampa settimanale landscape"></section>
 <script>
 const seed=SHIFT_JSON;
 const sites=ALLOWED_SITES_JSON;
@@ -304,5 +320,91 @@ function draw(){
  document.getElementById('jump').innerHTML=DAYS.map((_,d)=>'<button onclick="document.getElementById(\'day'+d+'\').scrollIntoView({behavior:\'smooth\'})">'+label(d)+'</button>').join('');
  document.getElementById('days').innerHTML=DAYS.map((_,d)=>displayDay(d)).join('');
 }
+
+/* Print only. Uses live in-memory shifts loaded from this browser's localStorage.
+   Does not change the working Gantt, call an API, or commit schedules. */
+function printSegments(p,d){
+ const saved=shifts[p]&&Array.isArray(shifts[p][d])?shifts[p][d]:[];
+ return saved.filter(z=>Array.isArray(z)&&z.length===2&&z.some(v=>v!==null));
+}
+function printedTime(k){
+ if(k===null||!Number.isInteger(k))return '—';
+ return shortTime(k)+(k>=48?' +1g':k<0?' −1g':'');
+}
+function printDayCell(p,d){
+ const intervals=printSegments(p,d),w=windowFor(d);
+ if(!intervals.length)return '<td class="'+(w.closed?'p-closed':'p-no-shift')+'">'+(w.closed?'Chiuso':'—')+'</td>';
+ const scheduled=intervals.map(z=>{
+    const complete=valid(z);
+    const range=printedTime(z[0])+'–'+printedTime(z[1]);
+    return '<span class="'+(complete?'':'p-incomplete')+'">'+esc(range)+(complete?'':' (?)')+'</span>';
+ }).join(' / ');
+ // Each mini-Gantt uses that day's location window. Keep shifts outside newly
+ // changed opening hours visible rather than cutting them out of print.
+ const starts=intervals.flatMap(z=>Number.isInteger(z[0])?[z[0]]:[]);
+ const ends=intervals.flatMap(z=>Number.isInteger(z[1])?[z[1]]:[]);
+ const left=Math.min(Number.isInteger(w.start)?w.start:20,...starts);
+ const right=Math.max(Number.isInteger(w.end)?w.end:48,...ends);
+ const duration=Math.max(right-left,1);
+ const bars=intervals.filter(valid).map(z=>{
+    const x=Math.max(0,Math.min(100,100*(z[0]-left)/duration));
+    const width=Math.max(0,Math.min(100-x,100*(z[1]-z[0])/duration));
+    return '<span class="p-bar" style="left:'+x.toFixed(2)+'%;width:'+width.toFixed(2)+'%"></span>';
+ }).join('');
+ return '<td class="p-day"><div class="p-intervals">'+scheduled+'</div>'+
+   '<div class="p-bars">'+bars+'</div></td>';
+}
+function buildShiftPrintSheet(){
+ const node=document.getElementById('printSheet');
+ if(!node)return;
+ const site=sites.find(x=>x.code===seed.site);
+ const labelSite=(site&&site.name)||seed.site;
+ const people=roster.map((person,p)=>({person,p,work:DAYS.map((_,d)=>printSegments(p,d))}))
+                    .filter(x=>x.work.some(day=>day.length>0));
+ const grades=[...new Set(people.map(x=>x.person.grade))];
+ const density=people.length+grades.length*.65;
+ const rowMM=Math.max(3.6,Math.min(7,164/Math.max(1,density)));
+ const groupMM=Math.max(2.7,Math.min(4.2,rowMM*.65));
+ const fontPT=people.length>32?5.4:people.length>22?6.2:7;
+ node.style.setProperty('--p-row-height',rowMM.toFixed(2)+'mm');
+ node.style.setProperty('--p-group-height',groupMM.toFixed(2)+'mm');
+ node.style.setProperty('--p-font',fontPT+'pt');
+ const total=people.reduce((sum,item)=>sum+item.work.reduce((daySum,segments)=>
+   daySum+segments.reduce((x,z)=>x+(valid(z)?(z[1]-z[0])/2:0),0),0),0);
+ const incomplete=people.reduce((sum,item)=>sum+item.work.reduce((daySum,segs)=>daySum+segs.filter(z=>!valid(z)).length,0),0);
+ const cols=DAYS.map((day,d)=>'<th class="p-day">'+esc(day)+'<small>'+dateAt(d).slice(8)+'/'+dateAt(d).slice(5,7)+'</small></th>').join('');
+ let body='',prev=null;
+ for(const item of people){
+    if(item.person.grade!==prev){
+      prev=item.person.grade;
+      body+='<tr class="p-grade"><td colspan="9">'+esc(prev)+'</td></tr>';
+    }
+    const hours=item.work.reduce((sum,segs)=>sum+segs.reduce((x,z)=>x+(valid(z)?(z[1]-z[0])/2:0),0),0);
+    body+='<tr class="p-employee"><td class="p-name" title="'+esc(item.person.role)+'">'+
+      esc(item.person.name)+'</td>'+
+      DAYS.map((_,d)=>printDayCell(item.p,d)).join('')+
+      '<td class="p-hours">'+(Math.round(hours*10)/10).toLocaleString('it-IT')+'</td></tr>';
+ }
+ if(!people.length)body='<tr><td colspan="9" class="p-no-data">Nessun turno inserito nella bozza di questo reparto e settimana.</td></tr>';
+ const warning=incomplete?'<span class="p-incomplete"> · '+incomplete+' orari incompleti</span>':'';
+ node.innerHTML='<div class="p-title"><div><div class="p-brand">ROME’S FLAVOURS · RF-ONE</div>'+
+   '<h1>Shift · '+esc(labelSite)+' · '+esc(seed.area)+'</h1>'+
+   '<div class="p-sub">Turni settimanali · sette giorni su un unico foglio</div></div>'+
+   '<div class="p-period"><small>SETTIMANA</small>'+esc(dateAt(0))+' — '+esc(dateAt(6))+'</div></div>'+
+   '<div class="p-summary"><div><b>'+people.length+'</b> persone con turni · <b>'+total.toLocaleString('it-IT',{maximumFractionDigits:1})+
+   '</b> ore assegnate'+warning+'</div><span class="draft">BOZZA LOCALE · NON PUBBLICATA</span></div>'+
+   '<table class="p-week"><thead><tr><th class="p-name">Persona</th>'+cols+'<th class="p-hours">Ore</th></tr></thead>'+
+   '<tbody>'+body+'</tbody></table>'+
+   '<div class="p-foot"><span>Orari e barre verdi sono quelli della bozza salvata in questo browser.</span>'+
+   '<span>RF-One · '+esc(seed.site)+' · '+esc(seed.area)+' · un foglio Letter landscape</span></div>';
+}
+function printShiftOnePage(){
+ buildShiftPrintSheet();
+ window.print();
+}
+if(typeof window!=='undefined'&&window.addEventListener){
+ window.addEventListener('beforeprint',buildShiftPrintSheet);
+}
+
 load();draw();
 </script></body></html>
