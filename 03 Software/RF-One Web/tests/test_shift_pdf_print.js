@@ -65,11 +65,14 @@ assert(printedHtml.includes('Venerdì'));
 assert(printedHtml.includes('Giovedì'));
 assert.strictEqual((printedHtml.match(/<th class="p-day"/g)||[]).length,7); // seven day headers
 assert.strictEqual((printedHtml.match(/class="p-employee"/g)||[]).length,3);
-assert(printedHtml.includes('colspan="9"'));
+assert(printedHtml.includes('colspan="8"'));
+assert(!printedHtml.includes('p-hours'), 'Print must not show hours total column');
+assert(!printedHtml.includes('ore assegnate'), 'Print must not show aggregated hours');
+assert(!printedHtml.includes('<th class="p-hours">Ore</th>'), 'No per-person hour sum');
 const noShiftRow=printedHtml.match(/<tr class="p-employee"><td class="p-name" title="Server">Unscheduled Server<\/td>(.*?)<\/tr>/);
 assert(noShiftRow,'Missing no-shift row');
 assert.strictEqual((noShiftRow[1].match(/class="p-no-shift"/g)||[]).length,7);
-assert(noShiftRow[1].includes('class="p-hours">0</td>'),'Weekly hours should be zero');
+assert(!noShiftRow[1].includes('p-hours'), 'Unscheduled employee must have no hours total');
 assert.strictEqual(typeof eventHandlers.beforeprint,'function');
 // Browser print (Ctrl+P) must re-render the saved week too.
 elements.printSheet.innerHTML='';
