@@ -66,6 +66,7 @@ def auth_route_test():
         app.testing=True
         rules=[r.rule for r in app.url_map.iter_rules()]
         assert rules.count("/management/shift")==1,rules.count("/management/shift")
+        assert rules.count("/management/shift/copy-week")==1
         assert "/management/shift/invite" not in rules
         # Actual server-side Jinja compilation must use the existing RF-One
         # shell; this catches malformed inheritance or missing breadcrumbs.
@@ -73,7 +74,7 @@ def auth_route_test():
         from pathlib import Path
         with app.test_request_context("/management/shift"):
             root = Path(__file__).resolve().parent.parent
-            for name in ("rf_shift.html", "rf_shift_home.html"):
+            for name in ("rf_shift.html", "rf_shift_home.html", "rf_shift_copy.html"):
                 content = (root / name).read_text(encoding="utf-8")
                 html = render_template_string(content)
                 assert 'class="site-header"' in html, name
@@ -84,11 +85,18 @@ def auth_route_test():
                 if name == "rf_shift.html":
                     assert 'id="printSheet"' in html
                     assert "const seed=SHIFT_JSON;" in html
+                if name == "rf_shift_copy.html":
+                    assert "COPY_ALLOWED_SCOPES" in html
+                    assert "COPY_ACCOUNT_ID" in html
+                    assert "January 8, 2027" in html
+                    assert "January 1, 2027" in html
             print("PRODUCTION_SHIFT_RFONE_SHARED_SHELL_RENDER_PASS",flush=True)
         client=app.test_client()
         response=client.get("/management/shift")
         assert response.status_code in (302,303,401),response.status_code
         assert client.post("/management/shift").status_code==405
+        assert client.get("/management/shift/copy-week").status_code in (302,303,401)
+        assert client.post("/management/shift/copy-week").status_code==405
         print("PRODUCTION_SHIFT_SESSION_ROUTE_NO_INVITES_PASS",flush=True)
     finally:
         for suffix in ("","-wal","-shm","-journal"):
