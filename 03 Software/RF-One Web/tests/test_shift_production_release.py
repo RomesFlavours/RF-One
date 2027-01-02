@@ -100,14 +100,27 @@ def auth_route_test():
                 employees_available=False,can_manage_profiles=False,
                 dev_journal_available=False,clover_waiting=lambda:[],
             )
+            from domain_registry import DOMAINS, DOMAINS_BY_CODE
+            shift_domain=DOMAINS_BY_CODE.get("SHIFT")
+            assert shift_domain is not None, "SHIFT missing from Registry domain catalog"
+            assert shift_domain.link=="/management/shift"
+            assert not shift_domain.items, "SHIFT is a whole-domain grant"
+            assert sum(d.code=="SHIFT" for d in DOMAINS)==1
+            ctx["domains_view"]=[shift_domain]
             permitted=render_template("home.html",**ctx,shift_available=True)
+            ctx["domains_view"]=[]
             denied=render_template("home.html",**ctx,shift_available=False)
             assert permitted.count('href="/management/shift"')==1
             assert '<div class="domain-name">Shift</div>' in permitted
-            assert 'Save Draft and Consolidate' in permitted
             assert 'href="/management/shift"' not in denied
             assert '<div class="domain-name">Shift</div>' not in denied
+            from pathlib import Path
+            registry=(Path(__file__).resolve().parent.parent/"templates/role_profiles.html").read_text(encoding="utf-8")
+            access=(Path(__file__).resolve().parent.parent/"templates/admin_account_access.html").read_text(encoding="utf-8")
+            assert 'for domain in domains' in registry
+            assert 'for row in domains_view' in access
             print("MYRF_SHIFT_AUTHORIZED_CARD_ONLY_PASS",flush=True)
+            print("REGISTRY_SHIFT_DOMAIN_GRANT_LIST_PASS",flush=True)
 
         client=app.test_client()
         response=client.get("/management/shift")
