@@ -1,22 +1,48 @@
 {% extends "base.html" %}
-{% block page_title %}Log in · RF-One{% endblock %}
+{% block page_title %}Sign in · MyRF{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/security-system.css') }}?v=1">
+<script defer src="{{ url_for('static', filename='js/security-system.js') }}?v=1"></script>
+{% endblock %}
 {% block content %}
-<div class="card" style="max-width: 360px; margin: 2rem auto;">
-  <h1>Log in</h1>
-  <form method="post" action="{{ url_for('login') }}">
+<div class="security-wrap">
+<section id="signin2" aria-label="RF-One secure sign in">
+  <small class="security-eyebrow">MYRF · SIGN IN</small>
+  <h1>Welcome back</h1>
+  <button id="rfaccess" type="button">Sign in with passkey</button>
+  <div class="security-or">or</div>
+  <p class="security-hint">First time here? Get a code by email.</p>
+  <form id="rfemail">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    {% if next_target %}<input type="hidden" name="next" value="{{ next_target }}">{% endif %}
-    <div class="field-row">
-      <label for="username">Username</label>
-      <input type="text" id="username" name="username" autocomplete="username" required autofocus>
-    </div>
-    <div class="field-row">
-      <label for="password">Password</label>
-      <input type="password" id="password" name="password" autocomplete="current-password" required>
-    </div>
-    <button type="submit">Log in</button>
+    <label>Email<input type="email" id="rfaddress" required autocomplete="email" maxlength="255" placeholder="name@example.com"></label>
+    <label>Last name<input id="rflast" required autocomplete="family-name" maxlength="100" placeholder="Your last name"></label>
+    <button type="submit">Send code</button>
   </form>
-  {% if next_target and next_target.startswith('/restaurant/pos') %}<p><a href="/restaurant/pos/tablet" id="tablet-passcode-link">Server tablet signed out? Manager passcode</a></p>{% endif %}
-  <p class="muted"><a href="{{ url_for('forgot_password') }}">Forgot your password?</a> &middot; <a href="{{ url_for('forgot_username') }}">Forgot your username?</a></p>
+  <form id="rfverify" hidden>
+    <label>6-digit code<input inputmode="numeric" pattern="[0-9]{6}" maxlength="6" id="otp" required autocomplete="one-time-code" placeholder="••••••"></label>
+    <p class="security-caption">The code expires in 5 minutes. Only the latest code works.</p>
+    <button type="submit">Continue</button>
+  </form>
+  <p id="signmsg" role="status" aria-live="polite"></p>
+  <details class="fallback2">
+    <summary>Use username and password</summary>
+    <div class="card">
+      <form method="post" action="{{ url_for('login') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if next_target %}<input type="hidden" name="next" value="{{ next_target }}">{% endif %}
+        <div class="field-row"><label for="username">Username</label>
+          <input type="text" id="username" name="username" autocomplete="username" required></div>
+        <div class="field-row"><label for="password">Password</label>
+          <input type="password" id="password" name="password" autocomplete="current-password" required></div>
+        <button type="submit">Log in</button>
+      </form>
+      {% if next_target and next_target.startswith('/restaurant/pos') %}
+      <p><a href="/restaurant/pos/tablet" id="tablet-passcode-link">Server tablet signed out? Manager passcode</a></p>
+      {% endif %}
+      <p class="muted"><a href="{{ url_for('forgot_password') }}">Forgot your password?</a> · <a href="{{ url_for('forgot_username') }}">Forgot your username?</a></p>
+    </div>
+  </details>
+</section>
+<p class="security-foot">RF-One · Secure access</p>
 </div>
 {% endblock %}
