@@ -67,6 +67,24 @@ def auth_route_test():
         rules=[r.rule for r in app.url_map.iter_rules()]
         assert rules.count("/management/shift")==1,rules.count("/management/shift")
         assert "/management/shift/invite" not in rules
+        # Actual server-side Jinja compilation must use the existing RF-One
+        # shell; this catches malformed inheritance or missing breadcrumbs.
+        from flask import render_template_string
+        from pathlib import Path
+        with app.test_request_context("/management/shift"):
+            root = Path(__file__).resolve().parent.parent
+            for name in ("rf_shift.html", "rf_shift_home.html"):
+                content = (root / name).read_text(encoding="utf-8")
+                html = render_template_string(content)
+                assert 'class="site-header"' in html, name
+                assert "Rome's Flavours" in html, name
+                assert 'class="breadcrumb"' in html, name
+                assert "rf-one.css" in html, name
+                assert "RF-One / Shift</strong>" not in html, name
+                if name == "rf_shift.html":
+                    assert 'id="printSheet"' in html
+                    assert "const seed=SHIFT_JSON;" in html
+            print("PRODUCTION_SHIFT_RFONE_SHARED_SHELL_RENDER_PASS",flush=True)
         client=app.test_client()
         response=client.get("/management/shift")
         assert response.status_code in (302,303,401),response.status_code
