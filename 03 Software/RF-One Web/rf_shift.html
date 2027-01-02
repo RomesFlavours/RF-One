@@ -156,7 +156,10 @@
  {{ breadcrumb([('RF-One', url_for('home')), ('Shift', url_for('rf_shift')), ('Schedule', None)]) }}
  <div class="shift-topbar">
   <div><h1>Shift</h1><p>Staff scheduling · Winter Park / Mount Dora · Front of House / Back of House</p></div>
+  <div class="shift-copy-actions" style="display:flex;gap:.6rem;flex-wrap:wrap">
+   <a href="{{ url_for('rf_shift_copy_week') }}" class="btn">Copy a saved week</a>
   <a href="{{ url_for('rf_shift') }}" class="btn btn-secondary">Choose location and department</a>
+  </div>
  </div>
  <div class="shift-filter" aria-label="Schedule filters">
   <label>Location
