@@ -128,7 +128,7 @@
 {% endif %}
 
 <h2 class="myrf-menu-title" id="rfone-modules">RF-One modules</h2>
-{% if domains_view or shift_available %}
+{% if domains_view %}
   <div class="home-stack">
     {% for domain in domains_view %}
       {#- The Domain's first item the account may use (ACCOUNT_ITEM_ACCESS_001). #}
@@ -141,12 +141,6 @@
         </a>
       {% endif %}
     {% endfor %}
-    {% if shift_available %}
-      <a class="domain-card domain-card-released" href="{{ url_for('rf_shift') }}">
-        <div class="domain-name">Shift</div>
-        <div class="domain-description">Staff schedules for Winter Park and Mount Dora · FOH / BOH · Gantt, Save Draft and Consolidate.</div>
-      </a>
-    {% endif %}
   </div>
 {% else %}
   <p class="empty">No operational Domains are currently assigned to this account.</p>
