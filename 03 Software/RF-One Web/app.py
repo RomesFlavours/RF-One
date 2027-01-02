@@ -381,6 +381,18 @@ def home():
         # unrelated MANAGEMENT/domain permission or presentation flag).
         from rf_shift import authorized_sites as shift_authorized_sites
         shift_available = bool(shift_authorized_sites(db, account))
+        # SHIFT is now a real Registry Domain, not a manually inserted card.
+        # Never show a card if this account has no authorized WP/MD scope.
+        # The Owner and RF-One admins retain their prior global Shift rights.
+        if shift_available and (account.is_owner or account.is_admin):
+            enabled_codes.add("SHIFT")
+        domains_view = [domain for domain in domains_view
+                        if domain.code != "SHIFT" or shift_available]
+        if shift_available and (account.is_owner or account.is_admin):
+            shift_domain = DOMAINS_BY_CODE["SHIFT"]
+            if all(domain.code != "SHIFT" for domain in domains_view):
+                domains_view.append(shift_domain)
+                domains_view.sort(key=lambda domain: domain.display_name.casefold())
         return render_template(
             "home.html", account=account, domains_view=domains_view, dashboard=dashboard,
             shift_available=shift_available,
