@@ -30,7 +30,7 @@ def linked(db, a):
 
 
 def lookup(db, email, last):
-    if not re.fullmatch(r'[^@\\s<>;,]+@[^@\\s<>;,]+\\.[^@\\s<>;,]+', email):
+    if not re.fullmatch(r'[^@\s<>;,]+@[^@\s<>;,]+\.[^@\s<>;,]+', email):
         return None
     accounts = db.scalars(select(m.RFOneAccount).where(
         func.lower(func.trim(m.RFOneAccount.email)) == email,
