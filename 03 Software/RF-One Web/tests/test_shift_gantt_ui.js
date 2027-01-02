@@ -31,9 +31,18 @@ const context={
 const compiled=script
  .replace('SHIFT_JSON',JSON.stringify(seed))
  .replace('ALLOWED_SITES_JSON',JSON.stringify(sites))+
- '\n;globalThis.__ui={timeLabel,windowFor,setTime,counts,displayDay,shifts,options};';
+ '\n;globalThis.__ui={timeLabel,shortTime,openingTime,printedTime,windowFor,setTime,counts,displayDay,shifts,options};';
 vm.runInNewContext(compiled,context);
 const ui=context.__ui;
+assert.equal(ui.timeLabel(0),'12:00 AM');
+assert.equal(ui.timeLabel(24),'12:00 PM');
+assert.equal(ui.timeLabel(48),'12:00 AM (+1 day)');
+assert.equal(ui.shortTime(0),'12AM');
+assert.equal(ui.shortTime(21),'10:30AM');
+assert.equal(ui.openingTime('23:15'),'11:15 PM');
+assert.equal(ui.printedTime(48),'12AM (+1 day)');
+assert(ui.options(null,false,0).includes('10:00 AM'));
+assert(ui.options(null,false,0).includes('10:30 AM'));
 assert.equal(ui.windowFor(0).start,20);
 assert.equal(ui.windowFor(0).end,46);
 assert.equal(ui.windowFor(1).end,52);
