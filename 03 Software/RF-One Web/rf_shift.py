@@ -460,3 +460,33 @@ def register_production(app, *, SessionFactory, require_login, load_current_acco
             "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",
         }
+
+    @app.get("/management/shift/copy-week")
+    @require_login
+    def rf_shift_copy_week():
+        """Copy browser-local Shift drafts only after an explicit client click.
+
+        The server provides only account identity and authorized site/area
+        scope. It cannot access or mutate the user's browser localStorage.
+        No payroll/Registry/Clover writes or auto-copy on GET.
+        """
+        with SessionFactory() as db:
+            account = load_current_account(db)
+            sites = authorized_sites(db, account)
+            if not sites:
+                abort(403)
+            account_id = account.id
+            allowed = [
+                {"code": site["site"], "name": site["name"], "area": area}
+                for site in sites.values()
+                for area in site["areas"]
+            ]
+        page = Path(__file__).with_name("rf_shift_copy.html").read_text(encoding="utf8")
+        return (render_template_string(page)
+                .replace("COPY_ACCOUNT_ID", str(account_id))
+                .replace("COPY_ALLOWED_SCOPES",
+                         json.dumps(allowed).replace("<", "\\u003c"))
+                ), 200, {
+                    "Cache-Control": "private, no-store",
+                    "X-Content-Type-Options": "nosniff",
+                }
