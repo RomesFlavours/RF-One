@@ -1,6 +1,23 @@
 /* Failed course saves retain the editor's fields and selected files. */
 document.addEventListener('DOMContentLoaded',()=>{
  const form=document.getElementById('course-editor-form');if(!form)return;
+ const importForm=document.getElementById('course-pdf-import-form');
+ if(importForm)importForm.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const notice=document.getElementById('course-pdf-import-error');
+  const button=document.getElementById('course-pdf-import-button');
+  notice.hidden=true;
+  const file=importForm.elements.pdf_file?.files?.[0];
+  if(!file||file.size>25*1024*1024){notice.textContent='Choose a PDF smaller than 25 MB.';notice.hidden=false;return;}
+  button.disabled=true;
+  try{
+   const response=await fetch(importForm.action,{method:'POST',body:new FormData(importForm),headers:{Accept:'application/json'}});
+   if(!response.headers.get('content-type')?.includes('application/json'))throw new Error('Session unavailable. Sign in and try again.');
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.error||'PDF import failed.');
+   window.location.assign(data.redirect);
+  }catch(error){notice.textContent=error.message||'PDF import interrupted.';notice.hidden=false;button.disabled=false;}
+ });
  const list=document.getElementById('course-lessons'),template=document.getElementById('course-lesson-template');
  const error=document.getElementById('course-error');
  const number=()=>{const rows=[...list.children];rows.forEach((row,index)=>{

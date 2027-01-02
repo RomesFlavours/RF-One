@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from rfone_data_store import models as m
 from rfone_data_store.training import courses, service
+import training_pdf_import as pdf_import
 import training_integration as integration
 
 
@@ -19,6 +20,37 @@ def register(app, *, SessionFactory, auth, trainer):
             raise ValueError('The lesson list is not valid. Reopen the form.')
         return [dict(title=values['lesson_title'][i],kind=values['lesson_kind'][i],url=values['lesson_url'][i],
                      text=values['lesson_text'][i],file_id=values['lesson_file_id'][i],filename='') for i in range(count)]
+
+    @app.post('/training/manage/content/import-pdf')
+    @trainer
+    def tw_import_pdf_course():
+        """Import into a NEW, UNPUBLISHED draft; retain the original PDF as source evidence."""
+        auth.require_csrf()
+        upload = request.files.get('pdf_file')
+        if not upload or not upload.filename or not upload.filename.lower().endswith('.pdf'):
+            return jsonify(error='Select a PDF file to import.'), 400
+        try:
+            raw = upload.read(pdf_import.MAX_FILE_BYTES + 1)
+            draft = pdf_import.parse_pdf(raw, upload.filename)
+            with SessionFactory() as db:
+                if db.scalar(select(m.TrainingPill.id).where(m.TrainingPill.title == draft['title'])):
+                    raise ValueError('A course with this title already exists. Edit that course instead of importing a duplicate.')
+                upload.stream.seek(0)
+                source = dict(title='Original source PDF (reference only)',kind='file',
+                              text='',url='',file_id='',filename='')
+                lessons = draft['lessons'] + [source]
+                pill = courses.save(db, pill_id=None, edit_revision=0,
+                    title=draft['title'], description=draft['description'],
+                    objective=draft['objective'], lessons=lessons,
+                    uploads=[None] * len(draft['lessons']) + [upload], publish=False)
+                pill_id = pill.id
+                db.commit()
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
+        except IntegrityError:
+            return jsonify(error='Another editor changed the catalog. Please retry the import.'), 409
+        return jsonify(course_id=pill_id, lessons=len(draft['lessons']),
+                       redirect=url_for('tw_content',saved=pill_id)), 200
 
     @app.post('/training/manage/content/save')
     @trainer
