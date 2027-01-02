@@ -14,7 +14,8 @@ const seed={
  site:'MD',account:77,area:'FOH',start:'2027-01-01',
  roster:[
   {id:432,name:'Example Server',role:'Server',grade:'Server',initials:'ES',seniority:'2026-06-01'},
-  {id:433,name:'Example Host',role:'Host',grade:'Host',initials:'EH',seniority:'2026-09-01'}
+  {id:433,name:'Example Host',role:'Host',grade:'Host',initials:'EH',seniority:'2026-09-01'},
+  {id:434,name:'Unscheduled Server',role:'Server',grade:'Server',initials:'US',seniority:null}
  ],
  unmapped_count:0,
  windows:Array.from({length:7},(_,i)=>i===2?
@@ -26,7 +27,8 @@ const sites=[{code:'MD',name:'Mount Dora',areas:['FOH']}];
 const serverWeek=Array.from({length:7},(_,d)=>d===0?[[24,32]]:d===2?[[30,50]]:d===3?[[null,30]]:[]);
 const hostWeek=Array.from({length:7},(_,d)=>d===1?[[20,40],[42,46]]:[]);
 const key='rfshift-areas-v1:77:MD:FOH:2027-01-01';
-const stored=JSON.stringify({ids:[432,433],shifts:[serverWeek,hostWeek]});
+const unscheduledWeek=Array.from({length:7},()=>[]);
+const stored=JSON.stringify({ids:[432,433,434],shifts:[serverWeek,hostWeek,unscheduledWeek]});
 const elements={};
 let printed=0;
 let eventHandlers={};
@@ -53,6 +55,8 @@ assert(printedHtml.includes('Shift · Mount Dora · FOH'));
 assert(printedHtml.includes('BOZZA LOCALE'));
 assert(printedHtml.includes('Example Server'));
 assert(printedHtml.includes('Example Host'));
+assert(printedHtml.includes('Unscheduled Server'), 'Must include unscheduled employees');
+assert(printedHtml.includes('incluse 1 senza turni'), 'Summary must count no-shift employees');
 assert(printedHtml.includes('12:00–16:00'));
 assert(printedHtml.includes('15:00–01:00 +1g'));
 assert(printedHtml.includes('p-incomplete'));
@@ -60,8 +64,12 @@ assert(printedHtml.includes('p-bar'));
 assert(printedHtml.includes('Venerdì'));
 assert(printedHtml.includes('Giovedì'));
 assert.strictEqual((printedHtml.match(/<th class="p-day"/g)||[]).length,7); // seven day headers
-assert.strictEqual((printedHtml.match(/class="p-employee"/g)||[]).length,2);
+assert.strictEqual((printedHtml.match(/class="p-employee"/g)||[]).length,3);
 assert(printedHtml.includes('colspan="9"'));
+const noShiftRow=printedHtml.match(/<tr class="p-employee"><td class="p-name" title="Server">Unscheduled Server<\/td>(.*?)<\/tr>/);
+assert(noShiftRow,'Missing no-shift row');
+assert.strictEqual((noShiftRow[1].match(/class="p-no-shift"/g)||[]).length,7);
+assert(noShiftRow[1].includes('class="p-hours">0</td>'),'Weekly hours should be zero');
 assert.strictEqual(typeof eventHandlers.beforeprint,'function');
 // Browser print (Ctrl+P) must re-render the saved week too.
 elements.printSheet.innerHTML='';
