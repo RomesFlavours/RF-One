@@ -86,6 +86,29 @@ def auth_route_test():
                     assert 'id="printSheet"' in html
                     assert "const seed=SHIFT_JSON;" in html
             print("PRODUCTION_SHIFT_RFONE_SHARED_SHELL_RENDER_PASS",flush=True)
+
+            # MyRF Shift must appear exactly once as a released module, even
+            # in release-only mode, and never appear for unauthorized users.
+            from types import SimpleNamespace
+            from flask import render_template
+            ctx=dict(
+                account=SimpleNamespace(is_owner=False,is_admin=False,display_name="Test"),
+                dashboard=SimpleNamespace(profile="Manager",today=date(2027,1,2),
+                    release_only=True,roles=[],project_access=False,attention_ready=False),
+                domains_view=[],interview_tasks=[],work_in_progress_codes=frozenset(),
+                bank_available=False,clover_acquisition_available=False,
+                employees_available=False,can_manage_profiles=False,
+                dev_journal_available=False,clover_waiting=lambda:[],
+            )
+            permitted=render_template("home.html",**ctx,shift_available=True)
+            denied=render_template("home.html",**ctx,shift_available=False)
+            assert permitted.count('href="/management/shift"')==1
+            assert '<div class="domain-name">Shift</div>' in permitted
+            assert 'Save Draft and Consolidate' in permitted
+            assert 'href="/management/shift"' not in denied
+            assert '<div class="domain-name">Shift</div>' not in denied
+            print("MYRF_SHIFT_AUTHORIZED_CARD_ONLY_PASS",flush=True)
+
         client=app.test_client()
         response=client.get("/management/shift")
         assert response.status_code in (302,303,401),response.status_code
