@@ -221,6 +221,16 @@ DOMAINS: tuple[DomainDefinition, ...] = (
         ),
     ),
     DomainDefinition(
+        code="SHIFT",
+        display_name="Shift",
+        description="Staff scheduling and consolidated weekly shifts for authorized restaurants and departments.",
+        future_path="/management/shift",
+        link="/management/shift",
+        # Dedicated Registry Domain: role permissions and direct account
+        # permissions both use code SHIFT. Actual company and department
+        # access is additionally checked by rf_shift.authorized_sites.
+    ),
+    DomainDefinition(
         code="PROJECTS",
         display_name="Project Management",
         description="Projects with their chapters, tasks and subtasks, prerequisites and a printable Gantt (MyRF).",

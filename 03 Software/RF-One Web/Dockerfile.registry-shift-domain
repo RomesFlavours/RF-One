@@ -1,0 +1,12 @@
+ARG RFONE_BASE=418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-web@sha256:969bbaeb510dddd08e2509ef49655c27b536c4038c5cfa07cec54ba0c6bc9e50
+FROM ${RFONE_BASE}
+ENV PYTHONPATH="/app/RF-One Data Store:/app/RF-One Web"
+COPY ["app.py", "/app/RF-One Web/app.py"]
+COPY ["domain_registry.py", "/app/RF-One Web/domain_registry.py"]
+COPY ["rf_shift.py", "/app/RF-One Web/rf_shift.py"]
+COPY ["home.html", "/app/RF-One Web/templates/home.html"]
+COPY ["test_shift_production_release.py", "/app/RF-One Web/tests/test_shift_production_release.py"]
+COPY ["test_shift_registry_authorization.py", "/app/RF-One Web/tests/test_shift_registry_authorization.py"]
+WORKDIR "/app/RF-One Web"
+ENTRYPOINT []
+CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "2", "--threads", "8", "--timeout", "60", "shift_production_wsgi:app"]
