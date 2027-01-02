@@ -1,0 +1,6 @@
+ARG RFONE_BASE
+FROM ${RFONE_BASE}
+COPY ["staging_security_workspace.py", "/app/RF-One Web/staging_security_workspace.py"]
+COPY ["staging_workspace.html", "/app/RF-One Web/templates/staging_workspace.html"]
+COPY ["staging_security_system_preview.html", "/app/RF-One Web/templates/staging_security_system_preview.html"]
+COPY ["app.py", "/app/RF-One Web/app.py"]
