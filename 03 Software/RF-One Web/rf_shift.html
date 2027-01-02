@@ -281,7 +281,7 @@ function setTime(person,day,i,part,value){
  next[part==='start'?0:1]=n;
  if(n!==null && (!Number.isInteger(n)||n<w.start||n>w.end||
                   (part==='start'&&n===w.end)||(part==='end'&&n===w.start))){
-   document.getElementById('message').textContent='Time is outside this location's schedule window.';
+   document.getElementById('message').textContent='Time is outside this location schedule window.';
    alert('Choose a time within the Gantt window.');
    draw();
    return;
@@ -457,7 +457,7 @@ function buildShiftPrintSheet(){
    '<div class="p-summary"><div><b>'+people.length+'</b> employees in department (including '+without+' without shifts)'+warning+'</div><span class="draft">LOCAL DRAFT · NOT PUBLISHED</span></div>'+
    '<table class="p-week"><thead><tr><th class="p-name">Employee</th>'+cols+'</tr></thead>'+
    '<tbody>'+body+'</tbody></table>'+
-   '<div class="p-foot"><span>Times and green bars come from this browser's saved draft.</span>'+
+   '<div class="p-foot"><span>Times and green bars come from the draft saved in this browser.</span>'+
    '<span>RF-One · '+esc(seed.site)+' · '+esc(seed.area)+' · one US Letter landscape page</span></div>';
 }
 function printShiftOnePage(){
