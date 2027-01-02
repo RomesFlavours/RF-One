@@ -1,0 +1,7 @@
+FROM 418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-staging-foundation-web:shift-location-hours-20270101-r1
+COPY ["rf_shift.py", "/app/RF-One Web/rf_shift.py"]
+COPY ["rf_shift.html", "/app/RF-One Web/rf_shift.html"]
+COPY ["test_shift_clock_in_seniority.py", "/app/RF-One Web/tests/test_shift_clock_in_seniority.py"]
+WORKDIR "/app/RF-One Web"
+ENTRYPOINT []
+CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "2", "--threads", "8", "--timeout", "60", "app:app"]
