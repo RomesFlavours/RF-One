@@ -175,15 +175,18 @@
 <label>Week starting Friday <input id="week" type="date" onchange="changeWeek(this.value)"></label>
 <button type="button" onclick="moveWeek(7)" aria-label="Next week">›</button>
 <button type="button" class="shift-print" onclick="printShiftOnePage()" title="Single landscape page covering all seven days">Preview / Print PDF</button>
+<button type="button" id="shift-save" onclick="saveDraftToRFOne()" title="Save the current draft in the RF-One database">Save Draft</button>
+<button type="button" id="shift-consolidate" onclick="consolidateShift()" title="Finalize and store this week in the RF-One database">Consolidate</button>
+<button type="button" id="shift-load-central" onclick="loadConsolidatedSchedule()" title="Load the RF-One database version" style="display:none">Load RF-One Version</button>
 <span id="unmapped"></span>
-<span class="message" id="message">Draft in this browser</span>
+<span class="message" id="message">Checking central Shift storage…</span>
 </div>
 <div class="jump" id="jump"></div>
 <div id="days"></div>
 <p class="note"><strong>PDF:</strong> Select <strong>Preview / Print PDF</strong> to print the schedule saved for this location, department and week. The entire week, including unscheduled employees, fits on <strong>one US Letter landscape page</strong>. Select <strong>Save as PDF</strong> in the print dialog. No schedule data is sent to the server.</p>
 <p class="note"><strong>Order:</strong> Owner → Manager → Team Leader → operational roles, then earliest recorded <code>Shift.clock_in</code> date; alphabetical order for ties. Employees without clock-ins appear last in their role group.
 Green cells show employee initials. The highlighted row shows estimated restaurant sales per employee on duty <strong>in this department</strong> for each half hour.
-Opening hours come from Legal Entity → Locations, including overnight closing times. An unconfigured location uses a clearly labeled provisional window. Drafts stay in this browser; no changes are made to Clover.</p>
+Opening hours come from Legal Entity → Locations, including overnight closing times. An unconfigured location uses a clearly labeled provisional window. Completed changes are also saved automatically in the RF-One database. Use <strong>Consolidate</strong> to finalize the week; the browser keeps a recovery copy. No changes are made to Clover.</p>
 
  </main>
 </div>
@@ -196,6 +199,14 @@ const DAYS=['Friday','Saturday','Sunday','Monday','Tuesday','Wednesday','Thursda
 const roster=Array.isArray(seed.roster)?seed.roster:[];
 const windows=Array.isArray(seed.windows)?seed.windows:[];
 const storageKey='rfshift-areas-v1:'+seed.account+':'+seed.site+':'+seed.area+':'+seed.start;
+const shiftCsrfToken="{{ csrf_token() }}";
+let serverVersion=seed.server_version??null;
+let serverStatus=seed.server_status||null;
+let centralConflict=false;
+let localDraftAvailable=false;
+let centralSaveTimer=null;
+let centralSaveQueue=Promise.resolve();
+
 let shifts=roster.map(()=>DAYS.map(()=>[]));
 const fmt=n=>String(n).padStart(2,'0');
 function format12(hour,minute,compact=false){
@@ -224,21 +235,137 @@ const esc=x=>String(x).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const dollar=n=>'$'+Math.round(n).toLocaleString('en-US');
 const valid=z=>Array.isArray(z)&&z.length===2&&z.every(Number.isInteger)&&z[0]>=-48&&z[0]<z[1]&&z[1]<=96;
 const clean=z=>Array.isArray(z)&&z.length===2&&z.every(v=>v===null||Number.isInteger(v))&&z.every(v=>v===null||(v>=-48&&v<=96));
+function mapSchedule(snapshot){
+ if(!snapshot||!Array.isArray(snapshot.ids)||!Array.isArray(snapshot.shifts))return false;
+ const index=new Map(snapshot.ids.map((id,i)=>[id,i]));
+ shifts=roster.map(p=>DAYS.map((_,d)=>{
+  const i=index.get(p.id),days=i===undefined?null:snapshot.shifts[i];
+  return Array.isArray(days)&&Array.isArray(days[d])?days[d].filter(clean).slice(0,2):[];
+ }));
+ return true;
+}
+function snapshotForServer(){
+ let incomplete=false;
+ const days=shifts.map(week=>week.map(segments=>{
+  const out=[];
+  for(const pair of segments){
+   if(!Array.isArray(pair)||pair.length!==2){incomplete=true;continue;}
+   if(pair[0]===null&&pair[1]===null)continue;
+   if(!valid(pair)){incomplete=true;continue;}
+   out.push(pair.slice());
+  }
+  return out;
+ }));
+ return {snapshot:{ids:roster.map(person=>person.id),shifts:days},incomplete};
+}
+function refreshCentralStatus(message){
+ const el=document.getElementById('message');
+ el.textContent=message||
+   (serverStatus==='CONSOLIDATED'?'Consolidated in RF-One (version '+serverVersion+')':
+    serverVersion?'Draft saved in RF-One (version '+serverVersion+')':'Not yet saved in RF-One');
+ const loadButton=document.getElementById('shift-load-central');
+ if(loadButton)loadButton.style.display=seed.server_snapshot&&localDraftAvailable?'inline-block':'none';
+}
 function load(){
- try{
- const stored=JSON.parse(localStorage.getItem(storageKey)||'null');
- if(stored&&Array.isArray(stored.ids)&&Array.isArray(stored.shifts)){
-  const idx=new Map(stored.ids.map((id,i)=>[id,i]));
-  shifts=roster.map(p=>DAYS.map((_,d)=>{
-   const prev=idx.get(p.id),weekly=prev===undefined?null:stored.shifts[prev];
-   return Array.isArray(weekly)&&Array.isArray(weekly[d])?weekly[d].filter(clean).slice(0,2):[];
-  }));
+ let saved=null;
+ try{saved=JSON.parse(localStorage.getItem(storageKey)||'null')}catch(e){}
+ localDraftAvailable=Boolean(saved&&Array.isArray(saved.ids)&&Array.isArray(saved.shifts));
+ if(localDraftAvailable)mapSchedule(saved);
+ else if(seed.server_snapshot){
+  if(mapSchedule(seed.server_snapshot)){
+   try{localStorage.setItem(storageKey,JSON.stringify(seed.server_snapshot))}catch(e){}
+  }
  }
- }catch(e){}
+ refreshCentralStatus(localDraftAvailable&&seed.server_snapshot
+   ?'Local draft loaded. Compare with RF-One before overwriting a shared version.':
+    undefined);
+}
+async function saveSchedule(action){
+ if(centralConflict)throw Error('Another manager saved changes. Load the RF-One version before retrying.');
+ const {snapshot,incomplete}=snapshotForServer();
+ if(incomplete)throw Error('Complete or remove unfinished shifts before saving in RF-One.');
+ const form=new URLSearchParams();
+ form.set('csrf_token',shiftCsrfToken);
+ form.set('site',seed.site);
+ form.set('area',seed.area);
+ form.set('start',seed.start);
+ form.set('action',action);
+ form.set('expected_version',serverVersion===null?'':String(serverVersion));
+ form.set('snapshot',JSON.stringify(snapshot));
+ const response=await fetch('/management/shift/schedule',{
+  method:'POST',credentials:'same-origin',
+  headers:{'Content-Type':'application/x-www-form-urlencoded'},
+  body:form.toString(),cache:'no-store'});
+ const result=await response.json().catch(()=>({error:'RF-One could not save this schedule.'}));
+ if(!response.ok){
+  if(response.status===409)centralConflict=true;
+  throw Error(result.error||('RF-One save failed ('+response.status+').'));
+ }
+ serverVersion=result.version;
+ serverStatus=result.status;
+ seed.server_snapshot=snapshot;
+ localDraftAvailable=false;
+ refreshCentralStatus(result.message+' Version '+result.version+'.');
+ return result;
+}
+function queueCentralSave(action){
+ const op=()=>saveSchedule(action);
+ const pending=centralSaveQueue.catch(()=>{}).then(op);
+ centralSaveQueue=pending;
+ return pending;
+}
+function scheduleAutoSave(){
+ if(typeof setTimeout!=='function'||centralConflict)return;
+ if(centralSaveTimer!==null)clearTimeout(centralSaveTimer);
+ centralSaveTimer=setTimeout(()=>{
+  centralSaveTimer=null;
+  const {incomplete}=snapshotForServer();
+  if(incomplete){
+   refreshCentralStatus('Finish both start and end times to save in RF-One. Local recovery copy retained.');
+   return;
+  }
+  queueCentralSave('SAVE_DRAFT').catch(err=>refreshCentralStatus(
+   'RF-One save failed: '+err.message+' Local copy retained.'));
+ },1200);
 }
 function save(){
- try{localStorage.setItem(storageKey,JSON.stringify({ids:roster.map(p=>p.id),shifts}));document.getElementById('message').textContent='Draft saved in this browser';}
- catch(e){document.getElementById('message').textContent='Local draft storage is unavailable';}
+ try{localStorage.setItem(storageKey,JSON.stringify({ids:roster.map(p=>p.id),shifts}));}
+ catch(e){refreshCentralStatus('Browser recovery copy unavailable; using RF-One central storage.');}
+ scheduleAutoSave();
+}
+function cancelCentralSaveTimer(){
+ if(centralSaveTimer!==null&&typeof clearTimeout==='function'){
+  clearTimeout(centralSaveTimer);centralSaveTimer=null;
+ }
+}
+async function saveDraftToRFOne(){
+ cancelCentralSaveTimer();
+ try{await queueCentralSave('SAVE_DRAFT')}
+ catch(e){refreshCentralStatus('Unable to save draft: '+e.message)}
+}
+async function consolidateShift(){
+ cancelCentralSaveTimer();
+ const {incomplete}=snapshotForServer();
+ if(incomplete){alert('Finish both start and end times before consolidating.');return}
+ if(!window.confirm('Consolidate this '+seed.area+' schedule for '+seed.site+
+  ' (week of '+seed.start+') in the RF-One database? Changes will be recorded in the audit history.'))return;
+ const button=document.getElementById('shift-consolidate');
+ if(button)button.disabled=true;
+ try{await queueCentralSave('CONSOLIDATE');}
+ catch(e){refreshCentralStatus('Consolidation failed: '+e.message+' Your browser copy is safe.');}
+ finally{if(button)button.disabled=false}
+}
+function loadConsolidatedSchedule(){
+ if(!seed.server_snapshot)return;
+ if(!window.confirm('Replace the local draft with the RF-One database version?'))return;
+ cancelCentralSaveTimer();
+ if(mapSchedule(seed.server_snapshot)){
+  try{localStorage.setItem(storageKey,JSON.stringify(seed.server_snapshot))}catch(e){}
+  centralConflict=false;
+  localDraftAvailable=false;
+  draw();
+  refreshCentralStatus('Loaded RF-One database version '+serverVersion+'.');
+ }
 }
 function moveWeek(offset){
  const value=new Date(Date.parse(seed.start+'T12:00:00Z')+86400000*offset).toISOString().slice(0,10);
