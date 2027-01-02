@@ -1,9 +1,19 @@
-"""Stage-only Training service startup: seed an unapproved editable draft, then serve Training only."""
-import logging
+"""Isolated Training staging entrypoint; rejects any production or unverified DB."""
+import os
+from sqlalchemy.engine.url import make_url
 
-try:
-    import staging_seed_course  # idempotent insert, staging-mode guard, no publishing
-except Exception:
-    logging.exception("TRAINING_STAGE_SEED_FAILED")
+if os.environ.get("RFONE_STAGING_MODE") != "management":
+    raise RuntimeError("Training PDF editor must run only in management staging")
+url = make_url(os.environ["RFONE_DATABASE_URL"])
+host = os.environ["RFONE_STAGING_DB_HOST"]
+if (url.host != host or not (url.database or "").startswith("rfone_staging_")
+        or not (url.username or "").startswith("rfone_staging_")
+        or url.drivername not in ("postgresql", "postgresql+psycopg2")):
+    raise RuntimeError("Training PDF editor refused a non-staging database")
+if os.environ.get("RFONE_PUBLIC_BASE_URL"):
+    raise RuntimeError("Training PDF editor may not use the production public entry")
 
 from training_cloud import app
+# The seed is idempotent and creates an UNPUBLISHED Training draft only.
+# Initial deployment uses a single Gunicorn worker to avoid a seed race.
+import staging_seed_course  # noqa: F401
