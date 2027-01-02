@@ -425,32 +425,27 @@ function buildShiftPrintSheet(){
  node.style.setProperty('--p-row-height',rowMM.toFixed(2)+'mm');
  node.style.setProperty('--p-group-height',groupMM.toFixed(2)+'mm');
  node.style.setProperty('--p-font',fontPT+'pt');
- const total=people.reduce((sum,item)=>sum+item.work.reduce((daySum,segments)=>
-   daySum+segments.reduce((x,z)=>x+(valid(z)?(z[1]-z[0])/2:0),0),0),0);
  const incomplete=people.reduce((sum,item)=>sum+item.work.reduce((daySum,segs)=>daySum+segs.filter(z=>!valid(z)).length,0),0);
  const cols=DAYS.map((day,d)=>'<th class="p-day">'+esc(day)+'<small>'+dateAt(d).slice(8)+'/'+dateAt(d).slice(5,7)+'</small></th>').join('');
  let body='',prev=null;
  for(const item of people){
     if(item.person.grade!==prev){
       prev=item.person.grade;
-      body+='<tr class="p-grade"><td colspan="9">'+esc(prev)+'</td></tr>';
+      body+='<tr class="p-grade"><td colspan="8">'+esc(prev)+'</td></tr>';
     }
-    const hours=item.work.reduce((sum,segs)=>sum+segs.reduce((x,z)=>x+(valid(z)?(z[1]-z[0])/2:0),0),0);
-    body+='<tr class="p-employee"><td class="p-name" title="'+esc(item.person.role)+'">'+
+   body+='<tr class="p-employee"><td class="p-name" title="'+esc(item.person.role)+'">'+
       esc(item.person.name)+'</td>'+
-      DAYS.map((_,d)=>printDayCell(item.p,d)).join('')+
-      '<td class="p-hours">'+(Math.round(hours*10)/10).toLocaleString('it-IT')+'</td></tr>';
+      DAYS.map((_,d)=>printDayCell(item.p,d)).join('')+'</tr>';
  }
- if(!people.length)body='<tr><td colspan="9" class="p-no-data">Nessun dipendente assegnato a questo reparto in Registry.</td></tr>';
+ if(!people.length)body='<tr><td colspan="8" class="p-no-data">Nessun dipendente assegnato a questo reparto in Registry.</td></tr>';
  const without=people.filter(item=>item.work.every(day=>day.length===0)).length;
  const warning=incomplete?'<span class="p-incomplete"> · '+incomplete+' orari incompleti</span>':'';
  node.innerHTML='<div class="p-title"><div><div class="p-brand">ROME’S FLAVOURS · RF-ONE</div>'+
    '<h1>Shift · '+esc(labelSite)+' · '+esc(seed.area)+'</h1>'+
    '<div class="p-sub">Turni settimanali · sette giorni su un unico foglio</div></div>'+
    '<div class="p-period"><small>SETTIMANA</small>'+esc(dateAt(0))+' — '+esc(dateAt(6))+'</div></div>'+
-   '<div class="p-summary"><div><b>'+people.length+'</b> persone nel reparto (incluse '+without+' senza turni) · <b>'+total.toLocaleString('it-IT',{maximumFractionDigits:1})+
-   '</b> ore assegnate'+warning+'</div><span class="draft">BOZZA LOCALE · NON PUBBLICATA</span></div>'+
-   '<table class="p-week"><thead><tr><th class="p-name">Persona</th>'+cols+'<th class="p-hours">Ore</th></tr></thead>'+
+   '<div class="p-summary"><div><b>'+people.length+'</b> persone nel reparto (incluse '+without+' senza turni)'+warning+'</div><span class="draft">BOZZA LOCALE · NON PUBBLICATA</span></div>'+
+   '<table class="p-week"><thead><tr><th class="p-name">Persona</th>'+cols+'</tr></thead>'+
    '<tbody>'+body+'</tbody></table>'+
    '<div class="p-foot"><span>Orari e barre verdi sono quelli della bozza salvata in questo browser.</span>'+
    '<span>RF-One · '+esc(seed.site)+' · '+esc(seed.area)+' · un foglio Letter landscape</span></div>';
