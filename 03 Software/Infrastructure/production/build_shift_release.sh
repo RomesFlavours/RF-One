@@ -22,16 +22,17 @@ curl -fsSL "$ROOT/03%20Software/RF-One%20Web/Dockerfile.shift-production" -o Doc
 python -m py_compile rf_shift.py rf_shift_schedule.py shift_production_wsgi.py test_shift_production_release.py
 node test_shift_gantt_ui.js rf_shift.html
 node test_shift_pdf_print.js rf_shift.html
-# Existing production image has > Docker's maximum layer-chain depth.
-# Flatten its filesystem in an isolated CodeBuild daemon before adding Shift.
-# The original immutable digest is the only allowed source for this flatten.
+# The current live image cannot be expanded by Docker's overlay2 (>max
+# layer depth). crane exports the SAME immutable ECR image's merged filesystem
+# without Docker unpacking its layer chain. Docker imports one flattened layer.
 BASE="$REGISTRY/rfone-web@sha256:1bc5371c3099a4b6d1badf02bb1361cfcaaad914fb0b7000068c821429b04507"
 FLAT="$REGISTRY/rfone-web:shift-build-flat-local"
-docker pull "$BASE"
-docker create --name shift_release_flatten_"$" "$BASE" >/tmp/shift_release_container_id
-CID="$(cat /tmp/shift_release_container_id)"
-docker export "$CID" | docker import --change 'ENV PYTHONPATH=/app/RF-One Data Store:/app/RF-One Web' - "$FLAT"
-docker rm "$CID"
+curl -fsSL --retry 2 'https://github.com/google/go-containerregistry/releases/download/v0.20.3/go-containerregistry_Linux_x86_64.tar.gz' -o /tmp/rfone-crane.tar.gz
+mkdir -p /tmp/rfone-crane
+tar -xzf /tmp/rfone-crane.tar.gz -C /tmp/rfone-crane crane
+chmod +x /tmp/rfone-crane/crane
+test "$(/tmp/rfone-crane/crane digest "$BASE")" = 'sha256:1bc5371c3099a4b6d1badf02bb1361cfcaaad914fb0b7000068c821429b04507'
+/tmp/rfone-crane/crane export "$BASE" - | docker import --change 'ENV PYTHONPATH=/app/RF-One Data Store:/app/RF-One Web' - "$FLAT"
 docker build --build-arg SHIFT_BASE_IMAGE="$FLAT" -t "$IMAGE" .
 docker run --rm -e 'PYTHONPATH=/app/RF-One Data Store:/app/RF-One Web' --entrypoint python "$IMAGE" tests/test_shift_clock_in_seniority.py
 docker run --rm -e 'PYTHONPATH=/app/RF-One Data Store:/app/RF-One Web' --entrypoint python "$IMAGE" tests/test_shift_location_hours.py
