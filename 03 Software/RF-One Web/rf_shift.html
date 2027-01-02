@@ -127,7 +127,7 @@ td.hours{background:#fff;color:#4c6875;font-weight:650}
 </div>
 <div class="jump" id="jump"></div>
 <div id="days"></div>
-<p class="note"><strong>PDF:</strong> clicca <strong>Anteprima / Stampa PDF</strong> per vedere i turni salvati in questa sede, reparto e settimana. La stampa è <strong>Letter landscape in un’unica pagina con tutta la settimana</strong>. Scegli <strong>Salva come PDF</strong> nella finestra di stampa. Nessun turno viene inviato al server.</p>
+<p class="note"><strong>PDF:</strong> clicca <strong>Anteprima / Stampa PDF</strong> per vedere i turni salvati in questa sede, reparto e settimana. La stampa è <strong>Letter landscape in un’unica pagina con tutta la settimana</strong> e comprende <strong>tutte le persone del reparto</strong>, anche senza turni assegnati. Scegli <strong>Salva come PDF</strong> nella finestra di stampa. Nessun turno viene inviato al server.</p>
 <p class="note"><strong>Ordine:</strong> Owner → Manager → Team Leader → ruoli operativi, poi prima data <code>Shift.clock_in</code> registrata in RF; a parità di giorno, ordine alfabetico. Senza timbrature, in fondo al rispettivo grado.
 Le celle verdi riportano le iniziali; la riga azzurra indica l'incasso previsto del ristorante diviso per le persone presenti <strong>in questo reparto</strong> in ciascuna mezz'ora.
 Gli orari provengono da Legal Entity → Locations (inclusa eventuale chiusura dopo mezzanotte). Se mancanti, la fascia provvisoria è chiaramente indicata. La bozza resta in questo browser: nessuna modifica a Clover.</p>
@@ -359,8 +359,9 @@ function buildShiftPrintSheet(){
  if(!node)return;
  const site=sites.find(x=>x.code===seed.site);
  const labelSite=(site&&site.name)||seed.site;
- const people=roster.map((person,p)=>({person,p,work:DAYS.map((_,d)=>printSegments(p,d))}))
-                    .filter(x=>x.work.some(day=>day.length>0));
+ // Include EVERY employee in the authorized site's selected department,
+ // including those without any assigned hours. Preserve Registry grade/order.
+ const people=roster.map((person,p)=>({person,p,work:DAYS.map((_,d)=>printSegments(p,d))}));
  const grades=[...new Set(people.map(x=>x.person.grade))];
  const density=people.length+grades.length*.65;
  const rowMM=Math.max(3.6,Math.min(7,164/Math.max(1,density)));
@@ -385,13 +386,14 @@ function buildShiftPrintSheet(){
       DAYS.map((_,d)=>printDayCell(item.p,d)).join('')+
       '<td class="p-hours">'+(Math.round(hours*10)/10).toLocaleString('it-IT')+'</td></tr>';
  }
- if(!people.length)body='<tr><td colspan="9" class="p-no-data">Nessun turno inserito nella bozza di questo reparto e settimana.</td></tr>';
+ if(!people.length)body='<tr><td colspan="9" class="p-no-data">Nessun dipendente assegnato a questo reparto in Registry.</td></tr>';
+ const without=people.filter(item=>item.work.every(day=>day.length===0)).length;
  const warning=incomplete?'<span class="p-incomplete"> · '+incomplete+' orari incompleti</span>':'';
  node.innerHTML='<div class="p-title"><div><div class="p-brand">ROME’S FLAVOURS · RF-ONE</div>'+
    '<h1>Shift · '+esc(labelSite)+' · '+esc(seed.area)+'</h1>'+
    '<div class="p-sub">Turni settimanali · sette giorni su un unico foglio</div></div>'+
    '<div class="p-period"><small>SETTIMANA</small>'+esc(dateAt(0))+' — '+esc(dateAt(6))+'</div></div>'+
-   '<div class="p-summary"><div><b>'+people.length+'</b> persone con turni · <b>'+total.toLocaleString('it-IT',{maximumFractionDigits:1})+
+   '<div class="p-summary"><div><b>'+people.length+'</b> persone nel reparto (incluse '+without+' senza turni) · <b>'+total.toLocaleString('it-IT',{maximumFractionDigits:1})+
    '</b> ore assegnate'+warning+'</div><span class="draft">BOZZA LOCALE · NON PUBBLICATA</span></div>'+
    '<table class="p-week"><thead><tr><th class="p-name">Persona</th>'+cols+'<th class="p-hours">Ore</th></tr></thead>'+
    '<tbody>'+body+'</tbody></table>'+
