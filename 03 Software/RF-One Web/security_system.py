@@ -7,7 +7,7 @@ Schema creation is a separate, explicit operator task.
 import os, secrets, hmac, time, json, base64, re, unicodedata
 from flask import session, request, abort, jsonify, render_template
 from sqlalchemy import select, text, func
-from rfone_data_store import models as m, management_service as mg, employee_directory as directory
+from rfone_data_store import models as m
 from webauthn import generate_registration_options, verify_registration_response, generate_authentication_options, verify_authentication_response, options_to_json
 from webauthn.helpers.structs import AuthenticatorSelectionCriteria, ResidentKeyRequirement, UserVerificationRequirement
 from webauthn.helpers.exceptions import WebAuthnException
@@ -18,27 +18,29 @@ UV=UserVerificationRequirement.REQUIRED
 def norm(x):return ' '.join(unicodedata.normalize('NFKC',x or '').casefold().split())
 def surname(name,last):
     name=norm(name)
-    return len(last)>0 and (name.endswith(' '+last) or (',' in name and name.split(',')[0].strip()==last))
-def linked(db,a):
-    if not a or a.status!='ACTIVE':return
-    pid=mg.person_id(db,a)
-    if pid is None:return
-    e=db.get(m.Employee,pid)
-    if not e or getattr(e,'active',False) is not True or not directory.employee_is_active(e,[]):return
-    return e
+    return len(last)>0 and (name==last or name.endswith(' '+last) or (',' in name and name.split(',')[0].strip()==last))
+def linked(db, a):
+    """RF-One authenticated account, independently of incomplete staff directory links.
 
-def lookup(db,email,last):
-    if not re.fullmatch(r'[^@\s<>;,]+@[^@\s<>;,]+\.[^@\s<>;,]+',email):return
-    people=db.scalars(select(m.Employee).where(func.lower(func.trim(m.Employee.email))==email)).all()
-    if len(people)!=1:return
-    e=people[0]
-    if not surname(e.display_name,last):return
-    matches=[a for a in db.scalars(select(m.RFOneAccount).where(m.RFOneAccount.status=='ACTIVE')) if mg.person_id(db,a)==e.id]
-    if len(matches)!=1:return
-    a=matches[0]
-    if not linked(db,a) or (a.email and norm(a.email)!=email):return
-    if (a.is_admin or a.is_owner) and norm(a.email)!=email:return
-    return a,e
+    The one-time code confirms control of its *existing* account email.
+    Employee/Company/Location authority remains with Registry after sign-in.
+    """
+    return a if (a is not None and a.status == 'ACTIVE'
+                 and a.email and a.display_name) else None
+
+
+def lookup(db, email, last):
+    if not re.fullmatch(r'[^@\\s<>;,]+@[^@\\s<>;,]+\\.[^@\\s<>;,]+', email):
+        return None
+    accounts = db.scalars(select(m.RFOneAccount).where(
+        func.lower(func.trim(m.RFOneAccount.email)) == email,
+        m.RFOneAccount.status == 'ACTIVE')).all()
+    if len(accounts) != 1:
+        return None  # fail closed on duplicate/ambiguous account emails
+    account = accounts[0]
+    if not linked(db, account) or not surname(account.display_name, last):
+        return None
+    return account, account
 
 def attach2(app,S,auth):
     def mac(x):return hmac.digest(str(app.secret_key).encode(),('mobile2:'+x).encode(),'sha256').hex()
@@ -105,7 +107,9 @@ def attach2(app,S,auth):
             if row:
                 a=db.get(m.RFOneAccount,row['uid'])
                 e=linked(db,a)
-                if e and e.email and a.session_version==row['ver'] and hmac.compare_digest(row['val'],mac(token+request.form.get('code','')+norm(e.email)+norm(e.display_name))) and lookup(db,norm(e.email),norm(request.form.get('last'))):
+                match = lookup(db, norm(e.email), norm(request.form.get('last'))) if e else None
+                if (e and a.session_version == row['ver'] and match and match[0].id == a.id
+                    and hmac.compare_digest(row['val'], mac(token + request.form.get('code','') + norm(e.email) + norm(e.display_name))):
                     execq(db,'DELETE FROM rf_mobile_challenge WHERE token=:t',t=mac(token))
                     db.commit()
                     return enter(a)
