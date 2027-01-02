@@ -186,55 +186,78 @@ def roster_for_area(db, site_info, area):
     return result, unknown
 
 
-def _allowed_areas_for_site(db, account, site_info, staging_uat_control):
-    """Scope each active creator to both, FOH or BOH from verified Registry roles."""
+def _allowed_areas_for_site(db, account, site_info, staging_uat_control=False):
+    """Authorized SHIFT Domain + verified Registry company and role area.
+
+    SHIFT is an independently grantable Registry module. Company memberships
+    isolate WP and MD, and the actual role assignments scope FOH/BOH. A role's
+    SHIFT grant applies only to the department of that role, not to unrelated
+    roles held by the same person. A direct SHIFT grant still requires a
+    verified active role in the target company. Owner/admin keep their
+    existing unrestricted management access; no MANAGEMENT grant substitutes
+    for an explicit SHIFT permission for other accounts.
+    """
     from rfone_data_store import access_profiles as profiles
-    from rfone_data_store import rfone_web_session as access
-    if account.is_owner or account.is_admin or staging_uat_control:
+    if account.is_owner or account.is_admin:
         return list(AREAS)
     company_id = site_info.get("company_id")
     if company_id is None or company_id not in profiles.company_ids_for_account(db, account.id):
         return []
-    # A role without organizational authority never gains shift-planning access.
-    # Check Management authority within THIS site's Registry company, never
-    # a browser-selected company context or an unrelated global session.
-    grant = profiles.effective_permissions(db, account.id, company_id=company_id).get("MANAGEMENT")
-    if not grant or not (grant.get("scope") == "ALL" or
-                         set(grant.get("items") or ()) & {"team", "control"}):
+    grant = profiles.effective_permissions(db, account.id, company_id=company_id).get("SHIFT")
+    if not grant or grant.get("scope") != "ALL":
         return []
+
+    direct_shift = db.scalar(
+        select(m.RFOneAccountDomainAccess.id).where(
+            m.RFOneAccountDomainAccess.account_id == account.id,
+            m.RFOneAccountDomainAccess.domain_code == "SHIFT",
+            m.RFOneAccountDomainAccess.enabled.is_(True),
+            m.RFOneAccountDomainAccess.scope == m.DOMAIN_ACCESS_SCOPE_ALL,
+        ).limit(1)
+    ) is not None
     who = directory.context_person_id(db, "RFONE_ACCOUNT", account.id)
-    from rfone_data_store.access_profiles import CompanyMembership, RoleProfileAssignment
+    from rfone_data_store.access_profiles import CompanyMembership, RoleProfileAssignment, RolePermission
     now = datetime.now(ZoneInfo("UTC"))
-    condition = (CompanyMembership.account_id == account.id)
+    person_condition = CompanyMembership.account_id == account.id
     if who is not None:
-        condition = or_(condition, CompanyMembership.employee_id == who)
-    query = (select(m.RestaurantRole.name, m.RegistryDepartment.code,
-                    m.RegistryDepartment.name, m.OperationalArea.name)
-             .select_from(CompanyMembership)
-             .join(RoleProfileAssignment, RoleProfileAssignment.membership_id == CompanyMembership.id)
-             .join(m.RestaurantRole, m.RestaurantRole.id == RoleProfileAssignment.role_id)
-             .outerjoin(m.RegistryRoleDepartment, (m.RegistryRoleDepartment.restaurant_role_id == m.RestaurantRole.id)
-                        & m.RegistryRoleDepartment.valid_to.is_(None))
-             .outerjoin(m.RegistryDepartment, m.RegistryDepartment.id == m.RegistryRoleDepartment.department_id)
-             .outerjoin(m.OperationalArea, m.OperationalArea.id == RoleProfileAssignment.area_id)
-             .where(condition, CompanyMembership.company_id == company_id,
-                    CompanyMembership.valid_from <= now,
-                    or_(CompanyMembership.valid_to.is_(None), CompanyMembership.valid_to > now),
-                    RoleProfileAssignment.valid_from <= now,
-                    or_(RoleProfileAssignment.valid_to.is_(None), RoleProfileAssignment.valid_to > now)))
+        person_condition = or_(person_condition, CompanyMembership.employee_id == who)
+    q = (
+        select(m.RestaurantRole.name, m.RegistryDepartment.code,
+               m.RegistryDepartment.name, m.OperationalArea.name,
+               RolePermission.role_id)
+        .select_from(CompanyMembership)
+        .join(RoleProfileAssignment, RoleProfileAssignment.membership_id == CompanyMembership.id)
+        .join(m.RestaurantRole, m.RestaurantRole.id == RoleProfileAssignment.role_id)
+        .outerjoin(RolePermission, (RolePermission.role_id == m.RestaurantRole.id)
+                   & (RolePermission.domain_code == "SHIFT")
+                   & (RolePermission.scope == "ALL"))
+        .outerjoin(m.RegistryRoleDepartment, (m.RegistryRoleDepartment.restaurant_role_id == m.RestaurantRole.id)
+                   & m.RegistryRoleDepartment.valid_to.is_(None))
+        .outerjoin(m.RegistryDepartment, (m.RegistryDepartment.id == m.RegistryRoleDepartment.department_id)
+                   & m.RegistryDepartment.active.is_(True))
+        .outerjoin(m.OperationalArea, m.OperationalArea.id == RoleProfileAssignment.area_id)
+        .where(person_condition,
+               CompanyMembership.company_id == company_id,
+               CompanyMembership.valid_from <= now,
+               or_(CompanyMembership.valid_to.is_(None), CompanyMembership.valid_to > now),
+               RoleProfileAssignment.valid_from <= now,
+               or_(RoleProfileAssignment.valid_to.is_(None), RoleProfileAssignment.valid_to > now),
+               m.RestaurantRole.active.is_not(False))
+    )
     allowed = set()
-    for name, code, department, operational in db.execute(query):
-        if _rank(name, "FOH") not in (0,1,2):
+    for role_name, code, department, operational, role_has_shift in db.execute(q):
+        if not direct_shift and role_has_shift is None:
             continue
         scope = _department(code, department, operational)
-        if scope is None and _rank(name,"FOH") in (0,1):
-            allowed.update(AREAS)
-        elif scope == "FOH":
+        if scope == "FOH":
             allowed.add("FOH")
         elif scope == "BOH":
             allowed.add("BOH")
+        elif scope is None and _rank(role_name, "FOH") in (0, 1):
+            # A company Manager/Owner role without an explicitly defined
+            # operational area covers both front and back of house.
+            allowed.update(AREAS)
     return sorted(allowed)
-
 
 
 def forecast(orders):
@@ -329,12 +352,7 @@ def authorized_sites(db, account):
     from compensation_routes import _sites, _site_code
     from rfone_data_store import access_profiles as profiles
     company_ids = profiles.company_ids_for_account(db, account.id)
-    from rfone_data_store import rfone_web_session as access
-    import os
-    # Staging's dedicated test owner has Management-Control permission but,
-    # deliberately, is not a real corporate owner or Registry employee.
-    # A UAT authorization must never become a production rule.
-    staging_uat_control = False  # No UAT identity exception in production.
+    staging_uat_control = False  # Production has no test identity exception.
     contexts = list(db.scalars(select(profiles.CompanyContext).where(
         profiles.CompanyContext.active.is_(True),
         profiles.CompanyContext.kind == "COMPANY",
@@ -351,18 +369,16 @@ def authorized_sites(db, account):
         matches = by_entity.get(entity_id, [])
         if key in output:
             continue
-        # Dedicated UAT owner: grant WP/MD only after Management-Control
-        # authorization, without creating fake Registry membership.
-        # Regular accounts always require an unambiguous Registry company.
+        # A non-owner needs an unambiguous, active Registry company and
+        # an explicit SHIFT permission in that company's effective profile.
         if len(matches) != 1:
             continue
         company = matches[0]
         if not (account.is_owner or account.is_admin):
             if company.id not in company_ids:
                 continue
-            grant = profiles.effective_permissions(db, account.id, company_id=company.id).get("MANAGEMENT")
-            if not grant or not (grant.get("scope") == "ALL" or
-                                 set(grant.get("items") or ()) & {"team", "control"}):
+            grant = profiles.effective_permissions(db, account.id, company_id=company.id).get("SHIFT")
+            if not grant or grant.get("scope") != "ALL":
                 continue
         output[key] = {"site": key, "name": SITES[key],
                        "location_id": loc.id, "company_id": company.id}
