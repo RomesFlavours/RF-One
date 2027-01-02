@@ -1323,3 +1323,12 @@ activate_legal_entity_dossier(
     app, SessionFactory=SessionFactory, require_admin=require_admin,
     require_csrf=require_csrf,
 )
+
+# RF-One Shift: authenticated FOH/BOH planner (no staging invite routes).
+from rf_shift import register_production as register_shift_production
+from auth import require_login as shift_require_login, load_current_account as shift_current_account
+register_shift_production(
+    app, SessionFactory=SessionFactory,
+    require_login=shift_require_login,
+    load_current_account=shift_current_account,
+)
