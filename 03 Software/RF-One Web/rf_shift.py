@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from pathlib import Path
 import json
-from flask import request, abort
+from flask import request, abort, render_template_string
 from sqlalchemy import select, text, func, or_
 from rfone_data_store import employee_directory as directory, models as m
 from rf_shift_schedule import site_day_windows
@@ -387,8 +387,11 @@ def home_html(sites):
     picker = ''.join('<option value="' + escape(v["site"]) + '">' +
                      escape(v["name"]) + '</option>' for v in sites.values())
     page = Path(__file__).with_name("rf_shift_home.html").read_text(encoding="utf8")
-    return (page.replace("AUTHORIZED_SITES_CARDS", ''.join(cards))
-                .replace("AUTHORIZED_SITES_OPTIONS", picker))
+    # Render through the existing RF-One shell, then insert only escaped,
+    # server-authorized links; untrusted names never become Jinja source.
+    return (render_template_string(page)
+            .replace("AUTHORIZED_SITES_CARDS", ''.join(cards))
+            .replace("AUTHORIZED_SITES_OPTIONS", picker))
 
 
 def register_production(app, *, SessionFactory, require_login, load_current_account):
@@ -446,7 +449,10 @@ def register_production(app, *, SessionFactory, require_login, load_current_acco
                 for info in sites.values()
             ]
         html = Path(__file__).with_name("rf_shift.html").read_text(encoding="utf8")
-        return (html.replace("SITE_TITLE", SITES[site])
+        # The Shift page now inherits RF-One base.html (logo, navigation,
+        # typography and standard olive controls). Keep the exact route,
+        # script and localStorage keys so existing drafts remain accessible.
+        return (render_template_string(html).replace("SITE_TITLE", SITES[site])
                     .replace("ALLOWED_SITES_JSON",
                              json.dumps(allowed).replace("<", "\\u003c"))
                     .replace("SHIFT_JSON",
