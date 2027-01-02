@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% from "_nav_macros.html" import breadcrumb %}
+{% block page_title %}Copy Shift Week · RF-One{% endblock %}
+{% block wrap_class %}wrap-wide{% endblock %}
+{% block head_extra %}
+<style>
+.shift-copy{max-width:1100px}
+.shift-copy .intro{font-size:.88rem;color:var(--muted);line-height:1.5}
+.shift-copy .week-selectors{display:flex;flex-wrap:wrap;gap:1rem;align-items:end;margin:1.2rem 0;padding:1rem;
+  border:1px solid var(--olive-300);background:var(--olive-050);border-radius:var(--radius)}
+.shift-copy .week-selectors label{display:flex;flex-direction:column;gap:.3rem;margin:0;min-width:210px}
+.shift-copy input[type=date]{width:200px;margin:0;max-width:100%}
+.shift-copy .summary-table{margin:1rem 0;width:100%}
+.shift-copy .summary-table th{text-align:left}
+.shift-copy .summary-table td{vertical-align:middle}
+.shift-copy .source-status{font-weight:650}
+.shift-copy .warning{color:#8d5a16}
+.shift-copy .actions{display:flex;gap:1rem;align-items:center;flex-wrap:wrap;margin:1.1rem 0}
+.shift-copy .actions button{margin:0}
+.shift-copy .status{padding:.8rem 1rem;border:1px solid var(--olive-300);border-radius:7px;background:var(--olive-050);margin:.9rem 0}
+.shift-copy .status.error{background:#fbeaea;color:#8a3029;border-color:#e2a8a0}
+.shift-copy .muted{color:var(--muted);font-size:.82rem}
+.shift-copy .status a{font-weight:650}
+</style>
+{% endblock %}
+{% block content %}
+<div class="shift-copy">
+ {{ breadcrumb([('RF-One', url_for('home')), ('Shift', url_for('rf_shift')), ('Copy Week', None)]) }}
+ <h1>Copy a saved Shift week</h1>
+ <p class="intro">Copy the exact shifts saved in this browser from January 8, 2027 to January 1, 2027. Available schedules for your authorized locations and departments appear below. The source week will not change.</p>
+ <div class="week-selectors">
+  <label for="sourceWeek">Copy from (week starting Friday)
+   <input type="date" id="sourceWeek" value="2027-01-08" aria-label="Source week starting Friday">
+  </label>
+  <label for="targetWeek">Copy to (week starting Friday)
+   <input type="date" id="targetWeek" value="2027-01-01" aria-label="Destination week starting Friday">
+  </label>
+  <button type="button" class="btn btn-secondary" id="checkWeeks">Check saved weeks</button>
+ </div>
+ <p class="muted">The source and destination must both start on Friday. Only drafts belonging to your RF-One account in this same browser can be copied. Missing or invalid drafts are never overwritten or fabricated.</p>
+ <div class="table-scroll">
+  <table class="summary-table">
+   <thead><tr><th>Location</th><th>Department</th><th>Source week</th><th>Destination week</th></tr></thead>
+   <tbody id="copyPreview"></tbody>
+  </table>
+ </div>
+ <div class="actions">
+  <button type="button" id="copyAction">Copy available schedules to January 1</button>
+  <a href="{{ url_for('rf_shift') }}" class="btn btn-secondary">Back to Shift</a>
+ </div>
+ <div id="copyResult" class="status" role="status" aria-live="polite">Review the source and destination drafts, then select Copy.</div>
+ <p class="muted">Existing destination schedules will only be replaced after your explicit confirmation. This operation changes browser drafts only; it does not send emails, change Clover, or publish any shifts.</p>
+</div>
+<script>
+"use strict";
+const copyAccount=COPY_ACCOUNT_ID;
+const copyScopes=COPY_ALLOWED_SCOPES;
+const copyPrefix='rfshift-areas-v1:';
+const copyDays=7;
+const copyGet=id=>document.getElementById(id);
+const copyEscape=value=>String(value).replace(/[&<>"']/g,char=>'&#'+char.charCodeAt(0)+';');
+function copyKey(scope,week){
+ return copyPrefix+copyAccount+':'+scope.code+':'+scope.area+':'+week;
+}
+function copyValidFriday(raw){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(raw))return false;
+ const d=new Date(raw+'T12:00:00Z');
+ return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===raw&&d.getUTCDay()===5;
+}
+function copyDescribe(raw){
+ if(raw===null)return {status:'missing',people:0,segments:0};
+ try{
+  const saved=JSON.parse(raw);
+  if(!saved||!Array.isArray(saved.ids)||!Array.isArray(saved.shifts)||
+     saved.ids.length!==saved.shifts.length)return {status:'invalid',people:0,segments:0};
+  const unique=new Set(saved.ids);
+  if(unique.size!==saved.ids.length||
+     !saved.ids.every(id=>Number.isInteger(id)&&id>0))return {status:'invalid',people:0,segments:0};
+  let people=0,segments=0;
+  for(const employee of saved.shifts){
+   if(!Array.isArray(employee)||employee.length!==copyDays)return {status:'invalid',people:0,segments:0};
+   let counted=false;
+   for(const day of employee){
+    if(!Array.isArray(day)||day.length>2)return {status:'invalid',people:0,segments:0};
+    for(const shift of day){
+     if(!Array.isArray(shift)||shift.length!==2||
+        !shift.every(value=>value===null||(Number.isInteger(value)&&value>=-48&&value<=96))){
+       return {status:'invalid',people:0,segments:0};
+     }
+     if(shift.some(value=>value!==null)){segments++;counted=true;}
+    }
+   }
+   if(counted)people++;
+  }
+  return {status:segments?'ready':'empty',people,segments};
+ }catch(e){return {status:'invalid',people:0,segments:0};}
+}
+function copySelections(){
+ const from=copyGet('sourceWeek').value,to=copyGet('targetWeek').value;
+ if(!copyValidFriday(from)||!copyValidFriday(to))return {error:'Both weeks must start on a Friday.'};
+ if(from===to)return {error:'Choose two different weeks.'};
+ return {from,to};
+}
+function copyPlan(){
+ const dates=copySelections();
+ if(dates.error)return dates;
+ const entries=copyScopes.map(scope=>{
+  const fromKey=copyKey(scope,dates.from),toKey=copyKey(scope,dates.to);
+  const fromRaw=localStorage.getItem(fromKey),toRaw=localStorage.getItem(toKey);
+  return {scope,fromKey,toKey,fromRaw,toRaw,
+          from:copyDescribe(fromRaw),to:copyDescribe(toRaw)};
+ });
+ return {from:dates.from,to:dates.to,entries,
+         eligible:entries.filter(item=>item.from.status==='ready')};
+}
+function copyStatus(desc,destination){
+ if(desc.status==='ready')return desc.people+' employee(s), '+desc.segments+' shift(s)';
+ if(desc.status==='empty')return destination?'Empty draft':'No hours assigned';
+ if(desc.status==='invalid')return 'Invalid saved draft';
+ return destination?'No destination draft':'Not saved in this browser';
+}
+function copyRender(){
+ const plan=copyPlan();
+ const output=copyGet('copyResult');
+ const action=copyGet('copyAction');
+ const table=copyGet('copyPreview');
+ if(plan.error){
+  table.innerHTML='<tr><td colspan="4" class="warning">'+copyEscape(plan.error)+'</td></tr>';
+  output.textContent=plan.error;
+  action.disabled=true;
+  return plan;
+ }
+ table.innerHTML=plan.entries.map(item=>
+  '<tr><td>'+copyEscape(item.scope.name)+'</td><td>'+copyEscape(item.scope.area)+'</td>'+
+  '<td class="source-status">'+copyEscape(copyStatus(item.from,false))+'</td>'+
+  '<td>'+copyEscape(copyStatus(item.to,true))+'</td></tr>').join('');
+ action.disabled=plan.eligible.length===0;
+ action.textContent='Copy '+plan.eligible.length+' available schedule(s) to '+plan.to;
+ output.className='status';
+ output.textContent=plan.eligible.length
+   ?plan.eligible.length+' location/department draft(s) can be copied. No changes have been made yet.'
+   :'No Shift schedule with assigned hours was found for '+plan.from+' in this browser.';
+ return plan;
+}
+function copyExecute(){
+ const plan=copyPlan();
+ if(plan.error){copyRender();return false;}
+ if(!plan.eligible.length){copyRender();return false;}
+ const existing=plan.eligible.filter(item=>item.toRaw!==null);
+ const message='Copy '+plan.eligible.length+' schedule(s) from '+plan.from+' to '+plan.to+'? '+
+  (existing.length?existing.length+' existing destination draft(s) will be REPLACED. ':'')+
+  'The '+plan.from+' source week will stay unchanged.';
+ if(!window.confirm(message))return false;
+ // Recheck immediately after confirmation, so the copied data matches
+ // the currently stored source and not a stale preview.
+ const latest=copyPlan();
+ if(latest.error||latest.eligible.length!==plan.eligible.length||
+    latest.eligible.some((item,i)=>item.fromKey!==plan.eligible[i].fromKey||
+      item.fromRaw!==plan.eligible[i].fromRaw||
+      item.toRaw!==plan.eligible[i].toRaw)){
+  copyGet('copyResult').textContent='Saved schedules changed. Review and confirm again.';
+  copyRender();return false;
+ }
+ const applied=[];
+ try{
+  for(const item of latest.eligible){
+   // Same raw payload, including employee IDs and both daily shifts:
+   // only its localStorage week-key changes.
+   localStorage.setItem(item.toKey,item.fromRaw);
+   applied.push(item);
+  }
+ }catch(e){
+  for(const item of applied.reverse()){
+   try{
+    if(item.toRaw===null)localStorage.removeItem(item.toKey);
+    else localStorage.setItem(item.toKey,item.toRaw);
+   }catch(ignored){}
+  }
+  copyRender();
+  copyGet('copyResult').className='status error';
+  copyGet('copyResult').textContent='Browser storage failed. Changes were rolled back where possible.';
+  return false;
+ }
+ copyRender();
+ const result=copyGet('copyResult');
+ result.className='status';
+ result.innerHTML='<strong>Copied '+applied.length+' schedule(s) to '+copyEscape(plan.to)+
+    '.</strong> The source week is unchanged. '+
+    applied.map(item=>'<a href="/management/shift?site='+encodeURIComponent(item.scope.code)+
+      '&area='+encodeURIComponent(item.scope.area)+'&start='+encodeURIComponent(plan.to)+'">'+
+      copyEscape(item.scope.name)+' '+copyEscape(item.scope.area)+'</a>').join(' · ');
+ return true;
+}
+copyGet('checkWeeks').addEventListener('click',copyRender);
+copyGet('sourceWeek').addEventListener('change',copyRender);
+copyGet('targetWeek').addEventListener('change',copyRender);
+copyGet('copyAction').addEventListener('click',copyExecute);
+copyRender();
+</script>
+{% endblock %}
