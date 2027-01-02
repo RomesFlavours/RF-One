@@ -304,7 +304,7 @@ def load_site(db, site, start, audit=False, *, location_id=None):
     else:
         loc = [location_id]
     if len(loc) != 1:
-        abort(409, "Verificare la sede Registry per " + site)
+        abort(409, "Check the Registry location for " + site)
     staff = directory.employee_options(db, location_ids=loc)
     ids = [p.id for p in staff]
     emails = dict(db.execute(select(m.Employee.id, m.Employee.email)
@@ -382,7 +382,7 @@ def home_html(sites):
             cards.append(
                 '<a class="site-card" href="/management/shift?site=' + code + '&area=' + area + '">'
                 '<span class="site-label">' + area + ' · SEDE AUTORIZZATA</span><strong>' + label + '</strong>'
-                '<span class="site-detail">Orari e Gantt · ' + escape(AREAS[area]) + '</span>'
+                '<span class="site-detail">Hours and Gantt · ' + escape(AREAS[area]) + '</span>'
                 '<span class="site-link">Apri ' + area + ' →</span></a>')
     picker = ''.join('<option value="' + escape(v["site"]) + '">' +
                      escape(v["name"]) + '</option>' for v in sites.values())
