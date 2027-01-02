@@ -22,6 +22,7 @@ def run():
             raise AssertionError("Course does not have exactly 15 editable lessons")
         if any(x.get("kind") != "text" or not x.get("text") for x in data["lessons"]):
             raise AssertionError("Incomplete or noneditable imported lesson")
+        pid = pill.id
         before = course.edit_revision
         courses.save(db, pill_id=pill.id, edit_revision=before,
             title=data["title"], description=data["description"],
@@ -36,4 +37,4 @@ def run():
             again = second.get(m.TrainingCourse, pill.id)
             if again.active_version is not None or again.edit_revision != before:
                 raise AssertionError("The rolled-back test changed staging course state")
-    print("STAGING_EDITOR_SMOKE_OK course_id=%d lessons=15 draft_save_rollback=ok" % pill.id, flush=True)
+    print("STAGING_EDITOR_SMOKE_OK course_id=%d lessons=15 draft_save_rollback=ok" % pid, flush=True)
