@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block page_title %}RF-One · Staging Development{% endblock %}
+{% block content %}
+<div class="stage-shell">
+  <h1>RF-One · Staging</h1>
+  <p class="muted">Development and release verification. This is not the personal MyRF page.</p>
+  <p><a href="/myrf/home">Open personal MyRF</a></p>
+  <h2>Moduli in modifica</h2>
+  <div class="stage-module-grid">
+    <a class="stage-module-card" href="https://mxfpaqarqm.us-east-1.awsapprunner.com/">
+      <strong>Organizzazione</strong><span>V2 · staging</span>
+    </a>
+    <a class="stage-module-card" href="https://mcyz6c2vdh.us-east-1.awsapprunner.com/">
+      <strong>Acquisti / Purchasing</strong><span>Standalone · staging</span>
+    </a>
+    <a class="stage-module-card" href="https://3aebfd6e6a.us-east-1.awsapprunner.com/">
+      <strong>RF Talent Profiling</strong><span>Rev. 2.6 · staging</span>
+    </a>
+  </div>
+  <h2>Moduli in produzione</h2>
+  <div class="stage-module-grid">
+    <a class="stage-module-card" href="/staging/security-system">
+      <strong>Security System</strong><span>Canonical · Passkey, email code, password</span>
+    </a>
+  </div>
+  <p class="muted" style="font-size:.78rem;margin-top:1.2rem">Security System has one approved version. Other modules will be classified by verified deployed release before being added here. Historical images remain available for technical rollback only.</p>
+</div>
+<style>
+.stage-shell{max-width:1080px;margin:0 auto;padding:0 0 2rem}
+.stage-module-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin:16px 0 28px}
+.stage-module-card{display:flex;flex-direction:column;gap:10px;padding:22px;min-height:110px;background:#f6f8ef;border:1px solid #c7d1a8;border-radius:12px;text-decoration:none;color:#2f3a1f}
+.stage-module-card strong{font-size:1.04rem}
+.stage-module-card span{font-size:.82rem;color:#6e735e}
+.stage-module-card:hover{background:#e8edd8}
+</style>
+{% endblock %}
