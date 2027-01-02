@@ -375,8 +375,15 @@ def home():
         if release_only:
             domains_view = [d for d in domains_view if d.code != "MANAGEMENT"]
         dashboard = home_dashboard(db, account, release_only=release_only)
+        # Shift is its own released MyRF module card, visible only when its
+        # actual Registry location/FOH/BOH route authorization succeeds.
+        # Use the same server-side gate as the destination page (not an
+        # unrelated MANAGEMENT/domain permission or presentation flag).
+        from rf_shift import authorized_sites as shift_authorized_sites
+        shift_available = bool(shift_authorized_sites(db, account))
         return render_template(
             "home.html", account=account, domains_view=domains_view, dashboard=dashboard,
+            shift_available=shift_available,
             # Released = operational (see the rules above): the card's colour
             # follows this, never a per-Domain choice in the template.
             work_in_progress_codes=_HOME_WORK_IN_PROGRESS_CODES,
