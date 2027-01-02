@@ -111,6 +111,7 @@
   <nav class="myrf-action-grid">
     <a class="myrf-action" href="{{ url_for('management_control' if dashboard.control else 'management_team') }}"><strong>Team Control</strong><span>Assign work, manage deadlines and verify results.</span></a>
     <a class="myrf-action" href="{{ url_for('management_decisions',control_view=dashboard.control) }}"><strong>Decision Log</strong><span>Record decisions and check outcomes.</span></a>
+    <a class="myrf-action" href="{{ url_for('rf_shift') }}"><strong>Shift</strong><span>Staff planning, Gantt and weekly landscape print.</span></a>
   </nav>{% endif %}
 </section>
 {% endif %}
