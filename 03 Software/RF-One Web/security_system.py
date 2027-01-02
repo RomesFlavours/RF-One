@@ -109,7 +109,7 @@ def attach2(app,S,auth):
                 e=linked(db,a)
                 match = lookup(db, norm(e.email), norm(request.form.get('last'))) if e else None
                 if (e and a.session_version == row['ver'] and match and match[0].id == a.id
-                    and hmac.compare_digest(row['val'], mac(token + request.form.get('code','') + norm(e.email) + norm(e.display_name))):
+                    and hmac.compare_digest(row['val'], mac(token + request.form.get('code','') + norm(e.email) + norm(e.display_name)))):
                     execq(db,'DELETE FROM rf_mobile_challenge WHERE token=:t',t=mac(token))
                     db.commit()
                     return enter(a)
