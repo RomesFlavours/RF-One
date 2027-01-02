@@ -27,6 +27,18 @@ if "register a passkey" not in home:
         '{% if request.args.get(\'enroll\') == \'1\' %}\n'
         '<div class="info" role="status">Your email sign-in was verified. You may <a href="{{ url_for(\'security_passkeys\') }}">register a passkey</a> for next time, or continue to MyRF.</div>\n'
         '{% endif %}\n'+anchor)
+# A just-verified password can enroll a passkey within a short freshness window.
+if "session['rf_fresh']" not in app:
+    app=app.replace(
+        "from flask import Flask, abort, flash, g, redirect, render_template, request, send_from_directory, url_for",
+        "from flask import Flask, abort, flash, g, redirect, render_template, request, send_from_directory, url_for, session")
+    app=app.replace("import os\\n", "import os\\nfrom time import time as _security_time\\n", 1)
+    anchor="        log_in(result.account.id, result.account.session_version)\\n"
+    assert app.count(anchor)==1, "Password login anchor changed"
+    app=app.replace(anchor, anchor +
+        "        session['rf_fresh'] = result.account.id\\n" +
+        "        session['rf_time'] = _security_time()\\n")
+
 assert "register_shift_production" in app or "register_shift" in app, "Production Shift integration must survive"
 assert "MyRF" in home and "RF-One modules" in home
 compile(app, str(app_file), "exec")
