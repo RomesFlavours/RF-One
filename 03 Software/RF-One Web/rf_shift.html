@@ -9,7 +9,7 @@ main{padding:22px 19px 45px;max-width:1600px;margin:0 auto}
 h1{font-size:24px;margin:0 0 4px}p{margin:4px 0 12px;color:#5b7181}
 .controls{display:flex;align-items:center;flex-wrap:wrap;gap:9px;border:1px solid #d9e5e7;padding:12px 15px;background:#fff;border-radius:10px}
 .controls button,.controls input{padding:8px;border:1px solid #ccdadd;border-radius:7px;background:white;color:#234452;font:inherit}
-.controls button{cursor:pointer}.controls .message{margin-left:auto;font-size:12px;color:#59757d}
+.controls button{cursor:pointer}.controls button.shift-print{background:#087866;color:white;border-color:#087866;font-weight:750}.controls .message{margin-left:auto;font-size:12px;color:#59757d}
 .jump{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0}.jump button{background:#fff;border:1px solid #d1e0e1;padding:7px 10px;border-radius:7px;cursor:pointer}
 .day{background:white;margin:15px 0 25px;border:1px solid #dce6e8;border-radius:11px;overflow:hidden}
 .day h2{font-size:17px;margin:0;padding:12px 16px;background:#eaf1f2;display:flex;gap:14px;align-items:center}
@@ -47,6 +47,50 @@ td.hours{background:#fff;color:#4c6875;font-weight:650}
  td.timecol select{width:75px}
  .person-data .name,.person-data small{max-width:77px}
 }
+
+/* Print real shifts from the in-memory view populated by browser localStorage. */
+@page{size:letter landscape;margin:7mm}
+@media print{
+ html,body{width:100%;background:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ body{margin:0;padding:0}
+ header,.controls,.jump,.note{display:none!important}
+ main{max-width:none!important;width:100%;padding:0;margin:0}
+ main>h1,main>p{display:none!important}
+ .day{width:100%;height:auto;min-height:0;margin:0!important;padding:0;border:none;box-shadow:none;overflow:visible!important;
+      page-break-after:always;break-after:page;page-break-inside:avoid;break-inside:avoid}
+ .day:last-child{page-break-after:auto;break-after:auto}
+ .day h2{font-size:11pt!important;margin:0 0 5mm;padding:3mm 1mm;
+         background:#eaf1f2!important;color:#1f4549;display:flex;flex-wrap:wrap;justify-content:space-between}
+ .day h2 small{font-size:6.5pt;line-height:1.2}
+ .day .scroller{overflow:visible!important}
+ .day .closed{padding:8mm;font-size:11pt}
+ table{table-layout:fixed!important;min-width:0!important;width:100%!important;white-space:nowrap;font-size:6.5pt!important;border-collapse:collapse}
+ thead th{font-size:6pt;height:6mm!important;padding:1px 0}
+ th,td{padding:1px!important;border:0.4px solid #d9e5e6!important;overflow:hidden}
+ th.person,td.person{position:static!important;left:auto!important;min-width:0!important;width:15%!important;max-width:15%!important;
+                     text-align:left!important;padding-left:2mm!important;white-space:nowrap;background:#fff!important}
+ th.person{background:#e9f0f2!important}
+ th.timecol,td.timecol{position:static!important;left:auto!important;min-width:0!important;width:5.3%!important;max-width:5.3%!important}
+ th.timecol{background:#e9f0f2!important}
+ th.endcol,td.endcol{left:auto!important}
+ td.timecol select{display:block;width:100%!important;max-width:100%!important;height:5mm;font-size:5.5pt;
+                    padding:0;margin:0;border:none;background:transparent!important;color:#17394b;appearance:none;-webkit-appearance:none}
+ th.slot-time,td.slot,td.empty,td.stat{width:auto!important;min-width:0!important;max-width:none!important;padding:0!important;font-size:5pt!important}
+ th.slot-time{height:6mm!important;letter-spacing:-.02em}
+ td.slot,td.empty,td.stat{height:5mm!important;line-height:4.4mm}
+ td.slot{background:#b7e3d5!important;color:#135e54!important;font-weight:800}
+ td.empty{background:#f7fafb!important}
+ td.stat{background:#e5f0fa!important;color:#174b75!important}
+ tr.dollars td,tr.dollars th{height:5mm!important;background:#d9eaf5!important;color:#174b75!important;font-size:5pt!important}
+ tr.group td{background:#e6f0ef!important;text-align:left!important;color:#3c696a!important;
+              padding:1.1mm 2mm!important;font-size:6pt}
+ td.person .person-row{gap:0!important}
+ td.person button{display:none!important}
+ .person-data .name,.person-data small{max-width:none!important;font-size:5.8pt!important;overflow:hidden;text-overflow:ellipsis}
+ .person-data small{font-size:4.8pt!important}
+ td.hours{font-size:5.8pt;min-width:0!important;width:3.5%!important;max-width:3.5%!important}
+ .day .note{display:none!important}
+}
 </style></head>
 <body>
 <header>
@@ -62,11 +106,13 @@ td.hours{background:#fff;color:#4c6875;font-weight:650}
 <button type="button" onclick="moveWeek(-7)" aria-label="Settimana precedente">‹</button>
 <label>Settimana da venerdì <input id="week" type="date" onchange="changeWeek(this.value)"></label>
 <button type="button" onclick="moveWeek(7)" aria-label="Settimana successiva">›</button>
+<button type="button" class="shift-print" onclick="window.print()" title="Stampa i turni salvati in questo browser">Anteprima / Stampa PDF</button>
 <span id="unmapped"></span>
 <span class="message" id="message">Bozza in questo browser</span>
 </div>
 <div class="jump" id="jump"></div>
 <div id="days"></div>
+<p class="note"><strong>PDF:</strong> clicca <strong>Anteprima / Stampa PDF</strong> per vedere i turni salvati in questa sede, reparto e settimana. La stampa è landscape, un giorno per pagina. Scegli <strong>Salva come PDF</strong> nella finestra di stampa. Nessun turno viene inviato al server.</p>
 <p class="note"><strong>Ordine:</strong> Owner → Manager → Team Leader → ruoli operativi, poi prima data <code>Shift.clock_in</code> registrata in RF; a parità di giorno, ordine alfabetico. Senza timbrature, in fondo al rispettivo grado.
 Le celle verdi riportano le iniziali; la riga azzurra indica l'incasso previsto del ristorante diviso per le persone presenti <strong>in questo reparto</strong> in ciascuna mezz'ora.
 Gli orari provengono da Legal Entity → Locations (inclusa eventuale chiusura dopo mezzanotte). Se mancanti, la fascia provvisoria è chiaramente indicata. La bozza resta in questo browser: nessuna modifica a Clover.</p>
@@ -211,7 +257,7 @@ function personRow(p,d,i,shift,count){
 function displayDay(d){
  const w=windowFor(d);
  if(w.closed)return '<section class="day" id="day'+d+'"><h2>'+label(d)+
-   '<small>Chiuso secondo Legal Entity</small></h2><div class="closed">Nessuna finestra di apertura prevista per questa giornata.</div></section>';
+   '<small>'+esc(seed.site)+' · '+esc(seed.area)+'</small><small>Chiuso secondo Legal Entity</small></h2><div class="closed">Nessuna finestra di apertura prevista per questa giornata.</div></section>';
  const count=counts(d),columns=[],estimates=[];
  for(let k=w.start;k<w.end;k++){
    const isExtra=k<w.start+2||k>=w.end-2;
@@ -241,7 +287,7 @@ function displayDay(d){
  const status=w.provisional?' class="warn"':'';
  const misplaced=shifts.some(weekly=>(weekly[d]||[]).some(z=>valid(z)&&(z[0]<w.start||z[1]>w.end)));
  const warning=misplaced?'<div class="note">Attenzione: alcuni orari già salvati sono fuori dalla nuova fascia configurata; correggili prima di consolidare.</div>':'';
- return '<section class="day" id="day'+d+'"><h2>'+label(d)+'<small'+status+'>'+details+'</small></h2>'+
+ return '<section class="day" id="day'+d+'"><h2>'+label(d)+'<small>'+esc(seed.site)+' · '+esc(seed.area)+'</small><small'+status+'>'+details+'</small></h2>'+
  warning+'<div class="scroller"><table><thead><tr><th class="person">Persona</th>'+
  '<th class="timecol">Da</th><th class="timecol endcol">A</th>'+columns.join('')+'<th>Ore</th>'+
  '</tr></thead><tbody><tr class="dollars"><th colspan="3">$ / persona</th>'+
