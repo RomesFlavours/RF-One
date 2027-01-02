@@ -1351,3 +1351,8 @@ register_shift_production(
     require_login=shift_require_login,
     load_current_account=shift_current_account,
 )
+
+# Canonical Security System. Registration is read-only at startup;
+# its three PostgreSQL tables are initialized in a separate migration task.
+from security_system import attach2 as attach_security_system
+attach_security_system(app, SessionFactory, auth)
