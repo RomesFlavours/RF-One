@@ -204,6 +204,7 @@ let serverVersion=seed.server_version??null;
 let serverStatus=seed.server_status||null;
 let centralConflict=false;
 let localDraftAvailable=false;
+let unresolvedLocalConflict=false;
 let centralSaveTimer=null;
 let centralSaveQueue=Promise.resolve();
 
@@ -270,14 +271,16 @@ function load(){
  let saved=null;
  try{saved=JSON.parse(localStorage.getItem(storageKey)||'null')}catch(e){}
  localDraftAvailable=Boolean(saved&&Array.isArray(saved.ids)&&Array.isArray(saved.shifts));
+ unresolvedLocalConflict=Boolean(localDraftAvailable&&seed.server_snapshot&&
+     JSON.stringify(saved)!==JSON.stringify(seed.server_snapshot));
  if(localDraftAvailable)mapSchedule(saved);
  else if(seed.server_snapshot){
   if(mapSchedule(seed.server_snapshot)){
    try{localStorage.setItem(storageKey,JSON.stringify(seed.server_snapshot))}catch(e){}
   }
  }
- refreshCentralStatus(localDraftAvailable&&seed.server_snapshot
-   ?'Local draft loaded. Compare with RF-One before overwriting a shared version.':
+ refreshCentralStatus(unresolvedLocalConflict
+   ?'Local draft differs from the shared RF-One version. Choose Load RF-One Version or explicitly confirm your local changes.':
     undefined);
 }
 async function saveSchedule(action){
@@ -315,7 +318,7 @@ function queueCentralSave(action){
  return pending;
 }
 function scheduleAutoSave(){
- if(typeof setTimeout!=='function'||centralConflict)return;
+ if(typeof setTimeout!=='function'||centralConflict||unresolvedLocalConflict)return;
  if(centralSaveTimer!==null)clearTimeout(centralSaveTimer);
  centralSaveTimer=setTimeout(()=>{
   centralSaveTimer=null;
@@ -340,6 +343,8 @@ function cancelCentralSaveTimer(){
 }
 async function saveDraftToRFOne(){
  cancelCentralSaveTimer();
+ if(unresolvedLocalConflict&&!window.confirm('Your local draft differs from the RF-One version. Replace the shared version with your local draft?'))return;
+ unresolvedLocalConflict=false;
  try{await queueCentralSave('SAVE_DRAFT')}
  catch(e){refreshCentralStatus('Unable to save draft: '+e.message)}
 }
@@ -349,6 +354,7 @@ async function consolidateShift(){
  if(incomplete){alert('Finish both start and end times before consolidating.');return}
  if(!window.confirm('Consolidate this '+seed.area+' schedule for '+seed.site+
   ' (week of '+seed.start+') in the RF-One database? Changes will be recorded in the audit history.'))return;
+ unresolvedLocalConflict=false;
  const button=document.getElementById('shift-consolidate');
  if(button)button.disabled=true;
  try{await queueCentralSave('CONSOLIDATE');}
@@ -362,6 +368,7 @@ function loadConsolidatedSchedule(){
  if(mapSchedule(seed.server_snapshot)){
   try{localStorage.setItem(storageKey,JSON.stringify(seed.server_snapshot))}catch(e){}
   centralConflict=false;
+  unresolvedLocalConflict=false;
   localDraftAvailable=false;
   draw();
   refreshCentralStatus('Loaded RF-One database version '+serverVersion+'.');
