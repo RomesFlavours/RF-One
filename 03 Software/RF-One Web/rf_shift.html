@@ -264,7 +264,7 @@ function refreshCentralStatus(message){
    (serverStatus==='CONSOLIDATED'?'Consolidated in RF-One (version '+serverVersion+')':
     serverVersion?'Draft saved in RF-One (version '+serverVersion+')':'Not yet saved in RF-One');
  const loadButton=document.getElementById('shift-load-central');
- if(loadButton)loadButton.style.display=seed.server_snapshot&&localDraftAvailable?'inline-block':'none';
+ if(loadButton&&loadButton.style)loadButton.style.display=seed.server_snapshot&&localDraftAvailable?'inline-block':'none';
 }
 function load(){
  let saved=null;
