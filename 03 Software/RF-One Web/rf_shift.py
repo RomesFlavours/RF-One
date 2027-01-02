@@ -1,5 +1,5 @@
 """RF1W staging planner. No writes to Clover, Registry or payroll."""
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from pathlib import Path
 import json, re, os, time, hmac, hashlib
@@ -120,26 +120,30 @@ def _all_site_roles(db, site_info):
 
 
 def _tenure_dates(db, employee_ids):
-    """Earliest RF employment evidence; missing dates sort after known dates."""
-    from rfone_data_store import access_profiles as profiles
+    """Earliest imported Clover Shift.clock_in only, across RF locations.
+
+    Calendar date is interpreted in each restaurant's Florida timezone.
+    This is a first recorded attendance date, NOT a verified hire date.
+    Neither Employee.source_created_at nor CompanyMembership is consulted.
+    """
     ids = list(employee_ids)
     if not ids:
         return {}
-    result = {p.id: p.source_created_at for p in db.scalars(
-        select(m.Employee).where(m.Employee.id.in_(ids)))}
-    registered = db.execute(select(profiles.CompanyMembership.employee_id,
-                                   func.min(profiles.CompanyMembership.valid_from))
-                            .where(profiles.CompanyMembership.employee_id.in_(ids))
-                            .group_by(profiles.CompanyMembership.employee_id))
-    observed = db.execute(select(m.Shift.employee_id, func.min(m.Shift.clock_in))
-                          .where(m.Shift.employee_id.in_(ids),
-                                 m.Shift.clock_in.is_not(None))
-                          .group_by(m.Shift.employee_id))
-    for pairs in (registered, observed):
-        for identity, started in pairs:
-            if started is not None and (result.get(identity) is None or started.date() < result[identity].date()):
-                result[identity] = started
-    return result
+    observed = db.execute(
+        select(m.Shift.employee_id, func.min(m.Shift.clock_in))
+        .where(m.Shift.employee_id.in_(ids), m.Shift.clock_in.is_not(None))
+        .group_by(m.Shift.employee_id)
+    )
+    dates = {}
+    for employee_id, clock_in in observed:
+        if clock_in is None:
+            continue
+        if clock_in.tzinfo is None:
+            # Canonical timestamps are stored in UTC. SQLite tests may
+            # return naive UTC values; explicitly interpret them as UTC.
+            clock_in = clock_in.replace(tzinfo=timezone.utc)
+        dates[employee_id] = clock_in.astimezone(TZ).date()
+    return dates
 
 
 def roster_for_area(db, site_info, area):
@@ -165,8 +169,11 @@ def roster_for_area(db, site_info, area):
         started = tenure.get(employee.id)
         result.append(dict(id=employee.id, name=name, initials=initials,
                            role=title, grade=groups[rank],
-                           rank=rank, seniority=started.date().isoformat() if started else None,
-                           sort_date=started.isoformat() if started else "9999"))
+                           rank=rank, seniority=started.isoformat() if started else None,
+                           sort_date=started.isoformat() if started else "9999-12-31"))
+    # Grade first; earliest recorded Shift.clock_in calendar day next.
+    # At the same calendar date, ignore the hour and sort alphabetically.
+    # Employees with no imported Shift go last within their grade.
     result.sort(key=lambda p: (p["rank"], p["sort_date"], p["name"].casefold(), p["id"]))
     for p in result:
         p.pop("sort_date")
