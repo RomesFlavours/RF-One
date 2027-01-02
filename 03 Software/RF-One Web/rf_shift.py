@@ -7,10 +7,12 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from pathlib import Path
 import json
-from flask import request, abort, render_template_string
+from flask import request, abort, render_template_string, jsonify
 from sqlalchemy import select, text, func, or_
 from rfone_data_store import employee_directory as directory, models as m
 from rf_shift_schedule import site_day_windows
+from rfone_data_store import shift_week_storage as shift_storage
+from sqlalchemy.exc import IntegrityError
 
 TZ = ZoneInfo("America/New_York")
 SITES = {"WP":"Winter Park", "MD":"Mount Dora"}
@@ -444,6 +446,10 @@ def register_production(app, *, SessionFactory, require_login, load_current_acco
             data["windows"] = site_day_windows(db, sites[site]["location_id"])
             data["roster"], data["unmapped_count"] = roster_for_area(
                 db, sites[site], area)
+            central = shift_storage.current(db, sites[site]["location_id"], area, start)
+            data["server_version"] = central.version if central else None
+            data["server_status"] = central.status if central else None
+            data["server_snapshot"] = central.snapshot if central else None
             allowed = [
                 {"code": info["site"], "name": info["name"], "areas": info["areas"]}
                 for info in sites.values()
@@ -460,3 +466,62 @@ def register_production(app, *, SessionFactory, require_login, load_current_acco
             "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",
         }
+
+
+    @app.post("/management/shift/schedule")
+    @require_login
+    def rf_shift_save_schedule():
+        from auth import require_csrf
+        require_csrf()
+        # Keep payload in a bounded form field so the existing CSRF guard
+        # applies without any duplicate/custom authentication mechanism.
+        raw=request.form.get("snapshot","")
+        if len(raw)>300000:
+            return jsonify(error="Weekly schedule is too large."),413
+        site=request.form.get("site","").upper()
+        area=request.form.get("area","").upper()
+        raw_start=request.form.get("start","")
+        action=request.form.get("action","")
+        expected_raw=request.form.get("expected_version","")
+        try:
+            start=date.fromisoformat(raw_start)
+            if start.weekday()!=4 or start.year not in range(2020,2100):
+                raise ValueError
+            expected=int(expected_raw) if expected_raw else None
+            if expected is not None and expected < 1:raise ValueError
+        except (TypeError,ValueError):
+            return jsonify(error="Invalid Shift week or expected version."),400
+        if site not in SITES or area not in AREAS:
+            return jsonify(error="Invalid location or department."),400
+        if action not in ("SAVE_DRAFT","CONSOLIDATE"):
+            return jsonify(error="Invalid Shift save operation."),400
+        try:
+            raw_schedule=json.loads(raw)
+        except (ValueError,TypeError):
+            return jsonify(error="Invalid Shift schedule data."),400
+        with SessionFactory() as db:
+            account=load_current_account(db)
+            scopes=authorized_sites(db,account)
+            if site not in scopes or area not in scopes[site]["areas"]:
+                abort(403)
+            location_id=scopes[site]["location_id"]
+            allowed,unknown=roster_for_area(db,scopes[site],area)
+            try:
+                snapshot=shift_storage.validate_snapshot(raw_schedule,[p["id"] for p in allowed])
+                saved=shift_storage.save(db,location_id=location_id,area=area,
+                    week_start=start,actor_id=account.id,expected_version=expected,
+                    snapshot=snapshot,action=action)
+                version,status=saved.version,saved.status
+                db.commit()
+            except shift_storage.ShiftConflict as exc:
+                db.rollback()
+                return jsonify(error=str(exc),conflict=True),409
+            except shift_storage.ShiftInputError as exc:
+                db.rollback()
+                return jsonify(error=str(exc)),400
+            except IntegrityError:
+                db.rollback()
+                return jsonify(error="The schedule changed. Reload to continue.",conflict=True),409
+        return jsonify(version=version,status=status,
+                       message=("Schedule consolidated in RF-One." if action=="CONSOLIDATE"
+                                else "Draft saved in RF-One.")),200,{"Cache-Control":"no-store"}

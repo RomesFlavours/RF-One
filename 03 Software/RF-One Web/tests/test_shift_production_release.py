@@ -66,6 +66,7 @@ def auth_route_test():
         app.testing=True
         rules=[r.rule for r in app.url_map.iter_rules()]
         assert rules.count("/management/shift")==1,rules.count("/management/shift")
+        assert rules.count("/management/shift/schedule")==1
         assert "/management/shift/invite" not in rules
         # Actual server-side Jinja compilation must use the existing RF-One
         # shell; this catches malformed inheritance or missing breadcrumbs.
@@ -89,6 +90,7 @@ def auth_route_test():
         response=client.get("/management/shift")
         assert response.status_code in (302,303,401),response.status_code
         assert client.post("/management/shift").status_code==405
+        assert client.post("/management/shift/schedule").status_code in (302,303,401)
         print("PRODUCTION_SHIFT_SESSION_ROUTE_NO_INVITES_PASS",flush=True)
     finally:
         for suffix in ("","-wal","-shm","-journal"):

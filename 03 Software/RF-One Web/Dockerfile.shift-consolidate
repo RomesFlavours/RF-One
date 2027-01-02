@@ -1,0 +1,14 @@
+ARG SHIFT_BASE_IMAGE=418674484214.dkr.ecr.us-east-1.amazonaws.com/rfone-web@sha256:4f1055a3592054d18dd01bffeeac79b00526c8868dfd42fe22643ad77c71c1f6
+FROM ${SHIFT_BASE_IMAGE}
+ENV PYTHONPATH="/app/RF-One Data Store:/app/RF-One Web"
+COPY ["rf_shift.py", "/app/RF-One Web/rf_shift.py"]
+COPY ["rf_shift.html", "/app/RF-One Web/rf_shift.html"]
+COPY ["shift_week_storage.py", "/app/RF-One Data Store/rfone_data_store/shift_week_storage.py"]
+COPY ["env.py", "/app/RF-One Data Store/migrations/env.py"]
+COPY ["shw1_20270102_shift_week_storage.py", "/app/RF-One Data Store/migrations/versions/shw1_20270102_shift_week_storage.py"]
+COPY ["test_shift_central_storage.py", "/app/RF-One Web/tests/test_shift_central_storage.py"]
+COPY ["test_shift_consolidate_ui.js", "/app/RF-One Web/tests/test_shift_consolidate_ui.js"]
+COPY ["test_shift_production_release.py", "/app/RF-One Web/tests/test_shift_production_release.py"]
+WORKDIR "/app/RF-One Web"
+ENTRYPOINT []
+CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "2", "--threads", "8", "--timeout", "60", "shift_production_wsgi:app"]
